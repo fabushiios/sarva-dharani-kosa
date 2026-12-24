@@ -73,10 +73,10 @@ const CLASS_MEMBERS: Record<number, string> = {
   [PhoneClass.U]: 'uʊʉɯɰwʍ',
   [PhoneClass.P]: 'pbɓʙ',
   [PhoneClass.T]: 'tdʈɖɗᶑθð',
-  [PhoneClass.K]: 'kgqɢɠʛ',
+  [PhoneClass.K]: 'kg', // uvular/implosive qɢɠʛ (cough/click bursts) folded into Blank
   [PhoneClass.C]: 'cɟʄ',
   [PhoneClass.S]: 'szʃʒɕʑʂʐçɧɬɮ',
-  [PhoneClass.H]: 'hɦxχħɣʜʕʢʡ',
+  [PhoneClass.H]: 'hɦxɣ', // pharyngeal/epiglottal/uvular χħʜʕʢʡ (cough/throat-clearing) folded into Blank
   [PhoneClass.F]: 'fɸ',
   [PhoneClass.V]: 'vʋβⱱ',
   [PhoneClass.M]: 'mɱ',

@@ -19,6 +19,14 @@
  */
 
 import {
+  SILERO_VAD_HOP_SAMPLES,
+  SILERO_VAD_INPUT_SAMPLES,
+  SILERO_VAD_STATE_SIZE,
+  SILERO_VAD_V5_MIN_BYTES,
+  SileroVadFrontend,
+  type SileroVadRunner,
+} from '../../core/chanting/phonetic/sileroVad';
+import {
   ZIPA_HARD_MIN_FEAT_FRAMES,
   ZipaStreamingFrontend,
   type FrontendChunk,
@@ -34,6 +42,8 @@ interface InitMsg {
   modelUrls: string[];
   cacheBucket: string;
   cacheKey: string;
+  vadUrls?: string[];
+  vadCacheKey?: string;
 }
 
 const ctx = self as unknown as {
@@ -43,6 +53,7 @@ const ctx = self as unknown as {
 };
 
 let frontend: ZipaStreamingFrontend | null = null;
+let vad: SileroVadFrontend | null = null;
 let pumping = false;
 let flushRequested = false;
 let pcmNeedsAck = false;
@@ -122,15 +133,15 @@ async function readWithProgress(resp: Response): Promise<Uint8Array> {
   return out;
 }
 
-async function loadModelBytes(urls: string[], bucket: string, cacheKey: string): Promise<Uint8Array> {
+async function loadModelBytes(urls: string[], bucket: string, cacheKey: string, minBytes = MIN_MODEL_BYTES, reportProgress = true): Promise<Uint8Array> {
   let cache: Cache | null = null;
   if (typeof caches !== 'undefined') {
     try {
       cache = await caches.open(bucket);
       const hit = await cache.match(cacheKey);
       if (hit && hit.ok) {
-        const bytes = await readWithProgress(hit);
-        if (bytes.byteLength >= MIN_MODEL_BYTES) return bytes;
+        const bytes = reportProgress ? await readWithProgress(hit) : new Uint8Array(await hit.arrayBuffer());
+        if (bytes.byteLength >= minBytes) return bytes;
         await cache.delete(cacheKey).catch(() => false);
       }
     } catch {
@@ -144,8 +155,8 @@ async function loadModelBytes(urls: string[], bucket: string, cacheKey: string):
       if (!resp.ok) throw new Error(`HTTP ${resp.status} for ${url}`);
       const ct = (resp.headers.get('content-type') || '').toLowerCase();
       if (ct.includes('text/html') || ct.includes('application/json')) throw new Error(`Bad content-type ${ct}`);
-      const bytes = await readWithProgress(resp);
-      if (bytes.byteLength < MIN_MODEL_BYTES) throw new Error(`Truncated model (${bytes.byteLength} bytes)`);
+      const bytes = reportProgress ? await readWithProgress(resp) : new Uint8Array(await resp.arrayBuffer());
+      if (bytes.byteLength < minBytes) throw new Error(`Truncated model (${bytes.byteLength} bytes)`);
       if (cache) {
         try {
           await cache.put(
@@ -164,11 +175,72 @@ async function loadModelBytes(urls: string[], bucket: string, cacheKey: string):
   throw lastErr ?? new Error('model download failed');
 }
 
+async function initSileroVad(ort: OrtLike, vadBytes: Uint8Array | null): Promise<SileroVadFrontend | null> {
+  if (!vadBytes) return null;
+  try {
+    const vadSession = await ort.InferenceSession.create(vadBytes, {
+      executionProviders: ['wasm'],
+      graphOptimizationLevel: 'all',
+      enableMemPattern: true,
+      enableCpuMemArena: true,
+      executionMode: 'sequential',
+    });
+    const srBuf = new BigInt64Array([16000n]);
+    let srShape: number[] = [];
+    const nextStateScratch = new Float32Array(SILERO_VAD_STATE_SIZE);
+    const runWithSrShape = async (input576: Float32Array, state256: Float32Array) => {
+      const inputT = new ort.Tensor('float32', input576, [1, SILERO_VAD_INPUT_SAMPLES]);
+      const stateT = new ort.Tensor('float32', state256, [2, 1, 128]);
+      const srT = new ort.Tensor('int64', srBuf, srShape);
+      try {
+        const out = await vadSession.run({ input: inputT, state: stateT, sr: srT });
+        try {
+          const prob = (out.output.data as Float32Array)[0];
+          nextStateScratch.set(out.stateN.data as Float32Array);
+          return { prob, nextState: nextStateScratch };
+        } finally {
+          out.output?.dispose?.();
+          out.stateN?.dispose?.();
+        }
+      } finally {
+        inputT.dispose?.();
+        stateT.dispose?.();
+        srT.dispose?.();
+      }
+    };
+    const vadRunner: SileroVadRunner = async (input576, state256) => {
+      try {
+        return await runWithSrShape(input576, state256);
+      } catch (e) {
+        if (srShape.length === 0) {
+          srShape = [1];
+          return await runWithSrShape(input576, state256);
+        }
+        throw e;
+      }
+    };
+    const instance = new SileroVadFrontend(vadRunner);
+    instance.pushPcm(new Float32Array(SILERO_VAD_HOP_SAMPLES));
+    await instance.processPending();
+    instance.reset();
+    return instance;
+  } catch {
+    return null;
+  }
+}
+
 async function init(msg: InitMsg): Promise<void> {
   const t0 = performance.now();
-  const [ort, bytes] = await Promise.all([
+  const vadBytesPromise =
+    msg.vadUrls && msg.vadUrls.length > 0 && msg.vadCacheKey
+      ? loadModelBytes(msg.vadUrls, msg.cacheBucket, msg.vadCacheKey, SILERO_VAD_V5_MIN_BYTES, false).catch(
+          () => null
+        )
+      : Promise.resolve(null);
+  const [ort, bytes, vadBytes] = await Promise.all([
     loadOrt(msg.ortUrls),
     loadModelBytes(msg.modelUrls, msg.cacheBucket, msg.cacheKey),
+    vadBytesPromise,
   ]);
   const session = await ort.InferenceSession.create(bytes, {
     executionProviders: ['wasm'],
@@ -216,12 +288,18 @@ async function init(msg: InitMsg): Promise<void> {
   await warm.step(false);
   warm.pushPcm(noise.subarray(2560, steadySamples));
   await warm.step(true);
-  frontend = new ZipaStreamingFrontend(runner);
-  ctx.postMessage({ type: 'ready', loadMs, warmupMs: performance.now() - t1 });
+  vad = await initSileroVad(ort, vadBytes);
+  frontend = new ZipaStreamingFrontend(runner, {
+    enableSpeechGate: true,
+    vadProbProvider: (startFrame, numFrames) => vad?.sampleFrameProbs(startFrame, numFrames),
+  });
+  ctx.postMessage({ type: 'ready', loadMs, warmupMs: performance.now() - t1, vadReady: vad !== null });
 }
 
 function postChunk(chunk: FrontendChunk, gen: number): void {
-  ctx.postMessage({ type: 'chunk', chunk, gen }, [chunk.tokenLogProbs.buffer]);
+  const transfer: Transferable[] = [chunk.tokenLogProbs.buffer];
+  if (chunk.speechProbs) transfer.push(chunk.speechProbs.buffer);
+  ctx.postMessage({ type: 'chunk', chunk, gen }, transfer);
 }
 
 async function pump(): Promise<void> {
@@ -231,6 +309,13 @@ async function pump(): Promise<void> {
   const genAtStart = currentSessionGen;
   let postedChunkForGen = false;
   try {
+    if (vad) {
+      try {
+        await vad.processPending();
+      } catch {
+        vad = null;
+      }
+    }
     while (frontend.hasPendingHop()) {
       const gen = currentSessionGen;
       const ch = await frontend.step(false);
@@ -292,6 +377,13 @@ ctx.onmessage = (ev: MessageEvent) => {
       break;
     case 'pcm':
       if (frontend && msg.samples && (msg.gen === undefined || msg.gen === currentSessionGen)) {
+        if (vad) {
+          try {
+            vad.pushPcm(msg.samples);
+          } catch {
+            vad = null;
+          }
+        }
         frontend.pushPcm(msg.samples);
         pcmNeedsAck = true;
         pcmAckGen = currentSessionGen;
@@ -309,6 +401,7 @@ ctx.onmessage = (ev: MessageEvent) => {
       flushRequested = false;
       pcmNeedsAck = false;
       frontend?.reset();
+      vad?.reset();
       break;
     default:
       break;

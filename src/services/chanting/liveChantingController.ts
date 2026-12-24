@@ -293,6 +293,7 @@ export class LiveChantingController {
   private callbacks: LiveChantingCallbacks;
   private micStream: MediaStream | null = null;
   private audioCtx: AudioContext | null = null;
+  private highPassFilter: BiquadFilterNode | null = null;
   private analyser: AnalyserNode | null = null;
   private pcmWorkletNode: AudioWorkletNode | null = null;
   private pcmScriptNode: ScriptProcessorNode | null = null;
@@ -486,9 +487,10 @@ export class LiveChantingController {
       this.micStream = await navigator.mediaDevices.getUserMedia({
         audio: {
           echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
+          noiseSuppression: false,
+          autoGainControl: false,
           channelCount: 1,
+          sampleRate: 48000,
         },
         video: false,
       });
@@ -520,11 +522,23 @@ export class LiveChantingController {
 
       const source = ctx.createMediaStreamSource(this.micStream);
 
+      // 0. 85 Hz 2nd-order Butterworth high-pass filter (removes DC offset, AC hum, desk thumps, mic pops)
+      let captureSource: AudioNode = source;
+      if (typeof ctx.createBiquadFilter === 'function') {
+        const hpf = ctx.createBiquadFilter();
+        hpf.type = 'highpass';
+        hpf.frequency.value = 85;
+        hpf.Q.value = Math.SQRT1_2;
+        source.connect(hpf);
+        this.highPassFilter = hpf;
+        captureSource = hpf;
+      }
+
       // 1. Lightweight 1024-pt Analyser for live mic level meter & waveform bars
       const analyser = ctx.createAnalyser();
       analyser.fftSize = 1024;
       analyser.smoothingTimeConstant = 0.25;
-      source.connect(analyser);
+      captureSource.connect(analyser);
       this.analyser = analyser;
       this.timeBuf = new Float32Array(new ArrayBuffer(analyser.fftSize * 4));
       this.freqBuf = new Uint8Array(new ArrayBuffer(analyser.frequencyBinCount));
@@ -538,11 +552,11 @@ export class LiveChantingController {
       compressor.attack.value = 0.005;
       compressor.release.value = 0.12;
       const dest = ctx.createMediaStreamDestination();
-      source.connect(compressor);
+      captureSource.connect(compressor);
       compressor.connect(dest);
 
       // 3. Direct lossless PCM capture -> feeds both WAV/MP3 export and ZIPA ONNX worker
-      await this.attachPcmCapture(ctx, source);
+      await this.attachPcmCapture(ctx, captureSource);
 
       // 4. Synchronized HD Dual-Color Canvas Video Recorder
       const vRec = new ChantingVideoCanvasRecorder(opts.videoAspect);
@@ -573,7 +587,7 @@ export class LiveChantingController {
 
   private async attachPcmCapture(
     ctx: AudioContext,
-    source: MediaStreamAudioSourceNode
+    source: AudioNode
   ): Promise<void> {
     if (
       typeof AudioWorkletNode !== 'undefined' &&
@@ -1031,6 +1045,14 @@ export class LiveChantingController {
         // ignore
       }
       this.pcmScriptNode = null;
+    }
+    if (this.highPassFilter) {
+      try {
+        this.highPassFilter.disconnect();
+      } catch {
+        // ignore
+      }
+      this.highPassFilter = null;
     }
     if (this.workletBlobUrl) {
       try {

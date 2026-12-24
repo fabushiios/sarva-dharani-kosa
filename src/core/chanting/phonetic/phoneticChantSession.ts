@@ -110,6 +110,7 @@ export class PhoneticChantSession {
   private tags: string[] = [];
   private tracker!: StreamingRecitationTracker;
   private readonly tokens = new FrameMatrixStore(ZIPA_VOCAB_SIZE);
+  private readonly speechProbs = new FrameMatrixStore(1);
   private readonly cb: PhoneticSessionCallbacks;
   private readonly lookup: PinyinLookup;
   private readonly trackerParams: TrackerParams;
@@ -234,7 +235,17 @@ export class PhoneticChantSession {
     if (latest > anchor) {
       const sl = this.tokens.slice(anchor, latest);
       const cls = tokenMatrixToClassMatrix(sl.data, sl.numFrames);
-      const upd = this.tracker.ingest(anchor, cls, sl.numFrames, Math.min(this.committedFrame, latest));
+      const spSl =
+        this.speechProbs.length >= latest && this.speechProbs.firstFrame <= anchor
+          ? this.speechProbs.slice(anchor, latest).data
+          : undefined;
+      const upd = this.tracker.ingest(
+        anchor,
+        cls,
+        sl.numFrames,
+        Math.min(this.committedFrame, latest),
+        spSl
+      );
       this.handleUpdate(upd);
     }
   }
@@ -272,18 +283,25 @@ export class PhoneticChantSession {
   }
 
   ingest(chunk: FrontendChunk): void {
-    const { startFrame, numFrames, tokenLogProbs, commitBefore } = chunk;
+    const { startFrame, numFrames, tokenLogProbs, commitBefore, speechProbs } = chunk;
     if (numFrames > 0) {
       this.tokens.write(startFrame, tokenLogProbs, numFrames);
+      const spBuf =
+        speechProbs && speechProbs.length >= numFrames
+          ? speechProbs.subarray(0, numFrames)
+          : new Float32Array(numFrames).fill(1.0);
+      this.speechProbs.write(startFrame, spBuf, numFrames);
     }
     this.committedFrame = Math.max(this.committedFrame, Math.min(commitBefore, this.tokens.length));
     if (this.lineCount === 0) return;
     const classFrames =
       numFrames > 0 ? tokenMatrixToClassMatrix(tokenLogProbs, numFrames) : new Float32Array(PHONE_CLASS_COUNT * 0);
-    const upd = this.tracker.ingest(startFrame, classFrames, numFrames, commitBefore);
+    const upd = this.tracker.ingest(startFrame, classFrames, numFrames, commitBefore, speechProbs);
     this.handleUpdate(upd);
     this.flushScoring(false);
-    this.tokens.dropBefore(Math.max(0, this.committedFrame - HISTORY_FRAMES));
+    const dropTo = Math.max(0, this.committedFrame - HISTORY_FRAMES);
+    this.tokens.dropBefore(dropTo);
+    this.speechProbs.dropBefore(dropTo);
   }
 
   private handleUpdate(upd: TrackerUpdate): void {

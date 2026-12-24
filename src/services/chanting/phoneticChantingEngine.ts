@@ -19,6 +19,7 @@ import {
 } from '../../core/chanting/phonetic/phoneticChantSession';
 import type { LexiconSyllableInput } from '../../core/chanting/phonetic/pronunciationLexicon';
 import type { PronunciationStandard } from '../../core/chanting/phonetic/pronunciationScorer';
+import { SILERO_VAD_UPSTREAM_URLS } from '../../core/chanting/phonetic/sileroVad';
 import type { FrontendChunk } from '../../core/chanting/phonetic/streamingFrontend';
 import {
   HF_MODEL_CDN_BASE,
@@ -45,6 +46,8 @@ const ZIPA_UPSTREAM_URLS = [
 ];
 const ASR_CACHE_BUCKET = 'sarva-dharani-asr-v1';
 const ASR_CACHE_KEY = 'https://sarva-dharani.local/asr/zipa-small-crctc-500k.int8.onnx';
+export const SILERO_VAD_MODEL_REL_PATH = 'asr/silero_vad_v5.1.2.onnx';
+const VAD_CACHE_KEY = 'https://sarva-dharani.local/asr/silero_vad_v5.1.2.onnx';
 
 let worker: Worker | null = null;
 let status: PhoneRecognizerStatus = { state: 'idle' };
@@ -182,12 +185,18 @@ export function ensurePhoneRecognizer(): void {
     ...getBrowserOnnxAssetCandidateUrls(`${HF_MODEL_CDN_BASE}/${ZIPA_MODEL_REL_PATH}`),
     ...ZIPA_UPSTREAM_URLS,
   ];
+  const vadUrls = [
+    ...getBrowserOnnxAssetCandidateUrls(`${HF_MODEL_CDN_BASE}/${SILERO_VAD_MODEL_REL_PATH}`),
+    ...SILERO_VAD_UPSTREAM_URLS,
+  ];
   worker.postMessage({
     type: 'init',
     ortUrls,
     modelUrls: Array.from(new Set(modelUrls)),
     cacheBucket: ASR_CACHE_BUCKET,
     cacheKey: ASR_CACHE_KEY,
+    vadUrls: Array.from(new Set(vadUrls)),
+    vadCacheKey: VAD_CACHE_KEY,
   });
 }
 
