@@ -633,6 +633,15 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
   const [chantingLineCompleteFlash, setChantingLineCompleteFlash] = useState<boolean>(false);
   const [chantingPairAnchor, setChantingPairAnchor] =
     useState<ChantingPingPongAnchor | null>(null);
+  const [pingPongHintSeen, setPingPongHintSeen] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    try {
+      return window.localStorage.getItem('sarva_chant_pingpong_hint_seen_v1') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const pingPongVisitedSlot1Ref = useRef<boolean>(false);
   const [chantingTelemetry, setChantingTelemetry] = useState<{
     meterLevel: number;
     waveformBars: number[];
@@ -3450,6 +3459,21 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     };
   }, []);
 
+  useEffect(() => {
+    if (!chantingMode || pingPongHintSeen) return;
+    const slot = chantingPairAnchor?.activeSlot ?? 0;
+    if (slot === 1) {
+      pingPongVisitedSlot1Ref.current = true;
+    } else if (slot === 0 && pingPongVisitedSlot1Ref.current) {
+      setPingPongHintSeen(true);
+      try {
+        window.localStorage.setItem('sarva_chant_pingpong_hint_seen_v1', '1');
+      } catch {
+        // Ignore storage quota / privacy mode errors
+      }
+    }
+  }, [chantingMode, chantingPairAnchor?.activeSlot, pingPongHintSeen]);
+
   const chantingFocalProgressProp = useMemo<ChantingFocalProgress | null>(() => {
     if (!chantingMode || !activeChantingTarget) return null;
     const lineScore = chantingLineScores[activeChantingTarget.segmentKey];
@@ -5771,6 +5795,25 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                             ? renderParallelGhostRow
                             : renderStackedGhostButton;
 
+                          const totalActiveChantUnits = activeChantingTarget?.units.length ?? 0;
+                          const completedChantUnits = effectiveChantingProgress.completedCount ?? 0;
+                          const remainingChantUnits = Math.max(
+                            0,
+                            totalActiveChantUnits - completedChantUnits
+                          );
+                          const isRelayReady = Boolean(
+                            chantingMode &&
+                              hasSecondSlot &&
+                              totalActiveChantUnits > 0 &&
+                              completedChantUnits > 0 &&
+                              (remainingChantUnits <= 2 || chantingLineCompleteFlash)
+                          );
+                          const relayDirection: 'down' | 'up' =
+                            activeChantSlot === 0 ? 'down' : 'up';
+                          const relayArrow = relayDirection === 'down' ? '↓' : '↑';
+                          const relayChipLabel =
+                            relayDirection === 'down' ? '↓ 接下一行' : '↑ 接上一行';
+
                           const renderChantingPingPongSlot = (
                             slot: typeof pingPongRow0
                           ) => {
@@ -5787,8 +5830,10 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                             }
                             const item = slot.item;
                             const role = slot.role;
+                            const isActiveSlot = role === 'active';
+                            const isWaitingSlot = role === 'waiting';
                             const progressProp: ChantingFocalProgress | null =
-                              role === 'active'
+                              isActiveSlot
                                 ? chantingFocalProgressProp
                                 : {
                                     chantedUpToSylIndex: 0,
@@ -5807,14 +5852,105 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                                         item.segment.segmentIdx
                                       ),
                                   };
+                            const slotPosLabel = `第 ${item.segment.verseIdx + 1} 句${
+                              item.segment.segmentCount > 1
+                                ? ` (${item.segment.segmentIdx + 1}/${item.segment.segmentCount})`
+                                : ''
+                            }`;
                             return (
                               <div
                                 key={`${currentEntry.id}-slot-${slot.slotIndex}`}
-                                className={`chant-pair-row chant-pingpong-slot is-slot-${slot.slotIndex} is-pair-${role}`}
+                                className={[
+                                  'chant-pair-row',
+                                  'chant-pingpong-slot',
+                                  `is-slot-${slot.slotIndex}`,
+                                  `is-pair-${role}`,
+                                  isRelayReady ? 'is-relay-ready' : '',
+                                ]
+                                  .filter(Boolean)
+                                  .join(' ')}
                                 data-pingpong-slot={slot.slotIndex}
                                 data-slot-role={role}
                                 data-segment-key={item.segment.key}
+                                data-relay-ready={isRelayReady ? 'true' : 'false'}
                               >
+                                <div className="chant-slot-header">
+                                  {isActiveSlot ? (
+                                    <>
+                                      <div
+                                        id="chant-focal-anchor-badge"
+                                        className={`chant-focal-anchor-badge ${chantingPhase === 'listening' ? 'is-listening' : chantingPhase === 'paused' ? 'is-paused' : 'is-ready'}`}
+                                        aria-live="polite"
+                                      >
+                                        {chantingPhase === 'listening' ? (
+                                          <span className="chant-live-dot" aria-hidden="true" />
+                                        ) : (
+                                          <span className="chant-anchor-arrow" aria-hidden="true">
+                                            {chantingPhase === 'paused' ? '⏸' : '▶'}
+                                          </span>
+                                        )}
+                                        <span>
+                                          {chantingPhase === 'listening'
+                                            ? '正在念诵'
+                                            : chantingPhase === 'paused'
+                                              ? '已暂停 · 继续此句'
+                                              : '从此句开始'}
+                                        </span>
+                                        <span className="chant-anchor-sep" aria-hidden="true">
+                                          ·
+                                        </span>
+                                        <span className="chant-anchor-pos">
+                                          {`第 ${focusVerseIdx + 1} 句`}
+                                          {focalSegmentCount > 1
+                                            ? ` (${clampedDisplaySegmentIdx + 1}/${focalSegmentCount})`
+                                            : ''}
+                                        </span>
+                                      </div>
+                                      {isRelayReady && (
+                                        <span
+                                          className="chant-slot-relay-cue"
+                                          data-relay-direction={relayDirection}
+                                          aria-hidden="true"
+                                        >
+                                          {relayChipLabel}
+                                        </span>
+                                      )}
+                                    </>
+                                  ) : isWaitingSlot ? (
+                                    <button
+                                      type="button"
+                                      className={`chant-slot-next-badge ${isRelayReady ? 'is-relay-ready' : ''}`}
+                                      data-relay-direction={relayDirection}
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        handleSeekStageSegment(
+                                          item.segment.verseIdx,
+                                          item.segment.segmentIdx
+                                        );
+                                      }}
+                                      title={`点击直接跳至${slotPosLabel}`}
+                                    >
+                                      <span className="chant-next-arrow" aria-hidden="true">
+                                        {relayArrow}
+                                      </span>
+                                      <span>下一句</span>
+                                      <span className="chant-anchor-sep" aria-hidden="true">
+                                        ·
+                                      </span>
+                                      <span className="chant-anchor-pos">{slotPosLabel}</span>
+                                      {!pingPongHintSeen && (
+                                        <>
+                                          <span className="chant-slot-hint-sep" aria-hidden="true">
+                                            ·
+                                          </span>
+                                          <span className="chant-slot-hint-text">
+                                            念完本行自动接力
+                                          </span>
+                                        </>
+                                      )}
+                                    </button>
+                                  ) : null}
+                                </div>
                                 <div
                                   key={
                                     slot.justSwapped
@@ -5850,13 +5986,25 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
 
                           const focalVerseElement = chantingMode && focalItem ? (
                             <div
-                              className="chant-pair-stack chant-pingpong-stack"
+                              className={`chant-pair-stack chant-pingpong-stack ${isRelayReady ? 'is-relay-ready' : ''}`}
                               data-active-slot={activeChantSlot}
+                              data-relay-direction={relayDirection}
+                              data-relay-ready={isRelayReady ? 'true' : 'false'}
                             >
                               {renderChantingPingPongSlot(pingPongRow0)}
                               {hasSecondSlot && (
                                 <>
-                                  <div className="chant-pair-divider" aria-hidden="true" />
+                                  <div
+                                    className={`chant-pair-divider ${isRelayReady ? 'is-relay-ready' : ''}`}
+                                    data-relay-direction={relayDirection}
+                                    aria-hidden="true"
+                                  >
+                                    <span className="chant-pair-divider-line" />
+                                    <span className="chant-pair-divider-chevron">
+                                      {relayDirection === 'down' ? '▾' : '▴'}
+                                    </span>
+                                    <span className="chant-pair-divider-line" />
+                                  </div>
                                   {renderChantingPingPongSlot(pingPongRow1)}
                                 </>
                               )}
@@ -5964,37 +6112,6 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                                     .filter(Boolean)
                                     .join(' ')}
                                 >
-                                  {chantingMode && (
-                                    <div
-                                      id="chant-focal-anchor-badge"
-                                      className={`chant-focal-anchor-badge ${chantingPhase === 'listening' ? 'is-listening' : chantingPhase === 'paused' ? 'is-paused' : 'is-ready'}`}
-                                      aria-live="polite"
-                                    >
-                                      {chantingPhase === 'listening' ? (
-                                        <span className="chant-live-dot" aria-hidden="true" />
-                                      ) : (
-                                        <span className="chant-anchor-arrow" aria-hidden="true">
-                                          {chantingPhase === 'paused' ? '⏸' : '▶'}
-                                        </span>
-                                      )}
-                                      <span>
-                                        {chantingPhase === 'listening'
-                                          ? '正在念诵'
-                                          : chantingPhase === 'paused'
-                                            ? '已暂停 · 继续此句'
-                                            : '从此句开始'}
-                                      </span>
-                                      <span className="chant-anchor-sep" aria-hidden="true">
-                                        ·
-                                      </span>
-                                      <span className="chant-anchor-pos">
-                                        {`第 ${focusVerseIdx + 1} 句`}
-                                        {focalSegmentCount > 1
-                                          ? ` (${clampedDisplaySegmentIdx + 1}/${focalSegmentCount})`
-                                          : ''}
-                                      </span>
-                                    </div>
-                                  )}
                                   {showReciteTimerBar && (
                                     <div
                                       id="recite-focal-timer-bar"

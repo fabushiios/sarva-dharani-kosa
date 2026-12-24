@@ -185,9 +185,56 @@ describe('Chanting 2-Slot Alternating Ping-Pong Buffer (双行交替预载)', ()
     // Line 0 and Line 1 both visible upfront in Row 0 and Row 1
     expect(html).toContain('南无喝啰怛那哆啰夜耶');
     expect(html).toContain('南无阿唎耶婆卢羯帝烁钵啰耶');
+    // Per-slot active badge, directional waiting badge, one-time hint & directional divider
+    expect(html).toContain('id="chant-focal-anchor-badge"');
+    expect(html).toContain('chant-slot-next-badge');
+    expect(html).toContain('data-relay-direction="down"');
+    expect(html).toContain('下一句');
+    expect(html).toContain('念完本行自动接力');
+    expect(html).toContain('chant-pair-divider-chevron');
+    expect(html).toContain('▾');
     // No whole-card wheel roll or conveyor artifacts
     expect(html).not.toContain('is-chant-wheel-rolling');
     expect(html).not.toContain('chant-conveyor-stage');
     expect(html).not.toContain('is-chant-conveyor');
+  });
+
+  it('activates relay-ready sight-reading cues when <= 2 syllables remain on the active line', () => {
+    const entry = makeFiveLineEntry();
+    // Line 0 has 10 syllables (na mo ra tna tra yā ya ...); completedCount = 8 leaves 2 units -> relay ready!
+    const html = renderToStaticMarkup(
+      React.createElement(DouyinMantraTheater, {
+        activeEntry: entry,
+        allEntries: [entry],
+        canonCatalog: [],
+        dbCounts: new Map(),
+        activeDatabaseId: 'db1_fangshan',
+        onSelectDatabaseId: () => {},
+        onSelectEntry: () => {},
+        bookmarkedIds: new Set(),
+        onToggleBookmark: () => {},
+        scriptConfig: DEFAULT_SCRIPT_CONFIG,
+        onScriptConfigChange: () => {},
+        playbackState: IDLE_PLAYBACK,
+        onStopPlayback: () => {},
+        onPlaySingleSyllable: () => {},
+        onRequestShare: () => {},
+        onSwitchToScriptorium: () => {},
+        onAskBuddhistAiFull: () => {},
+        theme: 'light',
+        onToggleTheme: () => {},
+        initialViewMode: 'fullscreen',
+        overrideStageLayoutMode: 'parallel',
+        initialChantingMode: true,
+        initialChantingCompletedCount: 8,
+        initialChantingColorTheme: 'vermilion-indigo',
+        initialStageLayers: ALL_LAYERS,
+      })
+    );
+
+    expect(html).toContain('data-relay-ready="true"');
+    expect(html).toContain('chant-slot-relay-cue');
+    expect(html).toContain('↓ 接下一行');
+    expect(html).toContain('chant-pair-divider is-relay-ready');
   });
 });

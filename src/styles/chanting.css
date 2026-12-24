@@ -356,17 +356,24 @@
   box-shadow: 0 0 0 2.5px color-mix(in srgb, var(--ch-focal-accent, #e4ba64) 55%, transparent) !important;
 }
 
-/* Top-left floating anchor pill perched cleanly on the spotlight card border */
+/* Per-slot header bar & inline anchor pill (follows active slot in 2-row ping-pong mode) */
+.chant-slot-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-height: 24px;
+  padding: 0.22rem 0.65rem 0.05rem;
+}
+
 .chant-focal-anchor-badge {
-  position: absolute;
-  top: -13px;
-  left: 18px;
-  z-index: 5;
+  position: relative;
+  z-index: 2;
   display: inline-flex;
   align-items: center;
   gap: 0.34rem;
-  height: 24px;
-  padding: 0 0.72rem;
+  height: 23px;
+  padding: 0 0.68rem;
   border-radius: 999px;
   background: var(--ch-focal-badge-bg, #c42622);
   color: var(--ch-focal-badge-ink, #fffdf9);
@@ -376,7 +383,7 @@
   line-height: 1;
   white-space: nowrap;
   pointer-events: none;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.22);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.18);
 }
 
 .chant-focal-anchor-badge .chant-anchor-arrow {
@@ -412,11 +419,13 @@
     border-left-width: 4px;
   }
 
+  .chant-slot-header {
+    padding: 0.18rem 0.45rem 0.04rem;
+  }
+
   .chant-focal-anchor-badge {
-    left: 12px;
-    top: -12px;
-    height: 22px;
-    padding: 0 0.58rem;
+    height: 21px;
+    padding: 0 0.56rem;
     font-size: 0.68rem;
   }
 }
@@ -441,27 +450,191 @@
   display: flex;
   flex-direction: column;
   width: 100%;
-  gap: 0.28rem;
+  gap: 0.22rem;
 }
 
 .chant-pair-row {
   position: relative;
   width: 100%;
-  border-radius: 10px;
-  transition: opacity 0.16s ease, background-color 0.16s ease;
+  border-radius: 11px;
+  border-left: 3.5px solid transparent;
+  padding: 0.12rem 0.16rem 0.18rem;
+  transform-origin: center center;
+  transition:
+    opacity 0.22s ease,
+    transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 0.22s ease,
+    border-color 0.22s ease,
+    box-shadow 0.22s ease;
 }
 
 .chant-pair-row.is-pair-active {
   opacity: 1;
-  background: color-mix(in srgb, var(--ch-focal-accent, #f3c96b) 5.5%, transparent);
+  transform: scale(1);
+  border-left-color: var(--ch-focal-accent, #f3c96b);
+  background: color-mix(in srgb, var(--ch-focal-accent, #f3c96b) 7.5%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ch-focal-accent, #f3c96b) 18%, transparent);
 }
 
 .theater-root[data-theme-mode='light'] .chant-pair-row.is-pair-active {
-  background: color-mix(in srgb, var(--ch-focal-accent, #c42622) 4.2%, transparent);
+  border-left-color: var(--ch-focal-accent, #c42622);
+  background: color-mix(in srgb, var(--ch-focal-accent, #c42622) 5.5%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ch-focal-accent, #c42622) 15%, transparent);
 }
 
+/* Waiting row: clearly dimmed by default so the active row owns 100% of immediate focus */
 .chant-pair-row.is-pair-waiting {
-  opacity: 0.88;
+  opacity: 0.48;
+  transform: scale(0.985);
+}
+
+/* Last-2-syllables sight-reading pre-warming: smoothly wake up the waiting row for seamless relay */
+.chant-pair-row.is-pair-waiting.is-relay-ready {
+  opacity: 0.78;
+  transform: scale(0.995);
+  background: color-mix(in srgb, var(--ch-focal-accent, #f3c96b) 3.2%, transparent);
+}
+
+.theater-root[data-theme-mode='light'] .chant-pair-row.is-pair-waiting.is-relay-ready {
+  background: color-mix(in srgb, var(--ch-focal-accent, #c42622) 2.6%, transparent);
+}
+
+.chant-pair-row.is-pair-waiting:hover {
+  opacity: 0.84;
+}
+
+/* First syllable/character standby ring on waiting row when relay is imminent */
+.chant-pair-row.is-pair-waiting.is-relay-ready .theater-chant-tok:first-of-type,
+.chant-pair-row.is-pair-waiting.is-relay-ready .theater-chant-tok[data-char-index='1'] {
+  position: relative;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--ch-focal-accent, #f3c96b) 14%, transparent);
+  box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--ch-focal-accent, #f3c96b) 48%, transparent);
+  animation: chantStandbyPulse 1.15s ease-in-out infinite;
+}
+
+.theater-root[data-theme-mode='light']
+  .chant-pair-row.is-pair-waiting.is-relay-ready
+  .theater-chant-tok:first-of-type,
+.theater-root[data-theme-mode='light']
+  .chant-pair-row.is-pair-waiting.is-relay-ready
+  .theater-chant-tok[data-char-index='1'] {
+  background: color-mix(in srgb, var(--ch-focal-accent, #c42622) 10%, transparent);
+  box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--ch-focal-accent, #c42622) 42%, transparent);
+}
+
+@keyframes chantStandbyPulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--ch-focal-accent, #c42622) 38%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--ch-focal-accent, #c42622) 22%, transparent);
+  }
+}
+
+/* Directional waiting-row pill (↓ 下一句 / ↑ 下一句) + one-time onboarding hint */
+.chant-slot-next-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  height: 21px;
+  padding: 0 0.58rem;
+  border: 1px solid color-mix(in srgb, var(--ch-focal-accent, #f3c96b) 24%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ch-focal-accent, #f3c96b) 8%, transparent);
+  color: rgba(235, 226, 210, 0.88);
+  font-size: 0.69rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+}
+
+.theater-root[data-theme-mode='light'] .chant-slot-next-badge {
+  border-color: color-mix(in srgb, var(--ch-focal-accent, #c42622) 22%, transparent);
+  background: color-mix(in srgb, var(--ch-focal-accent, #c42622) 6%, transparent);
+  color: rgba(88, 66, 52, 0.86);
+}
+
+.chant-slot-next-badge.is-relay-ready,
+.chant-slot-next-badge:hover {
+  border-color: color-mix(in srgb, var(--ch-focal-accent, #f3c96b) 52%, transparent);
+  background: color-mix(in srgb, var(--ch-focal-accent, #f3c96b) 16%, transparent);
+  color: #fff6e0;
+}
+
+.theater-root[data-theme-mode='light'] .chant-slot-next-badge.is-relay-ready,
+.theater-root[data-theme-mode='light'] .chant-slot-next-badge:hover {
+  border-color: color-mix(in srgb, var(--ch-focal-accent, #c42622) 45%, transparent);
+  background: color-mix(in srgb, var(--ch-focal-accent, #c42622) 12%, transparent);
+  color: var(--ch-focal-accent, #a81e1b);
+}
+
+.chant-slot-next-badge .chant-next-arrow {
+  font-size: 0.74rem;
+  font-weight: 900;
+  color: var(--ch-focal-accent, #f3c96b);
+}
+
+.theater-root[data-theme-mode='light'] .chant-slot-next-badge .chant-next-arrow {
+  color: var(--ch-focal-accent, #c42622);
+}
+
+.chant-slot-next-badge .chant-slot-hint-sep,
+.chant-slot-next-badge .chant-slot-hint-text {
+  font-weight: 600;
+  opacity: 0.78;
+}
+
+/* Trailing relay cue on the active row during the last 2 syllables */
+.chant-slot-relay-cue {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.22rem;
+  height: 21px;
+  padding: 0 0.56rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ch-focal-accent, #f3c96b) 16%, transparent);
+  color: var(--ch-focal-accent, #f3c96b);
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  line-height: 1;
+  white-space: nowrap;
+  pointer-events: none;
+  animation: chantRelayNudgeDown 1.1s ease-in-out infinite;
+}
+
+.chant-slot-relay-cue[data-relay-direction='up'] {
+  animation-name: chantRelayNudgeUp;
+}
+
+.theater-root[data-theme-mode='light'] .chant-slot-relay-cue {
+  background: color-mix(in srgb, var(--ch-focal-accent, #c42622) 12%, transparent);
+  color: var(--ch-focal-accent, #b51f1c);
+}
+
+@keyframes chantRelayNudgeDown {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(2px);
+  }
+}
+
+@keyframes chantRelayNudgeUp {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-2px);
+  }
 }
 
 .chant-pair-row.is-pair-empty {
@@ -492,17 +665,61 @@
   animation: chantSlotWheelIn 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+/* Directional relay divider between Row 0 and Row 1 */
 .chant-pair-divider {
-  width: min(76%, 460px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55rem;
+  width: min(82%, 520px);
+  margin: 0.04rem auto;
+  pointer-events: none;
+}
+
+.chant-pair-divider-line {
+  flex: 1 1 auto;
   height: 1px;
-  margin: 0.14rem auto;
   background: linear-gradient(
     90deg,
     transparent 0%,
-    color-mix(in srgb, var(--ch-focal-accent, #f3c96b) 28%, transparent) 22%,
-    color-mix(in srgb, var(--ch-focal-accent, #f3c96b) 28%, transparent) 78%,
+    color-mix(in srgb, var(--ch-focal-accent, #f3c96b) 28%, transparent) 50%,
     transparent 100%
   );
+  transition: opacity 0.2s ease;
+}
+
+.chant-pair-divider-chevron {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 16px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  line-height: 1;
+  color: color-mix(in srgb, var(--ch-focal-accent, #f3c96b) 62%, transparent);
+  background: color-mix(in srgb, var(--ch-focal-accent, #f3c96b) 9%, transparent);
+  transition: color 0.2s ease, background-color 0.2s ease, transform 0.2s ease;
+}
+
+.theater-root[data-theme-mode='light'] .chant-pair-divider-chevron {
+  color: color-mix(in srgb, var(--ch-focal-accent, #c42622) 64%, transparent);
+  background: color-mix(in srgb, var(--ch-focal-accent, #c42622) 8%, transparent);
+}
+
+.chant-pair-divider.is-relay-ready .chant-pair-divider-chevron {
+  color: var(--ch-focal-accent, #f3c96b);
+  background: color-mix(in srgb, var(--ch-focal-accent, #f3c96b) 20%, transparent);
+  animation: chantRelayNudgeDown 1.1s ease-in-out infinite;
+}
+
+.chant-pair-divider.is-relay-ready[data-relay-direction='up'] .chant-pair-divider-chevron {
+  animation-name: chantRelayNudgeUp;
+}
+
+.theater-root[data-theme-mode='light'] .chant-pair-divider.is-relay-ready .chant-pair-divider-chevron {
+  color: var(--ch-focal-accent, #c42622);
+  background: color-mix(in srgb, var(--ch-focal-accent, #c42622) 15%, transparent);
 }
 
 .theater-mv-focal-zone.is-chanting-focal-zone.is-chant-paired .theater-verse-focal {
@@ -511,7 +728,11 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .chant-slot-inner.is-slot-wheel-swapping {
+  .chant-slot-inner.is-slot-wheel-swapping,
+  .chant-slot-relay-cue,
+  .chant-pair-divider.is-relay-ready .chant-pair-divider-chevron,
+  .chant-pair-row.is-pair-waiting.is-relay-ready .theater-chant-tok:first-of-type,
+  .chant-pair-row.is-pair-waiting.is-relay-ready .theater-chant-tok[data-char-index='1'] {
     animation: none !important;
   }
 }
