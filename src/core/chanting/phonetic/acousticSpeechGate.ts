@@ -73,8 +73,8 @@ export const DEFAULT_ACOUSTIC_SPEECH_GATE_CONFIG: AcousticSpeechGateConfig = {
   snrEdgeHigh: 3.2,
   rmsEdgeLow: 0.004,
   rmsEdgeHigh: 0.010,
-  nacfEdgeLow: 0.32,
-  nacfEdgeHigh: 0.58,
+  nacfEdgeLow: 0.22,
+  nacfEdgeHigh: 0.48,
   zcrEdgeLow: 0.22,
   zcrEdgeHigh: 0.38,
   hfRatioEdgeLow: 0.75,
@@ -85,8 +85,8 @@ export const DEFAULT_ACOUSTIC_SPEECH_GATE_CONFIG: AcousticSpeechGateConfig = {
   vocalBandEdgeHigh: 0.55,
   minBurstFrames: 2,
   burstCandidateThreshold: 0.35,
-  onsetLookbackFrames: 2,
-  onsetLookaheadFrames: 2,
+  onsetLookbackFrames: 3,
+  onsetLookaheadFrames: 3,
   vadWeight: 0.55,
   acousticWeight: 0.45,
 };
@@ -148,6 +148,12 @@ export function fuseSpeechProbability(
   }
   const vp = clamp01(vadProb);
   const blended = cfg.acousticWeight * ac + cfg.vadWeight * vp;
+  // When Silero VAD v5 is strongly confident (vp >= 0.75) and the frame is not a pure
+  // impulse click or digital silence (ac >= 0.06), trust neural VAD so soft vowels
+  // (e.g. /u/ in "bu") and plosive bursts (b/d/p/t) on reverberant laptop mics pass cleanly.
+  if (vp >= 0.75 && ac >= 0.06) {
+    return clamp01(Math.max(blended, vp * 0.72));
+  }
   const vetoFactor = Math.min(1, Math.max(ac, 0.15) / 0.35);
   return clamp01(blended * vetoFactor);
 }
@@ -411,7 +417,7 @@ export class AcousticSpeechGate {
       0.10 * crestScore;
 
     const rawAcousticSpeechProb = clamp01(
-      snrScore * weighted * (0.12 + 0.88 * pitchScore) * (0.05 + 0.95 * crestScore)
+      snrScore * weighted * (0.20 + 0.80 * pitchScore) * (0.05 + 0.95 * crestScore)
     );
 
     const isImpulseClick = crestFactor >= 5.5 && hfImpulseRatio >= 1.0 && nacfPeak < 0.50;
@@ -497,19 +503,19 @@ export class AcousticSpeechGate {
       const slot = f & RING_MASK;
       let ac = this.tagRing[slot] === f ? this.acRing[slot] : 0;
 
-      // Protect voiceless consonant onsets/releases adjacent to a confirmed voiced vowel
-      if (ac < 0.55 && this.tagRing[slot] === f) {
+      // Protect voiceless/plosive consonant onsets/releases adjacent to a confirmed voiced vowel
+      if (ac < 0.50 && this.tagRing[slot] === f) {
         const rms = this.rmsRing[slot];
         const snr = this.snrRing[slot];
-        if (snr >= 1.5 && rms >= this.cfg.rmsEdgeLow) {
+        if (snr >= 1.3 && rms >= this.cfg.rmsEdgeLow) {
           let maxNeighbor = 0;
           for (let d = -lb; d <= la; d++) {
             if (d === 0) continue;
             const np = getAc(f + d);
             if (np > maxNeighbor) maxNeighbor = np;
           }
-          if (maxNeighbor >= 0.55) {
-            ac = Math.max(ac, 0.75 * maxNeighbor);
+          if (maxNeighbor >= 0.45) {
+            ac = Math.max(ac, 0.78 * maxNeighbor);
           }
         }
       }

@@ -161,7 +161,7 @@ export class ZipaStreamingFrontend {
       rightPadFrames: DEFAULT_FRONTEND_OPTIONS.rightPadFrames ?? ZIPA_DEFAULT_RIGHT_PAD_FRAMES,
       compactWindowSec: defaultCompact,
       enableSpeechGate: restOpts.enableSpeechGate ?? false,
-      speechGateThreshold: restOpts.speechGateThreshold ?? 0.35,
+      speechGateThreshold: restOpts.speechGateThreshold ?? 0.25,
       ...restOpts,
     };
     this.speechGate = this.opts.enableSpeechGate ? new AcousticSpeechGate(speechGateConfig) : null;

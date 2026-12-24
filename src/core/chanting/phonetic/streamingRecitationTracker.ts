@@ -70,12 +70,13 @@ function isVowelClass(cls: number): boolean {
 }
 
 /**
- * Top-2 frame phone score: requires at least 2 frames (40 ms) of acoustic support to score
- * at full strength, defeating single-frame (20 ms) mouse clicks while keeping fast 2-frame
- * chanting phones bit-identical when both frames match.
+ * Per-phone CTC frame score: ZIPA CR-CTC is peaky by design, so plosives (b/p/d/t/k/g)
+ * and short vowels (u/a/i) legitimately emit single-frame (20 ms) spikes. Never apply a
+ * harsh single-frame penalty here; single-frame clicks are blocked by Silero VAD +
+ * AcousticSpeechGate + vowel-nucleus presence (`hasVowel`) + `sylVoicedFrames`.
  */
-function phoneScoreFromTop2(t1: number, t2: number): number {
-  return t2 > NEG_INF / 2 ? 0.5 * (t1 + t2) : t1 - 2.0;
+function phoneScoreFromTop2(t1: number, _t2: number): number {
+  return t1;
 }
 import {
   DEFAULT_DECODER_PARAMS,
@@ -397,7 +398,7 @@ export class StreamingRecitationTracker {
           } else if (f > tok2) {
             tok2 = f;
           }
-          const isVoicedFrame = sp >= VAD_NON_SPEECH_THRESHOLD && blank < -0.7;
+          const isVoicedFrame = sp >= VAD_NON_SPEECH_THRESHOLD && (blank < -0.7 || v >= floor);
           if (isVoicedFrame) {
             sylVoiced += 1;
             if (isVowelClass(lab) && v >= floor) {

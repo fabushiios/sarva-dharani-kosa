@@ -161,6 +161,10 @@ describe('AcousticSpeechGate (Layer 3 physical anti-click & anti-cough)', () => 
     expect(fuseSpeechProbability(0.02, 0.60)).toBeLessThan(0.20);
     // Cough fooling VAD: physical acoustic is 0.12 -> veto keeps fused score < 0.25
     expect(fuseSpeechProbability(0.12, 0.70)).toBeLessThan(0.25);
+    // Soft /u/ or plosive burst on reverberant laptop mic: strong Silero VAD (0.88) passes
+    expect(fuseSpeechProbability(0.10, 0.88)).toBeGreaterThanOrEqual(0.55);
+    // Sharp click (ac=0.02) still crushed even if Silero VAD spikes to 0.85
+    expect(fuseSpeechProbability(0.02, 0.85)).toBeLessThan(0.25);
     // Fallback when VAD is unavailable
     expect(fuseSpeechProbability(0.82, undefined)).toBeCloseTo(0.82, 5);
   });

@@ -218,4 +218,37 @@ describe('Layer 4 & Layer 5: Phone inventory cleanup, VAD soft-masking & hardene
     const upd = tracker.ingest(0, cls, numFrames, numFrames, Float32Array.from(probs));
     expect(upd.completed).toBe(4);
   });
+
+  it('tracks single-frame (20 ms) CTC plosive & short-vowel spikes in "na maḥ sa rva bu ddha"', () => {
+    const line: LexiconSyllableInput[] = [
+      { iastRaw: 'na', modernCoreChars: ['拿'], modernSubChars: [], classicalChars: ['曩'] },
+      { iastRaw: 'maḥ', modernCoreChars: ['玛'], modernSubChars: ['赫'], classicalChars: ['莫'] },
+      { iastRaw: 'sa', modernCoreChars: ['萨'], modernSubChars: [], classicalChars: ['薩'] },
+      { iastRaw: 'rva', modernCoreChars: ['瓦'], modernSubChars: ['尔'], classicalChars: ['囀'] },
+      { iastRaw: 'bu', modernCoreChars: ['布'], modernSubChars: [], classicalChars: ['沒'] },
+      { iastRaw: 'ddha', modernCoreChars: ['达'], modernSubChars: [], classicalChars: ['馱'] },
+    ];
+    const prons = line.map((s) => compileSyllablePronunciation(s, getMandarinPinyinsForChar));
+    const g = buildRecitationGraph(
+      prons.map((p) => ({
+        variants: p.variants.map((v) => ({ classes: v.phones.map((ph) => ph.cls), cost: v.cost })),
+      }))
+    );
+    const seq: Array<string | null> = [
+      null, null,
+      'n', 'n', 'a', 'a', null, null,
+      'm', 'm', 'a', 'a', null, null,
+      's', 's', 'a', 'a', null, null,
+      'r', 'r', 'v', 'v', 'a', 'a', null, null,
+      // Single-frame (20 ms) CTC spikes for plosives b/d and short vowels u/a
+      'b', null, 'u', null, null,
+      'd', null, 'a', null, null, null, null, null, null, null, null, null, null, null, null,
+    ];
+    const { data, numFrames } = packRows(seq.map((t) => makeFrame(t, 0.85)));
+    const cls = tokenMatrixToClassMatrix(data, numFrames);
+    const probs = new Float32Array(numFrames).fill(0.88);
+    const tracker = new StreamingRecitationTracker(g);
+    const upd = tracker.ingest(0, cls, numFrames, numFrames, probs);
+    expect(upd.completed).toBe(6);
+  });
 });
