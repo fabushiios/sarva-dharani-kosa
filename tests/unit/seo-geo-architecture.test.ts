@@ -436,7 +436,7 @@ describe('SEO & GEO Full-Stack Architecture Verification', () => {
       const swCodeLocal = swCode;
       const verMatch = swCodeLocal.match(/const\s+SW_VERSION\s*=\s*['"](v(\d+))['"]/);
       expect(verMatch).not.toBeNull();
-      expect(verMatch![1]).toBe('v76';
+      expect(verMatch![1]).toBe('v76');
       expect(Number(verMatch![2])).toBeGreaterThanOrEqual(55);
       expect(swCode).toContain('navigationPreload');
       expect(swCode).toContain('/ort-static/');
