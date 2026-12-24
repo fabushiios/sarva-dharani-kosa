@@ -43,6 +43,7 @@ interface ChantingVisualLineState {
   lineTarget: ChantingVideoFrameSnapshot['lineTarget'];
   prevLinesByLayer: ChantingVideoFrameSnapshot['prevLinesByLayer'];
   nextLinesByLayer: ChantingVideoFrameSnapshot['nextLinesByLayer'];
+  mantraWheelCanvas?: HTMLCanvasElement | null;
   fingerprint: string;
 }
 
@@ -98,9 +99,12 @@ export class ChantingVisualTimelineRecorder {
         lineTarget: snapshot.lineTarget,
         prevLinesByLayer: { ...snapshot.prevLinesByLayer },
         nextLinesByLayer: { ...snapshot.nextLinesByLayer },
+        mantraWheelCanvas: snapshot.mantraWheelCanvas ?? null,
         fingerprint: fp,
       });
       lineStateIdx = this.lineStates.length - 1;
+    } else if (snapshot.mantraWheelCanvas && !this.lineStates[lineStateIdx].mantraWheelCanvas) {
+      this.lineStates[lineStateIdx].mantraWheelCanvas = snapshot.mantraWheelCanvas;
     }
 
     const completedCount = snapshot.completedCount;
@@ -181,6 +185,7 @@ export class ChantingVisualTimelineRecorder {
       meterLevel,
       waveformBars,
       elapsedSec: Math.max(0, outTimeMs / 1000),
+      mantraWheelCanvas: ls.mantraWheelCanvas ?? null,
     };
   }
 }
