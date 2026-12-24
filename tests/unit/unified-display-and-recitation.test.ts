@@ -220,8 +220,17 @@ describe('Unified Per-Syllable Display, Hover Meaning, Desktop Multi-Column Togg
     expect(defaultHtml).toContain('多列');
     expect(defaultHtml).toContain('data-unified-mode="true"');
     expect(defaultHtml).not.toContain('theater-parallel-header-shell');
+    expect(defaultHtml).not.toContain('theater-parallel-top-switch');
 
-    // Parallel multi-column mode still renders cleanly when explicitly enabled
+    // Verify switch lives inside #theater-layer-switches-rail, NOT inside .theater-fs-top-right
+    const topRightIdx = defaultHtml.indexOf('class="theater-fs-top-right"');
+    const layerRailIdx = defaultHtml.indexOf('id="theater-layer-switches-rail"');
+    const parallelBtnIdx = defaultHtml.indexOf('id="theater-parallel-toggle-btn"');
+    expect(topRightIdx).toBeGreaterThan(-1);
+    expect(layerRailIdx).toBeGreaterThan(topRightIdx);
+    expect(parallelBtnIdx).toBeGreaterThan(layerRailIdx);
+
+    // Parallel multi-column mode still renders cleanly when explicitly enabled, keeping the toggle inside the layer bar
     const parallelHtml = renderToStaticMarkup(
       React.createElement(DouyinMantraTheater, {
         ...baseProps,
@@ -230,6 +239,13 @@ describe('Unified Per-Syllable Display, Hover Meaning, Desktop Multi-Column Togg
     );
     expect(parallelHtml).toContain('data-stage-layout="parallel"');
     expect(parallelHtml).toContain('theater-parallel-header-shell');
+    const parallelRailIdx = parallelHtml.indexOf('id="theater-layer-switches-rail"');
+    const parallelTrayIdx = parallelHtml.indexOf('class="theater-parallel-off-tray"');
+    const parallelOnBtnIdx = parallelHtml.indexOf('id="theater-parallel-toggle-btn"');
+    expect(parallelRailIdx).toBeGreaterThan(-1);
+    expect(parallelTrayIdx).toBeGreaterThan(parallelRailIdx);
+    expect(parallelOnBtnIdx).toBeGreaterThan(parallelTrayIdx);
+    expect(parallelHtml).toMatch(/id="theater-parallel-toggle-btn"[^>]*aria-checked="true"/);
   });
 
   it('unifies recitation slots, scrambled candidate tiles, and floating drag ghost into ONE composite per-syllable unit', () => {

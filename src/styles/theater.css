@@ -12606,83 +12606,92 @@
        annotations directly below, and hover-triggered meaning gloss tooltips.
    ========================================================================== */
 
-/* Top-bar desktop-only "多列" (Parallel Multi-Column) toggle switch */
-.theater-parallel-top-switch {
+/* Integrated Desktop-Only "多列" Switch inside the Layer Switches Bar (`#theater-layer-switches-rail`) */
+.theater-layer-parallel-slot {
   display: inline-flex;
   align-items: center;
-  gap: 0.36rem;
-  height: 36px;
-  padding: 0 0.74rem 0 0.5rem;
-  border-radius: 999px;
-  border: 1px solid var(--th-border-strong, rgba(228, 186, 100, 0.34));
-  background: var(--th-glass, rgba(16, 20, 32, 0.72));
-  color: var(--th-ink, #f4eedf);
-  font-size: 0.79rem;
-  font-weight: 700;
-  cursor: pointer;
-  white-space: nowrap;
-  transition:
-    border-color 0.16s ease,
-    background-color 0.16s ease,
-    color 0.16s ease,
-    box-shadow 0.16s ease;
-}
-
-.theater-parallel-top-switch:hover {
-  border-color: var(--th-gold, #e4ba64);
-}
-
-.theater-parallel-top-switch.is-on {
-  border-color: #7cc4fa;
-  background: rgba(56, 139, 253, 0.2);
-  color: #dbeafe;
-  box-shadow: 0 0 0 2px rgba(124, 196, 250, 0.2);
-}
-
-.theater-root[data-theme-mode='light'] .theater-parallel-top-switch.is-on {
-  border-color: #1d4ed8;
-  background: rgba(37, 99, 235, 0.12);
-  color: #1e40af;
-  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.12);
-}
-
-.parallel-switch-track {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  width: 26px;
-  height: 15px;
-  border-radius: 999px;
-  background: rgba(155, 145, 130, 0.35);
-  transition: background-color 0.18s ease;
+  gap: 8px;
   flex-shrink: 0;
 }
 
-.parallel-switch-knob {
-  position: absolute;
-  left: 2px;
-  width: 11px;
-  height: 11px;
+.theater-layer-layout-divider {
+  display: inline-block;
+  width: 1px;
+  height: 15px;
   border-radius: 999px;
-  background: #fffdf8;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
-  transition: transform 0.18s ease;
+  background: var(--th-border-strong, rgba(228, 186, 100, 0.34));
+  opacity: 0.72;
+  flex-shrink: 0;
 }
 
-.theater-parallel-top-switch.is-on .parallel-switch-track {
-  background: #3b82f6;
+.theater-layer-layout-divider.is-tray-divider {
+  height: 13px;
+  margin-inline: 2px;
 }
 
-.theater-root[data-theme-mode='light'] .theater-parallel-top-switch.is-on .parallel-switch-track {
-  background: #2563eb;
+.theater-layer-edge-toggle.is-layer-parallel-mode {
+  --layer-accent: #60a5fa;
+  gap: 5px;
+  border-style: dashed;
+  border-color: var(--th-border-strong, rgba(228, 186, 100, 0.3));
 }
 
-.theater-parallel-top-switch.is-on .parallel-switch-knob {
-  transform: translateX(11px);
+.theater-layer-edge-toggle.is-layer-parallel-mode.is-off {
+  opacity: 0.86;
+  color: rgba(232, 224, 210, 0.88);
+}
+
+.theater-layer-edge-toggle.is-layer-parallel-mode:hover {
+  opacity: 1;
+  border-style: solid;
+  border-color: rgba(124, 196, 250, 0.65);
+  color: var(--th-ink, #f4eedf);
+}
+
+.theater-layer-edge-toggle.is-layer-parallel-mode.is-on {
+  opacity: 1;
+  border-style: solid;
+  border-color: rgba(124, 196, 250, 0.68);
+  background: rgba(56, 139, 253, 0.2);
+  color: #dbeafe;
+  box-shadow: 0 0 0 2px rgba(96, 165, 250, 0.16);
+}
+
+.theater-root[data-theme-mode='light'] .theater-layer-edge-toggle.is-layer-parallel-mode {
+  --layer-accent: #2563eb;
+  border-color: rgba(120, 96, 62, 0.36);
+}
+
+.theater-root[data-theme-mode='light'] .theater-layer-edge-toggle.is-layer-parallel-mode.is-off {
+  opacity: 0.9;
+  color: rgba(66, 48, 30, 0.88);
+}
+
+.theater-root[data-theme-mode='light'] .theater-layer-edge-toggle.is-layer-parallel-mode:hover {
+  border-color: rgba(37, 99, 235, 0.55);
+  color: #1e3a8a;
+}
+
+.theater-root[data-theme-mode='light'] .theater-layer-edge-toggle.is-layer-parallel-mode.is-on {
+  border-color: rgba(37, 99, 235, 0.52);
+  background: rgba(37, 99, 235, 0.11);
+  color: #1e40af;
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.1);
+}
+
+.theater-layer-parallel-icon {
+  flex-shrink: 0;
+  opacity: 0.86;
+}
+
+.theater-layer-edge-toggle.is-layer-parallel-mode.is-on .theater-layer-parallel-icon {
+  opacity: 1;
 }
 
 @media (max-width: 960px) {
-  .theater-parallel-top-switch {
+  .theater-layer-parallel-slot,
+  .theater-layer-layout-divider,
+  #theater-parallel-toggle-btn {
     display: none !important;
   }
 }
@@ -12727,8 +12736,9 @@
     display: flex;
     flex-direction: row;
     align-items: center;
-    flex-wrap: nowrap;
-    gap: 8px;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 7px 8px;
   }
 
   .theater-stage-card.is-wide-desktop-unified

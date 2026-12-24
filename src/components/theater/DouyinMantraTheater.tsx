@@ -5014,30 +5014,6 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                         </span>
                         <span>{recitationMode ? '背诵中' : '背诵'}</span>
                       </button>
-
-                      {canUseParallelDesktop && !isSingleLayerCard && (
-                        <button
-                          id="theater-parallel-toggle-btn"
-                          type="button"
-                          role="switch"
-                          aria-checked={isParallelDesktop}
-                          className={`theater-parallel-top-switch ${isParallelDesktop ? 'is-on' : ''}`}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleToggleDesktopParallel();
-                          }}
-                          title={
-                            isParallelDesktop
-                              ? '关闭多列显示，恢复多行合一悉昙与上下标注视图'
-                              : '开启桌面端多列并排显示各文字层'
-                          }
-                        >
-                          <span className="parallel-switch-track" aria-hidden="true">
-                            <span className="parallel-switch-knob" />
-                          </span>
-                          <span>多列</span>
-                        </button>
-                      )}
                     </>
                   )}
 
@@ -5223,6 +5199,31 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                         </div>
                       );
                     })}
+                    {canUseParallelDesktop && (
+                      <div className="theater-layer-parallel-slot">
+                        <span className="theater-layer-layout-divider" aria-hidden="true" />
+                        <button
+                          id="theater-parallel-toggle-btn"
+                          type="button"
+                          role="switch"
+                          aria-checked={false}
+                          aria-label="开启桌面多列并排显示"
+                          title="开启多列并排显示各文字层（当前：多行合一悉昙与上下标注）"
+                          className="theater-layer-edge-toggle is-layer-parallel-mode is-off"
+                          onPointerDown={(e) => e.stopPropagation()}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleToggleDesktopParallel();
+                          }}
+                        >
+                          <span className="theater-layer-switch-track" aria-hidden="true">
+                            <span className="theater-layer-switch-knob" />
+                          </span>
+                          <LayoutGrid size={11} className="theater-layer-parallel-icon" aria-hidden="true" />
+                          <span className="theater-layer-switch-label">多列</span>
+                        </button>
+                      </div>
+                    )}
                   </div>
                 </div>
               )}
@@ -5382,10 +5383,10 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                           onClick={(e) => e.stopPropagation()}
                           onPointerDown={(e) => e.stopPropagation()}
                         >
-                          {parallelColumnsLayout.collapsedColumns.length > 0 && (
+                          {(parallelColumnsLayout.collapsedColumns.length > 0 || canUseParallelDesktop) && (
                             <div
                               className="theater-parallel-off-tray"
-                              aria-label="未展开的文字层开关"
+                              aria-label="文字层布局与未展开开关"
                             >
                               {parallelColumnsLayout.collapsedColumns.map((col) => {
                                 const canCopy = entryLayerCopyable[col.id];
@@ -5441,6 +5442,40 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                                   </div>
                                 );
                               })}
+                              {canUseParallelDesktop && (
+                                <div className="theater-layer-parallel-slot">
+                                  {parallelColumnsLayout.collapsedColumns.length > 0 && (
+                                    <span
+                                      className="theater-layer-layout-divider is-tray-divider"
+                                      aria-hidden="true"
+                                    />
+                                  )}
+                                  <button
+                                    id="theater-parallel-toggle-btn"
+                                    type="button"
+                                    role="switch"
+                                    aria-checked={true}
+                                    aria-label="关闭桌面多列显示，恢复多行合一"
+                                    title="关闭多列并排，恢复多行合一悉昙与上下标注视图"
+                                    className="theater-layer-edge-toggle is-parallel-tray-toggle is-layer-parallel-mode is-on"
+                                    onPointerDown={(e) => e.stopPropagation()}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleToggleDesktopParallel();
+                                    }}
+                                  >
+                                    <span className="theater-layer-switch-track" aria-hidden="true">
+                                      <span className="theater-layer-switch-knob" />
+                                    </span>
+                                    <LayoutGrid
+                                      size={11}
+                                      className="theater-layer-parallel-icon"
+                                      aria-hidden="true"
+                                    />
+                                    <span className="theater-layer-switch-label">多列</span>
+                                  </button>
+                                </div>
+                              )}
                             </div>
                           )}
 
