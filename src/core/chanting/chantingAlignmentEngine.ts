@@ -266,7 +266,13 @@ const BUDDHIST_EXTRA_PINYINS: Record<string, readonly string[]> = {
   冒: ['mao', 'bo'],
   吠: ['fei', 'vai', 'wei'],
   吡: ['bi', 'pi'],
-  藥叉: ['yao'],
+  跢: ['da', 'ta', 'tuo'],
+  '𦴭': ['miao', 'mo'],
+  '𤚥': ['mang', 'man', 'ma'],
+  '𫬠': ['lang', 'lan', 'la'],
+  '𭋸': ['lei', 'li', 're'],
+  '𡃤': ['lai', 'lei'],
+  '𢈔': ['you', 'yu'],
 };
 
 // Lazy BMP + astral CJK character -> Mandarin pinyin string index built from CJK_PHONETIC_GROUPS
@@ -348,13 +354,16 @@ export function getMandarinPinyinsForChar(ch: string): string[] {
     if (py && !out.includes(py)) out.push(py);
   };
 
-  const extraDirect = BUDDHIST_EXTRA_PINYINS[ch];
+  // Canonicalize CJK Compatibility Ideographs (e.g. 你 -> 你, 秫 -> 秫, 嬾 -> 嬾)
+  const nfc = ch.normalize('NFC');
+  const folded = foldCjkVariant(nfc);
+
+  const extraDirect = BUDDHIST_EXTRA_PINYINS[ch] ?? (nfc !== ch ? BUDDHIST_EXTRA_PINYINS[nfc] : undefined);
   if (extraDirect) {
     for (const p of extraDirect) pushUnique(p);
   }
 
-  const folded = foldCjkVariant(ch);
-  if (folded !== ch) {
+  if (folded !== ch && folded !== nfc) {
     const extraFolded = BUDDHIST_EXTRA_PINYINS[folded];
     if (extraFolded) {
       for (const p of extraFolded) pushUnique(p);
@@ -372,7 +381,8 @@ export function getMandarinPinyinsForChar(ch: string): string[] {
   };
 
   pushUnique(lookupBase(ch));
-  if (folded !== ch) pushUnique(lookupBase(folded));
+  if (nfc !== ch) pushUnique(lookupBase(nfc));
+  if (folded !== ch && folded !== nfc) pushUnique(lookupBase(folded));
 
   return out;
 }

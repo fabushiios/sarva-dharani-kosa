@@ -1020,4 +1020,288 @@ describe('strict model-download gating (no basic chanting fallback)', () => {
     expect(html).toContain('强抗噪');
     expect(html).toContain('轻声灵敏');
   });
+
+  it('never deadlocks on the final syllable (te ṣāṃ na ma skṛ tvā / 特瓦 / 怛嚩) across Mandarin [ʋ], polyphones, retries, restarts, weak penultimate, 1-2 syl lines, or trailing emptyOk', () => {
+    const LINE69: LexiconSyllableInput[] = [
+      syl('te', '叠', '帝'),
+      syl('ṣāṃ', '商', '釤'),
+      syl('na', '拿', '曩'),
+      syl('mas', '玛₍斯₎', '莫塞'),
+      syl('kṛ', '₍克₎日', '訖㗚'),
+      syl('tvā', '₍特₎瓦', '怛嚩'),
+    ];
+    const LINE70: LexiconSyllableInput[] = [
+      syl('i', '伊', '伊'),
+      syl('māṃ', '芒', '𤚥'),
+      syl('bha', '巴', '婆'),
+      syl('ga', '嘎', '誐'),
+      syl('va', '瓦', '嚩'),
+      syl('tas', '达₍斯₎', '多娑'),
+    ];
+    const LINE71: LexiconSyllableInput[] = [
+      syl('ta', '达', '怛'),
+      syl('thā', '他', '他'),
+      syl('ga', '嘎', '櫱'),
+      syl('to', '多', '妬'),
+      syl('ṣṇī', '₍师₎尼', '瑟抳'),
+      syl('ṣaṃ', '商', '釤'),
+    ];
+
+    // 1. Lexicon covers Mandarin labiodental [ʋ] for w- (`特瓦` -> teva, `怛嚩` -> tava),
+    //    3rd/4th Buddhist polyphones (`嚩` -> po/fu), and NFC CJK compatibility ideographs (`你` -> 你).
+    const tvaSigs = compileSyllablePronunciation(LINE69[5], getMandarinPinyinsForChar).variants.map(classSig);
+    expect(tvaSigs).toEqual(expect.arrayContaining(['tva', 'teva', 'tava', 'teua', 'taua', 'tafu', 'tapo']));
+    expect(getMandarinPinyinsForChar('你')).toContain('ni');
+    expect(getMandarinPinyinsForChar('𤚥')).toContain('mang');
+    expect(getMandarinPinyinsForChar('𫬠')).toContain('lang');
+
+    type Ev = string | { tok: string; p?: number; dur?: number; comp?: string; compP?: number } | { sil: number };
+    const runCrisp = (events: Ev[], lines: LexiconSyllableInput[][] = [LINE69, LINE70, LINE71]) => {
+      const rows: Float32Array[] = [];
+      const blank = () => {
+        const r = new Float32Array(ZIPA_VOCAB_SIZE).fill(-11);
+        r[0] = -0.02;
+        return r;
+      };
+      for (const ev of events) {
+        if (typeof ev === 'object' && 'sil' in ev) {
+          for (let i = 0; i < ev.sil; i++) rows.push(blank());
+        } else {
+          const tok = typeof ev === 'string' ? ev : ev.tok;
+          const p = typeof ev === 'string' ? 0.8 : (ev.p ?? 0.8);
+          const dur = typeof ev === 'string' ? 3 : (ev.dur ?? 3);
+          const comp = typeof ev === 'string' ? 'ə' : (ev.comp ?? 'ə');
+          const compP = typeof ev === 'string' ? 0.05 : (ev.compP ?? 0.05);
+          const r = new Float32Array(ZIPA_VOCAB_SIZE).fill(-11);
+          r[0] = Math.log(0.03);
+          r[tokenId(tok)] = Math.log(p);
+          if (comp !== tok) r[tokenId(comp)] = Math.log(compP);
+          for (let i = 0; i < dur; i++) rows.push(Float32Array.from(r));
+          rows.push(blank());
+        }
+      }
+      const data = new Float32Array(rows.length * ZIPA_VOCAB_SIZE);
+      rows.forEach((r, i) => data.set(r, i * ZIPA_VOCAB_SIZE));
+      const completed: number[] = [];
+      let lastCompletedInLine = 0;
+      let lastBest = 0;
+      const session = new PhoneticChantSession(
+        lines,
+        getMandarinPinyinsForChar,
+        {
+          onProgress: (p) => {
+            lastCompletedInLine = p.completedInLine;
+            lastBest = p.bestCompleted;
+          },
+          onLineCompleted: (e) => completed.push(e.lineIdx),
+        },
+        { disableScoring: true }
+      );
+      for (let f = 0; f < rows.length; f += 2) {
+        const n = Math.min(2, rows.length - f);
+        session.ingest({
+          startFrame: f,
+          numFrames: n,
+          tokenLogProbs: data.slice(f * ZIPA_VOCAB_SIZE, (f + n) * ZIPA_VOCAB_SIZE),
+          commitBefore: Math.max(0, f + n - 36),
+          inferenceMs: 0,
+          audioEndFrame: f + n,
+        });
+      }
+      return { completed, lastCompletedInLine, lastBest };
+    };
+
+    const prefix5: Ev[] = ['t', 'e', 'ʂ', 'a', 'ŋ', 'n', 'a', 'm', 'a', 's', 'k', 'r', 'i'];
+
+    // 2. All 3 columns complete Line 69 cleanly, including Mandarin [ʋ], 古汉 怛嚩 [f u]/[p o], and aspiration [h]
+    expect(runCrisp([...prefix5, { sil: 3 }, 't', 'ɤ', 'ʋ', 'a', { sil: 15 }]).completed).toEqual([0]);
+    expect(runCrisp([...prefix5, { sil: 3 }, 't', 'a', 'f', 'u', { sil: 15 }]).completed).toEqual([0]);
+    expect(runCrisp([...prefix5, { sil: 3 }, 't', { tok: 'h', dur: 1 }, 'ɤ', 'ʋ', 'a', { sil: 15 }]).completed).toEqual([0]);
+
+    // 3. Repeated bad attempts on the last syllable NEVER cause runaway Viterbi deadlock; clean retry advances immediately
+    expect(
+      runCrisp([...prefix5, { sil: 3 }, 'p', 'o', 'f', { sil: 7 }, 'p', 'o', 'f', { sil: 7 }, 't', 'v', 'a', { sil: 15 }])
+        .completed
+    ).toEqual([0]);
+
+    // 4. Full-line restart after failing on the last syllable recovers cleanly
+    expect(
+      runCrisp([
+        ...prefix5,
+        { sil: 3 },
+        { tok: 't', p: 0.04, comp: 'p', compP: 0.7 },
+        'o',
+        'f',
+        { sil: 7 },
+        ...prefix5,
+        't',
+        'v',
+        'a',
+        { sil: 15 },
+      ]).completed
+    ).toEqual([0]);
+
+    // 5. Weak penultimate syllable (`kṛ`) followed by clean final syllable (`tvā`) completes at line pause
+    expect(
+      runCrisp(['t', 'e', 'ʂ', 'a', 'ŋ', 'n', 'a', 'm', 'a', 's', { sil: 2 }, 'p', 'o', 'f', { sil: 3 }, 't', 'v', 'a', { sil: 20 }])
+        .completed
+    ).toEqual([0]);
+
+    // 6. 1-syllable (`oṃ`) and 2-syllable (`svā hā`) lines complete after breath/repeat pauses
+    expect(
+      runCrisp(['h', 'ə', 'h', { sil: 4 }, 'o', 'm', { sil: 20 }], [[syl('oṃ', '嗡', '唵')], LINE70]).completed
+    ).toEqual([0]);
+    expect(
+      runCrisp(
+        ['s', 'w', 'a', { sil: 3 }, 's', 'w', 'a', { sil: 3 }, 'h', 'a', { sil: 20 }],
+        [[syl('svā', '斯瓦', '薩婆'), syl('hā', '哈', '訶')], LINE70]
+      ).completed
+    ).toEqual([0]);
+
+    // 7. Trailing emptyOk syllable auto-advances cleanly instead of stalling at margin 0
+    expect(
+      runCrisp(['n', 'a', 'm', 'o', { sil: 15 }], [[syl('na', '拿', '曩'), syl('mo', '摩', '謨'), syl('', '', '')], LINE70])
+        .completed
+    ).toEqual([0]);
+
+    // 8. Negatives: wrong last syllable or TV chatter after 5 clean syllables MUST NOT falsely complete
+    const badOnly = runCrisp([
+      ...prefix5,
+      { sil: 3 },
+      'p', 'o', 'f', 'u', { sil: 15 },
+      'p', 'o', 'f', 'u', { sil: 15 },
+      'p', 'o', 'f', 'u', { sil: 30 },
+    ]);
+    expect(badOnly.completed).toEqual([]);
+    expect(badOnly.lastBest - 5).toBeLessThanOrEqual(5);
+
+    const tvAfter5 = runCrisp([
+      ...prefix5,
+      { sil: 3 },
+      't', 'ɕ', 'i', 'n', 't', 'i', 'e', 'n', 't', 'i', 'e', 'n', 't', 'ɕ', 'i', 'x', 'a', 'o', { sil: 18 },
+      'w', 'o', 'm', 'ə', 'n', 't', 'ɕ', 'y', 'g', 'u', 'ŋ', 'y', 'a', 'n', 's', 'a', 'n', 'b', 'u', { sil: 18 },
+    ]);
+    expect(tvAfter5.completed).toEqual([]);
+  });
+
+  it('never self-gates soft chanting via adaptive ambient floor and drops in-flight chunks safely while paused', async () => {
+    const { ZipaStreamingFrontend, getFrontendNoiseProfile } = await import(
+      '../../src/core/chanting/phonetic/streamingFrontend'
+    );
+    let calls = 0;
+    const fe = new ZipaStreamingFrontend(async (_f, numFeatFrames) => {
+      calls++;
+      const numOutFrames = Math.floor((numFeatFrames - 7) / 2);
+      const logProbs = new Float32Array(numOutFrames * ZIPA_VOCAB_SIZE).fill(-10);
+      for (let f = 0; f < numOutFrames; f++) logProbs[f * ZIPA_VOCAB_SIZE] = 0;
+      return { logProbs, numOutFrames };
+    }, getFrontendNoiseProfile('balanced'));
+
+    // 1. Rhythmic soft chanting (rms ~0.020) with natural inter-syllable dips (~0.001) must keep ambient floor low
+    const softVoice = new Float32Array(3200).map((_, i) => Math.sin(i * 0.15) * 0.028);
+    const dip = new Float32Array(1280).map((_, i) => Math.sin(i * 0.15) * 0.0015);
+    for (let rep = 0; rep < 40; rep++) {
+      for (let p = 0; p < softVoice.length; p += 640) {
+        fe.pushPcm(softVoice.subarray(p, p + 640));
+        if (fe.hasPendingHop()) await fe.step(false);
+      }
+      for (let p = 0; p < dip.length; p += 640) {
+        fe.pushPcm(dip.subarray(p, p + 640));
+        if (fe.hasPendingHop()) await fe.step(false);
+      }
+    }
+    expect(fe.trackedAmbientRms).toBeLessThan(0.004);
+    for (let i = 0; i < 12; i++) {
+      fe.pushPcm(new Float32Array(640));
+      if (fe.hasPendingHop()) await fe.step(false);
+    }
+    const beforeSoftFinal = calls;
+    const quietFinal = new Float32Array(1600).map((_, i) => Math.sin(i * 0.12) * 0.014);
+    for (let p = 0; p < quietFinal.length; p += 640) {
+      fe.pushPcm(quietFinal.subarray(p, Math.min(quietFinal.length, p + 640)));
+      if (fe.hasPendingHop()) await fe.step(false);
+    }
+    expect(calls).toBeGreaterThan(beforeSoftFinal);
+
+    // 2. PhoneticChantingEngine.setPaused(true) ignores late in-flight chunks so session never drifts ahead of UI
+    const origWindow = (globalThis as { window?: unknown }).window;
+    const origWorker = (globalThis as { Worker?: unknown }).Worker;
+    let workerInstance: {
+      onmessage: ((ev: MessageEvent) => void) | null;
+      onerror: ((ev: ErrorEvent) => void) | null;
+      postMessage: (msg: { type: string; gen?: number }) => void;
+      terminate: () => void;
+    } | null = null;
+    let resetGen = 0;
+    class PauseMockWorker {
+      onmessage: ((ev: MessageEvent) => void) | null = null;
+      onerror: ((ev: ErrorEvent) => void) | null = null;
+      constructor() {
+        workerInstance = this;
+      }
+      postMessage(msg: { type: string; gen?: number }) {
+        if (msg.type === 'init') {
+          this.onmessage?.({ data: { type: 'ready', loadMs: 5 } } as MessageEvent);
+        } else if (msg.type === 'reset') {
+          resetGen = msg.gen ?? 0;
+        }
+      }
+      terminate() {}
+    }
+    vi.resetModules();
+    try {
+      (globalThis as { window?: unknown }).window = { location: { origin: 'https://sarvakosa.com' } };
+      (globalThis as { Worker?: unknown }).Worker = PauseMockWorker;
+      const mod = await import('../../src/services/chanting/phoneticChantingEngine');
+      mod.ensurePhoneRecognizer();
+      const completedTags: string[] = [];
+      const engine = new mod.PhoneticChantingEngine({
+        onProgress: () => {},
+        onLineCompleted: (e) => completedTags.push(e.lineTag),
+        onLineScored: () => {},
+      });
+      const mkTarget = (key: string, iast: string, zh: string) => ({
+        verseIdx: 0,
+        segmentIdx: 0,
+        segmentKey: key,
+        trackingMode: 'syllable' as const,
+        units: [
+          {
+            sylIndex: 1,
+            iastRaw: iast,
+            iastNorm: iast,
+            modernCoreChars: [zh],
+            modernSubChars: [],
+            classicalChars: [zh],
+            displayByLayer: { phonetic: zh },
+          },
+        ],
+      });
+      expect(engine.start([mkTarget('L0', 'na', '拿') as never, mkTarget('L1', 'mo', '摩') as never], 16000)).toBe(true);
+      engine.setPaused(true);
+      const { data, numFrames } = synthTokens(['n', 'a'], { tail: 20 });
+      workerInstance!.onmessage?.({
+        data: {
+          type: 'chunk',
+          gen: resetGen,
+          chunk: {
+            startFrame: 0,
+            numFrames,
+            tokenLogProbs: data,
+            commitBefore: numFrames,
+            inferenceMs: 10,
+            audioEndFrame: numFrames,
+          },
+        },
+      } as MessageEvent);
+      expect(completedTags).toEqual([]);
+      expect(engine.currentTag).toBe('L0');
+      engine.setPaused(false);
+      engine.dispose();
+    } finally {
+      (globalThis as { window?: unknown }).window = origWindow;
+      (globalThis as { Worker?: unknown }).Worker = origWorker;
+      vi.resetModules();
+    }
+  });
 });

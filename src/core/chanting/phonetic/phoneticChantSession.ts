@@ -90,8 +90,8 @@ export interface PhoneticSessionOptions {
 }
 
 const FRAME_MS = 20;
-/** The next line is assumed to start up to this many frames before completion was decided */
-const ENTRY_BACKOFF_FRAMES = 20;
+/** The next line is assumed to start up to this many frames before completion was decided (200 ms) */
+const ENTRY_BACKOFF_FRAMES = 10;
 /** Posterior history kept for re-decoding and scoring (~40 s) */
 const HISTORY_FRAMES = 2000;
 
@@ -214,7 +214,7 @@ export class PhoneticChantSession {
             [{ classes: [], cost: 0 }],
     }));
     const graph = buildRecitationGraph(dec, this.trackerParams);
-    this.tracker = new StreamingRecitationTracker(graph, this.trackerParams);
+    this.tracker = new StreamingRecitationTracker(graph, this.trackerParams, this.lineStart);
     this.tracker.resetAt(0, anchorFrame);
     this.lineEntryFrame = new Array(lines.length).fill(-1);
     this.lineEntryFrame[0] = anchorFrame;

@@ -83,8 +83,8 @@ export function getFrontendNoiseProfile(sensitivity: FrontendNoiseSensitivity = 
     case 'balanced':
     default:
       return {
-        silenceGate: 0.01,
-        minRmsGate: 0.007,
+        silenceGate: 0.0085,
+        minRmsGate: 0.0055,
         noiseFloorSnr: 2.0,
         maxAdaptiveRmsGate: 0.032,
       };
@@ -156,6 +156,8 @@ const FBANK_RING_MASK = FBANK_RING_SLOTS - 1;
 const ADAPTIVE_DOWNSHIFT_MS = 130;
 const ADAPTIVE_UPSHIFT_MS = 105;
 const ADAPTIVE_MAX_COMPACT_MS = 320;
+const MIN_STAT_RING_LEN = 12; // ~0.5-1.2 s rolling minimum-statistics window for steady ambient estimation
+const RMS_SUBWIN_SAMPLES = 640; // 40 ms sub-window so coalesced chunks never dilute brief consonant bursts
 
 export class ZipaStreamingFrontend {
   private readonly runner: ZipaRunner;
@@ -172,6 +174,9 @@ export class ZipaStreamingFrontend {
   private activeLeftMarginFrames: number;
   private emaInferenceMs = 0;
   private ambientFloorRms = 0;
+  private readonly minStatRing = new Float32Array(MIN_STAT_RING_LEN);
+  private minStatCount = 0;
+  private minStatIdx = 0;
   private buf: Float32Array;
   private bufStart = 0; // global sample index of buf[0]
   private total = 0; // global samples received
@@ -271,6 +276,8 @@ export class ZipaStreamingFrontend {
     this.processedEnd = 0;
     this.lastVoicedSample = -Infinity;
     this.ambientFloorRms = 0;
+    this.minStatCount = 0;
+    this.minStatIdx = 0;
     this.fbankRingTag.fill(-1);
   }
 
@@ -377,26 +384,47 @@ export class ZipaStreamingFrontend {
       const maxRealOut = Math.floor(pcm.length / SAMPLES_PER_OUTPUT_FRAME);
 
       let peak = 0;
-      let sumSq = 0;
+      let maxSubRms = 0;
+      let minSubRms = Infinity;
       const newFrom = Math.max(ws, this.processedEnd) - ws;
-      const newCount = Math.max(1, pcm.length - newFrom);
-      for (let i = newFrom; i < pcm.length; i++) {
-        const s = pcm[i];
-        const a = Math.abs(s);
-        if (a > peak) peak = a;
-        sumSq += s * s;
+      const newLen = Math.max(1, pcm.length - newFrom);
+      for (let subStart = newFrom; subStart < pcm.length; subStart += RMS_SUBWIN_SAMPLES) {
+        const subEnd = Math.min(pcm.length, subStart + RMS_SUBWIN_SAMPLES);
+        let subSumSq = 0;
+        for (let i = subStart; i < subEnd; i++) {
+          const s = pcm[i];
+          const a = Math.abs(s);
+          if (a > peak) peak = a;
+          subSumSq += s * s;
+        }
+        const subRms = Math.sqrt(subSumSq / Math.max(1, subEnd - subStart));
+        if (subRms > maxSubRms) maxSubRms = subRms;
+        if (subRms < minSubRms) minSubRms = subRms;
       }
-      const rms = Math.sqrt(sumSq / newCount);
+      if (!Number.isFinite(minSubRms)) {
+        minSubRms = maxSubRms;
+      }
+      const rms = newLen > 0 ? maxSubRms : 0;
 
-      // Adaptive ambient noise-floor estimator:
-      // - Drops fast when the room gets quiet so chanting never latches a stale high gate.
-      // - Rises slowly (alphaUp=0.012) ONLY for ambient-band signals (<= maxAdaptiveRmsGate)
-      //   so sustained room/TV ambiance lifts the gate while soft chanting never self-gates.
-      if (this.opts.noiseFloorSnr > 0 && rms <= this.opts.maxAdaptiveRmsGate) {
-        if (rms < this.ambientFloorRms) {
-          this.ambientFloorRms = this.ambientFloorRms * 0.78 + rms * 0.22;
-        } else {
-          this.ambientFloorRms = this.ambientFloorRms * 0.988 + rms * 0.012;
+      // Minimum-statistics adaptive ambient noise-floor estimator:
+      // - Drops fast whenever a quiet sub-window arrives so chanting never latches a stale high gate.
+      // - Rises slowly ONLY toward the rolling ~0.5-1.2 s minimum RMS (steady ambient bed / TV hum),
+      //   so rhythmic human chanting with natural inter-syllable dips NEVER self-gates soft syllables.
+      this.minStatRing[this.minStatIdx] = minSubRms;
+      this.minStatIdx = (this.minStatIdx + 1) % MIN_STAT_RING_LEN;
+      if (this.minStatCount < MIN_STAT_RING_LEN) this.minStatCount += 1;
+      let recentMinRms = minSubRms;
+      for (let k = 0; k < this.minStatCount; k++) {
+        if (this.minStatRing[k] < recentMinRms) recentMinRms = this.minStatRing[k];
+      }
+      if (this.opts.noiseFloorSnr > 0) {
+        if (minSubRms < this.ambientFloorRms) {
+          this.ambientFloorRms = this.ambientFloorRms * 0.78 + minSubRms * 0.22;
+        } else if (
+          this.minStatCount >= Math.min(8, MIN_STAT_RING_LEN) &&
+          recentMinRms <= this.opts.maxAdaptiveRmsGate
+        ) {
+          this.ambientFloorRms = this.ambientFloorRms * 0.985 + recentMinRms * 0.015;
         }
       }
       const adaptiveRmsGate =

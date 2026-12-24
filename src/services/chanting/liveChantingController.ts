@@ -365,7 +365,15 @@ export class LiveChantingController {
       {
         onProgress: (p) => {
           if (this.state !== 'listening' || !this.currentTarget || this.lineAdvanceLocked) return;
-          if (p.lineTag !== this.currentTarget.segmentKey) return;
+          if (p.lineTag !== this.currentTarget.segmentKey) {
+            const aheadIdx = this.upcomingTargets.findIndex((t) => t.segmentKey === p.lineTag);
+            if (aheadIdx > 0) {
+              this.completeCurrentLine(this.currentProgress, aheadIdx, true);
+            }
+            if (!this.currentTarget || p.lineTag !== this.currentTarget.segmentKey || this.lineAdvanceLocked) {
+              return;
+            }
+          }
           const total = this.currentTarget.units.length;
           if (total === 0) return;
           const hasActive = p.activeFill > 0.05 && p.completedInLine < total;
@@ -402,7 +410,13 @@ export class LiveChantingController {
         },
         onLineCompleted: (e) => {
           if (this.state !== 'listening' || !this.currentTarget || this.lineAdvanceLocked) return;
-          if (e.lineTag !== this.currentTarget.segmentKey) return;
+          if (e.lineTag !== this.currentTarget.segmentKey) {
+            const aheadIdx = this.upcomingTargets.findIndex((t) => t.segmentKey === e.lineTag);
+            if (aheadIdx > 0) {
+              this.completeCurrentLine(this.currentProgress, aheadIdx + e.advanceSteps, true);
+            }
+            return;
+          }
           this.completeCurrentLine(this.currentProgress, e.advanceSteps, true);
         },
         onLineScored: (e) => {
@@ -945,6 +959,7 @@ export class LiveChantingController {
     if (this.state !== 'listening') return;
     this.activeElapsedMs += performance.now() - this.lastResumeWallMs;
     this.state = 'paused';
+    this.phoneticEngine?.setPaused(true);
     this.stopAnalysisLoop();
     this.videoRecorder?.pause();
   }
@@ -956,6 +971,15 @@ export class LiveChantingController {
     }
     this.state = 'listening';
     this.lastResumeWallMs = performance.now();
+    if (
+      this.phoneticEngine?.isActive &&
+      this.currentTarget &&
+      this.phoneticEngine.currentTag !== this.currentTarget.segmentKey &&
+      this.upcomingTargets.length > 0
+    ) {
+      this.phoneticEngine.setQueue(this.upcomingTargets, true);
+    }
+    this.phoneticEngine?.setPaused(false);
     this.videoRecorder?.resume();
     this.startAnalysisLoop();
   }

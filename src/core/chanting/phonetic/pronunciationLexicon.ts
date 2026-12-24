@@ -72,12 +72,12 @@ export interface LexiconOptions {
 
 export const DEFAULT_LEXICON_OPTIONS: LexiconOptions = {
   costScale: 1,
-  maxPinyinAlts: 2,
-  pinyinRankCost: 0.45,
-  maxVariants: 18,
+  maxPinyinAlts: 4,
+  pinyinRankCost: 0.35,
+  maxVariants: 24,
 };
 
-const MAX_VARIANTS_PER_SOURCE = 12;
+const MAX_VARIANTS_PER_SOURCE = 16;
 
 // ---------------------------------------------------------------------------------------------
 // Slot expansion helpers
@@ -438,12 +438,22 @@ const V_I = (l: string) => ph(I, l, 'ijɪy');
 const V_O = (l: string) => ph(O, l, 'oɔ');
 const V_U = (l: string) => ph(U, l, 'uwʊ');
 const V_Y = (l: string) => ph(I, l, 'yɥi');
+const V_W_LABIODENTAL = (l: string) => ph(PhoneClass.V, l, 'ʋv');
 const C_N = (l: string) => ph(PhoneClass.N, l, 'nŋ');
 
 /** Optional final nasal (`-n` / `-ng`). Expensive when there is no onset (prevents `an -> a`). */
 const nasalCoda = (l: string, zeroOnset = false): Slot => one([[C_N(l)], 0], [[], zeroOnset ? 2.2 : 0.8]);
 /** Medial glide that fast chanting often drops (`duo` -> `do`), except when it is the syllable's only onset (`ya`, `wa`). */
 const medial = (p: PhoneSpec, zeroOnset = false): Slot => (zeroOnset ? one([[p], 0]) : one([[p], 0], [[], 0.8]));
+/**
+ * Labiovelar glide for Mandarin `u`/`w`: when `zeroOnset` (`w-` initials such as 瓦 `wa`, 威 `wei`,
+ * 沃 `wo`, 万 `wan`, 文 `wen`, 王 `wang`), standard/Northern Mandarin frequently realizes `w-` as the
+ * labiodental approximant `[ʋ]` (PhoneClass.V) alongside `[w]` (PhoneClass.U).
+ */
+const medialU = (l: string, zeroOnset = false): Slot =>
+  zeroOnset
+    ? one([[V_U(l)], 0], [[V_W_LABIODENTAL(l)], 0.1])
+    : one([[V_U(l)], 0], [[], 0.8]);
 
 function mandarinFinalSlots(final: string, initial: string): Slot[] | null {
   const apicalInitial = ['z', 'c', 's', 'zh', 'ch', 'sh', 'r'].includes(initial);
@@ -513,23 +523,23 @@ function mandarinFinalSlots(final: string, initial: string): Slot[] | null {
     case 'iong':
       return [medial(V_I('i'), zeroOnset), one([[V_U('ong')], 0], [[V_O('ong')], 0]), nasalCoda('ng')];
     case 'ua':
-      return [medial(V_U('u'), zeroOnset), one([[V_A('a')], 0])];
+      return [medialU('u', zeroOnset), one([[V_A('a')], 0])];
     case 'uo':
-      return [medial(V_U('u'), zeroOnset), one([[V_O('o')], 0], [[V_E('o')], 1.1])];
+      return [medialU('u', zeroOnset), one([[V_O('o')], 0], [[V_E('o')], 1.1])];
     case 'uai':
-      return [medial(V_U('u'), zeroOnset), one([[V_A('ai'), V_I('ai')], 0])];
+      return [medialU('u', zeroOnset), one([[V_A('ai'), V_I('ai')], 0])];
     case 'ui':
     case 'uei':
-      return [medial(V_U('u'), zeroOnset), one([[V_E('ei'), V_I('ei')], 0], [[V_I('i')], 0.3])];
+      return [medialU('u', zeroOnset), one([[V_E('ei'), V_I('ei')], 0], [[V_I('i')], 0.3])];
     case 'uan':
-      return [medial(V_U('u'), zeroOnset), one([[V_A('an')], 0]), nasalCoda('n')];
+      return [medialU('u', zeroOnset), one([[V_A('an')], 0]), nasalCoda('n')];
     case 'un':
     case 'uen':
-      return [medial(V_U('u'), zeroOnset), one([[V_E('en')], 0], [[], 0.4]), nasalCoda('n')];
+      return [medialU('u', zeroOnset), one([[V_E('en')], 0], [[], 0.4]), nasalCoda('n')];
     case 'uang':
-      return [medial(V_U('u'), zeroOnset), one([[V_A('ang')], 0]), nasalCoda('ng')];
+      return [medialU('u', zeroOnset), one([[V_A('ang')], 0]), nasalCoda('ng')];
     case 'ueng':
-      return [medial(V_U('u'), zeroOnset), one([[V_E('eng')], 0]), nasalCoda('ng')];
+      return [medialU('u', zeroOnset), one([[V_E('eng')], 0]), nasalCoda('ng')];
     case 've':
     case 'ue':
       return [medial(V_Y('ü'), zeroOnset), one([[V_E('e')], 0])];
@@ -630,22 +640,36 @@ function compileCharSequence(
   items: CharItem[],
   lookup: PinyinLookup,
   source: PronSource,
-  opts: LexiconOptions
+  opts: LexiconOptions,
+  rejectPartialCore = false
 ): PronVariant[] {
   const slots: Slot[] = [];
   const textParts: string[] = [];
+  let coreCount = 0;
+  let missingCore = 0;
   for (const { ch, sub } of items) {
     if (!sub) {
+      coreCount++;
       const pys = lookup(ch).slice(0, opts.maxPinyinAlts);
-      const alts: { seq: PhoneSpec[]; cost: number }[] = [];
+      const bestBySig = new Map<string, { seq: PhoneSpec[]; cost: number }>();
       pys.forEach((py, rank) => {
         const s = pinyinToSlots(py);
         if (!s) return;
         for (const v of expandSlots(s, 6).slice(0, 6)) {
-          alts.push({ seq: v.phones, cost: v.cost * opts.costScale + opts.pinyinRankCost * rank });
+          const merged = mergeAdjacentSameClass(v.phones);
+          const sig = merged.map((p) => p.cls).join(',');
+          const cost = v.cost * opts.costScale + opts.pinyinRankCost * rank;
+          const prev = bestBySig.get(sig);
+          if (!prev || cost < prev.cost) {
+            bestBySig.set(sig, { seq: merged, cost });
+          }
         }
       });
-      if (alts.length === 0) continue;
+      const alts = Array.from(bestBySig.values()).sort((a, b) => a.cost - b.cost);
+      if (alts.length === 0) {
+        missingCore++;
+        continue;
+      }
       textParts.push(pys[0]);
       slots.push({ alts });
     } else {
@@ -679,6 +703,7 @@ function compileCharSequence(
     }
   }
   if (slots.length === 0) return [];
+  if (rejectPartialCore && coreCount > 1 && missingCore > 0) return [];
   return expandSlots(slots, MAX_VARIANTS_PER_SOURCE).map((v) => ({
     phones: mergeAdjacentSameClass(v.phones),
     cost: v.cost,
@@ -715,16 +740,21 @@ export function compileSyllablePronunciation(
   const iastVars = compileIastSyllable(syl.iastRaw, syl.prevIastCoda)
     .slice(0, MAX_VARIANTS_PER_SOURCE)
     .map((v) => (opts.costScale === 1 ? v : { ...v, cost: v.cost * opts.costScale }));
-  const pool: PronVariant[] = [
-    ...iastVars,
-    ...compileCharSequence(modernItems, lookup, 'phonetic', opts).slice(0, MAX_VARIANTS_PER_SOURCE),
-    ...compileCharSequence(
-      syl.classicalChars.map((ch) => ({ ch, sub: false })),
-      lookup,
-      'classical',
-      opts
-    ).slice(0, MAX_VARIANTS_PER_SOURCE),
-  ].filter((v) => v.phones.length > 0);
+  const modernVars = compileCharSequence(modernItems, lookup, 'phonetic', opts).slice(
+    0,
+    MAX_VARIANTS_PER_SOURCE
+  );
+  const hasOtherColumn = iastVars.length > 0 || modernVars.length > 0;
+  const classicalVars = compileCharSequence(
+    syl.classicalChars.map((ch) => ({ ch, sub: false })),
+    lookup,
+    'classical',
+    opts,
+    hasOtherColumn
+  ).slice(0, MAX_VARIANTS_PER_SOURCE);
+  const pool: PronVariant[] = [...iastVars, ...modernVars, ...classicalVars].filter(
+    (v) => v.phones.length > 0
+  );
 
   const sourceRank: Record<PronSource, number> = { iast: 0, phonetic: 1, classical: 2 };
   pool.sort((a, b) => a.cost - b.cost || sourceRank[a.source] - sourceRank[b.source]);

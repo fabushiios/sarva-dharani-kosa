@@ -122,6 +122,11 @@ function syllableAcceptThreshold(len: number, baseAccept: number): number {
   return -(baseAccept + Math.min(1.8, Math.max(0, len - 2) * 0.6));
 }
 
+/** Max syllables an unaccepted path (`syl - good`) may drift ahead before being pruned. */
+const MAX_UNCONFIRMED_SPAN = 5;
+/** Max deficit (nats) the live cursor junction `JB_C` may fall behind unaccepted ahead-of-cursor paths. */
+const UNACCEPTED_CURSOR_FLOOR = 4.5;
+
 export class StreamingRecitationTracker {
   readonly graph: RecitationGraph;
   readonly params: TrackerParams;
@@ -132,6 +137,8 @@ export class StreamingRecitationTracker {
   private arg: Int32Array;
   private perKScratch: Float64Array;
   private prefixMaxScratch: Float64Array;
+  /** Length of the line ending at global syllable count `k` (0 if `k` is not a line boundary). */
+  private readonly lineEndLen: Int32Array;
   private committedFrame = 0;
   private activeLo = 0;
   private displayedCompleted = 0;
@@ -140,7 +147,11 @@ export class StreamingRecitationTracker {
   private lastFill = 0;
   private readonly logFloor: number;
 
-  constructor(graph: RecitationGraph, params: Partial<TrackerParams> = {}) {
+  constructor(
+    graph: RecitationGraph,
+    params: Partial<TrackerParams> = {},
+    lineStarts?: ArrayLike<number>
+  ) {
     this.graph = graph;
     this.params = { ...DEFAULT_TRACKER_PARAMS, ...params };
     this.logFloor = Math.log(Math.max(1e-6, this.params.tokenFloor));
@@ -151,6 +162,19 @@ export class StreamingRecitationTracker {
     const maxSpan = this.params.lookaheadSyllables + this.params.lookbehindSyllables + 2;
     this.perKScratch = new Float64Array(maxSpan);
     this.prefixMaxScratch = new Float64Array(maxSpan);
+    this.lineEndLen = new Int32Array(graph.numSyllables + 1);
+    if (lineStarts && lineStarts.length >= 2) {
+      for (let i = 0; i + 1 < lineStarts.length; i++) {
+        const start = lineStarts[i];
+        const end = lineStarts[i + 1];
+        if (end > start && end <= graph.numSyllables) {
+          this.lineEndLen[end] = end - start;
+        }
+      }
+    }
+    if (graph.numSyllables > 0 && this.lineEndLen[graph.numSyllables] === 0) {
+      this.lineEndLen[graph.numSyllables] = graph.numSyllables;
+    }
     this.resetAt(0, 0);
   }
 
@@ -224,8 +248,12 @@ export class StreamingRecitationTracker {
           const score = cur.sum[p] + penalizePhoneScore(cur.tok[p]);
           const len = chainLen[p];
           const sylTheta = syllableAcceptThreshold(len, baseAccept);
-          const strongMatch = len >= 4 && score >= -1.0;
           const prevGood = pSyl >= forcedGood ? Math.max(cur.good[p], forcedGood) : cur.good[p];
+          // Once the practitioner has already cleanly chanted >=1 syllable, a crisp >=3-phone
+          // syllable (e.g. `tvā`, `ṣāṃ`, `nāṃ`, `svā`) recovers immediately after a gap/retry,
+          // while k=0 / prevGood=0 still requires >=4 phones so TV chatter never starts a line.
+          const strongMatch =
+            (len >= 4 && score >= -1.0) || (prevGood >= 1 && len >= 3 && score >= -1.1);
           [good, run] = finalize(score >= sylTheta, prevGood, cur.run[p], pSyl, confirm, strongMatch);
           sum = 0;
         } else {
@@ -234,17 +262,16 @@ export class StreamingRecitationTracker {
           [good, run] = finalize(emptyOk[pSyl] === 1, prevGood, cur.run[p], pSyl, confirm, false);
           sum = 0;
         }
-        // Track recent unexplained speech at ALL junctions (including k = 0) with slow silence decay
-        // so short 200-500 ms TV/dialogue pauses NEVER wipe out background chatter history and let
-        // stray single syllables advance one-by-one. Genuine chanting recovers immediately via
-        // >= 2 consecutive matching syllables (or >= 4-phone crisp cluster) with zero deadlocks.
+        // Track recent unexplained speech at ALL junctions (including k = 0) with calibrated decay:
+        // short 200-500 ms TV/dialogue pauses keep gap memory active so stray single syllables never
+        // advance one-by-one, while genuine 1-1.5 s human retry pauses clear cleanly without 5s lockouts.
         if (blank < -0.7) {
-          sum = Math.max(-36, sum + blank + 0.7);
+          sum = Math.max(-22, sum + blank + 0.7);
           if (sum < gapThresh && run > 0) {
             run = 0;
           }
         } else {
-          sum = Math.min(0, sum + 0.14);
+          sum = Math.min(0, sum + 0.24);
         }
       } else {
         // token or intra-blank of syllable k
@@ -264,15 +291,16 @@ export class StreamingRecitationTracker {
           tok = NEG_INF;
           good = pSyl >= forcedGood ? Math.max(cur.good[p], forcedGood) : cur.good[p];
           // Recent unexplained speech before this syllable (including at k = 0 during TV/chatter)
-          // requires either 2 consecutive accepted syllables or a crisp >=4-phone cluster.
+          // requires either 2 consecutive accepted syllables or a crisp strongMatch.
           run = cur.sum[p] < gapThresh ? -1 : cur.run[p];
         } else {
           // last phone of syllable k-1 directly into the first phone of k
           const score = cur.sum[p] + penalizePhoneScore(cur.tok[p]);
           const len = chainLen[p];
           const sylTheta = syllableAcceptThreshold(len, baseAccept);
-          const strongMatch = len >= 4 && score >= -1.0;
           const prevGood = pSyl >= forcedGood ? Math.max(cur.good[p], forcedGood) : cur.good[p];
+          const strongMatch =
+            (len >= 4 && score >= -1.0) || (prevGood >= 1 && len >= 3 && score >= -1.1);
           [good, run] = finalize(score >= sylTheta, prevGood, cur.run[p], pSyl, confirm, strongMatch);
           sum = -variantCost[s];
           tok = NEG_INF;
@@ -283,12 +311,17 @@ export class StreamingRecitationTracker {
           if (f > tok) tok = f;
         } else {
           // intra-syllable blank: genuine within-syllable transition is blank-dominated (blank >= -0.7).
-          // Any unexpected speech phone swallowed inside a syllable (e.g. "t [i e n x] a") is penalized.
+          // Cap each single frame at 1.45 nats so 1 brief aspiration/coarticulation frame (e.g. `t [h] v a`)
+          // survives, while >= 2 frames of a wrong phone or unrelated speech ("t [i e n x] a") is rejected.
+          let intraPen = 0;
           if (blank < -0.7) {
-            sum += blank + 0.7;
+            intraPen += -(blank + 0.7);
           }
           if (nb > blank) {
-            sum -= (nb - blank) * 0.8;
+            intraPen += (nb - blank) * 0.8;
+          }
+          if (intraPen > 0) {
+            sum -= Math.min(1.45, intraPen);
           }
         }
       }
@@ -300,22 +333,77 @@ export class StreamingRecitationTracker {
   }
 
   private runFrames(alpha: Lattice, scratch: Lattice, fromFrame: number, toFrame: number): Lattice {
+    const g = this.graph;
     const { sLo, sHi } = this.activeRange();
     let cur = alpha;
     let nxt = scratch;
     const midPen = this.params.garbagePenalty + (this.params.midGarbageExtra ?? 0);
     const useUniformGarb = midPen === this.params.garbagePenalty;
+    const curCursor = this.displayedCompleted;
+    const cursorJb = curCursor < g.numSyllables ? g.sylStart[curCursor] : -1;
+    const cursorJg = cursorJb >= 0 ? cursorJb + 1 : -1;
+
     for (let f = fromFrame; f < toFrame; f++) {
       const { arr, off } = this.store.view(f);
       const garb = garbageEmission(arr, off, this.params.garbagePenalty);
       const midGarb = useUniformGarb ? garb : garbageEmission(arr, off, midPen);
-      const mx = viterbiStep(this.graph, cur.alpha, nxt.alpha, arr, off, garb, sLo, sHi, this.arg, 0, midGarb);
+      const mx = viterbiStep(g, cur.alpha, nxt.alpha, arr, off, garb, sLo, sHi, this.arg, 0, midGarb);
       this.passTokens(cur, nxt, arr, off, sLo, sHi);
-      // normalize to keep numbers bounded
-      if (mx > NEG_INF / 2) {
-        const a = nxt.alpha;
-        for (let s = sLo; s < sHi; s++) if (a[s] > NEG_INF / 2) a[s] -= mx;
+
+      const a = nxt.alpha;
+      const goodArr = nxt.good;
+      const sylArr = g.syl;
+
+      // 1. Prune runaway unaccepted drift (`syl - good > MAX_UNCONFIRMED_SPAN`) so repeating a
+      //    stuck syllable or hearing off-script speech can NEVER march bestState 10-40 syllables
+      //    ahead into future lines and permanently deadlock the tracker.
+      let mxUnaccAhead = NEG_INF;
+      let mxAccAhead = NEG_INF;
+      for (let s = sLo; s < sHi; s++) {
+        let v = a[s];
+        if (v <= NEG_INF / 2) continue;
+        if (sylArr[s] - goodArr[s] > MAX_UNCONFIRMED_SPAN) {
+          a[s] = NEG_INF;
+          continue;
+        }
+        if (mx > NEG_INF / 2) {
+          v -= mx;
+          a[s] = v;
+        }
+        if (sylArr[s] > curCursor) {
+          if (goodArr[s] > curCursor) {
+            if (v > mxAccAhead) mxAccAhead = v;
+          } else if (v > mxUnaccAhead) {
+            mxUnaccAhead = v;
+          }
+        }
       }
+
+      // 2. Anti-deadlock live cursor floor: when `cursorJb` has already been reached and ONLY
+      //    unaccepted hypotheses (`good <= curCursor`) sit ahead of it, never let `JB_C`/`JG_C`
+      //    sink > 4.5 nats below them. Any clean retry of syllable C immediately overtakes stale
+      //    unaccepted mass at `JG_{C+1}` while Gate 1 (1.2) and silent-tail (2.7) stay untouched
+      //    and TV chatter is pulled BACKWARD toward C (never forward).
+      if (
+        cursorJb >= sLo &&
+        cursorJg < sHi &&
+        mxUnaccAhead > NEG_INF / 2 &&
+        mxUnaccAhead > mxAccAhead &&
+        (a[cursorJb] > NEG_INF / 2 || a[cursorJg] > NEG_INF / 2)
+      ) {
+        const floorAlpha = mxUnaccAhead - UNACCEPTED_CURSOR_FLOOR;
+        if (a[cursorJb] < floorAlpha) {
+          a[cursorJb] = floorAlpha;
+          goodArr[cursorJb] = Math.max(goodArr[cursorJb], curCursor);
+          nxt.run[cursorJb] = 0;
+        }
+        if (a[cursorJg] < floorAlpha) {
+          a[cursorJg] = floorAlpha;
+          goodArr[cursorJg] = Math.max(goodArr[cursorJg], curCursor);
+          nxt.run[cursorJg] = 0;
+        }
+      }
+
       const t = cur;
       cur = nxt;
       nxt = t;
@@ -390,6 +478,17 @@ export class StreamingRecitationTracker {
     }
   }
 
+  /** Checks whether all trailing frames in `[latest - count, latest)` are blank-dominated. */
+  private hasSilentTail(latest: number, count: number): boolean {
+    const start = latest - count;
+    if (start < this.store.firstFrame) return false;
+    for (let f = start; f < latest; f++) {
+      const { arr, off } = this.store.view(f);
+      if (arr[off] < -0.7) return false;
+    }
+    return true;
+  }
+
   private decide(lat: Lattice, latest: number): TrackerUpdate {
     const g = this.graph;
     const alpha = lat.alpha;
@@ -451,36 +550,70 @@ export class StreamingRecitationTracker {
           break;
         }
       }
-      // gate 2: never pass the best path's accepted prefix — except when the user already
-      // chanted >= 2 accepted syllables cleanly, stopped speaking (>= 200 ms silence), and Viterbi
-      // strongly confirms one final weak syllable (so a mumbled line-ending syllable completes
-      // the line and gets scored instead of stalling forever, while TV pauses never promote chatter).
+      // gate 2: never pass the best path's accepted prefix — except at clean silent pauses where
+      // Viterbi confirms a line-ending or final weak syllable (never leaving the practitioner
+      // trapped on the last syllable waiting for a line flip, while TV chatter still stays at 0).
       let allowed = lat.good[bestState];
-      const tailStart = Math.max(this.store.firstFrame, latest - 10);
+      const lineLenAtBest = bestCompleted <= g.numSyllables ? this.lineEndLen[bestCompleted] : 0;
+      const isLineBoundary = lineLenAtBest > 0;
+      const silentTail10 = this.hasSilentTail(latest, 10);
+
+      // If Gate 2 ALREADY accepted up to a line boundary and the user paused cleanly (>= 200 ms),
+      // accept a gentler Gate 1 margin (>= 0.5 nats) so an accepted final syllable never freezes.
+      if (isLineBoundary && allowed >= bestCompleted && decided < bestCompleted && silentTail10) {
+        const below = bestCompleted - kLo - 1 >= startI ? prefixMax[bestCompleted - kLo - 1] : NEG_INF;
+        if (best - below >= 0.5) {
+          decided = bestCompleted;
+        }
+      }
+
       const bestIsJunction = g.kind[bestState] === STATE_KIND_JB || g.kind[bestState] === STATE_KIND_JG;
       const cleanJunction = !bestIsJunction || lat.sum[bestState] >= -this.params.gapSpeechThreshold;
-      if (
-        decided > allowed &&
-        allowed >= 2 &&
-        cleanJunction &&
-        bestCompleted === allowed + 1 &&
-        latest - tailStart >= 10
-      ) {
-        let silentTail = true;
-        for (let f = tailStart; f < latest; f++) {
-          const { arr, off } = this.store.view(f);
-          if (arr[off] < -0.7) {
-            silentTail = false;
-            break;
-          }
-        }
+      const gap = bestCompleted - allowed;
+      if (decided > allowed && silentTail10 && gap >= 1 && gap <= 2) {
         const below = bestCompleted - kLo - 1 >= startI ? prefixMax[bestCompleted - kLo - 1] : NEG_INF;
-        if (silentTail && best - below >= this.params.advanceMarginNats + 1.5) {
+        const margin = best - below;
+        const finalAcceptedRun = lat.run[bestState] >= 1;
+        const softJunction =
+          cleanJunction ||
+          (isLineBoundary &&
+            allowed >= 2 &&
+            this.hasSilentTail(latest, 16) &&
+            (!bestIsJunction || lat.sum[bestState] >= -this.params.gapSpeechThreshold * 2));
+
+        // Subcase 1: Single final syllable held back only by post-gap run=-1 (`finalAcceptedRun`)
+        // or weak phone GOP at a clean silent pause (works for 1-syl `oṃ`, 2-syl `svā hā`, and longer lines).
+        const singleFinalEligible =
+          gap === 1 &&
+          softJunction &&
+          (allowed >= 2 ||
+            (isLineBoundary && lineLenAtBest <= 2 && allowed >= 1) ||
+            (isLineBoundary && lineLenAtBest === 1 && finalAcceptedRun));
+
+        // Subcase 2: Penultimate syllable was weak (`kṛ`) followed by a CLEANLY ACCEPTED line-end
+        // syllable (`tvā`, `finalAcceptedRun`), then user paused waiting for the line to flip.
+        const penultWeakLineEndEligible =
+          gap === 2 && isLineBoundary && allowed >= 2 && finalAcceptedRun && cleanJunction;
+
+        const requiredMargin =
+          singleFinalEligible && finalAcceptedRun && isLineBoundary && allowed >= 1
+            ? this.params.advanceMarginNats
+            : this.params.advanceMarginNats + 1.5;
+
+        if ((singleFinalEligible || penultWeakLineEndEligible) && margin >= requiredMargin) {
           allowed = bestCompleted;
           this.forcedAcceptedUpTo = Math.max(this.forcedAcceptedUpTo, allowed);
         }
       }
       decided = Math.max(this.displayedCompleted, Math.min(decided, allowed));
+
+      // Auto-advance over trailing/adjacent unpronounceable `emptyOk` syllables (punctuation leftovers)
+      // so an empty final token never stalls at zero Viterbi margin.
+      while (decided < g.numSyllables && g.emptyOk[decided] === 1 && decided > this.displayedCompleted) {
+        decided++;
+        this.forcedAcceptedUpTo = Math.max(this.forcedAcceptedUpTo, decided);
+      }
+
       fill = bestCompleted > decided ? 0.95 : stateSyllableFill(g, bestState);
     }
     if (decided > this.displayedCompleted) {

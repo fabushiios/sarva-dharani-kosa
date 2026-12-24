@@ -300,7 +300,7 @@ describe('Layer-2 Real-Time Multi-Origin Dynamic Router & Layer-1 Three-Carrier 
     expect(indexHtml).not.toContain('fonts.googleapis.com');
 
     const sw = fs.readFileSync(path.join(ROOT, 'public/sw.js'), 'utf8');
-    expect(sw).toContain("const SW_VERSION = 'v74'");
+    expect(sw).toContain("const SW_VERSION = 'v75'");
     expect(sw).toContain("headers.delete('content-encoding')");
     expect(sw).toContain("headers.delete('content-length')");
     expect(sw).toContain('X-Sarva-Edge-Origin');

@@ -362,6 +362,7 @@ export class PhoneticChantingEngine {
   private standard: PronunciationStandard;
   private sensitivity: FrontendNoiseSensitivity;
   private active = false;
+  private paused = false;
   private workerInFlight = false;
   private sessionGen = 0;
 
@@ -383,6 +384,7 @@ export class PhoneticChantingEngine {
     if (!PhoneticChantingEngine.isReady() || !worker) return false;
     const gen = nextSessionGen++;
     this.sessionGen = gen;
+    this.paused = false;
     this.workerInFlight = false;
     this.pendingPcm = [];
     this.pendingLen = 0;
@@ -406,18 +408,22 @@ export class PhoneticChantingEngine {
     chunkSink = (chunk, chunkGen) => {
       if (!this.active || !this.session) return;
       if (chunkGen !== undefined && chunkGen !== this.sessionGen) return;
+      if (this.paused) {
+        this.workerInFlight = false;
+        return;
+      }
       try {
         this.session.ingest(chunk);
       } finally {
         this.workerInFlight = false;
-        this.flushPendingPcm(320);
+        if (!this.paused) this.flushPendingPcm(320);
       }
     };
     ackSink = (ackGen) => {
       if (!this.active) return;
       if (ackGen !== undefined && ackGen !== this.sessionGen) return;
       this.workerInFlight = false;
-      this.flushPendingPcm(320);
+      if (!this.paused) this.flushPendingPcm(320);
     };
     runtimeErrorSink = (message, errGen) => {
       if (!this.active) return;
@@ -435,6 +441,16 @@ export class PhoneticChantingEngine {
 
   get currentTag(): string {
     return this.session?.currentTag ?? '';
+  }
+
+  setPaused(paused: boolean): void {
+    this.paused = paused;
+    if (paused) {
+      this.pendingPcm = [];
+      this.pendingLen = 0;
+    } else if (this.active) {
+      this.flushPendingPcm(320);
+    }
   }
 
   setStandard(standard: PronunciationStandard): void {
@@ -493,7 +509,7 @@ export class PhoneticChantingEngine {
    */
   private flushPendingPcm(minSamples: number, force = false): void {
     if (!this.active || !worker || this.pendingLen === 0) return;
-    if (!force && (this.workerInFlight || this.pendingLen < minSamples)) return;
+    if (!force && (this.paused || this.workerInFlight || this.pendingLen < minSamples)) return;
     const buf =
       this.pendingPcm.length === 1 &&
       this.pendingPcm[0].byteOffset === 0 &&
@@ -515,7 +531,7 @@ export class PhoneticChantingEngine {
 
   /** Feeds microphone PCM at the capture sample rate. */
   pushPcm(samples: Float32Array): void {
-    if (!this.active || !worker || !this.resampler) return;
+    if (!this.active || this.paused || !worker || !this.resampler) return;
     const pcm16 = this.resampler.process(samples);
     if (pcm16.length === 0) return;
     this.pendingPcm.push(pcm16);
@@ -545,6 +561,7 @@ export class PhoneticChantingEngine {
 
   dispose(): void {
     this.active = false;
+    this.paused = false;
     this.workerInFlight = false;
     chunkSink = null;
     ackSink = null;
