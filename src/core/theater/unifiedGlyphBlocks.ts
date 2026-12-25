@@ -153,6 +153,31 @@ export function resolveUnifiedLayerHierarchy(
   };
 }
 
+/**
+ * Returns true when Modern Phonetic (`phonetic`, 梵音拼读参考) should be wrapped
+ * in parentheses `(...)` so readers can distinguish it immediately from
+ * coexisting Classical Chinese (`classical`, 原典古汉字).
+ */
+export function shouldParenthesizePhoneticSub(params: {
+  primaryLayer: TheaterScriptLayerId | null;
+  bottomLayers: readonly TheaterScriptLayerId[];
+  classicalLayerActive?: boolean;
+}): boolean {
+  return (
+    params.primaryLayer === 'classical' ||
+    params.bottomLayers.includes('classical') ||
+    Boolean(params.classicalLayerActive)
+  );
+}
+
+export function isAlreadyParenthesized(text: string): boolean {
+  const trimmed = (text || '').trim();
+  return (
+    (trimmed.startsWith('(') && trimmed.endsWith(')')) ||
+    (trimmed.startsWith('（') && trimmed.endsWith('）'))
+  );
+}
+
 interface PositionedSpan {
   text: string;
   startPos: number;

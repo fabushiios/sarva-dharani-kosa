@@ -20,6 +20,8 @@ import {
 } from '../../core/theater/theaterInterlinear';
 import {
   buildUnifiedGlyphLineModel,
+  isAlreadyParenthesized,
+  shouldParenthesizePhoneticSub,
   type UnifiedGlyphAtom,
 } from '../../core/theater/unifiedGlyphBlocks';
 import { usePlaybackSyllable } from '../audio/usePlaybackSelector';
@@ -2530,6 +2532,10 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
           );
           const layersToRender =
             presentBottomLayers.length > 0 ? presentBottomLayers : [unifiedHierarchy.bottomLayers[0]];
+          const wrapPhoneticInParens = shouldParenthesizePhoneticSub({
+            primaryLayer: unifiedHierarchy.primaryLayer,
+            bottomLayers: unifiedHierarchy.bottomLayers,
+          });
           return (
             <div
               className={`theater-unified-sub-row is-sub-count-${layersToRender.length}`}
@@ -2539,16 +2545,23 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
                 const subText = atom.textByLayer[subLayer] || '';
                 const subTokKey = `${atom.key}-sub-${subLayer}`;
                 const isSubOrigin = isHoverOrigin(subTokKey);
+                const showPhoneticParens =
+                  subLayer === 'phonetic' &&
+                  wrapPhoneticInParens &&
+                  Boolean(subText.trim()) &&
+                  !isAlreadyParenthesized(subText);
+                const showDotSep = subIdx > 0 && !showPhoneticParens;
                 return (
                   <React.Fragment key={subLayer}>
-                    {subIdx > 0 && (
+                    {showDotSep && (
                       <span className="theater-unified-sub-sep" aria-hidden="true">
                         ·
                       </span>
                     )}
                     <div
-                      className={`theater-il-cell is-unified-sub is-${subLayer} theater-focal-${subLayer}`}
+                      className={`theater-il-cell is-unified-sub is-${subLayer} theater-focal-${subLayer} ${showPhoneticParens ? 'has-phonetic-parens' : ''}`}
                       data-layer={subLayer}
+                      data-phonetic-parens={showPhoneticParens ? 'true' : undefined}
                     >
                       <span className="theater-il-cell-inner">
                         <span
@@ -2576,7 +2589,19 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
                         >
                           {subText ? (
                             subLayer === 'phonetic' ? (
-                              <PhoneticText text={subText} />
+                              showPhoneticParens ? (
+                                <>
+                                  <span className="theater-unified-sub-paren is-open" aria-hidden="true">
+                                    (
+                                  </span>
+                                  <PhoneticText text={subText} />
+                                  <span className="theater-unified-sub-paren is-close" aria-hidden="true">
+                                    )
+                                  </span>
+                                </>
+                              ) : (
+                                <PhoneticText text={subText} />
+                              )
                             ) : (
                               subText
                             )

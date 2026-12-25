@@ -7,6 +7,10 @@ import {
   type TheaterScriptLayerId,
 } from '../../core/theater/theaterInterlinear';
 import {
+  isAlreadyParenthesized,
+  shouldParenthesizePhoneticSub,
+} from '../../core/theater/unifiedGlyphBlocks';
+import {
   formatRecitationCountdown,
   type RecitationBankTile,
 } from '../../core/recitation/recitationEngine';
@@ -60,13 +64,30 @@ function resolveUnifiedTileSpec(
 
 function formatUnifiedTileAriaText(
   tile: RecitationBankTile,
-  spec: UnifiedRecitationTileContent | null
+  spec: UnifiedRecitationTileContent | null,
+  card?: MultiColumnRecitationCard | null
 ): string {
   if (!spec) return tile.text;
   const parts = [spec.primaryText];
   if (spec.topIast) parts.push(spec.topIast);
+  const wrapPhoneticInParens = shouldParenthesizePhoneticSub({
+    primaryLayer: spec.primaryLayer,
+    bottomLayers: spec.bottomLayers.map((b) => b.layerId),
+    classicalLayerActive: Boolean(
+      card?.activeLayers.includes('classical') && (card.tokensByLayer.classical?.length ?? 0) > 0
+    ),
+  });
   for (const bl of spec.bottomLayers) {
-    if (bl.text) parts.push(bl.text);
+    if (!bl.text) continue;
+    if (
+      bl.layerId === 'phonetic' &&
+      wrapPhoneticInParens &&
+      !isAlreadyParenthesized(bl.text)
+    ) {
+      parts.push(`(${bl.text})`);
+    } else {
+      parts.push(bl.text);
+    }
   }
   return parts.join(' ');
 }
@@ -79,6 +100,13 @@ const UnifiedReciteTileFace: React.FC<{
   if (!spec) {
     return <span className="recite-unified-main">{tile.text}</span>;
   }
+  const wrapPhoneticInParens = shouldParenthesizePhoneticSub({
+    primaryLayer: spec.primaryLayer,
+    bottomLayers: spec.bottomLayers.map((b) => b.layerId),
+    classicalLayerActive: Boolean(
+      card?.activeLayers.includes('classical') && (card.tokensByLayer.classical?.length ?? 0) > 0
+    ),
+  });
   return (
     <span
       className={`recite-unified-tile-face is-primary-${spec.primaryLayer} is-subs-${spec.bottomLayers.length}`}
@@ -98,21 +126,42 @@ const UnifiedReciteTileFace: React.FC<{
       </span>
       {spec.bottomLayers.length > 0 && (
         <span className="recite-unified-bottom-stack">
-          {spec.bottomLayers.map((bl, blIdx) => (
-            <React.Fragment key={bl.layerId}>
-              {blIdx > 0 && (
-                <span className="recite-unified-sub-sep" aria-hidden="true">
-                  ·
+          {spec.bottomLayers.map((bl, blIdx) => {
+            const showPhoneticParens =
+              bl.layerId === 'phonetic' &&
+              wrapPhoneticInParens &&
+              Boolean(bl.text.trim()) &&
+              !isAlreadyParenthesized(bl.text);
+            const showDotSep = blIdx > 0 && !showPhoneticParens;
+            return (
+              <React.Fragment key={bl.layerId}>
+                {showDotSep && (
+                  <span className="recite-unified-sub-sep" aria-hidden="true">
+                    ·
+                  </span>
+                )}
+                <span
+                  className={`recite-unified-sub is-sub-${bl.layerId} ${getLayerGlyphClass(bl.layerId)} ${showPhoneticParens ? 'has-phonetic-parens' : ''}`}
+                  data-layer={bl.layerId}
+                  data-phonetic-parens={showPhoneticParens ? 'true' : undefined}
+                >
+                  {showPhoneticParens ? (
+                    <>
+                      <span className="recite-unified-sub-paren is-open" aria-hidden="true">
+                        (
+                      </span>
+                      {renderLayerGlyph(bl.text, bl.layerId)}
+                      <span className="recite-unified-sub-paren is-close" aria-hidden="true">
+                        )
+                      </span>
+                    </>
+                  ) : (
+                    renderLayerGlyph(bl.text, bl.layerId)
+                  )}
                 </span>
-              )}
-              <span
-                className={`recite-unified-sub is-sub-${bl.layerId} ${getLayerGlyphClass(bl.layerId)}`}
-                data-layer={bl.layerId}
-              >
-                {renderLayerGlyph(bl.text, bl.layerId)}
-              </span>
-            </React.Fragment>
-          ))}
+              </React.Fragment>
+            );
+          })}
         </span>
       )}
     </span>
@@ -314,7 +363,7 @@ export const RecitationFocalDropZones: React.FC<RecitationFocalDropZonesProps> =
                   ]
                     .filter(Boolean)
                     .join(' ')}
-                  aria-label={`第 ${slotIdx + 1} 格${placed ? `：已填入 ${formatUnifiedTileAriaText(placed, placedSpec)}` : '（空）'}`}
+                  aria-label={`第 ${slotIdx + 1} 格${placed ? `：已填入 ${formatUnifiedTileAriaText(placed, placedSpec, card)}` : '（空）'}`}
                 >
                   <span className="recite-mc-slot-num" aria-hidden="true">
                     {slotIdx + 1}
@@ -641,7 +690,7 @@ export const RecitationBottomTileBankZone: React.FC<RecitationBottomTileBankZone
                       });
                     }
                   }}
-                  aria-label={`候选字 ${formatUnifiedTileAriaText(tile, tileSpec)}${isPlaced ? '（已填入）' : ''}`}
+                  aria-label={`候选字 ${formatUnifiedTileAriaText(tile, tileSpec, card)}${isPlaced ? '（已填入）' : ''}`}
                 >
                   <UnifiedReciteTileFace tile={tile} card={card} />
                 </button>

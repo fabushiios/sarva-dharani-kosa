@@ -2206,6 +2206,24 @@
   flex-shrink: 0;
 }
 
+.recite-unified-sub-paren {
+  display: inline-block;
+  font-family: var(--font-zh-sans), system-ui, -apple-system, sans-serif;
+  font-weight: 400;
+  opacity: 0.72;
+  line-height: 1;
+  transform: translateY(-0.04em);
+  user-select: none;
+}
+
+.recite-unified-sub-paren.is-open {
+  margin-right: 0.02em;
+}
+
+.recite-unified-sub-paren.is-close {
+  margin-left: 0.02em;
+}
+
 .recite-unified-sub {
   display: inline-block;
   line-height: 1.18;
@@ -2226,6 +2244,10 @@
   font-size: clamp(0.72rem, 1.0vw, 0.94rem);
   font-weight: 500;
   opacity: 0.8;
+}
+
+.recite-unified-sub.is-sub-classical + .recite-unified-sub.is-sub-phonetic.has-phonetic-parens {
+  margin-left: 0.06em;
 }
 
 .recite-unified-sub.is-sub-devanagari {

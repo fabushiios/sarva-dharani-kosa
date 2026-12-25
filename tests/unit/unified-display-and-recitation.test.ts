@@ -9,6 +9,7 @@ import {
 import {
   buildUnifiedGlyphLineModel,
   resolveUnifiedLayerHierarchy,
+  shouldParenthesizePhoneticSub,
 } from '../../src/core/theater/unifiedGlyphBlocks';
 import { resolveTheaterVerseDisplay } from '../../src/core/theater/theaterFeed';
 import { TheaterLiveFocalVerse } from '../../src/components/theater/TheaterLiveFocalVerse';
@@ -435,5 +436,181 @@ describe('Unified Per-Syllable Display, Hover Meaning, Desktop Multi-Column Togg
     expect(chantingHtml).toContain('data-chant-atom-state="current"');
     expect(chantingHtml).toContain('data-chant-atom-state="pending"');
     expect(chantingHtml).toContain('is-chant-atom-current');
+    expect(chantingHtml).toContain('data-phonetic-parens="true"');
+  });
+
+  it('wraps modern phonetic reference in parentheses ONLY when classical Chinese coexists (Theater, Chanting, Ghost & Recitation)', () => {
+    // Helper truth table
+    expect(
+      shouldParenthesizePhoneticSub({
+        primaryLayer: 'siddham',
+        bottomLayers: ['classical', 'phonetic'],
+      })
+    ).toBe(true);
+    expect(
+      shouldParenthesizePhoneticSub({
+        primaryLayer: 'classical',
+        bottomLayers: ['phonetic'],
+      })
+    ).toBe(true);
+    expect(
+      shouldParenthesizePhoneticSub({
+        primaryLayer: 'siddham',
+        bottomLayers: ['phonetic'],
+      })
+    ).toBe(false);
+    expect(
+      shouldParenthesizePhoneticSub({
+        primaryLayer: 'siddham',
+        bottomLayers: ['phonetic', 'devanagari'],
+      })
+    ).toBe(false);
+
+    // Theater focal: Classical + Phonetic ON -> parenthesized phonetic, NO middot between them
+    const bothHtml = renderToStaticMarkup(
+      React.createElement(TheaterLiveFocalVerse, {
+        verse: sampleVerse,
+        display: sampleDisplay,
+        layers: {
+          showSiddham: true,
+          showIast: true,
+          showClassicalZh: true,
+          showModernPhoneticZh: true,
+          showDevanagari: false,
+          showMeaningZh: false,
+        },
+        isPlaying: false,
+        layoutMode: 'stacked',
+      })
+    );
+    expect(bothHtml).toContain('data-phonetic-parens="true"');
+    expect(bothHtml).toContain('theater-unified-sub-paren is-open');
+    expect(bothHtml).toContain('theater-unified-sub-paren is-close');
+    expect(bothHtml).not.toContain('theater-unified-sub-sep');
+
+    // Theater focal: Classical + Phonetic + Devanāgarī ON -> phonetic parenthesized AND dot before Devanāgarī
+    const allThreeHtml = renderToStaticMarkup(
+      React.createElement(TheaterLiveFocalVerse, {
+        verse: sampleVerse,
+        display: sampleDisplay,
+        layers: {
+          showSiddham: true,
+          showIast: true,
+          showClassicalZh: true,
+          showModernPhoneticZh: true,
+          showDevanagari: true,
+          showMeaningZh: false,
+        },
+        isPlaying: false,
+        layoutMode: 'stacked',
+      })
+    );
+    expect(allThreeHtml).toContain('data-phonetic-parens="true"');
+    expect(allThreeHtml).toContain('theater-unified-sub-sep');
+
+    // Theater focal: Classical OFF, Phonetic ON -> NO parentheses
+    const phoneticOnlyHtml = renderToStaticMarkup(
+      React.createElement(TheaterLiveFocalVerse, {
+        verse: sampleVerse,
+        display: sampleDisplay,
+        layers: {
+          showSiddham: true,
+          showIast: true,
+          showClassicalZh: false,
+          showModernPhoneticZh: true,
+          showDevanagari: false,
+          showMeaningZh: false,
+        },
+        isPlaying: false,
+        layoutMode: 'stacked',
+      })
+    );
+    expect(phoneticOnlyHtml).toContain('is-unified-sub is-phonetic');
+    expect(phoneticOnlyHtml).not.toContain('data-phonetic-parens="true"');
+    expect(phoneticOnlyHtml).not.toContain('theater-unified-sub-paren');
+
+    // Recitation composite tiles: Classical + Phonetic ON -> parens without middot; Classical OFF -> no parens
+    const stageWindow = buildRecitationStageWindow({
+      verses: sampleEntry.verses,
+      focusVerseIdx: 0,
+      focusSegmentIdx: 0,
+      layers: {
+        siddham: true,
+        iast: true,
+        classical: true,
+        phonetic: true,
+        devanagari: false,
+        meaning: false,
+      },
+      unitsPerLine: 6,
+      useOriginalVerses: false,
+    });
+    const seg = stageWindow.focalItem!.segment;
+    const noop = () => {};
+
+    const cardBoth = buildMultiColumnRecitationCard(
+      seg,
+      ['siddham', 'iast', 'classical', 'phonetic'],
+      0,
+      { layoutMode: 'unified' }
+    );
+    let stateBoth = createInitialMultiColumnRecitationState(3);
+    stateBoth = multiColumnRecitationReducer(stateBoth, { type: 'START_OR_RESUME' });
+    stateBoth = multiColumnRecitationReducer(stateBoth, {
+      type: 'TICK',
+      deltaMs: 3100,
+      card: cardBoth,
+      rng: () => 0.25,
+    });
+    const bankBothHtml = renderToStaticMarkup(
+      React.createElement(RecitationBottomTileBankZone, {
+        theme: 'dark',
+        isParallelDesktop: false,
+        expandedColumns: [],
+        activeLayers: ['siddham', 'iast', 'classical', 'phonetic'],
+        card: cardBoth,
+        session: stateBoth,
+        dragVisual: null,
+        startTilePointerDrag: noop,
+        dispatch: noop,
+      })
+    );
+    expect(bankBothHtml).toContain('data-phonetic-parens="true"');
+    expect(bankBothHtml).toContain('recite-unified-sub-paren is-open');
+    expect(bankBothHtml).toContain('recite-unified-sub-paren is-close');
+    expect(bankBothHtml).not.toContain('recite-unified-sub-sep');
+
+    const cardPhoneticOnly = buildMultiColumnRecitationCard(
+      seg,
+      ['siddham', 'iast', 'phonetic'],
+      0,
+      { layoutMode: 'unified' }
+    );
+    let statePhoneticOnly = createInitialMultiColumnRecitationState(3);
+    statePhoneticOnly = multiColumnRecitationReducer(statePhoneticOnly, {
+      type: 'START_OR_RESUME',
+    });
+    statePhoneticOnly = multiColumnRecitationReducer(statePhoneticOnly, {
+      type: 'TICK',
+      deltaMs: 3100,
+      card: cardPhoneticOnly,
+      rng: () => 0.25,
+    });
+    const bankPhoneticOnlyHtml = renderToStaticMarkup(
+      React.createElement(RecitationBottomTileBankZone, {
+        theme: 'dark',
+        isParallelDesktop: false,
+        expandedColumns: [],
+        activeLayers: ['siddham', 'iast', 'phonetic'],
+        card: cardPhoneticOnly,
+        session: statePhoneticOnly,
+        dragVisual: null,
+        startTilePointerDrag: noop,
+        dispatch: noop,
+      })
+    );
+    expect(bankPhoneticOnlyHtml).toContain('is-sub-phonetic');
+    expect(bankPhoneticOnlyHtml).not.toContain('data-phonetic-parens="true"');
+    expect(bankPhoneticOnlyHtml).not.toContain('recite-unified-sub-paren');
   });
 });

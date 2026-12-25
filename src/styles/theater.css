@@ -12998,7 +12998,7 @@
   white-space: nowrap;
 }
 
-/* Single Horizontal Row for Bottom Annotations (`古汉·拼读` — hugging snugly beneath Siddhaṃ!) */
+/* Single Horizontal Row for Bottom Annotations (`古汉(拼读)` — hugging snugly beneath Siddhaṃ!) */
 .theater-unified-sub-row,
 .theater-ghost-sub-row {
   position: relative;
@@ -13029,6 +13029,24 @@
   flex-shrink: 0;
 }
 
+.theater-unified-sub-paren {
+  display: inline-block;
+  font-family: var(--font-zh-sans), system-ui, -apple-system, sans-serif;
+  font-weight: 400;
+  opacity: 0.72;
+  line-height: 1;
+  transform: translateY(-0.04em);
+  user-select: none;
+}
+
+.theater-unified-sub-paren.is-open {
+  margin-right: 0.03em;
+}
+
+.theater-unified-sub-paren.is-close {
+  margin-left: 0.03em;
+}
+
 .theater-verse-focal.is-unified-stacked-focal .theater-il-cell.is-unified-sub {
   height: auto !important;
   min-height: 0;
@@ -13052,6 +13070,14 @@
   font-size: var(--uni-sub-phonetic-size) !important;
   font-weight: 500;
   opacity: 0.78;
+}
+
+.theater-verse-focal.is-unified-stacked-focal
+  .theater-il-cell.is-unified-sub.is-classical
+  + .theater-il-cell.is-unified-sub.is-phonetic.has-phonetic-parens,
+.theater-ghost-unified-sub.is-ghost-classical
+  + .theater-ghost-unified-sub.is-ghost-phonetic.has-phonetic-parens {
+  margin-left: 0.07em;
 }
 
 .theater-verse-focal.is-unified-stacked-focal .theater-il-cell.is-unified-sub.is-devanagari {

@@ -183,7 +183,11 @@ import {
   resolveParallelWindowLayerPresence,
   type TheaterScriptLayerId,
 } from '../../core/theater/theaterInterlinear';
-import { buildUnifiedGlyphLineModel } from '../../core/theater/unifiedGlyphBlocks';
+import {
+  buildUnifiedGlyphLineModel,
+  isAlreadyParenthesized,
+  shouldParenthesizePhoneticSub,
+} from '../../core/theater/unifiedGlyphBlocks';
 import { buildRainbowRailSlots } from '../../core/theater/theaterRainbowRail';
 import { PhoneticText } from '../common/PhoneticText';
 import { SiddhamAksharaRuby, SiddhamStringRuby } from '../common/SiddhamIastRubyText';
@@ -5897,6 +5901,10 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                                               presentGhostSubs.length > 0
                                                 ? presentGhostSubs
                                                 : [ghostBottomLayers[0]];
+                                            const wrapGhostPhoneticInParens = shouldParenthesizePhoneticSub({
+                                              primaryLayer: ghostPrimary,
+                                              bottomLayers: ghostBottomLayers,
+                                            });
                                             return (
                                               <span
                                                 className={`theater-ghost-sub-row is-sub-count-${ghostSubsToRender.length}`}
@@ -5904,9 +5912,15 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                                               >
                                                 {ghostSubsToRender.map((subLayer, subIdx) => {
                                                   const subText = atom.textByLayer[subLayer] || '';
+                                                  const showPhoneticParens =
+                                                    subLayer === 'phonetic' &&
+                                                    wrapGhostPhoneticInParens &&
+                                                    Boolean(subText.trim()) &&
+                                                    !isAlreadyParenthesized(subText);
+                                                  const showDotSep = subIdx > 0 && !showPhoneticParens;
                                                   return (
                                                     <React.Fragment key={subLayer}>
-                                                      {subIdx > 0 && (
+                                                      {showDotSep && (
                                                         <span
                                                           className="theater-unified-sub-sep"
                                                           aria-hidden="true"
@@ -5915,12 +5929,31 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                                                         </span>
                                                       )}
                                                       <span
-                                                        className={`theater-ghost-unified-sub is-ghost-${subLayer}`}
+                                                        className={`theater-ghost-unified-sub is-ghost-${subLayer} ${showPhoneticParens ? 'has-phonetic-parens' : ''}`}
                                                         data-layer={subLayer}
+                                                        data-phonetic-parens={showPhoneticParens ? 'true' : undefined}
                                                       >
                                                         {subText ? (
                                                           subLayer === 'phonetic' ? (
-                                                            <PhoneticText text={subText} />
+                                                            showPhoneticParens ? (
+                                                              <>
+                                                                <span
+                                                                  className="theater-unified-sub-paren is-open"
+                                                                  aria-hidden="true"
+                                                                >
+                                                                  (
+                                                                </span>
+                                                                <PhoneticText text={subText} />
+                                                                <span
+                                                                  className="theater-unified-sub-paren is-close"
+                                                                  aria-hidden="true"
+                                                                >
+                                                                  )
+                                                                </span>
+                                                              </>
+                                                            ) : (
+                                                              <PhoneticText text={subText} />
+                                                            )
                                                           ) : (
                                                             subText
                                                           )
