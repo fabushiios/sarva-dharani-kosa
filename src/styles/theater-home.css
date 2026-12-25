@@ -1067,21 +1067,50 @@
   padding: 2px;
 }
 
-.th-card-wheel-svg {
+.th-card-wheel-frame {
   width: 100%;
   height: 100%;
   border-radius: 999px;
   box-shadow: 0 6px 18px rgba(138, 18, 16, 0.34);
-  transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.25s ease;
+  transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.25s ease;
+  contain: layout style;
 }
 
-.theater-root[data-theme-mode='light'] .th-card-wheel-svg {
+.theater-root[data-theme-mode='light'] .th-card-wheel-frame {
   box-shadow: 0 5px 14px rgba(138, 22, 18, 0.22);
 }
 
-.th-home-card:hover .th-card-wheel-svg {
-  transform: scale(1.045) rotate(14deg);
+.th-home-card:hover .th-card-wheel-frame {
+  transform: scale(1.045);
   box-shadow: 0 10px 24px rgba(168, 24, 18, 0.44);
+}
+
+.th-card-wheel-svg {
+  width: 100%;
+  height: 100%;
+  border-radius: 999px;
+  transform-origin: center center;
+  will-change: transform;
+  animation: theater-card-wheel-spin 36s linear infinite;
+}
+
+.th-card-wheel-svg[data-wheel-in-view='false'] {
+  animation-play-state: paused;
+}
+
+@keyframes theater-card-wheel-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .th-card-wheel-svg {
+    animation: none !important;
+  }
 }
 
 .th-card-thumb {

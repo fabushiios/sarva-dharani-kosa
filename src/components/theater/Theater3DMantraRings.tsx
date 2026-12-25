@@ -24,6 +24,10 @@ import {
 } from '../../core/theater/mantraVisualContent';
 import { SIDDHAM_OM_BASE_PATH, SIDDHAM_OM_MARK_PATH } from '../common/BrandSealIcon';
 import { usePlaybackSyllable } from '../audio/usePlaybackSelector';
+import {
+  computeCenterSeedDrawPlacement,
+  measureSiddhamSeedOpticalBox,
+} from './MantraWheelSvg';
 
 // ==========================================================================
 // 1. Full-Content 3D Conical Mantra Pagoda (全本 3D 圆锥咒塔) Model & Engine
@@ -1502,48 +1506,54 @@ export function renderConicalPagodaFrame(
 
   // 4e. Crisp Siddhaṃ Seed Syllable (种子字) optically dead-centered inside the blazing jewel medallion
   if (model.centerBijaSiddham) {
-    let bijaFontPx = Math.max(20, Math.min(34, ringR * 1.44));
-    ctx.font = `700 ${bijaFontPx.toFixed(1)}px "Noto Sans Siddham", "Noto Serif SC", serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
+    const bijaFontFamily = '"Noto Sans Siddham", "Noto Serif SC", serif';
+    const bijaFontWeight = 700;
+    const defaultBijaPx = Math.max(20, Math.min(34, ringR * 1.44));
+    const maxInkRadius = ringR * 0.72;
+    const opticalBox = measureSiddhamSeedOpticalBox(
+      model.centerBijaSiddham,
+      bijaFontFamily,
+      bijaFontWeight,
+      ctx
+    );
 
-    let drawX = finialSx;
-    let drawY = finialSy + 0.6;
-    const m1 = ctx.measureText(model.centerBijaSiddham);
-    const hasBox =
-      typeof m1.actualBoundingBoxAscent === 'number' &&
-      typeof m1.actualBoundingBoxDescent === 'number' &&
-      m1.actualBoundingBoxAscent + m1.actualBoundingBoxDescent > 0;
-    if (hasBox) {
-      const boxH = m1.actualBoundingBoxAscent + m1.actualBoundingBoxDescent;
-      const boxW =
-        typeof m1.actualBoundingBoxLeft === 'number' &&
-        typeof m1.actualBoundingBoxRight === 'number' &&
-        m1.actualBoundingBoxLeft + m1.actualBoundingBoxRight > 0
-          ? m1.actualBoundingBoxLeft + m1.actualBoundingBoxRight
-          : m1.width;
-      const halfDiag = Math.hypot(boxW * 0.5, boxH * 0.5);
-      const maxInkRadius = ringR * 0.72;
-      if (halfDiag > maxInkRadius) {
-        bijaFontPx = Math.max(13, bijaFontPx * (maxInkRadius / halfDiag));
-        ctx.font = `700 ${bijaFontPx.toFixed(1)}px "Noto Sans Siddham", "Noto Serif SC", serif`;
+    if (opticalBox) {
+      const placement = computeCenterSeedDrawPlacement(opticalBox, {
+        defaultFontPx: defaultBijaPx,
+        maxRadius: maxInkRadius,
+        maxBoxWidth: maxInkRadius * 1.9,
+        maxBoxHeight: maxInkRadius * 1.9,
+        minFontPx: 13,
+      });
+      ctx.save();
+      ctx.translate(finialSx, finialSy);
+      ctx.scale(placement.scale, placement.scale);
+      ctx.font = `${bijaFontWeight} ${opticalBox.refFontPx}px ${bijaFontFamily}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'alphabetic';
+      if (themeMode === 'dark') {
+        ctx.fillStyle = 'rgba(138, 38, 12, 0.78)';
+        ctx.fillText(
+          model.centerBijaSiddham,
+          placement.offsetX + 0.6 / placement.scale,
+          placement.offsetY + 1.0 / placement.scale
+        );
       }
-      const m2 = ctx.measureText(model.centerBijaSiddham);
-      drawY = finialSy + (m2.actualBoundingBoxAscent - m2.actualBoundingBoxDescent) * 0.5;
-      if (
-        typeof m2.actualBoundingBoxLeft === 'number' &&
-        typeof m2.actualBoundingBoxRight === 'number'
-      ) {
-        drawX = finialSx + (m2.actualBoundingBoxLeft - m2.actualBoundingBoxRight) * 0.5;
+      ctx.fillStyle = themeMode === 'light' ? '#a41c1a' : '#fffdf0';
+      ctx.fillText(model.centerBijaSiddham, placement.offsetX, placement.offsetY);
+      ctx.restore();
+    } else {
+      ctx.font = `${bijaFontWeight} ${defaultBijaPx.toFixed(1)}px ${bijaFontFamily}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'alphabetic';
+      const fallbackY = finialSy + defaultBijaPx * 0.24;
+      if (themeMode === 'dark') {
+        ctx.fillStyle = 'rgba(138, 38, 12, 0.78)';
+        ctx.fillText(model.centerBijaSiddham, finialSx + 0.6, fallbackY + 1.0);
       }
+      ctx.fillStyle = themeMode === 'light' ? '#a41c1a' : '#fffdf0';
+      ctx.fillText(model.centerBijaSiddham, finialSx, fallbackY);
     }
-
-    if (themeMode === 'dark') {
-      ctx.fillStyle = 'rgba(138, 38, 12, 0.78)';
-      ctx.fillText(model.centerBijaSiddham, drawX + 0.6, drawY + 1.0);
-    }
-    ctx.fillStyle = themeMode === 'light' ? '#a41c1a' : '#fffdf0';
-    ctx.fillText(model.centerBijaSiddham, drawX, drawY);
   } else {
     const omPaths = getPagodaOmPaths();
     if (omPaths) {

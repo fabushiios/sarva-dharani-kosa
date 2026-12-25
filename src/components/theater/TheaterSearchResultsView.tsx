@@ -277,11 +277,13 @@ const TheaterSearchPortraitCard: React.FC<{
           {/* Center Artwork: Mantra Wheel for mantras, Gilded Sutra Plaque for CBETA scriptures */}
           <div className="th-search-visual-stage">
             {hit.entry ? (
-              <MantraWheelSvg
-                entry={hit.entry}
-                variant="card"
-                className="th-search-wheel-svg"
-              />
+              <div className="th-search-wheel-frame">
+                <MantraWheelSvg
+                  entry={hit.entry}
+                  variant="card"
+                  className="th-search-wheel-svg"
+                />
+              </div>
             ) : hit.canonItem ? (
               <CanonSutraVisualCover item={hit.canonItem} />
             ) : null}
@@ -407,11 +409,13 @@ const TheaterSearchSingleRowCard: React.FC<{
         >
           <div className="th-search-visual-stage">
             {hit.entry ? (
-              <MantraWheelSvg
-                entry={hit.entry}
-                variant="card"
-                className="th-search-wheel-svg"
-              />
+              <div className="th-search-wheel-frame">
+                <MantraWheelSvg
+                  entry={hit.entry}
+                  variant="card"
+                  className="th-search-wheel-svg"
+                />
+              </div>
             ) : hit.canonItem ? (
               <CanonSutraVisualCover item={hit.canonItem} />
             ) : null}

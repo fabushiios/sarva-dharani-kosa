@@ -498,7 +498,9 @@ const DiscoveryMantraCard: React.FC<{
         {/* Center Visual Stage: Tailored per database content type! */}
         {effectiveVisualKind === 'mantra' ? (
           <div className="th-card-wheel-stage">
-            <MantraWheelSvg entry={entry} variant="card" className="th-card-wheel-svg" />
+            <div className="th-card-wheel-frame">
+              <MantraWheelSvg entry={entry} variant="card" className="th-card-wheel-svg" />
+            </div>
           </div>
         ) : effectiveVisualKind === 'image-folio' ? (
           <div className="th-card-folio-stage">

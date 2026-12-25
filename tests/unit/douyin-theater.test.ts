@@ -58,6 +58,8 @@ import {
   TheaterStageMantraWheel,
   buildFullMantraWheelModel,
   buildMantraWheelData,
+  computeCenterSeedDrawPlacement,
+  measureSiddhamSeedOpticalBox,
   resolveAvailableMantraScripts,
   resolveEntryOriginalScriptMode,
 } from '../../src/components/theater/MantraWheelSvg';
@@ -3227,6 +3229,117 @@ describe('Douyin Immersive Mantra Theater', () => {
     recorder.record(1000, baseSnap);
     const resolved = recorder.resolveSnapshotAt(1000, 1000, new Float32Array(16000), 16000, false);
     expect(resolved?.mantraWheelCanvas).toBe(fakeWheelCanvas);
+  });
+
+  it('optically dead-centers asymmetric Siddham center seed syllables and automatically rotates preview card Mantra Wheels clockwise', () => {
+    // 1. Asymmetric Siddhaṃ syllable (high ascent above baseline, slight right overhang like hrīḥ / hūṃ)
+    const mockCtx = {
+      save: () => {},
+      restore: () => {},
+      font: '',
+      textAlign: 'center',
+      textBaseline: 'alphabetic',
+      measureText: () => ({
+        width: 44,
+        actualBoundingBoxLeft: 18,
+        actualBoundingBoxRight: 28,
+        actualBoundingBoxAscent: 58,
+        actualBoundingBoxDescent: 4,
+      }),
+    } as unknown as CanvasRenderingContext2D;
+
+    const asymBox = measureSiddhamSeedOpticalBox(
+      '𑖮𑖿𑖨𑖱𑖾',
+      '"Noto Sans Siddham", serif',
+      600,
+      mockCtx
+    );
+    expect(asymBox).not.toBeNull();
+    // inkLeft = -18, inkRight = +28 => centerX = +5; inkTop = -58, inkBottom = +4 => centerY = -27
+    expect(asymBox!.inkCenterX).toBeCloseTo(5, 4);
+    expect(asymBox!.inkCenterY).toBeCloseTo(-27, 4);
+
+    const normalPlacement = computeCenterSeedDrawPlacement(asymBox!, {
+      defaultFontPx: 50,
+      maxRadius: 31.5,
+      maxBoxWidth: 56,
+      maxBoxHeight: 58,
+    });
+    // Anchor offset exactly negates optical ink center so rendered glyph centers dead-on (200, 200)
+    expect(normalPlacement.offsetX + asymBox!.inkCenterX).toBeCloseTo(0, 6);
+    expect(normalPlacement.offsetY + asymBox!.inkCenterY).toBeCloseTo(0, 6);
+    expect(normalPlacement.drawnMaxRadius).toBeLessThanOrEqual(31.5 + 1e-6);
+    expect(normalPlacement.drawnWidth).toBeLessThanOrEqual(56 + 1e-6);
+    expect(normalPlacement.drawnHeight).toBeLessThanOrEqual(58 + 1e-6);
+
+    // 2. Oversized tall conjunct or 2-cluster seed (e.g. bhrūṃ / svāhā) scales down cleanly inside core halo
+    const wideBox = {
+      inkLeft: -56,
+      inkRight: 64,
+      inkTop: -62,
+      inkBottom: 24,
+      inkWidth: 120,
+      inkHeight: 86,
+      inkCenterX: 4,
+      inkCenterY: -19,
+      maxInkRadius: 72,
+      refFontPx: 64,
+    };
+    const fitted = computeCenterSeedDrawPlacement(wideBox, {
+      defaultFontPx: 50,
+      maxRadius: 31.5,
+      maxBoxWidth: 56,
+      maxBoxHeight: 58,
+    });
+    expect(fitted.scale).toBeLessThan(50 / 64);
+    expect(fitted.drawnMaxRadius).toBeLessThanOrEqual(31.5 + 1e-6);
+    expect(fitted.drawnWidth).toBeLessThanOrEqual(56 + 1e-6);
+    expect(fitted.drawnHeight).toBeLessThanOrEqual(58 + 1e-6);
+    expect(fitted.offsetX).toBeCloseTo(-4, 6);
+    expect(fitted.offsetY).toBeCloseTo(19, 6);
+
+    // 3. Discovery Home preview cards wrap MantraWheelSvg inside non-rotating .th-card-wheel-frame
+    const dbCounts = new Map<DatabaseGroupId, number>([['db1_fangshan', FIRST_SCREEN_CORPUS.length]]);
+    const homeHtml = renderToStaticMarkup(
+      React.createElement(DouyinMantraTheater, {
+        activeEntry: FIRST_SCREEN_CORPUS[0],
+        allEntries: FIRST_SCREEN_CORPUS,
+        canonCatalog: [],
+        dbCounts,
+        activeDatabaseId: 'db1_fangshan',
+        onSelectDatabaseId: () => {},
+        onSelectEntry: () => {},
+        bookmarkedIds: new Set<string>(),
+        onToggleBookmark: () => {},
+        scriptConfig: DEFAULT_SCRIPTS,
+        onScriptConfigChange: () => {},
+        playbackState: IDLE_PLAYBACK,
+        onStopPlayback: () => {},
+        onPlaySingleSyllable: () => {},
+        onRequestShare: () => {},
+        onSwitchToScriptorium: () => {},
+        onAskBuddhistAiFull: () => {},
+        theme: 'light',
+        onToggleTheme: () => {},
+        initialViewMode: 'home',
+      })
+    );
+    expect(homeHtml).toContain('th-card-wheel-frame');
+    expect(homeHtml).toContain('th-card-wheel-svg');
+
+    // 4. Both theater-home.css and theater.css rotate preview wheels clockwise with reduced-motion & offscreen pause
+    const homeCss = fs.readFileSync(path.join(ROOT, 'src/styles/theater-home.css'), 'utf8');
+    const theaterCss = fs.readFileSync(path.join(ROOT, 'src/styles/theater.css'), 'utf8');
+    for (const css of [homeCss, theaterCss]) {
+      expect(css).toContain('.th-card-wheel-frame');
+      expect(css).toContain('animation: theater-card-wheel-spin 36s linear infinite');
+      expect(css).toContain('@keyframes theater-card-wheel-spin');
+      expect(css).toContain('transform: rotate(360deg)');
+      expect(css).toContain(".th-card-wheel-svg[data-wheel-in-view='false']");
+      expect(css).toContain('@media (prefers-reduced-motion: reduce)');
+    }
+    expect(theaterCss).toContain('.th-search-wheel-frame');
+    expect(theaterCss).toContain(".th-search-wheel-svg[data-wheel-in-view='false']");
   });
 });
 
