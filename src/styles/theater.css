@@ -12744,58 +12744,113 @@
   }
 }
 
-/* Wide Desktop Default Unified Mode: Horizontal Centered Layer Strip + Expansive Multi-Line Stage */
+/* Wide Desktop Default Unified Mode: 100% Unobstructed Sacred Reading Canvas
+   + On-Demand Minimalist Floating Popover above Bottom-Right Dock */
 @media (min-width: 961px) {
-  .theater-stage-card.is-wide-desktop-unified .theater-layer-switches-rail:not(.is-parallel-top-row) {
+  .theater-stage-card.is-wide-desktop-unified .theater-layer-switches-rail:not(.is-parallel-top-row),
+  .theater-layer-switches-rail.is-minimal-popover:not(.is-parallel-top-row) {
     position: absolute;
-    top: 62px;
-    left: 50%;
-    right: auto;
-    bottom: auto;
-    transform: translateX(-50%);
-    z-index: 16;
-    display: inline-flex;
-    flex-direction: row;
-    align-items: center;
-    justify-content: center;
-    width: auto;
-    max-width: calc(100% - 148px);
-    padding: 5px 12px;
-    border-radius: 999px;
-    border: 1px solid var(--th-border, rgba(228, 186, 100, 0.22));
-    background: var(--th-glass, rgba(16, 20, 32, 0.72));
-    backdrop-filter: blur(14px);
-    -webkit-backdrop-filter: blur(14px);
-    box-shadow: 0 6px 24px rgba(0, 0, 0, 0.2);
-    gap: 6px;
+    top: auto;
+    left: auto;
+    right: 20px;
+    bottom: 62px;
+    z-index: 32;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    width: min(326px, calc(100% - 40px));
+    max-width: 340px;
+    padding: 14px 15px 15px;
+    border-radius: 18px;
+    border: 1px solid rgba(235, 220, 194, 0.18);
+    background: rgba(15, 19, 30, 0.94);
+    backdrop-filter: blur(22px);
+    -webkit-backdrop-filter: blur(22px);
+    box-shadow: 0 18px 48px rgba(0, 0, 0, 0.44), 0 0 0 0.5px rgba(255, 255, 255, 0.06) inset;
+    gap: 10px;
+    transform: translateY(10px) scale(0.97);
+    opacity: 0;
+    pointer-events: none;
+    transition:
+      opacity 0.18s ease,
+      transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   .theater-root[data-theme-mode='light']
     .theater-stage-card.is-wide-desktop-unified
-    .theater-layer-switches-rail:not(.is-parallel-top-row) {
-    background: rgba(255, 251, 244, 0.88);
-    border-color: rgba(164, 126, 72, 0.24);
-    box-shadow: 0 6px 20px rgba(72, 52, 24, 0.09);
+    .theater-layer-switches-rail:not(.is-parallel-top-row),
+  .theater-root[data-theme-mode='light']
+    .theater-layer-switches-rail.is-minimal-popover:not(.is-parallel-top-row) {
+    background: rgba(253, 250, 243, 0.96);
+    border-color: rgba(132, 102, 66, 0.22);
+    box-shadow: 0 16px 42px rgba(56, 38, 16, 0.15), 0 1px 0 rgba(255, 255, 255, 0.8) inset;
   }
 
   .theater-stage-card.is-wide-desktop-unified
-    .theater-layer-switches-rail:not(.is-parallel-top-row)
-    .theater-layer-sheet-grid {
+    .theater-layer-switches-rail:not(.is-parallel-top-row).is-mobile-sheet-open,
+  .theater-layer-switches-rail.is-minimal-popover:not(.is-parallel-top-row).is-mobile-sheet-open {
+    transform: translateY(0) scale(1);
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .theater-root.is-clean-screen
+    .theater-stage-card.is-wide-desktop-unified
+    .theater-layer-switches-rail:not(.is-parallel-top-row).is-mobile-sheet-open,
+  .theater-root.is-clean-screen
+    .theater-layer-switches-rail.is-minimal-popover:not(.is-parallel-top-row).is-mobile-sheet-open {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .theater-layer-switches-rail.is-minimal-popover:not(.is-parallel-top-row) .theater-layer-sheet-grabber {
+    display: none;
+  }
+
+  .theater-layer-switches-rail.is-minimal-popover:not(.is-parallel-top-row) .theater-layer-sheet-head {
     display: flex;
-    flex-direction: row;
     align-items: center;
-    justify-content: center;
-    flex-wrap: wrap;
-    gap: 7px 8px;
+    justify-content: space-between;
+    margin-bottom: 2px;
+    padding: 0 2px;
   }
 
-  .theater-stage-card.is-wide-desktop-unified
-    .theater-layer-switches-rail:not(.is-parallel-top-row)
-    .theater-switch-with-copy.is-mobile-rail-pair {
+  .theater-layer-switches-rail.is-minimal-popover:not(.is-parallel-top-row) .theater-layer-sheet-title {
     display: inline-flex;
     align-items: center;
-    gap: 3px;
-    width: auto;
+    gap: 6px;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    color: var(--th-ink);
+  }
+
+  .theater-layer-switches-rail.is-minimal-popover:not(.is-parallel-top-row) .theater-layer-sheet-badge {
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: rgba(228, 186, 100, 0.15);
+    color: var(--th-gold);
+    font-family: var(--font-mono);
+    font-size: 0.68rem;
+    font-weight: 700;
+  }
+
+  .theater-root[data-theme-mode='light']
+    .theater-layer-switches-rail.is-minimal-popover:not(.is-parallel-top-row)
+    .theater-layer-sheet-badge {
+    background: rgba(166, 43, 43, 0.09);
+    color: #a62b2b;
+  }
+
+  .theater-stage-card.is-wide-desktop-unified
+    .theater-layer-switches-rail:not(.is-parallel-top-row)
+    .theater-layer-sheet-grid,
+  .theater-layer-switches-rail.is-minimal-popover:not(.is-parallel-top-row)
+    .theater-layer-sheet-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 7px;
+    width: 100%;
   }
 
   .theater-stage-card.is-wide-desktop-unified .theater-stage-center-viewport {
@@ -12807,8 +12862,10 @@
     width: 100%;
   }
 
+  /* Generous unobstructed canvas directly below the slim top bar (zero floating switch bar overhead!) */
   .theater-stage-card.is-wide-desktop-unified .theater-lyrics-stage-pane .theater-lyrics-canvas {
-    padding: 100px 24px 12px 24px;
+    padding: 64px 24px 12px 24px;
+    gap: 0.36rem;
   }
 
   .theater-stage-card.is-wide-desktop-unified .theater-lyrics-stage-pane .theater-verse-ghost {
@@ -12835,6 +12892,8 @@
     flex: 0 0 auto;
     min-height: clamp(2.1rem, 4.4vh, 3.6rem);
     max-height: 24%;
+    overflow: hidden;
+    padding-top: 6px;
     justify-content: flex-end;
     gap: var(--uni-line-gap);
   }
@@ -12853,13 +12912,6 @@
 
   .theater-stage-card.is-wide-desktop-unified .theater-mv-ghost-zone {
     gap: var(--uni-line-gap);
-  }
-
-  .theater-root.is-clean-screen
-    .theater-stage-card.is-wide-desktop-unified
-    .theater-layer-switches-rail:not(.is-parallel-top-row) {
-    opacity: 0;
-    pointer-events: none;
   }
 
   .theater-root.has-drawer-open
@@ -13420,6 +13472,921 @@
     padding: 4px 10px;
   }
 }
+
+/* ==========================================================================
+   29. Minimalist Zen Chrome System ("藏而不隐，一触即达")
+       - Eliminates all floating switch bars over the sacred reading canvas.
+       - Replaces independent toggle-switch tracks with a balanced top-center
+         3-mode segmented capsule (`持诵 | 念诵 | 背诵`), ink-dot script tiles,
+         whisper-quiet editorial parallel headers, and unified dock triggers.
+   ========================================================================== */
+
+/* ---- 29.1 Top-Bar 3-Zone Symmetry & Quiet Glass Surfaces ---- */
+@media (min-width: 961px) {
+  .theater-fs-top-overlay {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+    gap: 12px;
+    padding: 13px 20px;
+  }
+
+  .theater-fs-top-left {
+    justify-self: start;
+    min-width: 0;
+  }
+
+  .theater-fs-top-center {
+    justify-self: center;
+    pointer-events: auto;
+  }
+
+  .theater-fs-top-right {
+    justify-self: end;
+  }
+
+  .theater-fs-search-pill {
+    width: min(264px, 26vw);
+    height: 36px;
+    background: rgba(16, 20, 32, 0.46);
+    border-color: rgba(235, 220, 194, 0.13);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    transition:
+      width 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+      background-color 0.18s ease,
+      border-color 0.18s ease,
+      box-shadow 0.18s ease;
+  }
+
+  .theater-fs-search-pill:hover,
+  .theater-fs-search-pill:focus-within {
+    background: rgba(18, 23, 36, 0.82);
+    border-color: rgba(235, 220, 194, 0.28);
+  }
+
+  .theater-fs-search-pill:focus-within {
+    width: min(308px, 31vw);
+    box-shadow: 0 4px 18px rgba(0, 0, 0, 0.24);
+  }
+
+  .theater-root[data-theme-mode='light'] .theater-fs-search-pill {
+    background: rgba(255, 252, 246, 0.56);
+    border-color: rgba(124, 96, 60, 0.15);
+  }
+
+  .theater-root[data-theme-mode='light'] .theater-fs-search-pill:hover,
+  .theater-root[data-theme-mode='light'] .theater-fs-search-pill:focus-within {
+    background: rgba(255, 253, 248, 0.92);
+    border-color: rgba(124, 96, 60, 0.3);
+    box-shadow: 0 4px 16px rgba(64, 44, 20, 0.08);
+  }
+
+  .theater-fs-close-btn,
+  .theater-fs-circle-btn {
+    width: 36px;
+    height: 36px;
+    background: rgba(16, 20, 32, 0.46);
+    border-color: rgba(235, 220, 194, 0.13);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+  }
+
+  .theater-fs-pill-btn {
+    height: 36px;
+    padding: 0 13px;
+    background: rgba(16, 20, 32, 0.46);
+    border-color: rgba(235, 220, 194, 0.13);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    font-weight: 600;
+  }
+
+  .theater-root[data-theme-mode='light'] .theater-fs-close-btn,
+  .theater-root[data-theme-mode='light'] .theater-fs-circle-btn,
+  .theater-root[data-theme-mode='light'] .theater-fs-pill-btn {
+    background: rgba(255, 252, 246, 0.58);
+    border-color: rgba(124, 96, 60, 0.15);
+  }
+
+  .theater-root[data-theme-mode='light'] .theater-fs-close-btn:hover,
+  .theater-root[data-theme-mode='light'] .theater-fs-circle-btn:hover,
+  .theater-root[data-theme-mode='light'] .theater-fs-pill-btn:hover {
+    background: rgba(255, 253, 248, 0.92);
+    border-color: rgba(124, 96, 60, 0.28);
+  }
+}
+
+/* ---- 29.2 Unified 3-Mode Segmented Capsule (`持诵 | 念诵 | 背诵`) ---- */
+.theater-fs-top-center {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: auto;
+}
+
+.theater-practice-segmented {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 36px;
+  padding: 3px;
+  border-radius: 999px;
+  border: 1px solid rgba(235, 220, 194, 0.14);
+  background: rgba(14, 18, 29, 0.56);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.22);
+}
+
+.theater-root[data-theme-mode='light'] .theater-practice-segmented {
+  border-color: rgba(128, 98, 62, 0.16);
+  background: rgba(236, 227, 212, 0.72);
+  box-shadow: 0 2px 10px rgba(64, 44, 20, 0.06), inset 0 1px 2px rgba(98, 74, 48, 0.06);
+}
+
+.theater-practice-segmented .theater-mode-seg-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  color: var(--th-ink-sub);
+  font-family: var(--font-zh-sans);
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  line-height: 1;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color 0.18s cubic-bezier(0.22, 1, 0.36, 1),
+    color 0.18s ease,
+    box-shadow 0.18s ease;
+}
+
+.theater-practice-segmented .theater-mode-seg-btn:hover {
+  color: var(--th-ink);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.theater-root[data-theme-mode='light'] .theater-practice-segmented .theater-mode-seg-btn:hover {
+  color: #1e1712;
+  background: rgba(255, 253, 248, 0.5);
+}
+
+.theater-practice-segmented .theater-mode-seg-icon {
+  opacity: 0.74;
+  flex-shrink: 0;
+  transition: opacity 0.16s ease;
+}
+
+.theater-practice-segmented .theater-mode-seg-btn.is-on .theater-mode-seg-icon {
+  opacity: 1;
+}
+
+/* Active Segment: 持诵 */
+.theater-practice-segmented .theater-mode-seg-btn.is-listen.is-on {
+  background: rgba(246, 240, 228, 0.15);
+  color: #faf4e8;
+  font-weight: 700;
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.28), inset 0 0.5px 0 rgba(255, 255, 255, 0.16);
+}
+
+.theater-root[data-theme-mode='light']
+  .theater-practice-segmented
+  .theater-mode-seg-btn.is-listen.is-on {
+  background: rgba(255, 253, 248, 0.96);
+  color: #241a12;
+  font-weight: 700;
+  box-shadow: 0 1px 5px rgba(56, 38, 16, 0.12), 0 0 0 0.5px rgba(128, 98, 62, 0.14);
+}
+
+/* Active Segment: 念诵 */
+.theater-practice-segmented .theater-mode-seg-btn.is-chant.is-on {
+  background: rgba(229, 157, 44, 0.24);
+  color: #fde68a;
+  font-weight: 700;
+  box-shadow: 0 1px 8px rgba(229, 157, 44, 0.2), inset 0 0 0 1px rgba(243, 201, 107, 0.34);
+}
+
+.theater-root[data-theme-mode='light']
+  .theater-practice-segmented
+  .theater-mode-seg-btn.is-chant.is-on {
+  background: rgba(255, 252, 247, 0.98);
+  color: #a6251c;
+  font-weight: 700;
+  box-shadow: 0 1px 6px rgba(166, 37, 28, 0.15), 0 0 0 1px rgba(184, 41, 37, 0.2);
+}
+
+/* Active Segment: 背诵 */
+.theater-practice-segmented .theater-mode-seg-btn.is-recite.is-on {
+  background: rgba(16, 185, 129, 0.22);
+  color: #a7f3d0;
+  font-weight: 700;
+  box-shadow: 0 1px 8px rgba(16, 185, 129, 0.18), inset 0 0 0 1px rgba(110, 231, 183, 0.32);
+}
+
+.theater-root[data-theme-mode='light']
+  .theater-practice-segmented
+  .theater-mode-seg-btn.is-recite.is-on {
+  background: rgba(255, 253, 249, 0.98);
+  color: #166b4a;
+  font-weight: 700;
+  box-shadow: 0 1px 6px rgba(22, 107, 74, 0.14), 0 0 0 1px rgba(22, 121, 83, 0.22);
+}
+
+/* ---- 29.3 Home Topbar Unified Practice Capsule (No Fake Switch Tracks!) ---- */
+.theater-home-practice-group {
+  display: inline-flex;
+  align-items: center;
+  height: 36px;
+  padding: 3px;
+  border-radius: 999px;
+  border: 1px solid var(--th-border-strong);
+  background: var(--th-glass);
+  gap: 2px;
+}
+
+.theater-home-practice-group .theater-home-practice-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  color: var(--th-ink-sub);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.theater-home-practice-group .theater-home-practice-btn:hover {
+  background: var(--th-btn-hover);
+  color: var(--th-ink);
+}
+
+.theater-home-practice-sep {
+  width: 1px;
+  height: 14px;
+  background: var(--th-border-strong);
+  opacity: 0.65;
+  flex-shrink: 0;
+}
+
+/* ---- 29.4 Quiet Ghost Idle Whisper (Never Obscures Sacred Calligraphy) ---- */
+.theater-live-halo.is-idle:not(.is-unlock-hint):not(.is-error-hint):not(.is-recite-whisper) {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  padding: 2px 10px;
+  font-size: 0.72rem;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  color: var(--th-ink-muted);
+  opacity: 0.78;
+}
+
+.theater-live-halo.is-recite-whisper {
+  background: rgba(16, 20, 32, 0.54);
+  border-color: rgba(228, 186, 100, 0.24);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  font-size: 0.74rem;
+}
+
+.theater-root[data-theme-mode='light'] .theater-live-halo.is-recite-whisper {
+  background: rgba(255, 252, 246, 0.76);
+  border-color: rgba(157, 115, 48, 0.2);
+}
+
+/* ---- 29.5 Minimalist Ink-Dot Script Layer Tiles (Zero Toggle-Switch Tracks!) ---- */
+.theater-layer-ink-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  border: 1.5px solid var(--layer-accent, var(--th-gold));
+  background: transparent;
+  flex-shrink: 0;
+  transition:
+    background-color 0.16s ease,
+    box-shadow 0.16s ease,
+    transform 0.16s ease,
+    opacity 0.16s ease;
+}
+
+.theater-layer-edge-toggle.is-on .theater-layer-ink-dot {
+  background: var(--layer-accent, var(--th-gold));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--layer-accent, var(--th-gold)) 22%, transparent);
+}
+
+.theater-layer-edge-toggle.is-off .theater-layer-ink-dot {
+  opacity: 0.55;
+}
+
+/* Layer Card Tiles inside the Minimalist Popover (Desktop & Mobile unified!) */
+.theater-layer-switches-rail.is-minimal-popover .theater-switch-with-copy.is-mobile-rail-pair {
+  --layer-accent: var(--th-gold);
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 5px 3px 10px;
+  border-radius: 12px;
+  border: 1px solid rgba(235, 220, 194, 0.11);
+  background: rgba(255, 255, 255, 0.04);
+  box-sizing: border-box;
+  transition:
+    background-color 0.16s ease,
+    border-color 0.16s ease,
+    opacity 0.16s ease;
+}
+
+.theater-layer-switches-rail.is-minimal-popover .theater-switch-with-copy.is-layer-siddham {
+  --layer-accent: var(--th-siddham);
+}
+.theater-layer-switches-rail.is-minimal-popover .theater-switch-with-copy.is-layer-phonetic {
+  --layer-accent: var(--th-phonetic);
+}
+.theater-layer-switches-rail.is-minimal-popover .theater-switch-with-copy.is-layer-iast {
+  --layer-accent: var(--th-iast);
+}
+.theater-layer-switches-rail.is-minimal-popover .theater-switch-with-copy.is-layer-classical,
+.theater-layer-switches-rail.is-minimal-popover .theater-switch-with-copy.is-layer-devanagari {
+  --layer-accent: var(--th-gold);
+}
+.theater-layer-switches-rail.is-minimal-popover .theater-switch-with-copy.is-layer-meaning {
+  --layer-accent: var(--th-accent);
+}
+
+.theater-layer-switches-rail.is-minimal-popover .theater-switch-with-copy.is-mobile-rail-pair.is-on {
+  border-color: color-mix(in srgb, var(--layer-accent) 42%, transparent);
+  background: color-mix(in srgb, var(--layer-accent) 12%, rgba(255, 255, 255, 0.03));
+}
+
+.theater-layer-switches-rail.is-minimal-popover .theater-switch-with-copy.is-mobile-rail-pair.is-off {
+  opacity: 0.72;
+}
+
+.theater-layer-switches-rail.is-minimal-popover .theater-switch-with-copy.is-mobile-rail-pair:hover {
+  opacity: 1;
+  border-color: color-mix(in srgb, var(--layer-accent) 52%, transparent);
+}
+
+.theater-root[data-theme-mode='light']
+  .theater-layer-switches-rail.is-minimal-popover
+  .theater-switch-with-copy.is-mobile-rail-pair {
+  border-color: rgba(124, 96, 60, 0.14);
+  background: rgba(124, 96, 60, 0.045);
+}
+
+.theater-root[data-theme-mode='light']
+  .theater-layer-switches-rail.is-minimal-popover
+  .theater-switch-with-copy.is-mobile-rail-pair.is-on {
+  border-color: color-mix(in srgb, var(--layer-accent) 36%, transparent);
+  background: color-mix(in srgb, var(--layer-accent) 9%, rgba(255, 253, 248, 0.85));
+}
+
+.theater-layer-switches-rail.is-minimal-popover .theater-layer-edge-toggle:not(.is-layer-parallel-mode) {
+  flex: 1 1 auto;
+  height: 34px;
+  padding: 0 4px 0 0;
+  gap: 8px;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  justify-content: flex-start;
+  font-size: 0.8rem;
+  font-weight: 600;
+  opacity: 1;
+}
+
+.theater-layer-switches-rail.is-minimal-popover .theater-layer-edge-toggle.is-on:not(.is-layer-parallel-mode) {
+  color: var(--th-ink);
+  font-weight: 700;
+}
+
+.theater-layer-switches-rail.is-minimal-popover .theater-layer-edge-toggle.is-off:not(.is-layer-parallel-mode) {
+  color: var(--th-ink-sub);
+  border: none;
+  opacity: 0.9;
+}
+
+.theater-layer-switches-rail.is-minimal-popover .theater-layer-edge-toggle:hover:not(.is-layer-parallel-mode) {
+  background: transparent;
+}
+
+.theater-layer-switches-rail.is-minimal-popover .theater-layer-copy-btn.is-mobile-icon-only {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  border: none;
+  background: transparent;
+  color: var(--th-ink-muted);
+  opacity: 0.54;
+  flex-shrink: 0;
+  transition: opacity 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+}
+
+.theater-layer-switches-rail.is-minimal-popover
+  .theater-switch-with-copy:hover
+  .theater-layer-copy-btn.is-mobile-icon-only,
+.theater-layer-switches-rail.is-minimal-popover
+  .theater-layer-copy-btn.is-mobile-icon-only:focus-visible,
+.theater-layer-switches-rail.is-minimal-popover
+  .theater-layer-copy-btn.is-mobile-icon-only.is-copied {
+  opacity: 1;
+}
+
+.theater-layer-switches-rail.is-minimal-popover .theater-layer-copy-btn.is-mobile-icon-only:hover {
+  background: var(--th-btn-bg);
+  color: var(--th-ink);
+}
+
+/* Layout Segmented Row inside Desktop Popover (`排版视图: 合一标注 | 多列`) */
+.theater-layer-switches-rail.is-minimal-popover .theater-layer-parallel-slot {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  margin-top: 2px;
+}
+
+.theater-layer-switches-rail.is-minimal-popover .theater-layer-layout-divider {
+  width: 100%;
+  height: 1px;
+  opacity: 0.45;
+}
+
+.theater-layer-layout-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 2px;
+}
+
+.theater-layer-layout-heading {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--th-ink-sub);
+}
+
+.theater-layer-switches-rail.is-minimal-popover .theater-layer-edge-toggle.is-layer-parallel-mode {
+  height: 30px;
+  padding: 2px;
+  gap: 2px;
+  border-radius: 999px;
+  border: 1px solid rgba(235, 220, 194, 0.16);
+  background: rgba(255, 255, 255, 0.05);
+  opacity: 1;
+}
+
+.theater-root[data-theme-mode='light']
+  .theater-layer-switches-rail.is-minimal-popover
+  .theater-layer-edge-toggle.is-layer-parallel-mode {
+  border-color: rgba(124, 96, 60, 0.18);
+  background: rgba(124, 96, 60, 0.07);
+}
+
+.theater-layout-seg-opt {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--th-ink-sub);
+  transition: background-color 0.16s ease, color 0.16s ease;
+}
+
+.theater-layout-seg-opt.is-active {
+  background: rgba(246, 240, 228, 0.18);
+  color: var(--th-ink);
+  font-weight: 700;
+}
+
+.theater-root[data-theme-mode='light'] .theater-layout-seg-opt.is-active {
+  background: #fffdf8;
+  color: #241a12;
+  box-shadow: 0 1px 3px rgba(56, 38, 16, 0.14);
+}
+
+/* ---- 29.6 Minimalist Parallel Desktop Editorial Headers (Zero Toggle Tracks!) ---- */
+.theater-parallel-header-shell {
+  padding-top: 56px;
+}
+
+.theater-parallel-whisper-slot {
+  height: 28px;
+}
+
+.theater-layer-switches-rail.is-parallel-top-row {
+  gap: 4px;
+  padding: 2px 0 9px;
+}
+
+.theater-layer-switches-rail.is-parallel-top-row .theater-layer-edge-toggle.is-parallel-header-toggle {
+  height: 26px;
+  padding: 0 9px;
+  gap: 6px;
+  border-radius: 999px;
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--th-ink-sub);
+}
+
+.theater-layer-switches-rail.is-parallel-top-row .theater-layer-edge-toggle.is-parallel-header-toggle:hover {
+  background: var(--th-btn-bg);
+  color: var(--th-ink);
+  border-color: transparent;
+}
+
+.theater-layer-switches-rail.is-parallel-top-row .theater-layer-copy-btn.is-header-copy,
+.theater-layer-switches-rail.is-parallel-top-row .theater-layer-copy-btn.is-tray-copy {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 7px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--th-ink-muted);
+  opacity: 0.34;
+  transition: opacity 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+}
+
+.theater-parallel-switch-cell:hover .theater-layer-copy-btn,
+.theater-switch-with-copy.is-tray-pair:hover .theater-layer-copy-btn,
+.theater-layer-switches-rail.is-parallel-top-row .theater-layer-copy-btn.is-copied {
+  opacity: 1;
+}
+
+.theater-layer-switches-rail.is-parallel-top-row .theater-layer-copy-btn:hover:not(:disabled) {
+  background: var(--th-btn-bg);
+  color: var(--th-ink);
+}
+
+.theater-parallel-off-tray {
+  gap: 6px;
+}
+
+.theater-layer-switches-rail.is-parallel-top-row .theater-layer-edge-toggle.is-parallel-tray-toggle {
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border-style: solid;
+  border-color: rgba(235, 220, 194, 0.12);
+  background: rgba(255, 255, 255, 0.04);
+  font-size: 0.69rem;
+  font-weight: 600;
+  opacity: 0.68;
+}
+
+.theater-root[data-theme-mode='light']
+  .theater-layer-switches-rail.is-parallel-top-row
+  .theater-layer-edge-toggle.is-parallel-tray-toggle {
+  border-color: rgba(124, 96, 60, 0.15);
+  background: rgba(124, 96, 60, 0.05);
+}
+
+.theater-layer-switches-rail.is-parallel-top-row .theater-layer-edge-toggle.is-parallel-tray-toggle:hover {
+  opacity: 1;
+  border-color: var(--th-border-strong);
+}
+
+/* ---- 29.7 Unified Switch-Free Bottom Cinema Dock (Desktop & Mobile) ---- */
+.theater-cinema-dock {
+  z-index: 22;
+}
+
+.theater-cinema-dock.has-mode-settings-open {
+  z-index: 126;
+}
+
+.theater-dock-layers-btn.is-always-visible {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--th-ink-sub);
+  font-size: 0.76rem;
+  font-weight: 600;
+  line-height: 1;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+
+.theater-dock-layers-btn.is-always-visible:hover {
+  background: var(--th-btn-bg);
+  color: var(--th-ink);
+}
+
+.theater-dock-layers-btn.is-always-visible.is-open {
+  border-color: rgba(228, 186, 100, 0.36);
+  background: rgba(228, 186, 100, 0.14);
+  color: var(--th-gold);
+}
+
+.theater-root[data-theme-mode='light'] .theater-dock-layers-btn.is-always-visible.is-open {
+  border-color: rgba(166, 43, 43, 0.28);
+  background: rgba(166, 43, 43, 0.09);
+  color: #a62b2b;
+}
+
+.theater-dock-layers-btn.is-always-visible .theater-dock-layers-count {
+  font-style: normal;
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  line-height: 1.2;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: rgba(228, 186, 100, 0.18);
+  color: var(--th-gold);
+}
+
+.theater-root[data-theme-mode='light']
+  .theater-dock-layers-btn.is-always-visible
+  .theater-dock-layers-count {
+  background: rgba(166, 43, 43, 0.1);
+  color: #a62b2b;
+}
+
+.theater-dock-unified-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 600;
+}
+
+.theater-dock-divider {
+  width: 1px;
+  height: 14px;
+  background: var(--th-border-strong);
+  opacity: 0.55;
+  margin-inline: 2px;
+  flex-shrink: 0;
+}
+
+.theater-dock-bar .theater-dock-right {
+  gap: 4px;
+}
+
+.theater-dock-bar .theater-dock-text-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+}
+
+.theater-dock-bar .theater-dock-switch {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--th-ink-sub);
+  font-size: 0.76rem;
+  font-weight: 600;
+  transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+}
+
+.theater-dock-bar .theater-dock-switch:hover {
+  background: var(--th-btn-bg);
+  color: var(--th-ink);
+}
+
+.theater-dock-bar .theater-dock-switch.is-on {
+  border-color: rgba(228, 186, 100, 0.3);
+  background: rgba(228, 186, 100, 0.13);
+  color: var(--th-gold);
+}
+
+.theater-root[data-theme-mode='light'] .theater-dock-bar .theater-dock-switch.is-on {
+  border-color: rgba(166, 43, 43, 0.24);
+  background: rgba(166, 43, 43, 0.08);
+  color: #a62b2b;
+}
+
+/* ---- 29.8 Shared Progressive-Disclosure Mode Settings Popover (Chanting & Recitation) ---- */
+.theater-mode-settings-popover {
+  position: absolute;
+  right: 20px;
+  bottom: 58px;
+  z-index: 128;
+  width: min(326px, calc(100vw - 40px));
+  padding: 14px 16px 16px;
+  border-radius: 18px;
+  border: 1px solid rgba(235, 220, 194, 0.18);
+  background: rgba(15, 19, 30, 0.96);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.45), 0 0 0 0.5px rgba(255, 255, 255, 0.06) inset;
+  color: var(--th-ink, #f6f0e4);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  opacity: 0;
+  transform: translateY(10px) scale(0.97);
+  pointer-events: none;
+  transition:
+    opacity 0.18s ease,
+    transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.theater-mode-settings-popover[data-theme-mode='light'] {
+  background: rgba(253, 250, 243, 0.98);
+  border-color: rgba(132, 102, 66, 0.22);
+  box-shadow: 0 16px 42px rgba(56, 38, 16, 0.16), 0 1px 0 rgba(255, 255, 255, 0.8) inset;
+  color: #1e1712;
+}
+
+.theater-mode-settings-popover.is-open {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  pointer-events: auto;
+}
+
+.theater-mode-popover-head-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.theater-mode-popover-section {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.theater-mode-popover-section.is-inline-row {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 2px;
+}
+
+.theater-mode-popover-footnote {
+  margin: 0;
+  font-size: 0.7rem;
+  line-height: 1.45;
+  color: var(--th-ink-muted);
+}
+
+/* ---- 29.9 Mobile Responsive Refinements for Minimalist Chrome (<= 960px) ---- */
+@media (max-width: 960px) {
+  .theater-desktop-topbar.is-home-topbar .theater-home-practice-group {
+    display: none;
+  }
+
+  .theater-fs-top-overlay {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 5px;
+  }
+
+  .theater-practice-segmented {
+    height: 32px;
+    padding: 2px;
+    gap: 1px;
+  }
+
+  .theater-practice-segmented .theater-mode-seg-btn {
+    height: 28px;
+    padding: 0 9px;
+    gap: 3px;
+    font-size: 0.72rem;
+    letter-spacing: 0.01em;
+  }
+
+  .theater-dock-divider {
+    display: none;
+  }
+
+  /* Crisp zero-collision 390px/360px normal-mode single-row bottom dock */
+  .theater-dock-bar:not(.is-chant-dock-bar):not(.is-recite-dock-bar) {
+    padding: 0 6px;
+    gap: 3px;
+  }
+
+  .theater-dock-bar:not(.is-chant-dock-bar):not(.is-recite-dock-bar) .theater-dock-left {
+    gap: 1px;
+    flex: 0 0 auto;
+  }
+
+  .theater-dock-bar:not(.is-chant-dock-bar):not(.is-recite-dock-bar) #theater-dock-play-btn {
+    width: 30px;
+    height: 30px;
+  }
+
+  .theater-dock-bar:not(.is-chant-dock-bar):not(.is-recite-dock-bar) .theater-dock-step-btn {
+    width: 20px;
+    height: 30px;
+  }
+
+  .theater-dock-bar:not(.is-chant-dock-bar):not(.is-recite-dock-bar) .theater-dock-time {
+    font-size: 0.7rem;
+    padding: 0 1px;
+  }
+
+  .theater-dock-bar:not(.is-chant-dock-bar):not(.is-recite-dock-bar) .theater-dock-right {
+    gap: 4px;
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+
+  .theater-dock-bar .theater-dock-text-btn,
+  .theater-dock-bar .theater-dock-switch,
+  .theater-dock-bar .theater-dock-layers-btn.is-always-visible {
+    height: 30px;
+    padding: 0 7px;
+    gap: 3px;
+    font-size: 0.7rem;
+  }
+
+  .theater-dock-bar .theater-dock-acoustic-btn svg,
+  .theater-dock-bar #theater-dock-cleanscreen svg {
+    display: none;
+  }
+
+  .theater-mode-settings-popover {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    top: auto;
+    width: 100%;
+    max-width: 100%;
+    z-index: 128;
+    border-radius: 20px 20px 0 0;
+    border-left: none;
+    border-right: none;
+    border-bottom: none;
+    padding: 8px 16px calc(20px + env(safe-area-inset-bottom, 0px));
+    transform: translateY(112%);
+    box-shadow: 0 -14px 40px rgba(0, 0, 0, 0.52);
+  }
+
+  .theater-mode-settings-popover[data-theme-mode='light'] {
+    box-shadow: 0 -10px 32px rgba(48, 32, 16, 0.16);
+  }
+
+  .theater-mode-settings-popover.is-open {
+    transform: translateY(0);
+  }
+
+  .theater-mode-settings-popover .theater-layer-sheet-grabber {
+    display: block;
+  }
+}
+
+@media (max-width: 440px) {
+  .theater-practice-segmented .theater-mode-seg-icon {
+    display: none;
+  }
+
+  .theater-practice-segmented .theater-mode-seg-btn {
+    padding: 0 8px;
+    font-size: 0.71rem;
+  }
+}
+
 
 
 

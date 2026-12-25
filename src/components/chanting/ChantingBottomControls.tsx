@@ -3,6 +3,8 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  Layers,
+  LayoutGrid,
   Loader2,
   Maximize2,
   Mic,
@@ -11,7 +13,9 @@ import {
   Play,
   RefreshCw,
   RotateCcw,
+  SlidersHorizontal,
   Volume2,
+  X,
 } from 'lucide-react';
 import {
   CHANTING_COLOR_PALETTES,
@@ -51,10 +55,25 @@ export interface ChantingBottomControlsProps {
   onAuditionVerse?: () => void;
   isBrowserFullscreen: boolean;
   onToggleBrowserFullscreen: () => void;
+  /** Unified script layers trigger (opens the shared 文字与排版 popover/sheet) */
+  showLayersButton?: boolean;
+  activeLayersCount?: number;
+  layersOpen?: boolean;
+  onToggleLayers?: () => void;
+  /** Desktop parallel layout quick exit pill when already in parallel view */
+  isParallelLayout?: boolean;
+  onExitParallelLayout?: () => void;
+  /** Progressive-disclosure chanting settings popover state */
+  settingsOpen?: boolean;
+  onToggleSettings?: () => void;
+  onCloseSettings?: () => void;
 }
 
 /**
- * Native Bottom Cinema Dock bar when Chanting Mode ("念诵模式") is active inside the Theater.
+ * Minimalist Bottom Cinema Dock when Chanting Mode ("念诵模式") is active.
+ * Keeps the primary mic CTA, line stepper, and contextual export actions calm and uncluttered,
+ * while consolidating pronunciation standard, dual-color palette, and video aspect inside a
+ * serene on-demand popover (`#chant-settings-popover`).
  */
 export const ChantingBottomControls: React.FC<ChantingBottomControlsProps> = ({
   theme,
@@ -82,6 +101,15 @@ export const ChantingBottomControls: React.FC<ChantingBottomControlsProps> = ({
   onAuditionVerse,
   isBrowserFullscreen,
   onToggleBrowserFullscreen,
+  showLayersButton = false,
+  activeLayersCount = 0,
+  layersOpen = false,
+  onToggleLayers,
+  isParallelLayout = false,
+  onExitParallelLayout,
+  settingsOpen = false,
+  onToggleSettings,
+  onCloseSettings,
 }) => {
   const isListening = phase === 'listening';
   const isPaused = phase === 'paused';
@@ -110,6 +138,7 @@ export const ChantingBottomControls: React.FC<ChantingBottomControlsProps> = ({
       return {
         cls: 'is-loading',
         label: '模型准备中',
+        shortLabel: '准备中',
         title: '正在准备下载端侧音素模型，下载完成后即可开始精准跟诵',
       };
     }
@@ -117,7 +146,8 @@ export const ChantingBottomControls: React.FC<ChantingBottomControlsProps> = ({
       return {
         cls: 'is-ready',
         label: '精准跟诵',
-        title: '端侧音素模型已就绪，支持逐音节跟诵定位与发音纠错',
+        shortLabel: '设置',
+        title: '端侧音素模型已就绪 · 点击调整发音标准、双色高亮与视频画幅',
       };
     }
     if (st.state === 'loading') {
@@ -125,6 +155,7 @@ export const ChantingBottomControls: React.FC<ChantingBottomControlsProps> = ({
         return {
           cls: 'is-loading',
           label: '模型初始化…',
+          shortLabel: '初始化',
           title: '端侧发音模型已下载完成，正在初始化 WASM 推理引擎',
         };
       }
@@ -132,12 +163,14 @@ export const ChantingBottomControls: React.FC<ChantingBottomControlsProps> = ({
       return {
         cls: 'is-loading',
         label: pct !== null ? `模型 ${pct}%` : modelLoadedMb ? `模型 ${modelLoadedMb}` : '模型下载中',
+        shortLabel: pct !== null ? `${pct}%` : '加载中',
         title: '正在下载并初始化端侧发音模型，完成后即可开始精准跟诵',
       };
     }
     return {
       cls: 'is-error',
       label: '模型下载失败',
+      shortLabel: '异常',
       title: `端侧模型暂不可用（${st.message}），请点击重试下载`,
     };
   })();
@@ -274,8 +307,8 @@ export const ChantingBottomControls: React.FC<ChantingBottomControlsProps> = ({
             onClick={onResetLine}
             title="重置本句高亮进度"
           >
-            <RotateCcw size={11} aria-hidden="true" />
-            <span>重念本句</span>
+            <RotateCcw size={12} aria-hidden="true" />
+            <span>重念</span>
           </button>
         )}
 
@@ -287,8 +320,8 @@ export const ChantingBottomControls: React.FC<ChantingBottomControlsProps> = ({
             onClick={onAuditionVerse}
             title="试听当前句 48kHz 梵音示范"
           >
-            <Volume2 size={11} aria-hidden="true" />
-            <span>示范音</span>
+            <Volume2 size={12} aria-hidden="true" />
+            <span>示范</span>
           </button>
         )}
 
@@ -302,93 +335,54 @@ export const ChantingBottomControls: React.FC<ChantingBottomControlsProps> = ({
             title="完成本次念诵并导出念诵视频或音频"
           >
             <CheckCircle2 size={13} aria-hidden="true" />
-            <span>{isFinalizingExport ? '正在生成…' : '完成并导出'}</span>
+            <span>{isFinalizingExport ? '生成中…' : '完成导出'}</span>
           </button>
         )}
       </div>
 
       <div className="theater-dock-right is-chant-right">
-        <span
-          id="chant-model-status"
-          className={`chant-model-status-pill ${modelStatusMeta.cls}`}
+        {showLayersButton && onToggleLayers && (
+          <button
+            id="chant-dock-layers-btn"
+            type="button"
+            className={`theater-dock-text-btn theater-dock-layers-btn is-always-visible ${layersOpen ? 'is-open' : ''}`}
+            onClick={onToggleLayers}
+            aria-label="切换显示文字层与排版"
+            aria-expanded={layersOpen}
+            title="切换显示文字层（悉昙/拼读/IAST/古汉/天城/释义）与全文复制"
+          >
+            <Layers size={13} aria-hidden="true" />
+            <span>字层</span>
+            {activeLayersCount > 0 && (
+              <em className="theater-dock-layers-count">{activeLayersCount}</em>
+            )}
+          </button>
+        )}
+
+        {isParallelLayout && onExitParallelLayout && (
+          <button
+            type="button"
+            className="theater-dock-text-btn theater-dock-unified-btn"
+            onClick={onExitParallelLayout}
+            title="切回多行合一悉昙标注视图"
+          >
+            <LayoutGrid size={13} aria-hidden="true" />
+            <span>合一</span>
+          </button>
+        )}
+
+        <button
+          id="chant-settings-toggle-btn"
+          type="button"
+          className={`theater-dock-text-btn chant-dock-settings-btn ${modelStatusMeta.cls} ${settingsOpen ? 'is-open' : ''}`}
+          onClick={onToggleSettings}
+          aria-expanded={settingsOpen}
+          aria-controls="chant-settings-popover"
           title={modelStatusMeta.title}
         >
           <span className="chant-model-status-dot" aria-hidden="true" />
-          <span>{modelStatusMeta.label}</span>
-        </span>
-
-        <select
-          id="chant-standard-select"
-          className="chant-dock-select"
-          aria-label="发音评判标准"
-          value={settings.pronunciationStandard}
-          onChange={(e) =>
-            onUpdateSettings({
-              pronunciationStandard: e.target.value as ChantingPronunciationStandard,
-            })
-          }
-          title="选择发音评判标准：任意栏（梵音/拼读/古汉皆可）或严格梵音（检查送气、长短音、卷舌）"
-        >
-          <option value="any-column">任意栏跟诵</option>
-          <option value="modern">拼读跟诵</option>
-          <option value="sanskrit-strict">严格梵音</option>
-          <option value="classical">古汉跟诵</option>
-        </select>
-
-        <div
-          className="chant-dock-color-dots"
-          role="group"
-          aria-label="已念与未念双色字体方案"
-        >
-          {CHANTING_COLOR_PALETTES.map((pal) => {
-            const c = isLight ? pal.light : pal.dark;
-            const active = settings.colorTheme === pal.id;
-            return (
-              <button
-                key={pal.id}
-                id={`chant-color-${pal.id}`}
-                type="button"
-                aria-pressed={active}
-                className={`chant-color-preset-btn ${active ? 'is-active' : ''}`}
-                onClick={() =>
-                  onUpdateSettings({ colorTheme: pal.id as ChantingColorThemeId })
-                }
-                title={`双色配色：${pal.labelZh}（已念 / 未念）`}
-              >
-                <span
-                  className="chant-color-dot-pair"
-                  style={{ background: c.doneColor }}
-                  aria-hidden="true"
-                />
-                <span
-                  className="chant-color-dot-pair"
-                  style={{ background: c.pendingColor }}
-                  aria-hidden="true"
-                />
-              </button>
-            );
-          })}
-        </div>
-
-        <button
-          id="chant-aspect-toggle-btn"
-          type="button"
-          disabled={isListening || isPaused}
-          className="chant-dock-mini-btn"
-          onClick={() =>
-            onUpdateSettings({
-              videoAspect: (settings.videoAspect === '16:9'
-                ? '9:16'
-                : '16:9') as ChantingVideoAspect,
-            })
-          }
-          title={
-            isListening || isPaused
-              ? '录制过程中画幅已锁定'
-              : '切换导出念诵视频的画幅比例（16:9 横屏 / 9:16 竖屏）'
-          }
-        >
-          <span>{settings.videoAspect === '16:9' ? '16:9 视频' : '9:16 竖屏'}</span>
+          <SlidersHorizontal size={12} aria-hidden="true" />
+          <span>{modelStatusMeta.shortLabel}</span>
         </button>
 
         <button
@@ -401,6 +395,132 @@ export const ChantingBottomControls: React.FC<ChantingBottomControlsProps> = ({
           {isBrowserFullscreen ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
         </button>
       </div>
+
+      {/* Serene Progressive-Disclosure Chanting Settings Popover (Desktop card / Mobile bottom sheet) */}
+      <div
+        id="chant-settings-popover"
+        className={`theater-mode-settings-popover is-chant-popover ${settingsOpen ? 'is-open' : ''}`}
+        data-theme-mode={theme}
+        role="dialog"
+        aria-label="念诵偏好设置"
+        aria-hidden={!settingsOpen}
+        onClick={(e) => e.stopPropagation()}
+        onPointerDown={(e) => e.stopPropagation()}
+      >
+        <div className="theater-layer-sheet-grabber" aria-hidden="true" />
+        <div className="theater-popover-head">
+          <span>
+            <SlidersHorizontal size={13} aria-hidden="true" />
+            念诵设置
+          </span>
+          <div className="theater-mode-popover-head-right">
+            <span
+              id="chant-model-status"
+              className={`chant-model-status-pill ${modelStatusMeta.cls}`}
+              title={modelStatusMeta.title}
+            >
+              <span className="chant-model-status-dot" aria-hidden="true" />
+              <span>{modelStatusMeta.label}</span>
+            </span>
+            {onCloseSettings && (
+              <button
+                type="button"
+                className="theater-popover-close"
+                onClick={onCloseSettings}
+                aria-label="关闭念诵设置"
+              >
+                <X size={14} />
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div className="theater-mode-popover-section">
+          <div className="theater-popover-label">发音评判标准</div>
+          <select
+            id="chant-standard-select"
+            className="chant-dock-select is-popover-select"
+            aria-label="发音评判标准"
+            value={settings.pronunciationStandard}
+            onChange={(e) =>
+              onUpdateSettings({
+                pronunciationStandard: e.target.value as ChantingPronunciationStandard,
+              })
+            }
+            title="选择发音评判标准：任意栏（梵音/拼读/古汉皆可）或严格梵音（检查送气、长短音、卷舌）"
+          >
+            <option value="any-column">任意栏跟诵（梵音 / 拼读 / 古汉皆可）</option>
+            <option value="modern">拼读跟诵（现代汉字音读）</option>
+            <option value="sanskrit-strict">严格梵音（检查送气、长短音、卷舌）</option>
+            <option value="classical">古汉跟诵（传统汉译音读）</option>
+          </select>
+        </div>
+
+        <div className="theater-mode-popover-section">
+          <div className="theater-popover-label">已念 / 未念双色配色</div>
+          <div
+            className="chant-dock-color-dots is-popover-palettes"
+            role="group"
+            aria-label="已念与未念双色字体方案"
+          >
+            {CHANTING_COLOR_PALETTES.map((pal) => {
+              const c = isLight ? pal.light : pal.dark;
+              const active = settings.colorTheme === pal.id;
+              return (
+                <button
+                  key={pal.id}
+                  id={`chant-color-${pal.id}`}
+                  type="button"
+                  aria-pressed={active}
+                  className={`chant-color-preset-btn is-labeled ${active ? 'is-active' : ''}`}
+                  onClick={() =>
+                    onUpdateSettings({ colorTheme: pal.id as ChantingColorThemeId })
+                  }
+                  title={`双色配色：${pal.labelZh}（已念 / 未念）`}
+                >
+                  <span className="chant-color-swatch-pair" aria-hidden="true">
+                    <span
+                      className="chant-color-dot-pair"
+                      style={{ background: c.doneColor }}
+                    />
+                    <span
+                      className="chant-color-dot-pair"
+                      style={{ background: c.pendingColor }}
+                    />
+                  </span>
+                  <span className="chant-color-preset-name">{pal.labelZh}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="theater-mode-popover-section is-inline-row">
+          <div className="theater-popover-label">录制视频画幅</div>
+          <button
+            id="chant-aspect-toggle-btn"
+            type="button"
+            disabled={isListening || isPaused}
+            className="chant-aspect-segmented-btn"
+            onClick={() =>
+              onUpdateSettings({
+                videoAspect: (settings.videoAspect === '16:9'
+                  ? '9:16'
+                  : '16:9') as ChantingVideoAspect,
+              })
+            }
+            title={
+              isListening || isPaused
+                ? '录制过程中画幅已锁定'
+                : '切换导出念诵视频的画幅比例（16:9 横屏 / 9:16 竖屏）'
+            }
+          >
+            <span className={settings.videoAspect === '16:9' ? 'is-active' : ''}>16:9 横屏</span>
+            <span className={settings.videoAspect === '9:16' ? 'is-active' : ''}>9:16 竖屏</span>
+          </button>
+        </div>
+      </div>
     </div>
   );
 };
+

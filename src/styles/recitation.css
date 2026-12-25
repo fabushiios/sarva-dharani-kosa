@@ -2344,6 +2344,205 @@
   pointer-events: none;
 }
 
+/* ==========================================================================
+   Minimalist Zen Recitation Dock, Live Summary Trigger & Reader Mode Chip
+   ========================================================================== */
+.reader-recite-top-switch {
+  gap: 0.38rem;
+  padding: 0.28rem 0.78rem;
+  border-color: var(--border-subtle, rgba(157, 111, 36, 0.22));
+  background: transparent;
+}
+
+.reader-recite-top-switch:hover {
+  background: rgba(157, 111, 36, 0.08);
+  border-color: rgba(157, 111, 36, 0.36);
+}
+
+.recite-mode-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  border: 1.5px solid currentColor;
+  opacity: 0.55;
+  flex-shrink: 0;
+  transition: background-color 0.16s ease, opacity 0.16s ease, box-shadow 0.16s ease;
+}
+
+.reader-recite-top-switch.is-on .recite-mode-dot {
+  background: currentColor;
+  opacity: 1;
+  box-shadow: 0 0 0 3px rgba(181, 58, 40, 0.16);
+}
+
+.theater-dock-bar.is-recite-dock-bar {
+  position: relative;
+}
+
+.recite-dock-cta-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 32px;
+  padding: 0 13px;
+  border-radius: 999px;
+  border: 1px solid rgba(228, 186, 100, 0.34);
+  background: linear-gradient(135deg, rgba(228, 186, 100, 0.22) 0%, rgba(196, 148, 56, 0.14) 100%);
+  color: #f6d98e;
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    transform 0.12s ease,
+    background-color 0.16s ease,
+    border-color 0.16s ease,
+    box-shadow 0.16s ease;
+}
+
+.recite-dock-cta-btn:hover:not(:disabled) {
+  border-color: rgba(243, 201, 107, 0.58);
+  background: linear-gradient(135deg, rgba(228, 186, 100, 0.32) 0%, rgba(196, 148, 56, 0.2) 100%);
+}
+
+.recite-dock-cta-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.recite-dock-cta-btn.is-running {
+  border-color: rgba(224, 107, 80, 0.52);
+  background: rgba(224, 107, 80, 0.2);
+  color: #ffb8a8;
+}
+
+.theater-dock-bar.is-recite-dock-bar[data-theme-mode='light'] .recite-dock-cta-btn {
+  border-color: rgba(22, 121, 83, 0.26);
+  background: linear-gradient(135deg, #1b7f5a 0%, #146346 100%);
+  color: #fffdf8;
+  box-shadow: 0 2px 8px rgba(20, 99, 70, 0.2);
+}
+
+.theater-dock-bar.is-recite-dock-bar[data-theme-mode='light'] .recite-dock-cta-btn:hover:not(:disabled) {
+  background: linear-gradient(135deg, #1f8f66 0%, #16704f 100%);
+}
+
+.theater-dock-bar.is-recite-dock-bar[data-theme-mode='light'] .recite-dock-cta-btn.is-running {
+  border-color: rgba(181, 58, 40, 0.32);
+  background: rgba(181, 58, 40, 0.12);
+  color: #a6251c;
+  box-shadow: none;
+}
+
+.recite-dock-settings-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--th-ink-sub);
+  font-size: 0.75rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+
+.recite-dock-settings-btn:hover,
+.recite-dock-settings-btn.is-open {
+  background: var(--th-btn-bg);
+  color: var(--th-ink);
+}
+
+.recite-dock-settings-btn.is-open {
+  border-color: rgba(110, 231, 183, 0.36);
+  background: rgba(16, 185, 129, 0.14);
+  color: #a7f3d0;
+}
+
+.theater-dock-bar.is-recite-dock-bar[data-theme-mode='light'] .recite-dock-settings-btn.is-open {
+  border-color: rgba(22, 121, 83, 0.3);
+  background: rgba(22, 121, 83, 0.1);
+  color: #166b4a;
+}
+
+.recite-popover-row-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.recite-preset-chips.is-popover-presets {
+  display: flex !important;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.recite-preset-chips.is-popover-presets .recite-preset-chip {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 999px;
+  font-size: 0.73rem;
+  font-weight: 600;
+}
+
+/* Balanced, thumb-friendly mobile recitation dock (Row 1: CTA + stepper + 听音; Row 2: 字层 & 字数·倒计时) */
+@media (max-width: 960px) {
+  .theater-dock-bar.is-recite-dock-bar {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 7px 10px calc(8px + env(safe-area-inset-bottom, 0px));
+    gap: 6px;
+  }
+
+  .theater-dock-left.is-recite-left {
+    width: 100%;
+    justify-content: space-between;
+    gap: 6px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .theater-dock-left.is-recite-left::-webkit-scrollbar {
+    display: none;
+  }
+
+  .theater-dock-right.is-recite-right {
+    width: 100%;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .recite-dock-cta-btn {
+    height: 30px;
+    padding: 0 11px;
+    font-size: 0.73rem;
+  }
+
+  .recite-dock-settings-btn {
+    height: 30px;
+    padding: 0 11px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.09);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    font-size: 0.72rem;
+  }
+
+  .theater-dock-bar.is-recite-dock-bar[data-theme-mode='light'] .recite-dock-settings-btn {
+    background: rgba(120, 96, 62, 0.08);
+    border-color: rgba(120, 96, 62, 0.18);
+    color: #241a12;
+  }
+}
+
+
 
 
 

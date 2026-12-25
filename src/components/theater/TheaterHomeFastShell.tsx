@@ -373,51 +373,51 @@ export const TheaterHomeFastShell: React.FC<TheaterHomeFastShellProps> = ({
               {theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
             </button>
 
-            <button
-              id="theater-home-chant-btn"
-              type="button"
-              role="switch"
-              aria-checked={false}
-              className="theater-chant-top-switch"
-              onClick={() =>
-                onHandoffToFullTheater({
-                  viewMode: 'fullscreen',
-                  entry: primaryEntry,
-                  chantingMode: true,
-                  channel,
-                  category: discoveryCategory,
-                })
-              }
-              title="开启语音识别念诵模式：念到哪字高亮哪字、自动切句并导出视频/音频"
-            >
-              <span className="chant-switch-track" aria-hidden="true">
-                <span className="chant-switch-knob" />
-              </span>
-              <span>念诵</span>
-            </button>
+            <div className="theater-home-practice-group" role="group" aria-label="练习模式入口">
+              <button
+                id="theater-home-chant-btn"
+                type="button"
+                role="switch"
+                aria-checked={false}
+                className="theater-chant-top-switch theater-home-practice-btn"
+                onClick={() =>
+                  onHandoffToFullTheater({
+                    viewMode: 'fullscreen',
+                    entry: primaryEntry,
+                    chantingMode: true,
+                    channel,
+                    category: discoveryCategory,
+                  })
+                }
+                title="开启语音识别念诵模式：念到哪字高亮哪字、自动切句并导出视频/音频"
+              >
+                <Mic size={13} aria-hidden="true" />
+                <span>念诵</span>
+              </button>
 
-            <button
-              id="theater-home-recite-btn"
-              type="button"
-              role="switch"
-              aria-checked={false}
-              className="theater-recite-top-switch"
-              onClick={() =>
-                onHandoffToFullTheater({
-                  viewMode: 'fullscreen',
-                  entry: primaryEntry,
-                  recitationMode: true,
-                  channel,
-                  category: discoveryCategory,
-                })
-              }
-              title="开启闪卡背诵模式：逐行倒计时记忆与拖字拼背"
-            >
-              <span className="recite-switch-track" aria-hidden="true">
-                <span className="recite-switch-knob" />
-              </span>
-              <span>背诵</span>
-            </button>
+              <span className="theater-home-practice-sep" aria-hidden="true" />
+
+              <button
+                id="theater-home-recite-btn"
+                type="button"
+                role="switch"
+                aria-checked={false}
+                className="theater-recite-top-switch theater-home-practice-btn"
+                onClick={() =>
+                  onHandoffToFullTheater({
+                    viewMode: 'fullscreen',
+                    entry: primaryEntry,
+                    recitationMode: true,
+                    channel,
+                    category: discoveryCategory,
+                  })
+                }
+                title="开启闪卡背诵模式：逐行倒计时记忆与拖字拼背"
+              >
+                <Sparkles size={13} aria-hidden="true" />
+                <span>背诵</span>
+              </button>
+            </div>
 
             <button
               id="btn-enter-fullscreen-feed"

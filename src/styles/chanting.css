@@ -2144,5 +2144,272 @@
   }
 }
 
+/* ==========================================================================
+   7. Minimalist Zen Chanting Controls & Progressive-Disclosure Popover
+   ========================================================================== */
+.theater-dock-bar.is-chant-dock-bar {
+  position: relative;
+}
+
+.chant-dock-settings-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--th-ink-sub);
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color 0.16s ease,
+    border-color 0.16s ease,
+    color 0.16s ease;
+}
+
+.chant-dock-settings-btn:hover,
+.chant-dock-settings-btn.is-open {
+  background: var(--th-btn-bg);
+  color: var(--th-ink);
+}
+
+.chant-dock-settings-btn.is-open {
+  border-color: rgba(228, 186, 100, 0.36);
+  color: var(--th-gold);
+  background: rgba(228, 186, 100, 0.12);
+}
+
+.theater-root[data-theme-mode='light'] .chant-dock-settings-btn.is-open {
+  border-color: rgba(184, 41, 37, 0.28);
+  color: #a6251c;
+  background: rgba(184, 41, 37, 0.08);
+}
+
+.chant-dock-settings-btn.is-ready .chant-model-status-dot {
+  background: #10b981;
+  box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.22);
+}
+
+.chant-dock-settings-btn.is-loading .chant-model-status-dot {
+  background: #f59e0b;
+  animation: chantPulseDot 1.35s ease-out infinite;
+}
+
+.chant-dock-settings-btn.is-error .chant-model-status-dot {
+  background: #ef4444;
+}
+
+.chant-dock-settings-btn.is-loading {
+  color: #fde68a;
+}
+
+.theater-root[data-theme-mode='light'] .chant-dock-settings-btn.is-loading {
+  color: #9a5a08;
+}
+
+.chant-dock-settings-btn.is-error {
+  color: #fca5a5;
+}
+
+.theater-root[data-theme-mode='light'] .chant-dock-settings-btn.is-error {
+  color: #b82925;
+}
+
+.chant-dock-mini-btn {
+  border-color: transparent;
+  background: transparent;
+  color: var(--th-ink-sub);
+}
+
+.chant-dock-mini-btn:hover:not(:disabled) {
+  border-color: transparent;
+  background: var(--th-btn-bg);
+  color: var(--th-ink);
+}
+
+.theater-root[data-theme-mode='light'] .chant-dock-mini-btn {
+  border-color: transparent;
+  background: transparent;
+  color: rgba(44, 34, 24, 0.74);
+}
+
+.theater-root[data-theme-mode='light'] .chant-dock-mini-btn:hover:not(:disabled) {
+  background: rgba(98, 74, 48, 0.08);
+  color: #1e1712;
+}
+
+.chant-dock-select.is-popover-select {
+  width: 100%;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 11px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  border: 1px solid rgba(235, 220, 194, 0.16);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--th-ink);
+  outline: none;
+  transition: border-color 0.16s ease, background-color 0.16s ease;
+}
+
+.chant-dock-select.is-popover-select:focus {
+  border-color: var(--th-gold);
+}
+
+.theater-root[data-theme-mode='light'] .chant-dock-select.is-popover-select,
+.theater-mode-settings-popover[data-theme-mode='light'] .chant-dock-select.is-popover-select {
+  background: rgba(120, 96, 62, 0.06);
+  border-color: rgba(120, 96, 62, 0.2);
+  color: #241a12;
+}
+
+.chant-dock-color-dots.is-popover-palettes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  width: 100%;
+}
+
+.chant-color-preset-btn.is-labeled {
+  width: 100%;
+  height: auto;
+  padding: 7px 6px;
+  border-radius: 11px;
+  flex-direction: column;
+  justify-content: center;
+  gap: 5px;
+  border: 1px solid rgba(235, 220, 194, 0.14);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--th-ink-sub);
+}
+
+.chant-color-preset-btn.is-labeled:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--th-ink);
+}
+
+.chant-color-preset-btn.is-labeled.is-active {
+  border-color: rgba(228, 186, 100, 0.56);
+  background: rgba(228, 186, 100, 0.14);
+  color: var(--th-ink);
+}
+
+.theater-mode-settings-popover[data-theme-mode='light'] .chant-color-preset-btn.is-labeled {
+  border-color: rgba(120, 96, 62, 0.16);
+  background: rgba(120, 96, 62, 0.04);
+  color: rgba(44, 34, 24, 0.76);
+}
+
+.theater-mode-settings-popover[data-theme-mode='light'] .chant-color-preset-btn.is-labeled.is-active {
+  border-color: rgba(184, 41, 37, 0.42);
+  background: rgba(184, 41, 37, 0.08);
+  color: #9b221e;
+}
+
+.chant-color-swatch-pair {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.chant-color-preset-name {
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+.chant-aspect-segmented-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 999px;
+  border: 1px solid rgba(235, 220, 194, 0.16);
+  background: rgba(255, 255, 255, 0.05);
+  cursor: pointer;
+  transition: opacity 0.15s ease;
+}
+
+.chant-aspect-segmented-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.chant-aspect-segmented-btn > span {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--th-ink-sub);
+  transition: background-color 0.16s ease, color 0.16s ease;
+}
+
+.chant-aspect-segmented-btn > span.is-active {
+  background: rgba(228, 186, 100, 0.22);
+  color: #fde68a;
+  font-weight: 700;
+}
+
+.theater-mode-settings-popover[data-theme-mode='light'] .chant-aspect-segmented-btn {
+  border-color: rgba(120, 96, 62, 0.18);
+  background: rgba(120, 96, 62, 0.07);
+}
+
+.theater-mode-settings-popover[data-theme-mode='light'] .chant-aspect-segmented-btn > span {
+  color: rgba(44, 34, 24, 0.72);
+}
+
+.theater-mode-settings-popover[data-theme-mode='light'] .chant-aspect-segmented-btn > span.is-active {
+  background: #fffdf8;
+  color: #a6251c;
+  box-shadow: 0 1px 3px rgba(56, 38, 16, 0.14);
+}
+
+/* Balanced, thumb-friendly mobile chanting dock (Row 1: CTA + stepper + 示范; Row 2: 字层 & 设置) */
+@media (max-width: 960px) {
+  .theater-dock-bar.is-chant-dock-bar {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 7px 10px calc(8px + env(safe-area-inset-bottom, 0px));
+    gap: 6px;
+  }
+
+  .theater-dock-left.is-chant-left {
+    width: 100%;
+    justify-content: space-between;
+    gap: 6px;
+  }
+
+  .theater-dock-right.is-chant-right {
+    width: 100%;
+    justify-content: space-between;
+    overflow: visible;
+    gap: 8px;
+  }
+
+  .chant-dock-settings-btn {
+    height: 30px;
+    padding: 0 11px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.09);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    font-size: 0.72rem;
+  }
+
+  .theater-root[data-theme-mode='light'] .chant-dock-settings-btn {
+    background: rgba(120, 96, 62, 0.08);
+    border-color: rgba(120, 96, 62, 0.18);
+  }
+}
+
+
 
 

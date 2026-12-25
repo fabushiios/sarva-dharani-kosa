@@ -2,6 +2,8 @@ import React from 'react';
 import {
   ChevronLeft,
   ChevronRight,
+  Layers,
+  LayoutGrid,
   Maximize2,
   Minimize2,
   Minus,
@@ -9,8 +11,10 @@ import {
   Play,
   Plus,
   RotateCcw,
+  SlidersHorizontal,
   Trash2,
   Volume2,
+  X,
 } from 'lucide-react';
 import {
   RECITATION_MAX_SECONDS,
@@ -46,13 +50,24 @@ export interface RecitationBottomControlsProps {
   onAuditionVerse?: () => void;
   isBrowserFullscreen: boolean;
   onToggleBrowserFullscreen: () => void;
+  /** Unified script layers trigger (opens the shared 文字与排版 popover/sheet) */
+  showLayersButton?: boolean;
+  activeLayersCount?: number;
+  layersOpen?: boolean;
+  onToggleLayers?: () => void;
+  /** Desktop parallel layout quick exit pill when already in parallel view */
+  isParallelLayout?: boolean;
+  onExitParallelLayout?: () => void;
+  /** Progressive-disclosure recitation settings popover state */
+  settingsOpen?: boolean;
+  onToggleSettings?: () => void;
+  onCloseSettings?: () => void;
 }
 
 /**
- * Native Bottom Cinema Dock bar when Recitation Mode is active inside the Theater.
- * Preserves the native bottom dock feel (Play/Stop icon, line progress, audio audition)
- * while placing `每行字数` and `倒计时速度` cleanly at the bottom.
- * Which script columns are recited is controlled exclusively by the top/left script layer switches.
+ * Minimalist Bottom Cinema Dock when Recitation Mode ("背诵模式") is active.
+ * Keeps the primary start/stop CTA, line stepper, and active recall helpers serene,
+ * while consolidating `每行字数` and `倒计时速度` inside a live-summary popover (`6字 · 5秒`).
  */
 export const RecitationBottomControls: React.FC<RecitationBottomControlsProps> = ({
   theme,
@@ -72,9 +87,20 @@ export const RecitationBottomControls: React.FC<RecitationBottomControlsProps> =
   onAuditionVerse,
   isBrowserFullscreen,
   onToggleBrowserFullscreen,
+  showLayersButton = false,
+  activeLayersCount = 0,
+  layersOpen = false,
+  onToggleLayers,
+  isParallelLayout = false,
+  onExitParallelLayout,
+  settingsOpen = false,
+  onToggleSettings,
+  onCloseSettings,
 }) => {
   const isRunningActive = session.phase === 'memorizing' || session.phase === 'recalling';
   const isRecallBoardVisible = isMultiColumnRecallBoardVisible(session);
+  const unitsSummary = settings.useOriginalVerses ? '原句' : `${settings.unitsPerLine}字`;
+  const speedSummary = `${settings.countdownSeconds}秒`;
 
   return (
     <div
@@ -89,15 +115,21 @@ export const RecitationBottomControls: React.FC<RecitationBottomControlsProps> =
           id="recite-start-stop-btn"
           type="button"
           disabled={totalLines === 0}
-          className={`theater-dock-icon-btn recite-dock-play-btn ${isRunningActive ? 'is-running' : ''}`}
+          className={`recite-dock-cta-btn recite-dock-play-btn ${isRunningActive ? 'is-running' : ''}`}
           onClick={onStartOrStop}
           aria-label={isRunningActive ? '停止背诵' : '开始背诵'}
           title={isRunningActive ? '停止背诵（或轻触屏幕 / 空格）' : '开始背诵（或轻触屏幕 / 空格）'}
         >
           {isRunningActive ? (
-            <Pause size={15} fill="currentColor" aria-hidden="true" />
+            <>
+              <Pause size={13} fill="currentColor" aria-hidden="true" />
+              <span>暂停背诵</span>
+            </>
           ) : (
-            <Play size={15} fill="currentColor" aria-hidden="true" />
+            <>
+              <Play size={13} fill="currentColor" aria-hidden="true" />
+              <span>{session.phase === 'paused' ? '继续背诵' : '开始背诵'}</span>
+            </>
           )}
         </button>
 
@@ -148,7 +180,7 @@ export const RecitationBottomControls: React.FC<RecitationBottomControlsProps> =
               onClick={onClearSlots}
               title="清空全部方框"
             >
-              <Trash2 size={11} aria-hidden="true" />
+              <Trash2 size={12} aria-hidden="true" />
               <span>清空</span>
             </button>
             <button
@@ -158,7 +190,7 @@ export const RecitationBottomControls: React.FC<RecitationBottomControlsProps> =
               onClick={onRememorizeLine}
               title="重新倒计时记忆本行"
             >
-              <RotateCcw size={11} aria-hidden="true" />
+              <RotateCcw size={12} aria-hidden="true" />
               <span>重记</span>
             </button>
           </>
@@ -172,51 +204,138 @@ export const RecitationBottomControls: React.FC<RecitationBottomControlsProps> =
             onClick={onAuditionVerse}
             title="试听当前句梵音"
           >
-            <Volume2 size={11} aria-hidden="true" />
+            <Volume2 size={12} aria-hidden="true" />
             <span>听音</span>
           </button>
         )}
       </div>
 
       <div className="theater-dock-right is-recite-right">
+        {showLayersButton && onToggleLayers && (
+          <button
+            id="recite-dock-layers-btn"
+            type="button"
+            className={`theater-dock-text-btn theater-dock-layers-btn is-always-visible ${layersOpen ? 'is-open' : ''}`}
+            onClick={onToggleLayers}
+            aria-label="切换背诵文字层"
+            aria-expanded={layersOpen}
+            title="勾选需要背诵的文字层（悉昙/拼读/IAST/古汉/天城/释义）"
+          >
+            <Layers size={13} aria-hidden="true" />
+            <span>字层</span>
+            {activeLayersCount > 0 && (
+              <em className="theater-dock-layers-count">{activeLayersCount}</em>
+            )}
+          </button>
+        )}
+
+        {isParallelLayout && onExitParallelLayout && (
+          <button
+            type="button"
+            className="theater-dock-text-btn theater-dock-unified-btn"
+            onClick={onExitParallelLayout}
+            title="切回多行合一悉昙背诵视图"
+          >
+            <LayoutGrid size={13} aria-hidden="true" />
+            <span>合一</span>
+          </button>
+        )}
+
+        <button
+          id="recite-settings-toggle-btn"
+          type="button"
+          className={`theater-dock-text-btn recite-dock-settings-btn ${settingsOpen ? 'is-open' : ''}`}
+          onClick={onToggleSettings}
+          aria-expanded={settingsOpen}
+          aria-controls="recite-settings-popover"
+          title="调整每行背诵字数与记忆倒计时速度"
+        >
+          <SlidersHorizontal size={12} aria-hidden="true" />
+          <span className="recite-settings-summary-text">
+            {unitsSummary} · {speedSummary}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          className="theater-dock-icon-btn theater-dock-fullscreen-btn"
+          onClick={onToggleBrowserFullscreen}
+          title={isBrowserFullscreen ? '退出浏览器全屏' : '进入浏览器全屏'}
+          aria-label={isBrowserFullscreen ? '退出浏览器全屏' : '进入浏览器全屏'}
+        >
+          {isBrowserFullscreen ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
+        </button>
+      </div>
+
+      {/* Serene Progressive-Disclosure Recitation Settings Popover (Desktop card / Mobile bottom sheet) */}
+      <div
+        id="recite-settings-popover"
+        className={`theater-mode-settings-popover is-recite-popover ${settingsOpen ? 'is-open' : ''}`}
+        data-theme-mode={theme}
+        role="dialog"
+        aria-label="背诵参数设置"
+        aria-hidden={!settingsOpen}
+        onClick={(e) => e.stopPropagation()}
+        onPointerDown={(e) => e.stopPropagation()}
+      >
+        <div className="theater-layer-sheet-grabber" aria-hidden="true" />
+        <div className="theater-popover-head">
+          <span>
+            <SlidersHorizontal size={13} aria-hidden="true" />
+            背诵设置
+          </span>
+          {onCloseSettings && (
+            <button
+              type="button"
+              className="theater-popover-close"
+              onClick={onCloseSettings}
+              aria-label="关闭背诵设置"
+            >
+              <X size={14} />
+            </button>
+          )}
+        </div>
+
         {/* Setting 1: 每行内容多少 */}
-        <div id="recite-setting-units" className="recite-setting-group is-dock-compact">
-          <span className="recite-setting-label">每行字数</span>
-          <div className="recite-stepper-pill is-dock-compact">
-            <button
-              id="recite-units-dec"
-              type="button"
-              disabled={!settings.useOriginalVerses && settings.unitsPerLine <= RECITATION_MIN_UNITS}
-              onClick={() =>
-                onUpdateSettings({
-                  useOriginalVerses: false,
-                  unitsPerLine: Math.max(RECITATION_MIN_UNITS, settings.unitsPerLine - 1),
-                })
-              }
-              aria-label="减少每行字数"
-            >
-              <Minus size={11} />
-            </button>
-            <span id="recite-units-value" className="recite-stepper-val">
-              {settings.useOriginalVerses ? '原句' : `${settings.unitsPerLine}字`}
-            </span>
-            <button
-              id="recite-units-inc"
-              type="button"
-              disabled={!settings.useOriginalVerses && settings.unitsPerLine >= RECITATION_MAX_UNITS}
-              onClick={() =>
-                onUpdateSettings({
-                  useOriginalVerses: false,
-                  unitsPerLine: Math.min(RECITATION_MAX_UNITS, settings.unitsPerLine + 1),
-                })
-              }
-              aria-label="增加每行字数"
-            >
-              <Plus size={11} />
-            </button>
+        <div id="recite-setting-units" className="theater-mode-popover-section">
+          <div className="recite-popover-row-head">
+            <span className="theater-popover-label">每行字数</span>
+            <div className="recite-stepper-pill is-dock-compact">
+              <button
+                id="recite-units-dec"
+                type="button"
+                disabled={!settings.useOriginalVerses && settings.unitsPerLine <= RECITATION_MIN_UNITS}
+                onClick={() =>
+                  onUpdateSettings({
+                    useOriginalVerses: false,
+                    unitsPerLine: Math.max(RECITATION_MIN_UNITS, settings.unitsPerLine - 1),
+                  })
+                }
+                aria-label="减少每行字数"
+              >
+                <Minus size={11} />
+              </button>
+              <span id="recite-units-value" className="recite-stepper-val">
+                {settings.useOriginalVerses ? '原句' : `${settings.unitsPerLine}字`}
+              </span>
+              <button
+                id="recite-units-inc"
+                type="button"
+                disabled={!settings.useOriginalVerses && settings.unitsPerLine >= RECITATION_MAX_UNITS}
+                onClick={() =>
+                  onUpdateSettings({
+                    useOriginalVerses: false,
+                    unitsPerLine: Math.min(RECITATION_MAX_UNITS, settings.unitsPerLine + 1),
+                  })
+                }
+                aria-label="增加每行字数"
+              >
+                <Plus size={11} />
+              </button>
+            </div>
           </div>
 
-          <div className="recite-preset-chips is-dock-presets" role="group" aria-label="快捷每行字数">
+          <div className="recite-preset-chips is-popover-presets" role="group" aria-label="快捷每行字数">
             {RECITATION_UNITS_PRESETS.map((n) => {
               const isSel = !settings.useOriginalVerses && settings.unitsPerLine === n;
               return (
@@ -227,7 +346,7 @@ export const RecitationBottomControls: React.FC<RecitationBottomControlsProps> =
                   className={`recite-preset-chip ${isSel ? 'is-selected' : ''}`}
                   onClick={() => onUpdateSettings({ useOriginalVerses: false, unitsPerLine: n })}
                 >
-                  {n}
+                  {n}字
                 </button>
               );
             })}
@@ -247,50 +366,50 @@ export const RecitationBottomControls: React.FC<RecitationBottomControlsProps> =
           </div>
         </div>
 
-        <span className="recite-setting-sep is-dock-sep" aria-hidden="true" />
-
         {/* Setting 2: 倒计时速度 */}
-        <div id="recite-setting-speed" className="recite-setting-group is-dock-compact">
-          <span className="recite-setting-label">倒计时</span>
-          <div className="recite-stepper-pill is-dock-compact">
-            <button
-              id="recite-speed-dec"
-              type="button"
-              disabled={settings.countdownSeconds <= RECITATION_MIN_SECONDS}
-              onClick={() =>
-                onUpdateSettings({
-                  countdownSeconds: Math.max(
-                    RECITATION_MIN_SECONDS,
-                    settings.countdownSeconds - 1
-                  ),
-                })
-              }
-              aria-label="加快倒计时（减少1秒）"
-            >
-              <Minus size={11} />
-            </button>
-            <span id="recite-speed-value" className="recite-stepper-val is-wide">
-              {formatCountdownSpeedLabel(settings.countdownSeconds)}
-            </span>
-            <button
-              id="recite-speed-inc"
-              type="button"
-              disabled={settings.countdownSeconds >= RECITATION_MAX_SECONDS}
-              onClick={() =>
-                onUpdateSettings({
-                  countdownSeconds: Math.min(
-                    RECITATION_MAX_SECONDS,
-                    settings.countdownSeconds + 1
-                  ),
-                })
-              }
-              aria-label="放慢倒计时（增加1秒）"
-            >
-              <Plus size={11} />
-            </button>
+        <div id="recite-setting-speed" className="theater-mode-popover-section">
+          <div className="recite-popover-row-head">
+            <span className="theater-popover-label">记忆倒计时</span>
+            <div className="recite-stepper-pill is-dock-compact">
+              <button
+                id="recite-speed-dec"
+                type="button"
+                disabled={settings.countdownSeconds <= RECITATION_MIN_SECONDS}
+                onClick={() =>
+                  onUpdateSettings({
+                    countdownSeconds: Math.max(
+                      RECITATION_MIN_SECONDS,
+                      settings.countdownSeconds - 1
+                    ),
+                  })
+                }
+                aria-label="加快倒计时（减少1秒）"
+              >
+                <Minus size={11} />
+              </button>
+              <span id="recite-speed-value" className="recite-stepper-val is-wide">
+                {formatCountdownSpeedLabel(settings.countdownSeconds)}
+              </span>
+              <button
+                id="recite-speed-inc"
+                type="button"
+                disabled={settings.countdownSeconds >= RECITATION_MAX_SECONDS}
+                onClick={() =>
+                  onUpdateSettings({
+                    countdownSeconds: Math.min(
+                      RECITATION_MAX_SECONDS,
+                      settings.countdownSeconds + 1
+                    ),
+                  })
+                }
+                aria-label="放慢倒计时（增加1秒）"
+              >
+                <Plus size={11} />
+              </button>
+            </div>
           </div>
 
-          <div className="recite-preset-chips is-dock-presets" role="group" aria-label="快捷倒计时速度">
+          <div className="recite-preset-chips is-popover-presets" role="group" aria-label="快捷倒计时速度">
             {RECITATION_SPEED_PRESETS.map((preset) => {
               const isSel = settings.countdownSeconds === preset.seconds;
               return (
@@ -302,23 +421,18 @@ export const RecitationBottomControls: React.FC<RecitationBottomControlsProps> =
                   onClick={() => onUpdateSettings({ countdownSeconds: preset.seconds })}
                   title={`${preset.labelZh}（每行记忆倒计时 ${preset.seconds} 秒）`}
                 >
-                  {preset.labelZh}
+                  {preset.labelZh} · {preset.seconds}s
                 </button>
               );
             })}
           </div>
         </div>
 
-        <button
-          type="button"
-          className="theater-dock-icon-btn theater-dock-fullscreen-btn"
-          onClick={onToggleBrowserFullscreen}
-          title={isBrowserFullscreen ? '退出浏览器全屏' : '进入浏览器全屏'}
-          aria-label={isBrowserFullscreen ? '退出浏览器全屏' : '进入浏览器全屏'}
-        >
-          {isBrowserFullscreen ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
-        </button>
+        <p className="theater-mode-popover-footnote">
+          需要背诵的文字会自动同步下方「字层」中所选内容
+        </p>
       </div>
     </div>
   );
 };
+

@@ -28,6 +28,7 @@ import {
   Copy,
   Database,
   Download,
+  EyeOff,
   FileAudio,
   Flame,
   Globe,
@@ -752,6 +753,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
   const [drawerTab, setDrawerTab] = useState<TheaterDrawerTab | null>(null);
   const [acousticOpen, setAcousticOpen] = useState<boolean>(false);
   const [mobileLayerSheetOpen, setMobileLayerSheetOpen] = useState<boolean>(false);
+  const [modeSettingsOpen, setModeSettingsOpen] = useState<boolean>(false);
   const [rateMenuAnchor, setRateMenuAnchor] = useState<'dock' | 'caption' | null>(
     initialRateMenuAnchor
   );
@@ -1980,7 +1982,23 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     });
   }, []);
 
+  const handleReturnToListenMode = useCallback(() => {
+    setModeSettingsOpen(false);
+    setMobileLayerSheetOpen(false);
+    setAcousticOpen(false);
+    setRateMenuAnchor(null);
+    if (chantingMode) {
+      disposeChantingSession();
+      setChantingMode(false);
+    }
+    if (recitationMode) {
+      setRecitationMode(false);
+    }
+  }, [chantingMode, recitationMode, disposeChantingSession]);
+
   const handleToggleChantingMode = useCallback(() => {
+    setModeSettingsOpen(false);
+    setMobileLayerSheetOpen(false);
     setChantingMode((prev) => {
       const next = !prev;
       if (next) {
@@ -2007,6 +2025,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     setDrawerTab(null);
     setAcousticOpen(false);
     setMobileLayerSheetOpen(false);
+    setModeSettingsOpen(false);
     setRateMenuAnchor(null);
     setWheelModalOpen(false);
     setCleanScreen(false);
@@ -2022,6 +2041,8 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
   }, [viewMode, stopPlaybackManually, currentEntry.id, currentEntry.verses.length]);
 
   const handleToggleRecitationMode = useCallback(() => {
+    setModeSettingsOpen(false);
+    setMobileLayerSheetOpen(false);
     setRecitationMode((prev) => {
       const next = !prev;
       if (next) {
@@ -2030,7 +2051,6 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
         setChantingMode(false);
         setDrawerTab(null);
         setAcousticOpen(false);
-        setMobileLayerSheetOpen(false);
         setRateMenuAnchor(null);
         setWheelModalOpen(false);
         setCleanScreen(false);
@@ -2047,6 +2067,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     setDrawerTab(null);
     setAcousticOpen(false);
     setMobileLayerSheetOpen(false);
+    setModeSettingsOpen(false);
     setRateMenuAnchor(null);
     setWheelModalOpen(false);
     setCleanScreen(false);
@@ -2277,6 +2298,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
         else if (searchOpen) setSearchOpen(false);
         else if (desktopSearchFocused) setDesktopSearchFocused(false);
         else if (rateMenuOpen) setRateMenuAnchor(null);
+        else if (modeSettingsOpen) setModeSettingsOpen(false);
         else if (mobileLayerSheetOpen) setMobileLayerSheetOpen(false);
         else if (acousticOpen) setAcousticOpen(false);
         else if (drawerTab) setDrawerTab(null);
@@ -2344,6 +2366,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     searchOpen,
     desktopSearchFocused,
     rateMenuOpen,
+    modeSettingsOpen,
     mobileLayerSheetOpen,
     acousticOpen,
     wheelModalOpen,
@@ -2567,6 +2590,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
         drawerTab ||
         acousticOpen ||
         mobileLayerSheetOpen ||
+        modeSettingsOpen ||
         rateMenuOpen ||
         searchOpen ||
         wheelModalOpen ||
@@ -2578,7 +2602,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       const target = e.target as HTMLElement | null;
       if (
         target?.closest(
-          'button, a, input, select, .theater-fs-top-overlay, .theater-right-rail, #theater-cinema-dock, #theater-video-scrubber, #theater-layer-switches-rail, #theater-rainbow-verse-rail, #theater-rate-popover, .theater-acoustic-popover, .theater-parallel-header-shell, #recitation-flashcard-stage, #chant-bottom-dock, #chant-export-modal'
+          'button, a, input, select, .theater-fs-top-overlay, .theater-right-rail, #theater-cinema-dock, #theater-video-scrubber, #theater-layer-switches-rail, #theater-rainbow-verse-rail, #theater-rate-popover, .theater-acoustic-popover, #chant-settings-popover, #recite-settings-popover, .theater-parallel-header-shell, #recitation-flashcard-stage, #chant-bottom-dock, #chant-export-modal'
         )
       ) {
         return;
@@ -2599,6 +2623,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       drawerTab,
       acousticOpen,
       mobileLayerSheetOpen,
+      modeSettingsOpen,
       rateMenuOpen,
       searchOpen,
       wheelModalOpen,
@@ -2676,9 +2701,13 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       if (chantingMode) {
         if (
           target?.closest(
-            'button, a, input, select, .theater-chant-tok, .theater-right-rail, .theater-caption-zone, #theater-cinema-dock, #theater-video-scrubber, .theater-acoustic-popover, #theater-rate-popover, #theater-rainbow-verse-rail, .theater-layer-edge-toggle, #theater-layer-switches-rail, .theater-parallel-header-shell, #chant-bottom-dock, #chant-export-modal'
+            'button, a, input, select, .theater-chant-tok, .theater-right-rail, .theater-caption-zone, #theater-cinema-dock, #theater-video-scrubber, .theater-acoustic-popover, #theater-rate-popover, #chant-settings-popover, #theater-rainbow-verse-rail, .theater-layer-edge-toggle, #theater-layer-switches-rail, .theater-parallel-header-shell, #chant-bottom-dock, #chant-export-modal'
           )
         ) {
+          return;
+        }
+        if (modeSettingsOpen) {
+          setModeSettingsOpen(false);
           return;
         }
         if (mobileLayerSheetOpen) {
@@ -2713,9 +2742,13 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       if (recitationMode) {
         if (
           target?.closest(
-            'button, a, input, select, .theater-right-rail, .theater-caption-zone, #theater-cinema-dock, #theater-video-scrubber, .theater-acoustic-popover, #theater-rate-popover, #theater-rainbow-verse-rail, .theater-layer-edge-toggle, #theater-layer-switches-rail, .theater-parallel-header-shell, #recite-bottom-dock, .recite-mc-slot-col, .recite-mc-bank-col, .recite-mc-stacked-slot-row, .recite-mc-stacked-bank-row, .recite-mc-unified-slot-row, .recite-mc-unified-bank-box, .recite-completed-actions'
+            'button, a, input, select, .theater-right-rail, .theater-caption-zone, #theater-cinema-dock, #theater-video-scrubber, .theater-acoustic-popover, #theater-rate-popover, #recite-settings-popover, #theater-rainbow-verse-rail, .theater-layer-edge-toggle, #theater-layer-switches-rail, .theater-parallel-header-shell, #recite-bottom-dock, .recite-mc-slot-col, .recite-mc-bank-col, .recite-mc-stacked-slot-row, .recite-mc-stacked-bank-row, .recite-mc-unified-slot-row, .recite-mc-unified-bank-box, .recite-completed-actions'
           )
         ) {
+          return;
+        }
+        if (modeSettingsOpen) {
+          setModeSettingsOpen(false);
           return;
         }
         if (mobileLayerSheetOpen) {
@@ -2740,9 +2773,13 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
 
       if (
         target?.closest(
-          'button, a, input, select, .theater-right-rail, .theater-caption-zone, #theater-video-scrubber, .theater-acoustic-popover, #theater-rate-popover, #theater-rainbow-verse-rail, .theater-syl-callout, .theater-layer-edge-toggle, #theater-layer-switches-rail, .theater-parallel-header-shell, #recitation-flashcard-stage, #recite-bottom-dock, #chant-bottom-dock'
+          'button, a, input, select, .theater-right-rail, .theater-caption-zone, #theater-video-scrubber, .theater-acoustic-popover, #theater-rate-popover, #chant-settings-popover, #recite-settings-popover, #theater-rainbow-verse-rail, .theater-syl-callout, .theater-layer-edge-toggle, #theater-layer-switches-rail, .theater-parallel-header-shell, #recitation-flashcard-stage, #recite-bottom-dock, #chant-bottom-dock'
         )
       ) {
+        return;
+      }
+      if (modeSettingsOpen) {
+        setModeSettingsOpen(false);
         return;
       }
       if (mobileLayerSheetOpen) {
@@ -2782,6 +2819,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     [
       chantingMode,
       recitationMode,
+      modeSettingsOpen,
       mobileLayerSheetOpen,
       rateMenuOpen,
       acousticOpen,
@@ -4815,35 +4853,35 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                   {theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
                 </button>
 
-                <button
-                  id="theater-home-chant-btn"
-                  type="button"
-                  role="switch"
-                  aria-checked={false}
-                  className="theater-chant-top-switch"
-                  onClick={handleOpenChantingFromHome}
-                  title="开启语音识别念诵模式：念到哪字高亮哪字、自动切句并导出视频/音频"
-                >
-                  <span className="chant-switch-track" aria-hidden="true">
-                    <span className="chant-switch-knob" />
-                  </span>
-                  <span>念诵</span>
-                </button>
+                <div className="theater-home-practice-group" role="group" aria-label="练习模式入口">
+                  <button
+                    id="theater-home-chant-btn"
+                    type="button"
+                    role="switch"
+                    aria-checked={false}
+                    className="theater-chant-top-switch theater-home-practice-btn"
+                    onClick={handleOpenChantingFromHome}
+                    title="开启语音识别念诵模式：念到哪字高亮哪字、自动切句并导出视频/音频"
+                  >
+                    <Mic size={13} aria-hidden="true" />
+                    <span>念诵</span>
+                  </button>
 
-                <button
-                  id="theater-home-recite-btn"
-                  type="button"
-                  role="switch"
-                  aria-checked={false}
-                  className="theater-recite-top-switch"
-                  onClick={handleOpenRecitationFromHome}
-                  title="开启闪卡背诵模式：逐行倒计时记忆与拖字拼背"
-                >
-                  <span className="recite-switch-track" aria-hidden="true">
-                    <span className="recite-switch-knob" />
-                  </span>
-                  <span>背诵</span>
-                </button>
+                  <span className="theater-home-practice-sep" aria-hidden="true" />
+
+                  <button
+                    id="theater-home-recite-btn"
+                    type="button"
+                    role="switch"
+                    aria-checked={false}
+                    className="theater-recite-top-switch theater-home-practice-btn"
+                    onClick={handleOpenRecitationFromHome}
+                    title="开启闪卡背诵模式：逐行倒计时记忆与拖字拼背"
+                  >
+                    <Sparkles size={13} aria-hidden="true" />
+                    <span>背诵</span>
+                  </button>
+                </div>
 
                 <button
                   id="btn-enter-fullscreen-feed"
@@ -5058,7 +5096,87 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                   </div>
                 </div>
 
-                {/* Mobile quick search + top-right quick controls */}
+                {/* Top-Center Unified Practice Mode Segmented Control: 持诵 · 念诵 · 背诵 */}
+                {!isUniversalMediaStageActive && (
+                  <div className="theater-fs-top-center">
+                    <div
+                      id="theater-practice-mode-bar"
+                      className="theater-practice-segmented"
+                      role="group"
+                      aria-label="持诵与练习模式"
+                    >
+                      <button
+                        id="theater-listen-mode-btn"
+                        type="button"
+                        aria-pressed={!chantingMode && !recitationMode}
+                        className={`theater-mode-seg-btn is-listen ${!chantingMode && !recitationMode ? 'is-on' : ''}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleReturnToListenMode();
+                        }}
+                        title="正常持诵与跟听视图"
+                      >
+                        <span>持诵</span>
+                      </button>
+
+                      <button
+                        id="theater-chant-toggle-btn"
+                        type="button"
+                        role="switch"
+                        aria-checked={chantingMode}
+                        aria-label={
+                          chantingMode
+                            ? '念诵中，点击返回持诵视图'
+                            : '开启语音识别念诵模式'
+                        }
+                        className={`theater-chant-top-switch theater-mode-seg-btn is-chant ${chantingMode ? 'is-on' : ''}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleToggleChantingMode();
+                        }}
+                        title={
+                          chantingMode
+                            ? '念诵中 · 点击返回正常持诵视图'
+                            : '语音跟诵模式：念到哪字高亮哪字、自动切句并支持录制导出'
+                        }
+                      >
+                        {chantingMode && chantingPhase === 'listening' ? (
+                          <span className="chant-live-dot" aria-hidden="true" />
+                        ) : (
+                          <Mic size={12} className="theater-mode-seg-icon" aria-hidden="true" />
+                        )}
+                        <span>念诵</span>
+                      </button>
+
+                      <button
+                        id="theater-recite-toggle-btn"
+                        type="button"
+                        role="switch"
+                        aria-checked={recitationMode}
+                        aria-label={
+                          recitationMode
+                            ? '背诵中，点击返回持诵视图'
+                            : '开启闪卡背诵模式'
+                        }
+                        className={`theater-recite-top-switch theater-mode-seg-btn is-recite ${recitationMode ? 'is-on' : ''}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleToggleRecitationMode();
+                        }}
+                        title={
+                          recitationMode
+                            ? '背诵中 · 点击返回正常持诵视图'
+                            : '闪卡背诵模式：逐行倒计时记忆与拖字拼背'
+                        }
+                      >
+                        <Sparkles size={12} className="theater-mode-seg-icon" aria-hidden="true" />
+                        <span>背诵</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* Top-right serene utility actions */}
                 <div className="theater-fs-top-right">
                   {activeCardKind === 'mantra' && activeCardMeta.hasImageFolios && (
                     <button
@@ -5075,79 +5193,6 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                       <span>{stageMediaViewMode === 'folios' ? '返回梵音' : '高清图卷'}</span>
                     </button>
                   )}
-
-                  {!isUniversalMediaStageActive && (
-                    <>
-                      <button
-                        id="theater-chant-toggle-btn"
-                        type="button"
-                        role="switch"
-                        aria-checked={chantingMode}
-                        className={`theater-chant-top-switch ${chantingMode ? 'is-on' : ''}`}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleToggleChantingMode();
-                        }}
-                        title={
-                          chantingMode
-                            ? '关闭语音念诵模式，返回正常持诵视图'
-                            : '开启语音识别念诵模式：念到哪字高亮哪字、念完自动切下一句并可导出视频/音频'
-                        }
-                      >
-                        <span className="chant-switch-track" aria-hidden="true">
-                          <span className="chant-switch-knob" />
-                        </span>
-                        {chantingMode && chantingPhase === 'listening' && (
-                          <span className="chant-live-dot" aria-hidden="true" />
-                        )}
-                        <span>{chantingMode ? '念诵中' : '念诵'}</span>
-                      </button>
-
-                      <button
-                        id="theater-recite-toggle-btn"
-                        type="button"
-                        role="switch"
-                        aria-checked={recitationMode}
-                        className={`theater-recite-top-switch ${recitationMode ? 'is-on' : ''}`}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleToggleRecitationMode();
-                        }}
-                        title={
-                          recitationMode
-                            ? '关闭闪卡背诵模式，返回正常持诵视图'
-                            : '开启闪卡背诵模式：逐行闪卡倒计时记忆与拖字拼背'
-                        }
-                      >
-                        <span className="recite-switch-track" aria-hidden="true">
-                          <span className="recite-switch-knob" />
-                        </span>
-                        <span>{recitationMode ? '背诵中' : '背诵'}</span>
-                      </button>
-                    </>
-                  )}
-
-                  {(chantingMode || recitationMode) &&
-                    !isUniversalMediaStageActive &&
-                    !isSingleLayerCard &&
-                    visibleStackedLayerDefs.length > 1 && (
-                      <button
-                        id="theater-mobile-top-layers-btn"
-                        type="button"
-                        className={`theater-mobile-icon-btn theater-fs-mobile-only ${mobileLayerSheetOpen ? 'is-active' : ''}`}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setAcousticOpen(false);
-                          setRateMenuAnchor(null);
-                          setMobileLayerSheetOpen((v) => !v);
-                        }}
-                        aria-label="切换显示文字层"
-                        aria-expanded={mobileLayerSheetOpen}
-                        title="切换显示文字层与全文复制"
-                      >
-                        <Layers size={15} />
-                      </button>
-                    )}
 
                   <button
                     id="theater-mobile-search-btn"
@@ -5183,14 +5228,15 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                 </div>
               </div>
 
-              {/* Mobile Dim Backdrop for Slide-Up Douyin Bottom Sheets (Layers / Acoustic / Speed) */}
-              {(mobileLayerSheetOpen || acousticOpen || rateMenuOpen) && (
+              {/* Mobile Dim Backdrop for Slide-Up Douyin Bottom Sheets (Layers / Acoustic / Speed / Mode Settings) */}
+              {(mobileLayerSheetOpen || modeSettingsOpen || acousticOpen || rateMenuOpen) && (
                 <div
                   className="theater-mobile-sheet-backdrop"
                   aria-hidden="true"
                   onClick={(e) => {
                     e.stopPropagation();
                     setMobileLayerSheetOpen(false);
+                    setModeSettingsOpen(false);
                     setAcousticOpen(false);
                     setRateMenuAnchor(null);
                   }}
@@ -5227,11 +5273,11 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                 />
               )}
 
-              {/* Mobile & Narrow Stage: Script Layer Switches + Copy Buttons (Mobile: Slide-Up Douyin Bottom Sheet; Narrow Desktop: Left Rail) */}
+              {/* Unified Minimalist Script Layers & Layout Popover (Desktop: floating card above dock; Mobile: slide-up sheet) */}
               {!isUniversalMediaStageActive && !isParallelDesktop && !isSingleLayerCard && visibleStackedLayerDefs.length > 1 && (
                 <div
                   id="theater-layer-switches-rail"
-                  className={`theater-layer-switches-rail ${mobileLayerSheetOpen ? 'is-mobile-sheet-open' : ''}`}
+                  className={`theater-layer-switches-rail is-minimal-popover ${mobileLayerSheetOpen ? 'is-mobile-sheet-open' : ''}`}
                   role="group"
                   aria-label="文字层显示开关"
                   onClick={(e) => e.stopPropagation()}
@@ -5241,7 +5287,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                   <div className="theater-layer-sheet-head">
                     <div className="theater-layer-sheet-title">
                       <Layers size={14} aria-hidden="true" />
-                      <span>文字层 · 全文复制</span>
+                      <span>文字与排版</span>
                       <span className="theater-layer-sheet-badge">
                         {visibleStackedLayerDefs.filter((d) => effectiveStageLayers[d.key]).length}/
                         {visibleStackedLayerDefs.length}
@@ -5262,7 +5308,10 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                       const canCopy = entryLayerCopyable[def.id];
                       const isCopied = copiedLayerNotice?.layerId === def.id;
                       return (
-                        <div key={def.id} className="theater-switch-with-copy is-mobile-rail-pair">
+                        <div
+                          key={def.id}
+                          className={`theater-switch-with-copy is-mobile-rail-pair is-layer-${def.id} ${isOn ? 'is-on' : 'is-off'}`}
+                        >
                           <button
                             id={`theater-layer-toggle-${def.id}`}
                             type="button"
@@ -5277,9 +5326,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                               handleToggleStageLayer(def.key);
                             }}
                           >
-                            <span className="theater-layer-switch-track" aria-hidden="true">
-                              <span className="theater-layer-switch-knob" />
-                            </span>
+                            <span className="theater-layer-ink-dot" aria-hidden="true" />
                             <span className="theater-layer-switch-label">{def.label}</span>
                           </button>
                           {canCopy && (
@@ -5312,26 +5359,30 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                     {canUseParallelDesktop && (
                       <div className="theater-layer-parallel-slot">
                         <span className="theater-layer-layout-divider" aria-hidden="true" />
-                        <button
-                          id="theater-parallel-toggle-btn"
-                          type="button"
-                          role="switch"
-                          aria-checked={false}
-                          aria-label="开启桌面多列并排显示"
-                          title="开启多列并排显示各文字层（当前：多行合一悉昙与上下标注）"
-                          className="theater-layer-edge-toggle is-layer-parallel-mode is-off"
-                          onPointerDown={(e) => e.stopPropagation()}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleToggleDesktopParallel();
-                          }}
-                        >
-                          <span className="theater-layer-switch-track" aria-hidden="true">
-                            <span className="theater-layer-switch-knob" />
-                          </span>
-                          <LayoutGrid size={11} className="theater-layer-parallel-icon" aria-hidden="true" />
-                          <span className="theater-layer-switch-label">多列</span>
-                        </button>
+                        <div className="theater-layer-layout-row">
+                          <span className="theater-layer-layout-heading">排版视图</span>
+                          <button
+                            id="theater-parallel-toggle-btn"
+                            type="button"
+                            role="switch"
+                            aria-checked={false}
+                            aria-label="开启桌面多列并排显示"
+                            title="切换多列并排对照显示各文字层（当前：多行合一悉昙与上下标注）"
+                            className="theater-layer-edge-toggle is-layer-parallel-mode is-off"
+                            onPointerDown={(e) => e.stopPropagation()}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setMobileLayerSheetOpen(false);
+                              handleToggleDesktopParallel();
+                            }}
+                          >
+                            <span className="theater-layout-seg-opt is-active">合一标注</span>
+                            <span className="theater-layout-seg-opt">
+                              <LayoutGrid size={11} className="theater-layer-parallel-icon" aria-hidden="true" />
+                              <span className="theater-layer-switch-label">多列</span>
+                            </span>
+                          </button>
+                        </div>
                       </div>
                     )}
                   </div>
@@ -5439,13 +5490,13 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                                     ? effectiveRecitationSession.pausedFrom === 'memorizing'
                                       ? `已停止（剩 ${formatRecitationCountdown(effectiveRecitationSession.remainingMs)}）· 轻触屏幕重新显示并继续`
                                       : '已暂停 · 可直接拖字入框或轻触屏幕继续'
-                                    : effectiveRecitationSession.phase === 'recalling'
-                                      ? `拖动下方各列文字入框（${solvedCount}/${Math.max(1, reqLayers.length)} 列）· 关闭字体层开关可跳过对应列`
-                                      : effectiveRecitationSession.phase === 'correct'
-                                        ? '背诵正确！正在切换下一行…'
-                                        : effectiveRecitationSession.phase === 'completed'
-                                          ? '全篇背诵通关！轻触屏幕可再背一遍'
-                                          : '轻触屏幕开始背诵 · 关闭上方字体层开关可跳过对应列'}
+                                      : effectiveRecitationSession.phase === 'recalling'
+                                        ? `拖动下方各列文字入框（${solvedCount}/${Math.max(1, reqLayers.length)} 列）· 点击列标题可隐藏对应列`
+                                        : effectiveRecitationSession.phase === 'correct'
+                                          ? '背诵正确！正在切换下一行…'
+                                          : effectiveRecitationSession.phase === 'completed'
+                                            ? '全篇背诵通关！轻触屏幕可再背一遍'
+                                            : '轻触屏幕开始背诵 · 点击列标题可自由切换背诵文字'}
                               </span>
                             </div>
                           );
@@ -5520,10 +5571,8 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                                         handleToggleStageLayer(col.key);
                                       }}
                                     >
-                                      <span className="theater-layer-switch-track" aria-hidden="true">
-                                        <span className="theater-layer-switch-knob" />
-                                      </span>
-                                      <span className="theater-layer-switch-label">{col.label}</span>
+                                      <span className="theater-layer-ink-dot" aria-hidden="true" />
+                                      <span className="theater-layer-switch-label">+{col.label}</span>
                                     </button>
                                     {canCopy && (
                                       <button
@@ -5574,15 +5623,12 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                                       handleToggleDesktopParallel();
                                     }}
                                   >
-                                    <span className="theater-layer-switch-track" aria-hidden="true">
-                                      <span className="theater-layer-switch-knob" />
-                                    </span>
                                     <LayoutGrid
                                       size={11}
                                       className="theater-layer-parallel-icon"
                                       aria-hidden="true"
                                     />
-                                    <span className="theater-layer-switch-label">多列</span>
+                                    <span className="theater-layer-switch-label">多列 · 切回合一</span>
                                   </button>
                                 </div>
                               )}
@@ -5626,9 +5672,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                                           handleToggleStageLayer(col.key);
                                         }}
                                       >
-                                        <span className="theater-layer-switch-track" aria-hidden="true">
-                                          <span className="theater-layer-switch-knob" />
-                                        </span>
+                                        <span className="theater-layer-ink-dot" aria-hidden="true" />
                                         <span className="theater-layer-switch-label">{col.label}</span>
                                       </button>
                                       <button
@@ -5651,13 +5695,10 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                                         }}
                                       >
                                         {isCopied ? (
-                                          <Check size={12} aria-hidden="true" />
+                                          <Check size={11} aria-hidden="true" />
                                         ) : (
-                                          <Copy size={12} aria-hidden="true" />
+                                          <Copy size={11} aria-hidden="true" />
                                         )}
-                                        <span className="theater-layer-copy-label">
-                                          {isCopied ? '已复制' : '复制'}
-                                        </span>
                                       </button>
                                       {mergedRubyCol && (
                                         <>
@@ -5675,9 +5716,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                                               handleToggleStageLayer(mergedRubyCol.key);
                                             }}
                                           >
-                                            <span className="theater-layer-switch-track" aria-hidden="true">
-                                              <span className="theater-layer-switch-knob" />
-                                            </span>
+                                            <span className="theater-layer-ink-dot" aria-hidden="true" />
                                             <span className="theater-layer-switch-label">
                                               {mergedRubyCol.label}注音
                                             </span>
@@ -7137,7 +7176,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
             {/* 6. Douyin Fullscreen Bottom Cinema Control Dock + Video Scrubber / In-Place Chanting & Recitation Params */}
             <div
               id="theater-cinema-dock"
-              className={`theater-cinema-dock ${recitationMode ? 'is-recite-dock' : ''} ${chantingMode ? 'is-chant-dock' : ''}`}
+              className={`theater-cinema-dock ${recitationMode ? 'is-recite-dock' : ''} ${chantingMode ? 'is-chant-dock' : ''} ${modeSettingsOpen ? 'has-mode-settings-open' : ''}`}
               onClick={(e) => e.stopPropagation()}
             >
               {!recitationMode && !chantingMode && !isUniversalMediaStageActive && (
@@ -7246,6 +7285,29 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                         }
                       : undefined
                   }
+                  showLayersButton={
+                    !isParallelDesktop && !isSingleLayerCard && visibleStackedLayerDefs.length > 1
+                  }
+                  activeLayersCount={
+                    visibleStackedLayerDefs.filter((d) => effectiveStageLayers[d.key]).length
+                  }
+                  layersOpen={mobileLayerSheetOpen}
+                  onToggleLayers={() => {
+                    setModeSettingsOpen(false);
+                    setAcousticOpen(false);
+                    setRateMenuAnchor(null);
+                    setMobileLayerSheetOpen((v) => !v);
+                  }}
+                  isParallelLayout={isParallelDesktop && canUseParallelDesktop}
+                  onExitParallelLayout={handleToggleDesktopParallel}
+                  settingsOpen={modeSettingsOpen}
+                  onToggleSettings={() => {
+                    setMobileLayerSheetOpen(false);
+                    setAcousticOpen(false);
+                    setRateMenuAnchor(null);
+                    setModeSettingsOpen((v) => !v);
+                  }}
+                  onCloseSettings={() => setModeSettingsOpen(false)}
                   isBrowserFullscreen={isBrowserFullscreen}
                   onToggleBrowserFullscreen={toggleBrowserFullscreen}
                 />
@@ -7303,6 +7365,29 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                         }
                       : undefined
                   }
+                  showLayersButton={
+                    !isParallelDesktop && !isSingleLayerCard && visibleStackedLayerDefs.length > 1
+                  }
+                  activeLayersCount={
+                    visibleStackedLayerDefs.filter((d) => effectiveStageLayers[d.key]).length
+                  }
+                  layersOpen={mobileLayerSheetOpen}
+                  onToggleLayers={() => {
+                    setModeSettingsOpen(false);
+                    setAcousticOpen(false);
+                    setRateMenuAnchor(null);
+                    setMobileLayerSheetOpen((v) => !v);
+                  }}
+                  isParallelLayout={isParallelDesktop && canUseParallelDesktop}
+                  onExitParallelLayout={handleToggleDesktopParallel}
+                  settingsOpen={modeSettingsOpen}
+                  onToggleSettings={() => {
+                    setMobileLayerSheetOpen(false);
+                    setAcousticOpen(false);
+                    setRateMenuAnchor(null);
+                    setModeSettingsOpen((v) => !v);
+                  }}
+                  onCloseSettings={() => setModeSettingsOpen(false)}
                   isBrowserFullscreen={isBrowserFullscreen}
                   onToggleBrowserFullscreen={toggleBrowserFullscreen}
                 />
@@ -7381,20 +7466,22 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
 
                 <div className="theater-dock-right">
                   {!isUniversalMediaStageActive &&
+                    !isParallelDesktop &&
                     !isSingleLayerCard &&
                     visibleStackedLayerDefs.length > 1 && (
                       <button
                         id="theater-mobile-layers-btn"
                         type="button"
-                        className={`theater-dock-text-btn theater-dock-layers-btn ${mobileLayerSheetOpen ? 'is-open' : ''}`}
+                        className={`theater-dock-text-btn theater-dock-layers-btn is-always-visible ${mobileLayerSheetOpen ? 'is-open' : ''}`}
                         onClick={() => {
                           setAcousticOpen(false);
+                          setModeSettingsOpen(false);
                           setRateMenuAnchor(null);
                           setMobileLayerSheetOpen((v) => !v);
                         }}
                         aria-label="切换文字层与全文复制"
                         aria-expanded={mobileLayerSheetOpen}
-                        title="切换显示文字层（悉昙/拼读/IAST/古汉/天城/释义）与全文复制"
+                        title="切换显示文字层（悉昙/拼读/IAST/古汉/天城/释义）、排版与全文复制"
                       >
                         <Layers size={13} aria-hidden="true" />
                         <span>字层</span>
@@ -7404,35 +7491,17 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                       </button>
                     )}
 
-                  <button
-                    id="theater-dock-autoadvance"
-                    type="button"
-                    className={`theater-dock-switch ${autoAdvance ? 'is-on' : ''}`}
-                    role="switch"
-                    aria-checked={autoAdvance}
-                    onClick={() => setAutoAdvance((v) => !v)}
-                    title="诵完本咒自动连播下一咒"
-                  >
-                    <span className="theater-switch-track" aria-hidden="true">
-                      <span className="theater-switch-knob" />
-                    </span>
-                    <span>连播</span>
-                  </button>
-
-                  <button
-                    id="theater-dock-cleanscreen"
-                    type="button"
-                    className={`theater-dock-switch ${cleanScreen ? 'is-on' : ''}`}
-                    role="switch"
-                    aria-checked={cleanScreen}
-                    onClick={() => setCleanScreen((v) => !v)}
-                    title="清屏模式：隐藏四周按钮，专注咒文与梵音"
-                  >
-                    <span className="theater-switch-track" aria-hidden="true">
-                      <span className="theater-switch-knob" />
-                    </span>
-                    <span>清屏</span>
-                  </button>
+                  {!isUniversalMediaStageActive && isParallelDesktop && canUseParallelDesktop && (
+                    <button
+                      type="button"
+                      className="theater-dock-text-btn theater-dock-unified-btn"
+                      onClick={handleToggleDesktopParallel}
+                      title="切回多行合一悉昙标注视图"
+                    >
+                      <LayoutGrid size={13} aria-hidden="true" />
+                      <span>合一</span>
+                    </button>
+                  )}
 
                   <button
                     id="theater-dock-acoustic-btn"
@@ -7441,6 +7510,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                     onClick={() => {
                       setRateMenuAnchor(null);
                       setMobileLayerSheetOpen(false);
+                      setModeSettingsOpen(false);
                       setAcousticOpen((v) => !v);
                     }}
                     title={
@@ -7462,10 +7532,41 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                     aria-haspopup="menu"
                     aria-expanded={rateMenuAnchor === 'dock'}
                     aria-label={`念诵速度 ${rateLabel}，点击选择倍速`}
-                    onClick={() => toggleRateMenu('dock')}
+                    onClick={() => {
+                      setModeSettingsOpen(false);
+                      toggleRateMenu('dock');
+                    }}
                     title="点击选择念诵速度（0.5x–2.0x）"
                   >
                     {rateLabel}
+                  </button>
+
+                  <span className="theater-dock-divider" aria-hidden="true" />
+
+                  <button
+                    id="theater-dock-autoadvance"
+                    type="button"
+                    className={`theater-dock-switch ${autoAdvance ? 'is-on' : ''}`}
+                    role="switch"
+                    aria-checked={autoAdvance}
+                    onClick={() => setAutoAdvance((v) => !v)}
+                    title={autoAdvance ? '自动连播已开启 · 点击关闭' : '诵完本咒自动连播下一咒'}
+                  >
+                    <Repeat size={13} aria-hidden="true" />
+                    <span>连播</span>
+                  </button>
+
+                  <button
+                    id="theater-dock-cleanscreen"
+                    type="button"
+                    className={`theater-dock-switch ${cleanScreen ? 'is-on' : ''}`}
+                    role="switch"
+                    aria-checked={cleanScreen}
+                    onClick={() => setCleanScreen((v) => !v)}
+                    title={cleanScreen ? '退出清屏模式' : '清屏模式：隐藏四周按钮，专注咒文与梵音'}
+                  >
+                    <EyeOff size={13} aria-hidden="true" />
+                    <span>清屏</span>
                   </button>
 
                   <button
