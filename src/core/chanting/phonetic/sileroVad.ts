@@ -91,30 +91,37 @@ export class SileroVadFrontend {
   async processPending(): Promise<void> {
     const gen = this.generation;
     let offset = 0;
-    while (offset + SILERO_VAD_HOP_SAMPLES <= this.pendingLen) {
-      this.inputScratch.set(this.context, 0);
-      this.inputScratch.set(
-        this.pending.subarray(offset, offset + SILERO_VAD_HOP_SAMPLES),
-        SILERO_VAD_CONTEXT_SAMPLES
-      );
-      const { prob, nextState } = await this.runner(this.inputScratch, this.state);
-      if (gen !== this.generation) return;
+    try {
+      while (offset + SILERO_VAD_HOP_SAMPLES <= this.pendingLen) {
+        this.inputScratch.set(this.context, 0);
+        this.inputScratch.set(
+          this.pending.subarray(offset, offset + SILERO_VAD_HOP_SAMPLES),
+          SILERO_VAD_CONTEXT_SAMPLES
+        );
+        const { prob, nextState } = await this.runner(this.inputScratch, this.state);
+        if (gen !== this.generation) return;
 
-      this.state.set(nextState);
-      this.context.set(
-        this.inputScratch.subarray(SILERO_VAD_HOP_SAMPLES, SILERO_VAD_INPUT_SAMPLES)
-      );
+        this.state.set(nextState);
+        this.context.set(
+          this.inputScratch.subarray(SILERO_VAD_HOP_SAMPLES, SILERO_VAD_INPUT_SAMPLES)
+        );
 
-      const k = this.nextChunkIdx++;
-      const slot = k & SileroVadFrontend.RING_MASK;
-      this.probRing[slot] = Number.isFinite(prob) ? Math.max(0, Math.min(1, prob)) : 0;
-      this.tagRing[slot] = k;
-      offset += SILERO_VAD_HOP_SAMPLES;
-    }
-    if (offset > 0) {
-      const rem = this.pendingLen - offset;
-      this.pending.copyWithin(0, offset, this.pendingLen);
-      this.pendingLen = rem;
+        const k = this.nextChunkIdx++;
+        const slot = k & SileroVadFrontend.RING_MASK;
+        this.probRing[slot] = Number.isFinite(prob) ? Math.max(0, Math.min(1, prob)) : 0;
+        this.tagRing[slot] = k;
+        offset += SILERO_VAD_HOP_SAMPLES;
+      }
+    } finally {
+      // Always trim chunks that already incremented `nextChunkIdx` (unless a full `reset()` cleared `pendingLen`).
+      if (offset > 0 && this.pendingLen > 0) {
+        const drop = Math.min(offset, this.pendingLen);
+        const rem = this.pendingLen - drop;
+        if (rem > 0) {
+          this.pending.copyWithin(0, drop, this.pendingLen);
+        }
+        this.pendingLen = rem;
+      }
     }
   }
 

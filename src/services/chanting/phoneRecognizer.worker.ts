@@ -65,8 +65,8 @@ let speakerVerifier: SpeakerVerifier | null = null;
 let pendingEnrollSpans: Array<{ startFrame: number; endFrame: number; gen: number }> = [];
 let pumping = false;
 let flushRequested = false;
-let pcmNeedsAck = false;
-let pcmAckGen = 0;
+let receivedPcmSeq = 0;
+let ackedPcmSeq = 0;
 let currentSessionGen = 0;
 
 const MIN_MODEL_BYTES = 10 * 1024 * 1024;
@@ -348,6 +348,7 @@ async function init(msg: InitMsg): Promise<void> {
       .then((svBytes) => initSpeakerVerifier(ort, svBytes))
       .then((sv) => {
         if (sv) {
+          if (frontend) sv.alignClock(frontend.receivedSamples);
           speakerVerifier = sv;
           ctx.postMessage({ type: 'svReady', ready: true });
         }
@@ -370,7 +371,6 @@ async function pump(): Promise<void> {
   pumping = true;
   let hadError = false;
   const genAtStart = currentSessionGen;
-  let postedChunkForGen = false;
   try {
     if (vad) {
       try {
@@ -399,22 +399,20 @@ async function pump(): Promise<void> {
     }
     while (frontend.hasPendingHop()) {
       const gen = currentSessionGen;
+      const seqBeforeStep = receivedPcmSeq;
       const ch = await frontend.step(false);
       if (!ch) {
         if (gen !== currentSessionGen) continue;
         break;
       }
       if (gen === currentSessionGen) {
+        ackedPcmSeq = Math.max(ackedPcmSeq, seqBeforeStep);
         postChunk(ch, gen);
-        postedChunkForGen = true;
       }
     }
-    if (pcmNeedsAck) {
-      const ackGen = pcmAckGen;
-      pcmNeedsAck = false;
-      if (!postedChunkForGen && ackGen === currentSessionGen) {
-        ctx.postMessage({ type: 'ack', gen: ackGen });
-      }
+    if (receivedPcmSeq > ackedPcmSeq) {
+      ackedPcmSeq = receivedPcmSeq;
+      ctx.postMessage({ type: 'ack', gen: currentSessionGen });
     }
     if (flushRequested) {
       flushRequested = false;
@@ -427,7 +425,7 @@ async function pump(): Promise<void> {
     hadError = true;
     const wasFlushing = flushRequested;
     flushRequested = false;
-    pcmNeedsAck = false;
+    ackedPcmSeq = receivedPcmSeq;
     ctx.postMessage({
       type: 'error',
       message: e instanceof Error ? e.message : String(e),
@@ -439,7 +437,9 @@ async function pump(): Promise<void> {
   }
   // Never spin in a tight microtask loop after an error; wait for the next incoming message
   // so ctx.onmessage is never starved.
-  if (!hadError && frontend && (frontend.hasPendingHop() || flushRequested || pcmNeedsAck)) void pump();
+  if (!hadError && frontend && (frontend.hasPendingHop() || flushRequested || receivedPcmSeq > ackedPcmSeq)) {
+    void pump();
+  }
 }
 
 type WorkerMsg =
@@ -475,8 +475,7 @@ ctx.onmessage = (ev: MessageEvent) => {
           }
         }
         frontend.pushPcm(msg.samples);
-        pcmNeedsAck = true;
-        pcmAckGen = currentSessionGen;
+        receivedPcmSeq += 1;
         void pump();
       }
       break;
@@ -501,6 +500,11 @@ ctx.onmessage = (ev: MessageEvent) => {
       if (msg.gen === undefined || msg.gen === currentSessionGen) {
         frontend?.markBoundary();
         vad?.resetStateOnly();
+        speakerVerifier?.markBoundary();
+        if (receivedPcmSeq > ackedPcmSeq) {
+          ackedPcmSeq = receivedPcmSeq;
+          ctx.postMessage({ type: 'ack', gen: currentSessionGen });
+        }
       }
       break;
     case 'reset':
@@ -508,7 +512,8 @@ ctx.onmessage = (ev: MessageEvent) => {
       pendingEnrollSpans = [];
       speakerVerifier?.reset(Boolean(msg.keepSpeakerEnrollment));
       flushRequested = false;
-      pcmNeedsAck = false;
+      receivedPcmSeq = 0;
+      ackedPcmSeq = 0;
       frontend?.reset();
       vad?.reset();
       break;

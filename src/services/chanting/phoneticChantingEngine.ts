@@ -376,7 +376,9 @@ export class PhoneticChantingEngine {
   private standard: PronunciationStandard;
   private active = false;
   private workerInFlight = false;
+  private workerInFlightSinceMs = 0;
   private sessionGen = 0;
+  private static readonly WORKER_IN_FLIGHT_WATCHDOG_MS = 2500;
 
   constructor(
     private readonly callbacks: PhoneticEngineCallbacks,
@@ -395,6 +397,7 @@ export class PhoneticChantingEngine {
     const gen = nextSessionGen++;
     this.sessionGen = gen;
     this.workerInFlight = false;
+    this.workerInFlightSinceMs = 0;
     this.pendingPcm = [];
     this.pendingLen = 0;
     this.resampler = new StreamingResampler16k(inputSampleRate);
@@ -425,6 +428,7 @@ export class PhoneticChantingEngine {
         this.session.ingest(chunk);
       } finally {
         this.workerInFlight = false;
+        this.workerInFlightSinceMs = 0;
         this.flushPendingPcm(320);
       }
     };
@@ -432,12 +436,14 @@ export class PhoneticChantingEngine {
       if (!this.active) return;
       if (ackGen !== undefined && ackGen !== this.sessionGen) return;
       this.workerInFlight = false;
+      this.workerInFlightSinceMs = 0;
       this.flushPendingPcm(320);
     };
     runtimeErrorSink = (message, errGen) => {
       if (!this.active) return;
       if (errGen !== undefined && errGen !== this.sessionGen) return;
       this.workerInFlight = false;
+      this.workerInFlightSinceMs = 0;
       this.callbacks.onError?.(message);
     };
     this.active = true;
@@ -495,7 +501,7 @@ export class PhoneticChantingEngine {
       this.markAudioBoundary();
     }
     const anchor = isSeamlessRotation ? s.currentLineEntryFrame : s.latestFrame;
-    s.replaceLines(queue.map(chantingTargetToLexicon), keys, anchor);
+    s.replaceLines(queue.map(chantingTargetToLexicon), keys, anchor, isSeamlessRotation);
   }
 
   /** Re-anchors the cursor inside the current line when the user manually taps a syllable. */
@@ -511,6 +517,16 @@ export class PhoneticChantingEngine {
    */
   private flushPendingPcm(minSamples: number, force = false): void {
     if (!this.active || !worker || this.pendingLen === 0) return;
+    if (
+      !force &&
+      this.workerInFlight &&
+      this.workerInFlightSinceMs > 0 &&
+      performance.now() - this.workerInFlightSinceMs >= PhoneticChantingEngine.WORKER_IN_FLIGHT_WATCHDOG_MS
+    ) {
+      // Watchdog recovery: never allow a lost ack or throttled worker turn to freeze PCM delivery.
+      this.workerInFlight = false;
+      this.workerInFlightSinceMs = 0;
+    }
     if (!force && (this.workerInFlight || this.pendingLen < minSamples)) return;
     const buf =
       this.pendingPcm.length === 1 &&
@@ -527,7 +543,10 @@ export class PhoneticChantingEngine {
     }
     this.pendingPcm = [];
     this.pendingLen = 0;
-    if (!force) this.workerInFlight = true;
+    if (!force) {
+      this.workerInFlight = true;
+      this.workerInFlightSinceMs = performance.now();
+    }
     worker.postMessage({ type: 'pcm', samples: buf, gen: this.sessionGen }, [buf.buffer]);
   }
 
@@ -564,6 +583,7 @@ export class PhoneticChantingEngine {
   dispose(): void {
     this.active = false;
     this.workerInFlight = false;
+    this.workerInFlightSinceMs = 0;
     chunkSink = null;
     ackSink = null;
     runtimeErrorSink = null;

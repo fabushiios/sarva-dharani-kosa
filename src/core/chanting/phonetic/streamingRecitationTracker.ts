@@ -272,6 +272,7 @@ export class StreamingRecitationTracker {
     this.logFloor = Math.log(Math.max(1e-6, this.params.tokenFloor));
     this.isLineStart = new Uint8Array(graph.numSyllables + 1);
     this.isLineStart[0] = 1;
+    this.isLineStart[graph.numSyllables] = 1;
     if (lineStarts && lineStarts.length > 0) {
       for (let i = 0; i < lineStarts.length; i++) {
         const idx = lineStarts[i];
@@ -465,10 +466,13 @@ export class StreamingRecitationTracker {
           // finished syllable pSyl (= k - 1) through its last phone
           const score = cur.sum[p] + phoneScoreFromTop2(cur.tok[p], cur.tok2[p]);
           const len = chainLen[p];
+          const isSingleSylLine = isLineStart[pSyl] === 1 && isLineStart[pSyl + 1] === 1;
           const sylTheta =
-            len <= 1 ? -singlePhoneAccept : -(baseAccept + Math.min(2.1, Math.max(0, len - 2) * 0.65));
+            len <= 1 && isSingleSylLine
+              ? -singlePhoneAccept
+              : -(baseAccept + Math.min(2.1, Math.max(0, len - 2) * 0.65));
           const vowelOk = this.variantHasVowel[p] === 0 || cur.hasVowel[p] === 1;
-          const durOk = len >= 2 || cur.sylVoicedFrames[p] >= 2;
+          const durOk = len >= 2 || !isSingleSylLine || cur.sylVoicedFrames[p] >= 2;
           const strongMatch = !chatterActive && vowelOk && len >= 3 && score >= -1.2;
           const prevGood = pSyl >= forcedGood ? Math.max(cur.good[p], forcedGood) : cur.good[p];
           [good, run] = finalize(score >= sylTheta && vowelOk && durOk, prevGood, cur.run[p], pSyl, confirm, strongMatch);
@@ -530,10 +534,13 @@ export class StreamingRecitationTracker {
           // last phone of syllable k-1 directly into the first phone of k
           const score = cur.sum[p] + phoneScoreFromTop2(cur.tok[p], cur.tok2[p]);
           const len = chainLen[p];
+          const isSingleSylLine = isLineStart[pSyl] === 1 && isLineStart[pSyl + 1] === 1;
           const sylTheta =
-            len <= 1 ? -singlePhoneAccept : -(baseAccept + Math.min(2.1, Math.max(0, len - 2) * 0.65));
+            len <= 1 && isSingleSylLine
+              ? -singlePhoneAccept
+              : -(baseAccept + Math.min(2.1, Math.max(0, len - 2) * 0.65));
           const vowelOk = this.variantHasVowel[p] === 0 || cur.hasVowel[p] === 1;
-          const durOk = len >= 2 || cur.sylVoicedFrames[p] >= 2;
+          const durOk = len >= 2 || !isSingleSylLine || cur.sylVoicedFrames[p] >= 2;
           const strongMatch = !chatterActive && vowelOk && len >= 3 && score >= -1.2;
           const prevGood = pSyl >= forcedGood ? Math.max(cur.good[p], forcedGood) : cur.good[p];
           [good, run] = finalize(score >= sylTheta && vowelOk && durOk, prevGood, cur.run[p], pSyl, confirm, strongMatch);
@@ -625,14 +632,14 @@ export class StreamingRecitationTracker {
       if (frameRms && frameRms.length >= numFrames) {
         this.rmsStore.write(startFrame, frameRms.subarray(0, numFrames), numFrames);
       }
-      // Idle relaxation: if >= 8 s (400 frames) elapsed without accepted chanting, relax ref RMS
+      // Idle relaxation: if >= 3 s (150 frames) elapsed without accepted chanting, relax ref RMS
       // gently toward NEAR_FIELD_MIN_REF_RMS so intentional soft chanting never stalls.
       if (
         this.userRefRms > NEAR_FIELD_MIN_REF_RMS &&
         this.lastAcceptedFrame >= 0 &&
-        startFrame - this.lastAcceptedFrame >= 400
+        startFrame - this.lastAcceptedFrame >= 150
       ) {
-        this.userRefRms = Math.max(NEAR_FIELD_MIN_REF_RMS, this.userRefRms * 0.96);
+        this.userRefRms = Math.max(NEAR_FIELD_MIN_REF_RMS, this.userRefRms * 0.94);
       }
       const gatedSpeechProbs = applyNearFieldRmsGate(speechProbs, frameRms, numFrames, this.userRefRms);
       const masked = applySpeechMaskToClassMatrix(classFrames, gatedSpeechProbs, numFrames);
@@ -818,12 +825,60 @@ export class StreamingRecitationTracker {
         }
       } else {
         this.accumulateChatterDebt(latest);
+        // If Viterbi ran ahead on unaccepted syllables (`bestCompleted > displayedCompleted`) and
+        // has stalled >= 2 s with a clean >= 400 ms silence pause, prune the stale ahead-path back
+        // to `displayedCompleted` (preserving chatterFrames & RMS calibration) so the practitioner's
+        // next retry starts cleanly from 0 nats instead of fighting a poisoned argmax merge.
+        const stalledFrames =
+          this.lastAcceptedFrame >= 0 ? latest - this.lastAcceptedFrame : latest - this.committedFrame;
+        if (
+          bestCompleted > this.displayedCompleted &&
+          stalledFrames >= 100 &&
+          latest - this.store.firstFrame >= 20
+        ) {
+          let cleanPause = true;
+          for (let f = latest - 20; f < latest; f++) {
+            const { arr, off } = this.store.view(f);
+            if (arr[off] < -0.7) {
+              cleanPause = false;
+              break;
+            }
+          }
+          if (cleanPause) {
+            this.reanchorUnconfirmedLattice(Math.max(this.committedFrame, latest - 6));
+            bestCompleted = this.displayedCompleted;
+            fill = 0;
+          }
+        }
       }
     }
     if (bestCompleted >= this.displayedCompleted) {
       this.lastFill = Math.max(this.lastFill, fill);
     }
     return this.buildUpdate(bestCompleted, latest);
+  }
+
+  private reanchorUnconfirmedLattice(atFrame: number): void {
+    const k = Math.max(0, Math.min(this.graph.numSyllables, this.displayedCompleted));
+    const safeFrame = Math.max(atFrame, 0);
+    const c = this.committed;
+    c.alpha.fill(NEG_INF);
+    const jb = this.graph.sylStart[k];
+    for (const s of [jb, jb + 1]) {
+      c.alpha[s] = 0;
+      c.sum[s] = 0;
+      c.tok[s] = 0;
+      c.tok2[s] = NEG_INF;
+      c.hasVowel[s] = 0;
+      c.sylVoicedFrames[s] = 0;
+      c.good[s] = k;
+      c.run[s] = 0;
+      c.lineEnterFrame[s] = safeFrame;
+    }
+    this.committedFrame = safeFrame;
+    this.activeLo = k;
+    this.lastFill = 0;
+    this.lastTail = null;
   }
 
   private buildUpdate(
@@ -884,8 +939,8 @@ export class StreamingRecitationTracker {
     const clamped = Math.max(0.015, Math.min(0.35, p75));
     if (this.userRefRms === 0) {
       this.userRefRms = clamped;
-    } else if (clamped >= this.userRefRms * 0.65) {
-      this.userRefRms = 0.85 * this.userRefRms + 0.15 * clamped;
+    } else if (clamped >= this.userRefRms * 0.45) {
+      this.userRefRms = 0.88 * this.userRefRms + 0.12 * clamped;
     }
   }
 }

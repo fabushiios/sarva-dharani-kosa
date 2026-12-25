@@ -121,6 +121,23 @@ describe('Solution 2: CAM++ Target Speaker Verification (SpeakerVerifier)', () =
     expect(cosineSimilarity(l2Normalize(targetEmb), l2Normalize(bgEmb))).toBeLessThan(0.2);
     expect(speakerGainFromCosine(0.65)).toBeCloseTo(1.0, 5);
     expect(speakerGainFromCosine(0.20)).toBeCloseTo(0.08, 5);
+
+    // Silent pause / sparse single-syllable retry (< 480 ms active speech) must fail-open to 1.0
+    // so pausing between lines or reading slowly never locks out the chanter!
+    sv.pushPcm(new Float32Array(Math.round(1.0 * CAMPPLUS_SAMPLE_RATE)).fill(0.001));
+    const cosSil = await sv.verifyUpToFrame(160);
+    expect(cosSil).toBeNull();
+    expect(sv.latestGain).toBeCloseTo(1.0, 5);
+    expect(sv.sampleSpeakerGains(140, 20)![19]).toBeCloseTo(1.0, 5);
+
+    // markBoundary clears low gain while preserving enrolled voiceprint
+    activeEmb = bgEmb;
+    sv.pushPcm(new Float32Array(Math.round(1.0 * CAMPPLUS_SAMPLE_RATE)).fill(0.04));
+    await sv.verifyUpToFrame(210);
+    expect(sv.latestGain).toBeLessThanOrEqual(0.10);
+    sv.markBoundary();
+    expect(sv.isEnrolled).toBe(true);
+    expect(sv.latestGain).toBeCloseTo(1.0, 5);
   });
 });
 

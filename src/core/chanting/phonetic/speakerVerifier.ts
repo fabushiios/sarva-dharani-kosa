@@ -71,12 +71,54 @@ export const DEFAULT_SPEAKER_VERIFIER_CONFIG: SpeakerVerifierConfig = {
   minEnrollSec: 0.85,
   verifyWindowSec: 1.0,
   verifyHopFrames: 16, // 320 ms hop (~3 runs/sec when voiced -> < 6% WASM CPU)
-  cosLow: 0.32,
-  cosHigh: 0.52,
+  cosLow: 0.26,
+  cosHigh: 0.46,
   rejectGain: 0.08,
   emaMinCos: 0.65,
   emaAlpha: 0.04,
 };
+
+const ACTIVE_SPEECH_RMS_FLOOR = 0.008;
+const MIN_VERIFY_ACTIVE_SAMPLES = Math.round(0.48 * CAMPPLUS_SAMPLE_RATE); // >= 480 ms active speech
+
+/**
+ * Extracts only active voiced 20 ms frames (`rms >= rmsFloor`) so room silence, pauses between
+ * syllables, or slow syllable-by-syllable chanting never pollute CAM++ CMN embeddings or cause
+ * silence windows to drop `lastGain` to `rejectGain` and deafen the tracker.
+ */
+export function extractActiveSpeechPcm(
+  seg: Float32Array,
+  rmsFloor = ACTIVE_SPEECH_RMS_FLOOR
+): Float32Array {
+  const frameLen = OUT_FRAME_SAMPLES;
+  const nFrames = Math.floor(seg.length / frameLen);
+  if (nFrames <= 0) return new Float32Array(0);
+  const keepMask = new Uint8Array(nFrames);
+  let kept = 0;
+  for (let f = 0; f < nFrames; f++) {
+    const off = f * frameLen;
+    let sumSq = 0;
+    for (let i = 0; i < frameLen; i++) {
+      const v = seg[off + i];
+      sumSq += v * v;
+    }
+    if (Math.sqrt(sumSq / frameLen) >= rmsFloor) {
+      keepMask[f] = 1;
+      kept += 1;
+    }
+  }
+  if (kept === 0) return new Float32Array(0);
+  if (kept === nFrames) return seg;
+  const out = new Float32Array(kept * frameLen);
+  let dst = 0;
+  for (let f = 0; f < nFrames; f++) {
+    if (!keepMask[f]) continue;
+    const off = f * frameLen;
+    out.set(seg.subarray(off, off + frameLen), dst);
+    dst += frameLen;
+  }
+  return out;
+}
 
 function clamp01(v: number): number {
   return v <= 0 ? 0 : v >= 1 ? 1 : v;
@@ -237,6 +279,24 @@ export class SpeakerVerifier {
     }
   }
 
+  /** Aligns internal PCM sample clock when CAM++ finishes loading mid-session. */
+  alignClock(globalSamples: number): void {
+    const aligned = Math.max(0, Math.floor(globalSamples));
+    this.generation += 1;
+    this.pcmStartSample = aligned;
+    this.totalSamples = aligned;
+    this.lastVerifiedFrame = -1;
+    this.tagRing.fill(-1);
+    this.gainRing.fill(1.0);
+  }
+
+  /** Clears stale low speaker gain across pause/resume or manual seek while preserving voiceprint. */
+  markBoundary(): void {
+    this.lastGain = 1.0;
+    this.tagRing.fill(-1);
+    this.gainRing.fill(1.0);
+  }
+
   pushPcm(chunk: Float32Array): void {
     if (chunk.length === 0) return;
     const used = this.totalSamples - this.pcmStartSample;
@@ -270,17 +330,19 @@ export class SpeakerVerifier {
    * Returns true if the centroid is now enrolled.
    */
   async enrollFromFrameRange(startFrame: number, endFrame: number): Promise<boolean> {
-    const seg = this.slicePcmBySamples(
+    const rawSeg = this.slicePcmBySamples(
       startFrame * OUT_FRAME_SAMPLES,
       endFrame * OUT_FRAME_SAMPLES
     );
-    if (!seg || seg.length < 1600) return this.isEnrolled;
+    if (!rawSeg || rawSeg.length < 1600) return this.isEnrolled;
+    const seg = extractActiveSpeechPcm(rawSeg);
+    if (seg.length < 1600) return this.isEnrolled;
 
     const gen = this.generation;
     const minSamples = Math.round(this.cfg.minEnrollSec * CAMPPLUS_SAMPLE_RATE);
 
     if (!this.centroid) {
-      // Accumulate confirmed chanting audio until we have >= minEnrollSec (default 0.85 s)
+      // Accumulate confirmed active chanting audio until we have >= minEnrollSec (default 0.85 s)
       const cap = CAMPPLUS_SAMPLE_RATE * 3;
       const combined = new Float32Array(Math.min(cap, this.enrollBuf.length + seg.length));
       if (this.enrollBuf.length + seg.length <= cap) {
@@ -340,9 +402,35 @@ export class SpeakerVerifier {
     const seg = this.slicePcmBySamples(endSample - winSamples, endSample);
     if (!seg || seg.length < Math.round(0.55 * CAMPPLUS_SAMPLE_RATE)) return null;
 
+    const stampGain = (gain: number) => {
+      const stampFrom =
+        this.lastVerifiedFrame >= 0
+          ? Math.max(endFrame - RING_SLOTS + 1, this.lastVerifiedFrame)
+          : Math.max(0, endFrame - Math.round(winSamples / OUT_FRAME_SAMPLES));
+      for (let f = stampFrom; f <= endFrame; f++) {
+        const slot = f & RING_MASK;
+        this.gainRing[slot] = gain;
+        this.tagRing[slot] = f;
+      }
+      this.lastVerifiedFrame = endFrame;
+    };
+
+    // Never score silent pauses or sparse single-syllable retries as an imposter speaker:
+    // strip silent frames first and fail-open to 1.0 when < 480 ms of active speech is present.
+    const activeSeg = extractActiveSpeechPcm(seg);
+    if (activeSeg.length < MIN_VERIFY_ACTIVE_SAMPLES) {
+      this.lastGain = 1.0;
+      stampGain(1.0);
+      return null;
+    }
+
     const gen = this.generation;
-    const { data, numFrames } = extractCampplusFbankCmn(seg);
-    if (numFrames < 45) return null;
+    const { data, numFrames } = extractCampplusFbankCmn(activeSeg);
+    if (numFrames < 45) {
+      this.lastGain = 1.0;
+      stampGain(1.0);
+      return null;
+    }
 
     const rawEmb = await this.runner(data, numFrames);
     if (gen !== this.generation || !this.centroid || rawEmb.length !== this.centroid.length) {
@@ -353,16 +441,7 @@ export class SpeakerVerifier {
     const gain = speakerGainFromCosine(cos, this.cfg);
     this.lastCosine = cos;
     this.lastGain = gain;
-
-    const stampFrom = this.lastVerifiedFrame >= 0
-      ? Math.max(endFrame - RING_SLOTS + 1, this.lastVerifiedFrame)
-      : Math.max(0, endFrame - Math.round(winSamples / OUT_FRAME_SAMPLES));
-    for (let f = stampFrom; f <= endFrame; f++) {
-      const slot = f & RING_MASK;
-      this.gainRing[slot] = gain;
-      this.tagRing[slot] = f;
-    }
-    this.lastVerifiedFrame = endFrame;
+    stampGain(gain);
     return cos;
   }
 

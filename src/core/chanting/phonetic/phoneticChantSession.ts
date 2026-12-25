@@ -212,7 +212,12 @@ export class PhoneticChantSession {
     return prons;
   }
 
-  private installLines(lines: LexiconSyllableInput[][], tags: string[], anchorFrame: number): void {
+  private installLines(
+    lines: LexiconSyllableInput[][],
+    tags: string[],
+    anchorFrame: number,
+    preserveCalibration = true
+  ): void {
     this.windowGen += 1;
     this.currentLines = lines;
     this.lineCount = lines.length;
@@ -237,7 +242,7 @@ export class PhoneticChantSession {
               [{ classes: [], cost: 0 }],
       };
     });
-    const prevCal = this.tracker ? this.tracker.exportSpeakerCalibration() : null;
+    const prevCal = preserveCalibration && this.tracker ? this.tracker.exportSpeakerCalibration() : null;
     const graph = buildRecitationGraph(dec, this.trackerParams);
     this.tracker = new StreamingRecitationTracker(graph, this.trackerParams, this.lineStart);
     this.tracker.resetAt(0, anchorFrame);
@@ -254,9 +259,14 @@ export class PhoneticChantSession {
    * Replaces the line window. Decoding restarts at the beginning of `lines[0]` from `anchorFrame`
    * (defaults to the newest frame); stored posteriors after the anchor are re-decoded immediately.
    */
-  replaceLines(lines: LexiconSyllableInput[][], tags: string[], anchorFrame = this.tokens.length): void {
+  replaceLines(
+    lines: LexiconSyllableInput[][],
+    tags: string[],
+    anchorFrame = this.tokens.length,
+    preserveCalibration = true
+  ): void {
     const anchor = Math.max(this.tokens.firstFrame, Math.min(anchorFrame, this.tokens.length));
-    this.installLines(lines, tags, anchor);
+    this.installLines(lines, tags, anchor, preserveCalibration);
     if (this.lineCount === 0) return;
     const latest = this.tokens.length;
     if (latest > anchor) {

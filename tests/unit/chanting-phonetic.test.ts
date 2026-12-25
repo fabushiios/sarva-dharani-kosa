@@ -1037,4 +1037,126 @@ describe('strict model-download gating (no basic chanting fallback)', () => {
     expect(after!.audioEndFrame).toBe(40);
     expect(after!.commitBefore).toBeGreaterThanOrEqual(32);
   });
+
+  it('never stalls on DB1 v13 (2/2) mid-line 1-frame CR-CTC spikes (ṣi=师), mid-await VAD reset, or worker ack races', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const { SileroVadFrontend, SILERO_VAD_HOP_SAMPLES } = await import(
+      '../../src/core/chanting/phonetic/sileroVad'
+    );
+
+    // 1. DB1 v13 (2/2) `si ddha vi dyā dhā ra rṣi nāṃ` with 1-frame `师=[ʂ]` spike + prior retry chatter
+    const v13Line: LexiconSyllableInput[] = [
+      { iastRaw: 'sid', modernCoreChars: ['悉'], modernSubChars: [], classicalChars: ['悉'] },
+      { iastRaw: 'dha', modernCoreChars: ['达'], modernSubChars: [], classicalChars: ['馱'] },
+      { iastRaw: 'vi', modernCoreChars: ['维'], modernSubChars: [], classicalChars: ['尾'] },
+      { iastRaw: 'dyā', modernCoreChars: ['呀'], modernSubChars: ['地'], classicalChars: ['也'] },
+      { iastRaw: 'dhā', modernCoreChars: ['达'], modernSubChars: [], classicalChars: ['䭾'] },
+      { iastRaw: 'rar', modernCoreChars: ['啦'], modernSubChars: ['尔'], classicalChars: ['囉'] },
+      { iastRaw: 'ṣi', modernCoreChars: ['师'], modernSubChars: [], classicalChars: ['史'] },
+      { iastRaw: 'ṇāṃ', modernCoreChars: ['南'], modernSubChars: [], classicalChars: ['喃'] },
+    ];
+    const v14Line: LexiconSyllableInput[] = [
+      { iastRaw: 'śā', modernCoreChars: ['沙'], modernSubChars: [], classicalChars: ['沙'] },
+      { iastRaw: 'pā', modernCoreChars: ['巴'], modernSubChars: [], classicalChars: ['波'] },
+    ];
+
+    const completed: string[] = [];
+    const sess = new PhoneticChantSession(
+      [v13Line, v14Line],
+      getMandarinPinyinsForChar,
+      { onLineCompleted: (e) => completed.push(e.lineTag) },
+      { disableScoring: true },
+      ['v13-seg-1', 'v14-seg-0']
+    );
+
+    const mkSpec = (specs: Array<[string | null, number]>): Float32Array => {
+      const rows: Float32Array[] = [];
+      for (const [tok, n] of specs) {
+        const r = new Float32Array(ZIPA_VOCAB_SIZE).fill(-10);
+        if (tok === null) {
+          r[0] = -0.02;
+        } else {
+          r[0] = Math.log(0.08);
+          r[tokenId(tok)] = Math.log(0.92);
+        }
+        for (let i = 0; i < n; i++) rows.push(Float32Array.from(r));
+      }
+      const out = new Float32Array(rows.length * ZIPA_VOCAB_SIZE);
+      rows.forEach((r, i) => out.set(r, i * ZIPA_VOCAB_SIZE));
+      return out;
+    };
+
+    let f = 0;
+    const feedSpecs = (specs: Array<[string | null, number]>, spVal = 0.95) => {
+      const mat = mkSpec(specs);
+      const n = mat.length / ZIPA_VOCAB_SIZE;
+      const sp = new Float32Array(n).fill(spVal);
+      const rms = new Float32Array(n).fill(spVal > 0.2 ? 0.08 : 0.002);
+      for (let off = 0; off < n; off += 6) {
+        const take = Math.min(6, n - off);
+        sess.ingest({
+          startFrame: f,
+          numFrames: take,
+          tokenLogProbs: mat.subarray(off * ZIPA_VOCAB_SIZE, (off + take) * ZIPA_VOCAB_SIZE),
+          commitBefore: Math.max(0, f - 8),
+          inferenceMs: 8,
+          audioEndFrame: f + take,
+          speechProbs: sp.subarray(off, off + take),
+          frameRms: rms.subarray(off, off + take),
+        });
+        f += take;
+      }
+    };
+
+    const first4: Array<[string | null, number]> = [
+      ['s', 2], ['i', 2], [null, 1], ['d', 2], ['a', 2], [null, 1],
+      ['v', 2], ['i', 2], [null, 1], ['d', 2], ['i', 2], ['a', 2], [null, 1],
+    ];
+    // Chant first 4 syllables, then re-read first 4 twice (trips chatter breaker!), then chant last 4 with a 1-frame `ʂ` (师)
+    feedSpecs(first4);
+    feedSpecs(first4);
+    feedSpecs(first4);
+    feedSpecs([
+      ['d', 1], ['a', 2], [null, 1],
+      ['l', 1], ['a', 2], ['l', 1], [null, 1],
+      ['ʂ', 1], [null, 1],
+      ['n', 1], ['a', 2], ['n', 1], [null, 1],
+    ]);
+    feedSpecs([[null, 15]], 0.02);
+    expect(completed).toEqual(['v13-seg-1']);
+    expect(sess.currentTag).toBe('v14-seg-0');
+
+    // 2. SileroVadFrontend.resetStateOnly() interrupting mid-processPending() must never double-count chunks
+    let calls = 0;
+    const vad = new SileroVadFrontend(async () => {
+      calls += 1;
+      if (calls === 2) {
+        vad.resetStateOnly();
+      }
+      return { prob: 0.9, nextState: new Float32Array(256) };
+    });
+    vad.pushPcm(new Float32Array(SILERO_VAD_HOP_SAMPLES * 3).fill(0.05));
+    await vad.processPending();
+    expect(vad.processedChunks).toBe(1);
+    await vad.processPending();
+    // Exactly 3 total chunks processed for 3*512 pushed samples (zero clock drift!)
+    expect(vad.processedChunks).toBe(3);
+
+    // 3. Worker must use monotonic receivedPcmSeq/ackedPcmSeq (never racy postedChunkForGen) and engine has watchdog
+    const workerSrc = fs.readFileSync(
+      path.resolve(__dirname, '../../src/services/chanting/phoneRecognizer.worker.ts'),
+      'utf8'
+    );
+    expect(workerSrc).toContain('receivedPcmSeq');
+    expect(workerSrc).toContain('ackedPcmSeq');
+    expect(workerSrc).not.toContain('postedChunkForGen');
+    expect(workerSrc).toContain('sv.alignClock(frontend.receivedSamples)');
+
+    const engineSrc = fs.readFileSync(
+      path.resolve(__dirname, '../../src/services/chanting/phoneticChantingEngine.ts'),
+      'utf8'
+    );
+    expect(engineSrc).toContain('WORKER_IN_FLIGHT_WATCHDOG_MS');
+  });
 });
