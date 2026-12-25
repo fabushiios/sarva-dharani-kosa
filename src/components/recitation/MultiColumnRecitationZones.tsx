@@ -98,14 +98,20 @@ const UnifiedReciteTileFace: React.FC<{
       </span>
       {spec.bottomLayers.length > 0 && (
         <span className="recite-unified-bottom-stack">
-          {spec.bottomLayers.map((bl) => (
-            <span
-              key={bl.layerId}
-              className={`recite-unified-sub is-sub-${bl.layerId} ${getLayerGlyphClass(bl.layerId)}`}
-              data-layer={bl.layerId}
-            >
-              {renderLayerGlyph(bl.text, bl.layerId)}
-            </span>
+          {spec.bottomLayers.map((bl, blIdx) => (
+            <React.Fragment key={bl.layerId}>
+              {blIdx > 0 && (
+                <span className="recite-unified-sub-sep" aria-hidden="true">
+                  ·
+                </span>
+              )}
+              <span
+                className={`recite-unified-sub is-sub-${bl.layerId} ${getLayerGlyphClass(bl.layerId)}`}
+                data-layer={bl.layerId}
+              >
+                {renderLayerGlyph(bl.text, bl.layerId)}
+              </span>
+            </React.Fragment>
           ))}
         </span>
       )}

@@ -12751,61 +12751,60 @@
   }
 
   .theater-stage-card.is-wide-desktop-unified .theater-stage-center-viewport {
-    padding: 0 96px 0 64px;
+    padding: 0 88px 0 56px;
   }
 
   .theater-stage-card.is-wide-desktop-unified .theater-lyrics-stage-pane {
-    max-width: 1160px;
+    max-width: min(1400px, 100%);
     width: 100%;
   }
 
   .theater-stage-card.is-wide-desktop-unified .theater-lyrics-stage-pane .theater-lyrics-canvas {
-    padding: 108px 20px 18px 20px;
+    padding: 106px 24px 16px 24px;
   }
 
   .theater-stage-card.is-wide-desktop-unified .theater-lyrics-stage-pane .theater-verse-ghost {
-    max-width: min(96%, 1040px);
+    max-width: 100%;
+    width: 100%;
   }
 
-  .theater-stage-card.is-wide-desktop-unified .theater-mv-stage-body {
-    gap: 0.62rem;
+  .theater-stage-card.is-wide-desktop-unified .theater-mv-focal-zone {
+    flex: 0 0 auto;
+    max-height: none;
+    overflow: visible;
+    z-index: 6;
+  }
+
+  .theater-stage-card.is-wide-desktop-unified
+    .theater-mv-stage-body:not(.is-chanting-stage-body):not(.is-recitation-stage-body) {
+    justify-content: flex-start;
+    gap: var(--uni-line-gap);
   }
 
   .theater-stage-card.is-wide-desktop-unified
     .theater-mv-stage-body:not(.is-chanting-stage-body):not(.is-recitation-stage-body)
     .theater-mv-ghost-zone.is-prev-zone {
-    flex: 0 1 auto;
-    min-height: 6.8rem;
+    flex: 0 0 auto;
+    min-height: clamp(3.6rem, 7.2vh, 5.2rem);
     max-height: 26%;
     justify-content: flex-end;
-    gap: 0.42rem;
+    gap: var(--uni-line-gap);
   }
 
   .theater-stage-card.is-wide-desktop-unified
     .theater-mv-stage-body:not(.is-chanting-stage-body):not(.is-recitation-stage-body)
     .theater-mv-ghost-zone.is-next-zone {
-    flex: 1 1 auto;
+    flex: 1 1 0;
+    min-height: 0;
     justify-content: flex-start;
-    gap: 0.56rem;
-    padding-bottom: 10px;
+    gap: var(--uni-line-gap);
+    padding-bottom: 18px;
     -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 84%, transparent 100%);
     mask-image: linear-gradient(180deg, #000 0%, #000 84%, transparent 100%);
   }
 
-  .theater-stage-card.is-wide-desktop-unified .theater-verse-ghost.is-unified-ghost.is-dist-1 {
-    opacity: 0.54;
-  }
-
-  .theater-stage-card.is-wide-desktop-unified .theater-verse-ghost.is-unified-ghost.is-dist-2 {
-    opacity: 0.38;
-  }
-
-  .theater-stage-card.is-wide-desktop-unified .theater-verse-ghost.is-unified-ghost.is-dist-3 {
-    opacity: 0.24;
-  }
-
   .theater-stage-card.is-wide-desktop-unified .theater-mv-ghost-zone {
-    gap: 0.44rem;
+    gap: var(--uni-line-gap);
   }
 
   .theater-root.is-clean-screen
@@ -12822,23 +12821,71 @@
   }
 }
 
+/* ==========================================================================
+   Unified Viewport-Adaptive Calligraphic Multi-Line Typography Scale
+   - Scales smoothly with BOTH viewport width & height (`min(vw, vh)`).
+   - Shared 1:1 between active focal line and all upcoming/previous ghost lines.
+   - Single-row horizontal Chinese annotations (`古汉·拼读`) with clear air below
+     deep Siddhaṃ conjunct descenders (zero vertical stacking, zero line collision).
+   ========================================================================== */
+.theater-stage-card {
+  --uni-siddham-size: clamp(2.85rem, min(5.0vw, 8.2vh), 5.05rem);
+  --uni-primary-other-size: clamp(1.95rem, min(3.4vw, 5.4vh), 3.15rem);
+  --uni-sub-classical-size: clamp(0.95rem, min(1.38vw, 2.25vh), 1.38rem);
+  --uni-sub-phonetic-size: clamp(0.84rem, min(1.18vw, 1.92vh), 1.18rem);
+  --uni-sub-devanagari-size: clamp(0.88rem, min(1.24vw, 2.0vh), 1.24rem);
+  --uni-atom-gap: clamp(0.65rem, 1.5vw, 1.48rem);
+  --uni-word-gap: clamp(1.05rem, 2.25vw, 2.25rem);
+  --uni-line-gap: clamp(1.75rem, 3.6vh, 2.75rem);
+}
+
+@media (max-width: 960px) {
+  .theater-stage-card {
+    --uni-siddham-size: clamp(2.45rem, min(5.4vw, 6.8vh), 3.65rem);
+    --uni-primary-other-size: clamp(1.65rem, min(3.6vw, 4.6vh), 2.45rem);
+    --uni-sub-classical-size: clamp(0.86rem, 1.65vw, 1.12rem);
+    --uni-sub-phonetic-size: clamp(0.76rem, 1.42vw, 0.98rem);
+    --uni-sub-devanagari-size: clamp(0.80rem, 1.5vw, 1.04rem);
+    --uni-atom-gap: clamp(0.45rem, 1.35vw, 0.85rem);
+    --uni-word-gap: clamp(0.78rem, 1.95vw, 1.4rem);
+    --uni-line-gap: clamp(1.35rem, 2.9vh, 2.0rem);
+  }
+}
+
+@media (max-width: 767px) {
+  .theater-stage-card {
+    --uni-siddham-size: clamp(2.15rem, min(9.4vw, 5.5vh), 3.05rem);
+    --uni-primary-other-size: clamp(1.42rem, 6.0vw, 2.05rem);
+    --uni-sub-classical-size: clamp(0.76rem, 3.05vw, 0.96rem);
+    --uni-sub-phonetic-size: clamp(0.68rem, 2.65vw, 0.86rem);
+    --uni-sub-devanagari-size: clamp(0.72rem, 2.85vw, 0.90rem);
+    --uni-atom-gap: clamp(0.42rem, 1.8vw, 0.68rem);
+    --uni-word-gap: clamp(0.62rem, 2.4vw, 1.0rem);
+    --uni-line-gap: clamp(1.25rem, 2.7vh, 1.75rem);
+  }
+}
+
 /* Unified Per-Syllable Composite Glyph Stack (Desktop & Mobile) */
 .theater-mv-focal-zone {
+  flex: 0 0 auto;
   z-index: 6;
   overflow: visible;
 }
 
 .theater-verse-focal.is-unified-stacked-focal {
   overflow: visible !important;
+  max-width: 100%;
+  width: 100%;
+  padding: 0.12rem 0;
 }
 
 .theater-verse-focal.is-unified-stacked-focal .theater-focal-interlinear-body,
 .theater-verse-focal.is-unified-stacked-focal.is-live-karaoke .theater-focal-interlinear-body,
 .theater-verse-focal.is-unified-stacked-focal.is-rainbow-correspondence .theater-focal-interlinear-body {
   overflow: visible !important;
-  padding-top: 0.45rem;
-  padding-bottom: 0.3rem;
-  gap: 0.3rem;
+  padding-top: 0.25rem;
+  padding-bottom: 0.25rem;
+  gap: 0.25rem;
 }
 
 .theater-interlinear-flow.is-unified-glyph-flow {
@@ -12846,17 +12893,18 @@
   flex-wrap: nowrap;
   align-items: flex-end;
   justify-content: center;
-  column-gap: 0.28rem;
-  row-gap: 0.62rem;
+  column-gap: var(--uni-atom-gap);
+  row-gap: 0.85rem;
   width: auto;
   max-width: 100%;
+  zoom: var(--th-stacked-fit, 1);
 }
 
 .theater-interlinear-flow.is-unified-glyph-flow.is-multiwrap-line {
   flex-wrap: wrap !important;
   zoom: 1 !important;
   width: 100%;
-  row-gap: 0.72rem;
+  row-gap: 0.95rem;
 }
 
 .theater-il-col.is-unified-atom {
@@ -12865,14 +12913,14 @@
   flex-direction: column;
   align-items: center;
   justify-content: flex-end;
-  gap: 0.04rem;
-  padding: 0.04rem 0.1rem 0.08rem;
-  border-radius: 10px;
+  gap: 0;
+  padding: 0.04rem 0.12rem 0.1rem;
+  border-radius: 11px;
   transition: background-color 0.14s ease;
 }
 
 .theater-il-col.is-unified-atom.has-word-gap-before {
-  margin-left: 0.72rem;
+  margin-left: var(--uni-word-gap);
 }
 
 .theater-il-col.is-unified-atom.is-meaning-word-linked {
@@ -12885,10 +12933,10 @@
   box-shadow: inset 0 -2px 0 rgba(184, 41, 37, 0.44);
 }
 
-/* Primary Main Glyph (Siddhaṃ largest in center; IAST tiny ruby above) */
+/* Primary Main Glyph (Siddhaṃ heroic & adaptive; IAST crisp above) */
 .theater-verse-focal.is-unified-stacked-focal .theater-il-cell.is-unified-main {
   height: auto;
-  line-height: 1.08;
+  line-height: 1.06;
   display: inline-flex;
   flex-direction: column;
   align-items: center;
@@ -12901,97 +12949,166 @@
   padding-bottom: 0;
 }
 
-.theater-verse-focal.is-unified-stacked-focal .theater-il-cell.is-unified-main.is-siddham .siddham-ruby-base {
+.theater-verse-focal.is-unified-stacked-focal .theater-il-cell.is-unified-main.is-siddham .siddham-ruby-base,
+.theater-verse-ghost.is-unified-ghost .siddham-ruby-base {
   line-height: 1.18;
-  padding-bottom: 0.08em;
+  padding-bottom: 0.10em;
+}
+
+.theater-verse-focal.is-unified-stacked-focal .theater-il-cell.is-unified-main.is-siddham .siddham-iast-rt,
+.theater-verse-ghost.is-unified-ghost .siddham-iast-rt {
+  font-size: 0.30em;
+  line-height: 1.18;
+  font-weight: 600;
+  opacity: 0.9;
 }
 
 .theater-verse-focal.is-unified-stacked-focal.is-density-spacious .theater-il-cell.is-unified-main.is-siddham,
-.theater-verse-focal.is-unified-stacked-focal.is-density-medium .theater-il-cell.is-unified-main.is-siddham {
-  font-size: clamp(2.15rem, 3.6vw, 3.15rem);
+.theater-verse-focal.is-unified-stacked-focal.is-density-medium .theater-il-cell.is-unified-main.is-siddham,
+.theater-verse-focal.is-unified-stacked-focal.is-density-compact .theater-il-cell.is-unified-main.is-siddham,
+.theater-verse-focal.is-unified-stacked-focal .theater-il-cell.is-unified-main.is-siddham {
+  font-size: var(--uni-siddham-size);
 }
 
-.theater-verse-focal.is-unified-stacked-focal.is-density-compact .theater-il-cell.is-unified-main.is-siddham {
-  font-size: clamp(1.85rem, 3.0vw, 2.65rem);
-}
-
-.theater-verse-focal.is-unified-stacked-focal .theater-il-cell.is-unified-main.is-devanagari {
-  font-size: clamp(1.65rem, 2.6vw, 2.35rem);
-}
-
+.theater-verse-focal.is-unified-stacked-focal .theater-il-cell.is-unified-main.is-devanagari,
 .theater-verse-focal.is-unified-stacked-focal .theater-il-cell.is-unified-main.is-classical {
-  font-size: clamp(1.62rem, 2.5vw, 2.28rem);
+  font-size: var(--uni-primary-other-size);
 }
 
 .theater-verse-focal.is-unified-stacked-focal .theater-il-cell.is-unified-main.is-phonetic {
-  font-size: clamp(1.42rem, 2.2vw, 1.98rem);
+  font-size: calc(var(--uni-primary-other-size) * 0.9);
 }
 
 .theater-verse-focal.is-unified-stacked-focal .theater-il-cell.is-unified-main.is-iast {
-  font-size: clamp(1.32rem, 2.0vw, 1.82rem);
+  font-size: calc(var(--uni-primary-other-size) * 0.84);
 }
 
 /* Top IAST annotation when primary glyph is not Siddhaṃ (e.g. Classical Han + IAST) */
 .unified-top-iast {
   display: block;
   font-family: var(--font-iast);
-  font-size: 0.74rem;
+  font-size: clamp(0.76rem, 1.1vw, 1.02rem);
   font-weight: 600;
   line-height: 1.15;
   letter-spacing: 0.015em;
   opacity: 0.88;
-  margin-bottom: 0.14rem;
+  margin-bottom: 0.22rem;
   white-space: nowrap;
 }
 
-/* Bottom Small 1-to-1 Aligned Sub-Annotations directly beneath each Siddhaṃ glyph */
+/* Single Horizontal Row for Bottom Annotations (`古汉·拼读` — NEVER stacked into a vertical column!) */
+.theater-unified-sub-row,
+.theater-ghost-sub-row {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: baseline;
+  justify-content: center;
+  flex-wrap: nowrap;
+  gap: 0.04em;
+  margin-top: 0.08rem;
+  white-space: nowrap !important;
+  word-break: keep-all !important;
+  writing-mode: horizontal-tb !important;
+  line-height: 1.2;
+}
+
+.theater-unified-sub-sep {
+  display: inline-block;
+  font-family: var(--font-iast), system-ui, -apple-system, sans-serif;
+  font-size: 0.72em;
+  font-weight: 700;
+  opacity: 0.42;
+  line-height: 1;
+  margin: 0 0.06em;
+  user-select: none;
+  pointer-events: none;
+  flex-shrink: 0;
+}
+
 .theater-verse-focal.is-unified-stacked-focal .theater-il-cell.is-unified-sub {
   height: auto !important;
-  min-height: 1.15em;
-  line-height: 1.14 !important;
-  padding: 0 0.04rem;
+  min-height: 0;
+  line-height: 1.2 !important;
+  padding: 0;
+  white-space: nowrap !important;
+  word-break: keep-all !important;
+  writing-mode: horizontal-tb !important;
 }
 
 .theater-verse-focal.is-unified-stacked-focal .theater-il-cell.is-unified-sub.is-classical {
   font-family: var(--font-zh-serif);
-  font-size: clamp(0.80rem, 1.08vw, 1.0rem) !important;
+  font-size: var(--uni-sub-classical-size) !important;
   font-weight: 600;
   letter-spacing: 0.01em;
-  opacity: 0.92;
+  opacity: 0.94;
 }
 
 .theater-verse-focal.is-unified-stacked-focal .theater-il-cell.is-unified-sub.is-phonetic {
   font-family: var(--font-zh-sans);
-  font-size: clamp(0.72rem, 0.94vw, 0.88rem) !important;
+  font-size: var(--uni-sub-phonetic-size) !important;
   font-weight: 500;
-  opacity: 0.82;
+  opacity: 0.78;
 }
 
 .theater-verse-focal.is-unified-stacked-focal .theater-il-cell.is-unified-sub.is-devanagari {
   font-family: var(--font-devanagari);
-  font-size: clamp(0.76rem, 1.0vw, 0.92rem) !important;
+  font-size: var(--uni-sub-devanagari-size) !important;
   font-weight: 500;
   opacity: 0.84;
 }
 
-/* Unified Ghost Lines (Prev & Next lines match focal per-syllable layout!) */
+/* Unified Ghost Lines: EXACT 1:1 Equal Font Size with Focal Line (Zero Shrinking, Pure Depth Hierarchy!) */
 .theater-verse-ghost.is-unified-ghost {
-  padding: 0.18rem 0.45rem;
+  padding: 0.12rem 0.4rem;
+  max-width: 100%;
+  width: 100%;
+  border-radius: 14px;
+  transform: none !important;
+  transition: opacity 0.2s ease, background-color 0.2s ease;
 }
 
-.theater-verse-ghost.is-unified-ghost .siddham-ruby-base {
-  line-height: 1.16;
-  padding-bottom: 0.05em;
+.theater-verse-ghost.is-unified-ghost.is-dist-1 {
+  opacity: 0.46;
+  transform: none !important;
+}
+
+.theater-verse-ghost.is-unified-ghost.is-dist-2 {
+  opacity: 0.28;
+  transform: none !important;
+}
+
+.theater-verse-ghost.is-unified-ghost.is-dist-3 {
+  opacity: 0.16;
+  transform: none !important;
+}
+
+.theater-root[data-theme-mode='light'] .theater-verse-ghost.is-unified-ghost.is-dist-1 {
+  opacity: 0.5;
+}
+
+.theater-root[data-theme-mode='light'] .theater-verse-ghost.is-unified-ghost.is-dist-2 {
+  opacity: 0.32;
+}
+
+.theater-root[data-theme-mode='light'] .theater-verse-ghost.is-unified-ghost.is-dist-3 {
+  opacity: 0.19;
+}
+
+.theater-verse-ghost.is-unified-ghost:hover {
+  opacity: 0.86 !important;
+  background: var(--th-btn-bg);
 }
 
 .theater-ghost-unified-flow {
-  display: flex;
+  display: inline-flex;
   flex-wrap: nowrap;
   align-items: flex-end;
   justify-content: center;
-  column-gap: 0.22rem;
+  column-gap: var(--uni-atom-gap);
+  width: auto;
   max-width: 100%;
   overflow: visible;
+  zoom: var(--th-ghost-fit, 1);
 }
 
 .theater-ghost-unified-atom {
@@ -12999,60 +13116,80 @@
   flex-direction: column;
   align-items: center;
   justify-content: flex-end;
-  gap: 0.02rem;
+  gap: 0;
+  padding: 0.04rem 0.12rem 0.1rem;
   flex: 0 0 auto;
 }
 
 .theater-ghost-unified-atom.has-word-gap-before {
-  margin-left: 0.5rem;
+  margin-left: var(--uni-word-gap);
 }
 
 .theater-ghost-unified-main {
   display: inline-flex;
   flex-direction: column;
   align-items: center;
-  line-height: 1.1;
+  line-height: 1.06;
+  overflow: visible;
 }
 
 .theater-ghost-unified-main.theater-ghost-siddham {
-  font-size: clamp(1.32rem, 2.1vw, 1.84rem);
-  line-height: 1.08;
+  font-size: var(--uni-siddham-size) !important;
+  line-height: 1.06;
+  overflow: visible;
+  text-overflow: clip;
+}
+
+.theater-ghost-unified-main.is-layer-devanagari,
+.theater-ghost-unified-main.is-layer-classical {
+  font-size: var(--uni-primary-other-size);
+}
+
+.theater-ghost-unified-main.is-layer-phonetic {
+  font-size: calc(var(--uni-primary-other-size) * 0.9);
+}
+
+.theater-ghost-unified-main.is-layer-iast {
+  font-size: calc(var(--uni-primary-other-size) * 0.84);
 }
 
 .theater-ghost-top-iast {
   font-family: var(--font-iast);
-  font-size: 0.66rem;
+  font-size: clamp(0.76rem, 1.1vw, 1.02rem);
   font-weight: 500;
-  line-height: 1.1;
-  opacity: 0.78;
-  margin-bottom: 0.08rem;
+  line-height: 1.15;
+  opacity: 0.84;
+  margin-bottom: 0.22rem;
+  white-space: nowrap;
 }
 
 .theater-ghost-unified-sub {
-  display: block;
-  line-height: 1.15;
-  white-space: nowrap;
+  display: inline-block;
+  line-height: 1.2;
+  white-space: nowrap !important;
+  word-break: keep-all !important;
+  writing-mode: horizontal-tb !important;
   text-align: center;
 }
 
 .theater-ghost-unified-sub.is-ghost-classical {
   font-family: var(--font-zh-serif);
-  font-size: clamp(0.70rem, 0.94vw, 0.84rem);
-  font-weight: 500;
-  opacity: 0.86;
+  font-size: var(--uni-sub-classical-size) !important;
+  font-weight: 600;
+  opacity: 0.92;
 }
 
 .theater-ghost-unified-sub.is-ghost-phonetic {
   font-family: var(--font-zh-sans);
-  font-size: clamp(0.64rem, 0.84vw, 0.76rem);
+  font-size: var(--uni-sub-phonetic-size) !important;
   font-weight: 500;
   opacity: 0.78;
 }
 
 .theater-ghost-unified-sub.is-ghost-devanagari {
   font-family: var(--font-devanagari);
-  font-size: clamp(0.68rem, 0.9vw, 0.82rem);
-  opacity: 0.8;
+  font-size: var(--uni-sub-devanagari-size) !important;
+  opacity: 0.82;
 }
 
 /* Hover Meaning Tooltip inside Syllable Callout & Non-IAST Hover Popover */
@@ -13060,10 +13197,10 @@
   display: inline-flex;
   flex-direction: column;
   align-items: center;
-  gap: 0.22rem;
-  padding: 0.36rem 0.76rem;
-  border-radius: 13px;
-  max-width: min(360px, 88vw);
+  gap: 0.16rem;
+  padding: 0.28rem 0.74rem;
+  border-radius: 12px;
+  max-width: min(440px, 90vw);
   white-space: normal;
   text-align: center;
   z-index: 36;
@@ -13082,10 +13219,10 @@
   align-items: baseline;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 0.3rem;
-  padding-top: 0.22rem;
+  gap: 0.28rem;
+  padding-top: 0.18rem;
   border-top: 1px solid rgba(228, 186, 100, 0.24);
-  line-height: 1.38;
+  line-height: 1.32;
   max-width: 100%;
 }
 
@@ -13096,14 +13233,14 @@
 .theater-callout-meaning-tag {
   display: inline-flex;
   align-items: center;
-  padding: 0.05rem 0.38rem;
+  padding: 0.04rem 0.36rem;
   border-radius: 999px;
   background: rgba(243, 201, 107, 0.2);
   color: #f6d47d;
   font-family: var(--font-zh-sans);
   font-size: 0.62rem;
   font-weight: 800;
-  line-height: 1.25;
+  line-height: 1.22;
   flex-shrink: 0;
 }
 
@@ -13172,68 +13309,31 @@
   line-height: 1.65;
 }
 
-/* Mobile Refinements for Unified Per-Syllable Display & Ghost Lines */
+/* Mobile Refinements for Unified Per-Syllable Display & Equal-Size Multi-Line Ghost Flow */
 @media (max-width: 767px) {
+  .theater-lyrics-stage-pane .theater-mv-stage-body:not(.is-chanting-stage-body):not(.is-recitation-stage-body) {
+    gap: var(--uni-line-gap);
+  }
+
+  .theater-lyrics-stage-pane .theater-mv-ghost-zone.is-next-zone {
+    gap: var(--uni-line-gap);
+  }
+
   .theater-verse-focal.is-unified-stacked-focal.is-live-karaoke .theater-focal-interlinear-body,
   .theater-verse-focal.is-unified-stacked-focal.is-rainbow-correspondence .theater-focal-interlinear-body {
-    padding-top: 0.3rem;
+    padding-top: 0.2rem;
+    padding-bottom: 0.2rem;
   }
 
-  .theater-interlinear-flow.is-unified-glyph-flow {
-    column-gap: 0.2rem;
-    row-gap: 0.55rem;
+  .theater-il-col.is-unified-atom,
+  .theater-ghost-unified-atom {
+    padding: 0.03rem 0.05rem 0.06rem;
   }
 
-  .theater-il-col.is-unified-atom {
-    padding: 0.03rem 0.06rem 0.08rem;
-    gap: 0.04rem;
-  }
-
-  .theater-il-col.is-unified-atom.has-word-gap-before {
-    margin-left: 0.48rem;
-  }
-
-  .theater-verse-focal.is-unified-stacked-focal.is-density-spacious .theater-il-cell.is-unified-main.is-siddham,
-  .theater-verse-focal.is-unified-stacked-focal.is-density-medium .theater-il-cell.is-unified-main.is-siddham,
-  .theater-verse-focal.is-unified-stacked-focal.is-density-compact .theater-il-cell.is-unified-main.is-siddham,
-  .theater-verse-focal.is-unified-stacked-focal .theater-il-cell.is-unified-main.is-siddham {
-    font-size: var(--mob-fs-siddham);
-    line-height: 1.04;
-  }
-
-  .theater-verse-focal.is-unified-stacked-focal .theater-il-cell.is-unified-sub.is-classical {
-    font-size: clamp(0.72rem, 3.05vw, 0.88rem) !important;
-    font-weight: 600;
-  }
-
-  .theater-verse-focal.is-unified-stacked-focal .theater-il-cell.is-unified-sub.is-phonetic {
-    font-size: clamp(0.66rem, 2.75vw, 0.80rem) !important;
-    font-weight: 500;
-  }
-
-  .theater-verse-focal.is-unified-stacked-focal .theater-il-cell.is-unified-sub.is-devanagari {
-    font-size: clamp(0.68rem, 2.85vw, 0.84rem) !important;
-  }
-
-  .theater-ghost-unified-flow {
-    column-gap: 0.16rem;
-  }
-
-  .theater-ghost-unified-atom.has-word-gap-before {
-    margin-left: 0.36rem;
-  }
-
-  .theater-ghost-unified-main.theater-ghost-siddham {
-    font-size: clamp(1.48rem, 6.2vw, 1.98rem);
-    line-height: 1.06;
-  }
-
-  .theater-ghost-unified-sub.is-ghost-classical {
-    font-size: clamp(0.66rem, 2.65vw, 0.78rem);
-  }
-
-  .theater-ghost-unified-sub.is-ghost-phonetic {
-    font-size: clamp(0.60rem, 2.4vw, 0.72rem);
+  .theater-unified-sub-row,
+  .theater-ghost-sub-row {
+    gap: 0.03em;
+    margin-top: 0.06rem;
   }
 
   .theater-verse-focal.is-interlinear-focal .theater-syl-callout[data-meaning-hover='true'] {
@@ -13242,6 +13342,7 @@
     padding: 4px 10px;
   }
 }
+
 
 
 

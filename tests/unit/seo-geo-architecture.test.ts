@@ -432,11 +432,11 @@ describe('SEO & GEO Full-Stack Architecture Verification', () => {
   describe('3. public/sw.js Version Bump & SSR / GEO Bypass Guardrails', () => {
     const swCode = fs.readFileSync(path.join(PUBLIC_DIR, 'sw.js'), 'utf8');
 
-    it('sets SW_VERSION to v79 and bypasses all SSR routes, .md, GEO API, SEO shards & sitemaps', () => {
+    it('sets SW_VERSION to v80 and bypasses all SSR routes, .md, GEO API, SEO shards & sitemaps', () => {
       const swCodeLocal = swCode;
       const verMatch = swCodeLocal.match(/const\s+SW_VERSION\s*=\s*['"](v(\d+))['"]/);
       expect(verMatch).not.toBeNull();
-      expect(verMatch![1]).toBe('v79');
+      expect(verMatch![1]).toBe('v80');
       expect(Number(verMatch![2])).toBeGreaterThanOrEqual(55);
       expect(swCode).toContain('navigationPreload');
       expect(swCode).toContain('/ort-static/');

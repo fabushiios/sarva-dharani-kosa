@@ -135,6 +135,7 @@ describe('Unified Per-Syllable Display, Hover Meaning, Desktop Multi-Column Togg
     expect(idleHtml).toContain('data-unified-mode="true"');
     expect(idleHtml).toContain('data-meaning-on-hover="true"');
     expect(idleHtml).toContain('data-siddham-iast-ruby="true"');
+    expect(idleHtml).toContain('data-unified-sub-row="true"');
     expect(idleHtml).toContain('is-unified-sub is-classical');
     expect(idleHtml).not.toContain('theater-focal-meaning is-verse-footnote');
     expect(idleHtml).not.toContain('data-meaning-hover="true"');

@@ -730,6 +730,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     }
   );
   const isAutoAdvancingReciteRef = useRef<boolean>(false);
+  const unifiedStageBodyRef = useRef<HTMLDivElement | null>(null);
   const [returnBrowseMode, setReturnBrowseMode] = useState<'home' | 'search'>(
     initialViewMode === 'search' ? 'search' : 'home'
   );
@@ -3617,6 +3618,64 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     });
   }, [recitationSettings.countdownSeconds]);
 
+  // Keep full-size unified ghost lines 1:1 with the focal line while auto-fitting extra-long lines cleanly
+  useLayoutEffect(() => {
+    if (typeof window === 'undefined' || isParallelDesktop) return;
+    const body = unifiedStageBodyRef.current;
+    if (!body) return;
+    let disposed = false;
+    let rafId = 0;
+
+    const fitGhostFlows = () => {
+      if (disposed) return;
+      const flows = body.querySelectorAll<HTMLElement>('.theater-ghost-unified-flow');
+      if (flows.length === 0) return;
+      flows.forEach((flow) => {
+        flow.style.removeProperty('--th-ghost-fit');
+      });
+      flows.forEach((flow) => {
+        const host = flow.parentElement;
+        if (!host) return;
+        const avail = host.clientWidth - 16;
+        if (avail <= 48) return;
+        const needed = flow.scrollWidth;
+        if (needed > avail + 1) {
+          const ratio = Math.max(0.56, (avail / needed) * 0.965);
+          flow.style.setProperty('--th-ghost-fit', ratio.toFixed(3));
+        }
+      });
+    };
+
+    fitGhostFlows();
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(() => {
+        if (rafId) window.cancelAnimationFrame(rafId);
+        rafId = window.requestAnimationFrame(fitGhostFlows);
+      });
+      ro.observe(body);
+    }
+    if (typeof document !== 'undefined' && document.fonts?.ready) {
+      void document.fonts.ready.then(() => {
+        if (!disposed) fitGhostFlows();
+      });
+    }
+    return () => {
+      disposed = true;
+      if (rafId) window.cancelAnimationFrame(rafId);
+      ro?.disconnect();
+    };
+  }, [
+    isParallelDesktop,
+    currentEntry.id,
+    effectiveDisplayVerseIdx,
+    clampedDisplaySegmentIdx,
+    effectiveStageLayers,
+    chantingMode,
+    recitationMode,
+    drawerTab,
+  ]);
+
   // Sync top/left script layer switch toggles live during recalling WITHOUT losing other columns' progress!
   useEffect(() => {
     if (!recitationMode || !activeMultiColumnCard) return;
@@ -5830,26 +5889,51 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                                               primaryText || '\u00A0'
                                             )}
                                           </span>
-                                          {ghostBottomLayers.map((subLayer) => {
-                                            const subText = atom.textByLayer[subLayer] || '';
+                                          {ghostBottomLayers.length > 0 && (() => {
+                                            const presentGhostSubs = ghostBottomLayers.filter((subLayer) =>
+                                              Boolean((atom.textByLayer[subLayer] || '').trim())
+                                            );
+                                            const ghostSubsToRender =
+                                              presentGhostSubs.length > 0
+                                                ? presentGhostSubs
+                                                : [ghostBottomLayers[0]];
                                             return (
                                               <span
-                                                key={subLayer}
-                                                className={`theater-ghost-unified-sub is-ghost-${subLayer}`}
-                                                data-layer={subLayer}
+                                                className={`theater-ghost-sub-row is-sub-count-${ghostSubsToRender.length}`}
+                                                data-unified-sub-row="true"
                                               >
-                                                {subText ? (
-                                                  subLayer === 'phonetic' ? (
-                                                    <PhoneticText text={subText} />
-                                                  ) : (
-                                                    subText
-                                                  )
-                                                ) : (
-                                                  '\u00A0'
-                                                )}
+                                                {ghostSubsToRender.map((subLayer, subIdx) => {
+                                                  const subText = atom.textByLayer[subLayer] || '';
+                                                  return (
+                                                    <React.Fragment key={subLayer}>
+                                                      {subIdx > 0 && (
+                                                        <span
+                                                          className="theater-unified-sub-sep"
+                                                          aria-hidden="true"
+                                                        >
+                                                          ·
+                                                        </span>
+                                                      )}
+                                                      <span
+                                                        className={`theater-ghost-unified-sub is-ghost-${subLayer}`}
+                                                        data-layer={subLayer}
+                                                      >
+                                                        {subText ? (
+                                                          subLayer === 'phonetic' ? (
+                                                            <PhoneticText text={subText} />
+                                                          ) : (
+                                                            subText
+                                                          )
+                                                        ) : (
+                                                          '\u00A0'
+                                                        )}
+                                                      </span>
+                                                    </React.Fragment>
+                                                  );
+                                                })}
                                               </span>
                                             );
-                                          })}
+                                          })()}
                                         </span>
                                       );
                                     })}
@@ -6227,6 +6311,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                               shouldMaskMultiColumnFocalContent(effectiveRecitationSession));
                           return (
                             <div
+                              ref={unifiedStageBodyRef}
                               className={`theater-mv-stage-body ${isParallelDesktop ? 'is-parallel-stage-body' : ''} ${recitationMode ? 'is-recitation-stage-body' : ''} ${chantingMode ? 'is-chanting-stage-body' : ''}`}
                             >
                               <div

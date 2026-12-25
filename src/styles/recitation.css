@@ -2088,53 +2088,43 @@
 }
 
 .recite-mc-drop-slot.is-unified-slot {
-  min-width: 3.45rem;
-  min-height: 4.55rem;
-  padding: 0.28rem 0.42rem;
+  min-width: clamp(3.6rem, 5.2vw, 5.2rem);
+  min-height: clamp(4.6rem, 7.6vh, 6.0rem);
+  padding: 0.32rem 0.5rem;
   border-radius: 13px;
   border-width: 1.5px;
 }
 
 .recite-mc-slots-grid.is-unified.is-subs-0 .recite-mc-drop-slot.is-unified-slot {
-  min-height: 3.45rem;
-}
-
-.recite-mc-slots-grid.is-unified.is-subs-2 .recite-mc-drop-slot.is-unified-slot,
-.recite-mc-slots-grid.is-unified.is-subs-3 .recite-mc-drop-slot.is-unified-slot {
-  min-height: 5.15rem;
+  min-height: clamp(3.6rem, 6.2vh, 4.8rem);
 }
 
 .recite-mc-placed-tile.is-unified-tile {
-  padding: 0.1rem 0.16rem;
+  padding: 0.1rem 0.18rem;
   min-width: 2.8rem;
   min-height: 3.6rem;
 }
 
 .recite-mc-bank-tile.is-unified-tile {
-  min-width: 3.45rem;
-  min-height: 4.45rem;
-  padding: 0.3rem 0.48rem;
+  min-width: clamp(3.6rem, 5.2vw, 5.2rem);
+  min-height: clamp(4.5rem, 7.4vh, 5.9rem);
+  padding: 0.34rem 0.54rem;
   border-radius: 13px;
   border-width: 1.5px;
 }
 
 .recite-mc-bank-grid.is-unified.is-subs-0 .recite-mc-bank-tile.is-unified-tile {
-  min-height: 3.4rem;
+  min-height: clamp(3.5rem, 6.0vh, 4.7rem);
 }
 
-.recite-mc-bank-grid.is-unified.is-subs-2 .recite-mc-bank-tile.is-unified-tile,
-.recite-mc-bank-grid.is-unified.is-subs-3 .recite-mc-bank-tile.is-unified-tile {
-  min-height: 5.05rem;
-}
-
-/* Composite Tile Inner 3-Tier Stack (IAST top + Big Siddhaṃ + Small Classical/Phonetic below) */
+/* Composite Tile Inner 3-Tier Stack (IAST top + Big Adaptive Siddhaṃ + Single Horizontal Chinese Row below) */
 .recite-unified-tile-face {
   display: inline-flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 0.04rem;
-  line-height: 1.05;
+  gap: 0.08rem;
+  line-height: 1.06;
   text-align: center;
   pointer-events: none;
 }
@@ -2142,9 +2132,9 @@
 .recite-unified-top-iast {
   display: block;
   font-family: var(--font-iast);
-  font-size: 0.68rem;
+  font-size: clamp(0.68rem, 0.95vw, 0.88rem);
   font-weight: 600;
-  line-height: 1.12;
+  line-height: 1.14;
   letter-spacing: 0.015em;
   opacity: 0.88;
   white-space: nowrap;
@@ -2152,80 +2142,100 @@
 
 .recite-unified-main {
   display: block;
-  line-height: 1.22;
+  line-height: 1.24;
   white-space: nowrap;
 }
 
 .recite-unified-main.is-script-siddham {
   font-family: var(--font-siddham);
-  font-size: 1.72rem;
+  font-size: clamp(1.8rem, min(2.8vw, 4.4vh), 2.7rem);
   font-weight: 400;
-  line-height: 1.26;
+  line-height: 1.3;
+  padding-bottom: 0.14em;
 }
 
 .recite-unified-main.is-script-devanagari {
   font-family: var(--font-devanagari);
-  font-size: 1.38rem;
+  font-size: clamp(1.4rem, 2.0vw, 1.95rem);
   font-weight: 500;
 }
 
 .recite-unified-main.is-script-classical {
   font-family: var(--font-zh-serif);
-  font-size: 1.35rem;
+  font-size: clamp(1.38rem, 1.95vw, 1.9rem);
   font-weight: 700;
 }
 
 .recite-unified-main.is-script-phonetic {
   font-family: var(--font-zh-sans);
-  font-size: 1.18rem;
+  font-size: clamp(1.2rem, 1.7vw, 1.65rem);
   font-weight: 700;
 }
 
 .recite-unified-main.is-script-iast {
   font-family: var(--font-iast);
-  font-size: 1.08rem;
+  font-size: clamp(1.1rem, 1.55vw, 1.5rem);
   font-weight: 600;
 }
 
+/* Single Horizontal Row for Bottom Annotations inside Recitation Tiles (Zero Vertical Column!) */
 .recite-unified-bottom-stack {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.02rem;
-  margin-top: 0.03rem;
+  display: inline-flex;
+  flex-direction: row;
+  align-items: baseline;
+  justify-content: center;
+  flex-wrap: nowrap;
+  gap: 0.05em;
+  margin-top: 0.1rem;
+  white-space: nowrap !important;
+  word-break: keep-all !important;
+  writing-mode: horizontal-tb !important;
+}
+
+.recite-unified-sub-sep {
+  display: inline-block;
+  font-family: var(--font-iast), system-ui, -apple-system, sans-serif;
+  font-size: 0.74em;
+  font-weight: 700;
+  opacity: 0.44;
+  line-height: 1;
+  margin: 0 0.04em;
+  flex-shrink: 0;
 }
 
 .recite-unified-sub {
-  display: block;
-  line-height: 1.14;
-  white-space: nowrap;
+  display: inline-block;
+  line-height: 1.18;
+  white-space: nowrap !important;
+  word-break: keep-all !important;
+  writing-mode: horizontal-tb !important;
 }
 
 .recite-unified-sub.is-sub-classical {
   font-family: var(--font-zh-serif);
-  font-size: 0.72rem;
+  font-size: clamp(0.74rem, 1.02vw, 0.94rem);
   font-weight: 600;
-  opacity: 0.92;
+  opacity: 0.94;
 }
 
 .recite-unified-sub.is-sub-phonetic {
   font-family: var(--font-zh-sans);
-  font-size: 0.65rem;
+  font-size: clamp(0.66rem, 0.9vw, 0.84rem);
   font-weight: 500;
-  opacity: 0.82;
+  opacity: 0.8;
 }
 
 .recite-unified-sub.is-sub-devanagari {
   font-family: var(--font-devanagari);
-  font-size: 0.68rem;
+  font-size: clamp(0.7rem, 0.94vw, 0.88rem);
   font-weight: 500;
   opacity: 0.84;
 }
 
 /* Floating Drag Ghost for Unified Composite Tile (all layers move smoothly together!) */
 .recite-drag-ghost.is-unified-ghost {
-  padding: 0.34rem 0.56rem;
-  min-width: 3.5rem;
+  padding: 0.36rem 0.62rem;
+  min-width: 3.8rem;
   border-radius: 14px;
   border: 1.5px solid var(--mc-accent, var(--rc-gold));
   box-shadow:
@@ -2248,54 +2258,50 @@
 
   .recite-mc-slots-wrap.is-unified-slots-wrap,
   .recite-mc-bank-tiles.is-unified-bank-tiles {
-    gap: 0.32rem;
+    gap: 0.3rem;
   }
 
   .recite-mc-drop-slot.is-unified-slot {
-    min-width: 2.85rem;
-    min-height: 3.9rem;
-    padding: 0.2rem 0.28rem;
+    min-width: 3.05rem;
+    min-height: 3.95rem;
+    padding: 0.2rem 0.3rem;
     border-radius: 10px;
   }
 
   .recite-mc-slots-grid.is-unified.is-subs-0 .recite-mc-drop-slot.is-unified-slot {
-    min-height: 3.05rem;
-  }
-
-  .recite-mc-slots-grid.is-unified.is-subs-2 .recite-mc-drop-slot.is-unified-slot,
-  .recite-mc-slots-grid.is-unified.is-subs-3 .recite-mc-drop-slot.is-unified-slot {
-    min-height: 4.55rem;
+    min-height: 3.1rem;
   }
 
   .recite-mc-bank-tile.is-unified-tile {
-    min-width: 2.85rem;
-    min-height: 3.85rem;
-    padding: 0.22rem 0.34rem;
+    min-width: 3.05rem;
+    min-height: 3.9rem;
+    padding: 0.22rem 0.36rem;
     border-radius: 10px;
   }
 
   .recite-mc-bank-grid.is-unified.is-subs-0 .recite-mc-bank-tile.is-unified-tile {
-    min-height: 3.0rem;
-  }
-
-  .recite-mc-bank-grid.is-unified.is-subs-2 .recite-mc-bank-tile.is-unified-tile,
-  .recite-mc-bank-grid.is-unified.is-subs-3 .recite-mc-bank-tile.is-unified-tile {
-    min-height: 4.5rem;
+    min-height: 3.05rem;
   }
 
   .recite-mc-placed-tile.is-unified-tile {
-    min-width: 2.3rem;
+    min-width: 2.4rem;
     min-height: 3.1rem;
-    padding: 0.06rem 0.08rem;
+    padding: 0.06rem 0.1rem;
   }
 
   .recite-unified-top-iast {
-    font-size: 0.60rem;
+    font-size: 0.62rem;
   }
 
   .recite-unified-main.is-script-siddham {
-    font-size: 1.44rem;
-    line-height: 1.22;
+    font-size: 1.52rem;
+    line-height: 1.26;
+    padding-bottom: 0.12em;
+  }
+
+  .recite-unified-bottom-stack {
+    gap: 0.12em;
+    margin-top: 0.08rem;
   }
 
   .recite-unified-sub.is-sub-classical {
@@ -2311,6 +2317,7 @@
   opacity: 0;
   pointer-events: none;
 }
+
 
 
 

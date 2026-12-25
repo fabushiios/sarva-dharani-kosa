@@ -2523,55 +2523,75 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
           </span>
         </div>
 
-        {/* Small 1-to-1 Aligned Bottom Sub-Annotations (Classical Han / Phonetic / Devanāgarī) */}
-        {unifiedHierarchy.bottomLayers.map((subLayer) => {
-          const subText = atom.textByLayer[subLayer] || '';
-          const subTokKey = `${atom.key}-sub-${subLayer}`;
-          const isSubOrigin = isHoverOrigin(subTokKey);
+        {/* Compact Single-Row Horizontal Bottom Sub-Annotations (Classical Han / Phonetic / Devanāgarī) */}
+        {unifiedHierarchy.bottomLayers.length > 0 && (() => {
+          const presentBottomLayers = unifiedHierarchy.bottomLayers.filter((subLayer) =>
+            Boolean((atom.textByLayer[subLayer] || '').trim())
+          );
+          const layersToRender =
+            presentBottomLayers.length > 0 ? presentBottomLayers : [unifiedHierarchy.bottomLayers[0]];
           return (
             <div
-              key={subLayer}
-              className={`theater-il-cell is-unified-sub is-${subLayer} theater-focal-${subLayer}`}
-              data-layer={subLayer}
+              className={`theater-unified-sub-row is-sub-count-${layersToRender.length}`}
+              data-unified-sub-row="true"
             >
-              <span className="theater-il-cell-inner">
-                <span
-                  role={hasLiveSpotlight ? 'button' : undefined}
-                  tabIndex={hasLiveSpotlight ? -1 : undefined}
-                  className={buildTokenClass(
-                    subLayer,
-                    rbIdx,
-                    isSpoken,
-                    isPast,
-                    isLinked,
-                    isSubOrigin
-                  )}
-                  data-syl-index={atom.firstSylIndex}
-                  data-rb-color={rbIdx}
-                  {...bindHoverTarget(atom.firstSylIndex, atom.lastSylIndex, subLayer, subTokKey)}
-                  onClick={(e) => handleTokenAudition(e, atom.iastToSpeak)}
-                  title={
-                    unifiedHierarchy.meaningOnHover && atom.meaningGloss
-                      ? `${atom.meaningWordIast || atom.iastToSpeak}：${atom.meaningGloss}`
-                      : atom.iastToSpeak
-                        ? `点击试听：${atom.iastToSpeak}`
-                        : undefined
-                  }
-                >
-                  {subText ? (
-                    subLayer === 'phonetic' ? (
-                      <PhoneticText text={subText} />
-                    ) : (
-                      subText
-                    )
-                  ) : (
-                    '\u00A0'
-                  )}
-                </span>
-              </span>
+              {layersToRender.map((subLayer, subIdx) => {
+                const subText = atom.textByLayer[subLayer] || '';
+                const subTokKey = `${atom.key}-sub-${subLayer}`;
+                const isSubOrigin = isHoverOrigin(subTokKey);
+                return (
+                  <React.Fragment key={subLayer}>
+                    {subIdx > 0 && (
+                      <span className="theater-unified-sub-sep" aria-hidden="true">
+                        ·
+                      </span>
+                    )}
+                    <div
+                      className={`theater-il-cell is-unified-sub is-${subLayer} theater-focal-${subLayer}`}
+                      data-layer={subLayer}
+                    >
+                      <span className="theater-il-cell-inner">
+                        <span
+                          role={hasLiveSpotlight ? 'button' : undefined}
+                          tabIndex={hasLiveSpotlight ? -1 : undefined}
+                          className={buildTokenClass(
+                            subLayer,
+                            rbIdx,
+                            isSpoken,
+                            isPast,
+                            isLinked,
+                            isSubOrigin
+                          )}
+                          data-syl-index={atom.firstSylIndex}
+                          data-rb-color={rbIdx}
+                          {...bindHoverTarget(atom.firstSylIndex, atom.lastSylIndex, subLayer, subTokKey)}
+                          onClick={(e) => handleTokenAudition(e, atom.iastToSpeak)}
+                          title={
+                            unifiedHierarchy.meaningOnHover && atom.meaningGloss
+                              ? `${atom.meaningWordIast || atom.iastToSpeak}：${atom.meaningGloss}`
+                              : atom.iastToSpeak
+                                ? `点击试听：${atom.iastToSpeak}`
+                                : undefined
+                          }
+                        >
+                          {subText ? (
+                            subLayer === 'phonetic' ? (
+                              <PhoneticText text={subText} />
+                            ) : (
+                              subText
+                            )
+                          ) : (
+                            '\u00A0'
+                          )}
+                        </span>
+                      </span>
+                    </div>
+                  </React.Fragment>
+                );
+              })}
             </div>
           );
-        })}
+        })()}
       </div>
     );
   };
