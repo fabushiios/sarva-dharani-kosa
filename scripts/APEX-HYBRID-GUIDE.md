@@ -76,6 +76,7 @@
      - `Zone -> DNS -> Edit`
      - `Zone -> SSL and Certificates -> Edit`
      - `Zone -> Workers Routes -> Edit`
+     - `Zone -> Single Redirect -> Edit`（强烈推荐：写入 2 条按主机名隔离的 301 规则，0 Worker 消耗且完整保留父站点已有规则）
      - `Account -> Workers Scripts -> Edit`
 
 ---
@@ -90,28 +91,32 @@
    - `CF_WEB_ANALYTICS_TOKEN` = `刚才复制的 32 位 Web Analytics token`
    - ⚠️ **此时先不要设置 `ROUTING_MODE`**（线上仍稳跑旧 `cn-subdomain`，零影响）。
 
-> **全站无死角统计原理**：
-> - `workers/cn-saas-proxy` 通过 Cloudflare 原生流式 `HTMLRewriter`，在每次返回 `text/html` 时自动向 `</body>` 前注入官方 `beacon.min.js`（同时覆盖首页 React SPA 与全部 `/dharani`、`/sutra`、`/merits`、`/topic` 等边缘 SSR 页面）；
-> - `vite.config.ts` 也在 `deploy-cloudflare-beta.yml` 构建时将同一信标写入 `dist/index.html`（Worker 内置自动去重，绝不会注入两次）。
+> **全站无死角统计 & 静态 0 Worker 额度原理**：
+> - `vite.config.ts` 在生产/测试构建时把 `VITE_CF_WEB_ANALYTICS_TOKEN` 静态写入 `dist/index.html`；通过父账号 **Workers Static Assets**（`wrangler.parent-zone-assets.toml`，`run_worker_first = false`）直出首页、`/assets/*`、`/fonts/*`、`/corpus/*.gz`、`/data/*`、`/sitemap*.xml` 等所有静态文件，**0 Worker 额度消耗（无限量免费，与原 Cloudflare Pages 静态托管一致）**；
+> - 动态 SSR 与 API 路径（`/dharani/*`、`/sutra/*`、`/merits/*`、`/topic/*`、`/about`、`/api/*` 等 `functions/` 路由）落入代理 Worker 回源 `sarva-dharani-kosa.pages.dev`，并由原生流式 `HTMLRewriter` 自动补齐 SSR 页面信标（内置去重，绝不重复注入）。
 
 ---
 
-### Phase 3：一键初始化父 Zone、部署 Worker 并预签发证书（零停机）
+### Phase 3：一键初始化父 Zone、部署 Worker Static Assets 并预签发证书（零停机）
 
 1. 打开 GitHub Actions → **`Cloudflare SaaS & Pure Option D Setup / Verification`** → `Run workflow`：
-   - 先用 `action: provision-saas-dry-run`、`architecture: apex-hybrid`、`deploy_worker: true`、`exclude_parent_site: true`、`modify_zone_settings: false` 完整演练一遍（脚本内置双重 dry-run 写拦截，零写操作且完整输出计划绑定的 Worker 路由）；
+   - 先用 `action: provision-saas-dry-run`、`architecture: apex-hybrid`、`deploy_worker: true`、`deploy_static_assets: true`、`sync_redirect_rules: true`、`exclude_parent_site: true`、`modify_zone_settings: false` 完整演练一遍（脚本内置双重 dry-run 写拦截，零写操作且完整输出计划绑定的 Worker 路由与隔离 Redirect Rules）；
    - 审查 dry-run 日志与 `outputs/saas-setup.json` 确认无误后，再运行正式写入：
      - `action`: **`provision-saas-apply`**
      - `architecture`: **`apex-hybrid`**
      - `deploy_worker`: **`true`**
+     - `deploy_static_assets`: **`true`**（自动构建 `dist/` 并以 Workers Static Assets 上传，静态文件 0 Worker 额度消耗）
+     - `sync_redirect_rules`: **`true`**（写入 2 条仅匹配 `www.sarvakosa.com` / `fallback.<父域>` / `http://sarvakosa.com` 的 301 规则，完整保留父站点已有规则）
      - `exclude_parent_site`: **`true`**（复用在线父站点如 `371080.xyz` 时必须保持 `true`）
      - `modify_zone_settings`: **`false`**（复用在线父站点时必须保持 `false`，保留父站点原有 `HTTP/3` / `TLS` 等全区设置）
      - `sync_dcv_dnspod`: **`true`**
    - 脚本会自动完成：
      1. 保留父 Zone 已有全区设置（零 `PATCH /settings`）；
      2. 创建 `fallback.<父域名>`（`AAAA 100::`，Proxied）；
-     3. 部署 `sarvakosa-apex-saas-proxy` Worker（注入 `CF_WEB_ANALYTICS_TOKEN`，内置 `www -> apex` 301 跳转），并按零劫持窗口顺序先绑定父站点放行路由（`${ZONE_NAME}/* -> None`、`*.${ZONE_NAME}/* -> None`、`fallback.${ZONE_NAME}/* -> Worker`），最后绑定 `*/* -> Worker`；
-     4. 创建 `sarvakosa.com` 和 `www.sarvakosa.com` Custom Hostnames，并将所有权 `TXT` 和 Delegated DCV `_acme-challenge` `CNAME` 自动写入国内 DNSPod `sarvakosa.com`。
+     3. 部署 `sarvakosa-apex-saas-proxy`（含 `dist/` Static Assets，静态 0 消耗、动态回源 Pages），并按零劫持窗口顺序先绑定父站点放行路由（`${ZONE_NAME}/* -> None`、`*.${ZONE_NAME}/* -> None`、`fallback.${ZONE_NAME}/* -> Worker`），最后绑定 `*/* -> Worker`；
+     4. 幂等同步 2 条按主机名隔离的 Single Redirect Rules（先于静态资产执行、0 Worker 消耗完成 `www`/`fallback`/`http -> https` 301，绝不改动父站点已有规则）；
+     5. 创建 `sarvakosa.com` 和 `www.sarvakosa.com` Custom Hostnames，并将所有权 `TXT` 和 Delegated DCV `_acme-challenge` `CNAME` 自动写入国内 DNSPod `sarvakosa.com`。
+   - **后续发版自动同步**：以后每次运行 `Deploy Production (正式版) to Cloudflare Pages`（`scripts/deploy-cf-prod.sh`），会自动将同一份 `dist/` 同步到主账号 Pages 与父账号 `sarvakosa-apex-saas-proxy` Static Assets（调用 `scripts/sync-parent-worker-assets.sh --apply`），保持两端零漂移。
 2. **在国内 DNSPod `sarvakosa.com` 添加 `www` 记录**：
    - `www` | `CNAME` | `默认` | `fallback.<父域名>` | TTL `600`。
 3. **零秒证书无缝技巧（强烈推荐）**：

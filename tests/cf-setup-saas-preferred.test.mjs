@@ -6,13 +6,36 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import { handleRequest as handleSaasProxyRequest } from '../workers/cn-saas-proxy/src/index.js';
 
 const execFileAsync = promisify(execFile);
 const REPO_ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const SCRIPT_PATH = path.join(REPO_ROOT, 'scripts/cf-setup-saas-preferred.sh');
+const SYNC_ASSETS_SCRIPT_PATH = path.join(REPO_ROOT, 'scripts/sync-parent-worker-assets.sh');
 const WORKFLOW_PATH = path.join(REPO_ROOT, '.github/workflows/cf-preferred-domain-setup.yml');
+const PROD_WORKFLOW_PATH = path.join(REPO_ROOT, '.github/workflows/deploy-cloudflare-prod.yml');
+const ASSETS_TOML_PATH = path.join(REPO_ROOT, 'workers/cn-saas-proxy/wrangler.parent-zone-assets.toml');
 
 const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+
+function createMockDistDir(parentDir, { includeBeacon = true, omitSitemap = false } = {}) {
+  const distDir = path.join(parentDir, 'mock-dist');
+  fs.mkdirSync(path.join(distDir, 'assets'), { recursive: true });
+  const beacon = includeBeacon
+    ? `<script defer type="module" src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token":"0123456789abcdef0123456789abcdef"}'></script>`
+    : '';
+  fs.writeFileSync(
+    path.join(distDir, 'index.html'),
+    `<!doctype html><html><head><title>梵音宝典</title></head><body><div id="root"></div>${beacon}</body></html>`
+  );
+  fs.writeFileSync(path.join(distDir, '_headers'), '/assets/*\n  Cache-Control: public, max-age=31536000, immutable\n');
+  fs.writeFileSync(path.join(distDir, 'robots.txt'), 'User-agent: *\nAllow: /\n');
+  if (!omitSitemap) {
+    fs.writeFileSync(path.join(distDir, 'sitemap.xml'), '<?xml version="1.0"?><urlset></urlset>\n');
+  }
+  fs.writeFileSync(path.join(distDir, 'assets', 'app.js'), 'console.log("ok");\n');
+  return distDir;
+}
 
 function readBody(req) {
   return new Promise((resolve, reject) => {
@@ -37,6 +60,8 @@ async function createMockCloudflareServer(options = {}) {
     settings: structuredClone(initialSettings),
     dnsRecords: structuredClone(options.dnsRecords || []),
     workerRoutes: structuredClone(options.workerRoutes || []),
+    redirectRulesetMode: options.redirectRulesetMode || (options.redirectRules ? 'exists' : 'not-found'),
+    redirectRules: structuredClone(options.redirectRules || []),
     fallbackOrigin: options.fallbackOrigin || null,
     customHostnames: structuredClone(options.customHostnames || []),
     dcvUuid: options.dcvUuid || 'mock-dcv-uuid-1234',
@@ -136,6 +161,58 @@ async function createMockCloudflareServer(options = {}) {
       if (idx >= 0) state.workerRoutes[idx] = route;
       else state.workerRoutes.push(route);
       return json(200, { success: true, result: route });
+    }
+
+    if (
+      method === 'GET' &&
+      p === `/client/v4/zones/${zoneId}/rulesets/phases/http_request_dynamic_redirect/entrypoint`
+    ) {
+      if (state.redirectRulesetMode === 'permission-denied') {
+        return json(403, { success: false, errors: [{ code: 10000, message: 'Authentication error' }] });
+      }
+      if (state.redirectRulesetMode === 'not-found') {
+        return json(404, {
+          success: false,
+          errors: [{ code: 10003, message: 'could not find entrypoint ruleset' }],
+        });
+      }
+      return json(200, {
+        success: true,
+        result: {
+          id: 'rs-redirect-entrypoint',
+          phase: 'http_request_dynamic_redirect',
+          kind: 'zone',
+          rules: state.redirectRules,
+        },
+      });
+    }
+
+    if (
+      method === 'PUT' &&
+      p === `/client/v4/zones/${zoneId}/rulesets/phases/http_request_dynamic_redirect/entrypoint`
+    ) {
+      if (state.redirectRulesetMode === 'permission-denied') {
+        return json(403, { success: false, errors: [{ code: 10000, message: 'Authentication error' }] });
+      }
+      const nextRules = Array.isArray(parsedBody?.rules)
+        ? parsedBody.rules.map((r, idx) => ({
+            id: r.id || `rule-${idSeq++}-${idx}`,
+            version: '1',
+            last_updated: '2026-12-25T00:00:00Z',
+            ...r,
+          }))
+        : [];
+      state.redirectRules = nextRules;
+      state.redirectRulesetMode = 'exists';
+      return json(200, {
+        success: true,
+        result: {
+          id: 'rs-redirect-entrypoint',
+          phase: 'http_request_dynamic_redirect',
+          kind: 'zone',
+          rules: state.redirectRules,
+        },
+      });
     }
 
     if (method === 'GET' && p === `/client/v4/zones/${zoneId}/custom_hostnames/fallback_origin`) {
@@ -604,11 +681,458 @@ test('cn-subdomain --dry-run --deploy-worker emits zero mutating API requests an
   }
 });
 
-test('workflow defaults protect reused active parent sites (exclude_parent_site=true, modify_zone_settings=false)', () => {
+test('workflow defaults protect reused active parent sites and wire Plan A static assets + redirect rules + lockstep prod sync', () => {
   const wf = fs.readFileSync(WORKFLOW_PATH, 'utf8');
   assert.match(wf, /exclude_parent_site:\s*\n\s*description:[^\n]*\n\s*required:\s*false\s*\n\s*default:\s*true/);
   assert.match(wf, /modify_zone_settings:\s*\n\s*description:[^\n]*\n\s*required:\s*false\s*\n\s*default:\s*false/);
+  assert.match(wf, /deploy_static_assets:\s*\n\s*description:[^\n]*\n\s*required:\s*false\s*\n\s*default:\s*true/);
+  assert.match(wf, /sync_redirect_rules:\s*\n\s*description:[^\n]*\n\s*required:\s*false\s*\n\s*default:\s*true/);
+  assert.match(wf, /if:\s*inputs\.action == 'provision-saas-apply' && inputs\.architecture == 'apex-hybrid' && inputs\.deploy_worker && inputs\.deploy_static_assets/);
   assert.match(wf, /ARGS\+=\(--preserve-zone-settings\)/);
   assert.match(wf, /ARGS\+=\(--dry-run\)/);
+  assert.match(wf, /ARGS\+=\(--with-static-assets --assets-dir dist\)/);
+  assert.match(wf, /ARGS\+=\(--sync-redirect-rules\)/);
   assert.match(wf, /tests\/cf-setup-saas-preferred\.test\.mjs/);
+
+  const prodWf = fs.readFileSync(PROD_WORKFLOW_PATH, 'utf8');
+  assert.match(prodWf, /CF_WEB_ANALYTICS_TOKEN:\s*\$\{\{\s*vars\.CF_WEB_ANALYTICS_TOKEN\s*\}\}/);
+  assert.match(prodWf, /CF_SAAS_ZONE_NAME:\s*\$\{\{\s*vars\.CF_SAAS_ZONE_NAME\s*\}\}/);
+  assert.match(prodWf, /CF_SAAS_ACCOUNT_ID:\s*\$\{\{\s*secrets\.CF_SAAS_ACCOUNT_ID\s*\}\}/);
+  assert.match(prodWf, /CF_SAAS_API_TOKEN:\s*\$\{\{\s*secrets\.CF_SAAS_API_TOKEN\s*\}\}/);
+  assert.match(prodWf, /RETIRE_CN_REDIRECT:\s*\$\{\{\s*vars\.RETIRE_CN_REDIRECT\s*\}\}/);
 });
+
+test('apex-hybrid --dry-run --deploy-worker --with-static-assets --sync-redirect-rules plans zero-quota assets & isolated redirects with zero writes', async () => {
+  const existingParentRule = {
+    id: 'parent-rule-1',
+    ref: 'parent_371080_legacy_blog',
+    version: '4',
+    last_updated: '2026-01-01T00:00:00Z',
+    description: 'Parent site own redirect',
+    enabled: true,
+    expression: '(http.host eq "371080.xyz") and starts_with(http.request.uri.path, "/old/")',
+    action: 'redirect',
+    action_parameters: {
+      from_value: {
+        target_url: { value: 'https://371080.xyz/new/' },
+        status_code: 301,
+      },
+    },
+  };
+  const mock = await createMockCloudflareServer({
+    zoneName: '371080.xyz',
+    zoneId: 'zone-371080',
+    redirectRules: [existingParentRule],
+  });
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cf-saas-plan-a-dryrun-'));
+  try {
+    const res = await runSetupScript({
+      args: [
+        '--architecture',
+        'apex-hybrid',
+        '--zone-name',
+        '371080.xyz',
+        '--dry-run',
+        '--deploy-worker',
+        '--with-static-assets',
+        '--sync-redirect-rules',
+      ],
+      baseUrl: mock.baseUrl,
+      tmpDir,
+      failOnNpx: true,
+    });
+
+    assert.equal(res.exitCode, 0, `Unexpected failure: ${res.stderr}\n${res.stdout}`);
+    assert.deepEqual(mock.mutatingRequests(), [], 'Plan A dry-run must emit ZERO mutating API requests');
+    assert.deepEqual(res.npxCalls, [], 'Plan A dry-run must NEVER invoke npx/wrangler');
+
+    assert.equal(res.jsonData.static_assets_mode, true);
+    assert.equal(res.jsonData.wrangler_config, 'workers/cn-saas-proxy/wrangler.parent-zone-assets.toml');
+    assert.equal(res.jsonData.sync_redirect_rules, true);
+    assert.equal(res.jsonData.redirect_rules_action, 'dry-run-update-ruleset');
+    assert.equal(res.jsonData.preserved_redirect_rules_count, 1);
+    assert.equal(res.jsonData.planned_redirect_rules.length, 2);
+    assert.equal(res.jsonData.zone_settings_action, 'preserved');
+  } finally {
+    await mock.close();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('apex-hybrid --apply --deploy-worker --with-static-assets deploys static assets, preserves existing parent redirect rules first, and is idempotent on re-run', async () => {
+  const existingParentRule = {
+    id: 'parent-rule-1',
+    ref: 'parent_371080_own_rule',
+    version: '7',
+    last_updated: '2026-02-01T00:00:00Z',
+    description: 'Keep 371080.xyz own redirect intact',
+    enabled: true,
+    expression: '(http.host eq "371080.xyz") and (http.request.uri.path eq "/legacy")',
+    action: 'redirect',
+    action_parameters: {
+      from_value: {
+        target_url: { value: 'https://371080.xyz/' },
+        status_code: 302,
+      },
+    },
+  };
+  const mock = await createMockCloudflareServer({
+    zoneName: '371080.xyz',
+    zoneId: 'zone-371080',
+    redirectRules: [existingParentRule],
+  });
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cf-saas-plan-a-apply-'));
+  const mockDist = createMockDistDir(tmpDir, { includeBeacon: true });
+  try {
+    const first = await runSetupScript({
+      args: [
+        '--architecture',
+        'apex-hybrid',
+        '--zone-name',
+        '371080.xyz',
+        '--apply',
+        '--deploy-worker',
+        '--with-static-assets',
+        '--assets-dir',
+        mockDist,
+        '--sync-redirect-rules',
+      ],
+      baseUrl: mock.baseUrl,
+      tmpDir,
+      failOnNpx: false,
+    });
+
+    assert.equal(first.exitCode, 0, `First apply failed: ${first.stderr}\n${first.stdout}`);
+    const settingsPatches = mock.requests.filter(
+      (r) => r.method === 'PATCH' && r.pathname === '/client/v4/zones/zone-371080/settings'
+    );
+    assert.equal(settingsPatches.length, 0, 'Plan A apply must NEVER PATCH parent zone settings');
+
+    assert.equal(first.npxCalls.length, 1);
+    assert.match(first.npxCalls[0], /--config workers\/cn-saas-proxy\/wrangler\.parent-zone-assets\.toml/);
+    assert.match(first.npxCalls[0], new RegExp(`--assets ${mockDist.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`));
+    assert.match(first.npxCalls[0], /STATIC_ASSETS_MODE:true/);
+
+    const redirectPuts1 = mock.requests.filter(
+      (r) =>
+        r.method === 'PUT' &&
+        r.pathname === '/client/v4/zones/zone-371080/rulesets/phases/http_request_dynamic_redirect/entrypoint'
+    );
+    assert.equal(redirectPuts1.length, 1, 'Expected exactly one PUT to entrypoint redirect ruleset');
+
+    const sentRules = redirectPuts1[0].body.rules;
+    assert.equal(sentRules.length, 3, 'Expected 1 preserved parent rule + 2 sarvakosa-managed rules');
+    assert.equal(sentRules[0].ref, 'parent_371080_own_rule', 'Parent site rule must remain first and untouched');
+    assert.equal(sentRules[0].expression, existingParentRule.expression);
+    assert.equal(sentRules[0].version, undefined, 'Read-only version field must be stripped before PUT');
+    assert.equal(sentRules[0].last_updated, undefined, 'Read-only last_updated field must be stripped before PUT');
+
+    const canonicalRule = sentRules[1];
+    assert.equal(canonicalRule.ref, 'sarvakosa_canonical_host_redirect');
+    assert.match(canonicalRule.expression, /"www\.sarvakosa\.com"/);
+    assert.match(canonicalRule.expression, /"fallback\.371080\.xyz"/);
+    assert.match(canonicalRule.expression, /"cn\.sarvakosa\.com"/);
+    assert.match(canonicalRule.expression, /\/_cf-saas-health/);
+    assert.match(canonicalRule.expression, /\/\.well-known\/acme-challenge\//);
+    assert.match(canonicalRule.expression, /\/\.well-known\/pki-validation\//);
+    assert.doesNotMatch(canonicalRule.expression, /"371080\.xyz"/, 'Managed redirect must NEVER match parent host 371080.xyz');
+    assert.equal(canonicalRule.action_parameters.from_value.status_code, 301);
+
+    const httpsRule = sentRules[2];
+    assert.equal(httpsRule.ref, 'sarvakosa_apex_https_redirect');
+    assert.match(httpsRule.expression, /http\.host eq "sarvakosa\.com"/);
+    assert.match(httpsRule.expression, /and not ssl/);
+    assert.doesNotMatch(httpsRule.expression, /371080\.xyz/, 'Apex HTTPS rule must NEVER match parent host 371080.xyz');
+    assert.equal(httpsRule.action_parameters.from_value.status_code, 301);
+
+    assert.equal(first.jsonData.redirect_rules_action, 'updated-ruleset');
+    assert.equal(first.jsonData.preserved_redirect_rules_count, 1);
+    assert.equal(first.jsonData.static_assets_mode, true);
+
+    // Second apply should detect no diff in managed redirect rules and skip PUT
+    const putCountBeforeSecond = redirectPuts1.length;
+    const second = await runSetupScript({
+      args: [
+        '--architecture',
+        'apex-hybrid',
+        '--zone-name',
+        '371080.xyz',
+        '--apply',
+        '--deploy-worker',
+        '--with-static-assets',
+        '--assets-dir',
+        mockDist,
+        '--sync-redirect-rules',
+      ],
+      baseUrl: mock.baseUrl,
+      tmpDir,
+      failOnNpx: false,
+    });
+    assert.equal(second.exitCode, 0, `Second apply failed: ${second.stderr}`);
+    const redirectPutsAfterSecond = mock.requests.filter(
+      (r) =>
+        r.method === 'PUT' &&
+        r.pathname === '/client/v4/zones/zone-371080/rulesets/phases/http_request_dynamic_redirect/entrypoint'
+    );
+    assert.equal(
+      redirectPutsAfterSecond.length,
+      putCountBeforeSecond,
+      'Idempotent second apply must NOT send a redundant PUT to redirect ruleset'
+    );
+    assert.equal(second.jsonData.redirect_rules_action, 'preserved-unchanged');
+    assert.equal(second.jsonData.preserved_redirect_rules_count, 1);
+  } finally {
+    await mock.close();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('redirect rules 403 permission error skips safely in both dry-run and apply without ever issuing PUT', async () => {
+  const mock = await createMockCloudflareServer({
+    zoneName: '371080.xyz',
+    zoneId: 'zone-371080',
+    redirectRulesetMode: 'permission-denied',
+  });
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cf-saas-redirect-403-'));
+  try {
+    const dryRes = await runSetupScript({
+      args: ['--architecture', 'apex-hybrid', '--zone-name', '371080.xyz', '--dry-run', '--sync-redirect-rules'],
+      baseUrl: mock.baseUrl,
+      tmpDir,
+      failOnNpx: true,
+    });
+    assert.equal(dryRes.exitCode, 0, `Dry-run 403 should degrade gracefully: ${dryRes.stderr}`);
+    assert.equal(dryRes.jsonData.redirect_rules_action, 'dry-run-permission-denied');
+    assert.deepEqual(mock.mutatingRequests(), [], 'Dry-run must emit ZERO mutating requests');
+
+    const applyRes = await runSetupScript({
+      args: ['--architecture', 'apex-hybrid', '--zone-name', '371080.xyz', '--apply', '--sync-redirect-rules'],
+      baseUrl: mock.baseUrl,
+      tmpDir,
+      failOnNpx: true,
+    });
+    assert.equal(applyRes.exitCode, 0, `Apply 403 should degrade gracefully: ${applyRes.stderr}`);
+    assert.equal(applyRes.jsonData.redirect_rules_action, 'permission-denied');
+    const redirectPuts = mock.requests.filter(
+      (r) =>
+        r.method === 'PUT' &&
+        r.pathname === '/client/v4/zones/zone-371080/rulesets/phases/http_request_dynamic_redirect/entrypoint'
+    );
+    assert.equal(redirectPuts.length, 0, 'Must NEVER blindly PUT redirect ruleset after GET 403');
+  } finally {
+    await mock.close();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('redirect rules Free-tier 10-rule cap refuses overwrite when parent zone already has 9 rules', async () => {
+  const nineParentRules = Array.from({ length: 9 }, (_, i) => ({
+    id: `parent-r-${i + 1}`,
+    ref: `parent_rule_${i + 1}`,
+    description: `Parent rule ${i + 1}`,
+    enabled: true,
+    expression: `(http.host eq "371080.xyz") and (http.request.uri.path eq "/p${i + 1}")`,
+    action: 'redirect',
+    action_parameters: { from_value: { target_url: { value: 'https://371080.xyz/' }, status_code: 301 } },
+  }));
+  const mock = await createMockCloudflareServer({
+    zoneName: '371080.xyz',
+    zoneId: 'zone-371080',
+    redirectRules: nineParentRules,
+  });
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cf-saas-redirect-cap-'));
+  try {
+    const applyRes = await runSetupScript({
+      args: ['--architecture', 'apex-hybrid', '--zone-name', '371080.xyz', '--apply', '--sync-redirect-rules'],
+      baseUrl: mock.baseUrl,
+      tmpDir,
+      failOnNpx: true,
+    });
+    assert.equal(applyRes.exitCode, 0, `Rule cap guard should skip gracefully: ${applyRes.stderr}`);
+    assert.equal(applyRes.jsonData.redirect_rules_action, 'rule-limit-exceeded');
+    assert.equal(applyRes.jsonData.preserved_redirect_rules_count, 9);
+    const redirectPuts = mock.requests.filter(
+      (r) =>
+        r.method === 'PUT' &&
+        r.pathname === '/client/v4/zones/zone-371080/rulesets/phases/http_request_dynamic_redirect/entrypoint'
+    );
+    assert.equal(redirectPuts.length, 0, 'Must NOT PUT redirect ruleset when merged total exceeds 10 Free rules');
+    assert.equal(mock.state.redirectRules.length, 9, 'All 9 existing parent rules must remain untouched');
+  } finally {
+    await mock.close();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('sync-parent-worker-assets.sh validates assets, enforces dry-run Layer-1 guard (exit 99), and deploys cleanly in mock apply', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cf-sync-parent-assets-'));
+  const validDist = createMockDistDir(path.join(tmpDir, 'valid'), { includeBeacon: true });
+  const invalidDist = createMockDistDir(path.join(tmpDir, 'invalid'), { includeBeacon: false, omitSitemap: true });
+  const fakeNpxDry = createFakeNpxBin(path.join(tmpDir, 'dry'), { failOnCall: true });
+  const fakeNpxApply = createFakeNpxBin(path.join(tmpDir, 'apply'), { failOnCall: false });
+  const dryJson = path.join(tmpDir, 'sync-dry.json');
+  const applyJson = path.join(tmpDir, 'sync-apply.json');
+
+  try {
+    // 1. Valid dry-run
+    const dryRes = await execFileAsync(
+      'bash',
+      [
+        SYNC_ASSETS_SCRIPT_PATH,
+        '--dry-run',
+        '--assets-dir',
+        validDist,
+        '--zone-name',
+        '371080.xyz',
+        '--json-out',
+        dryJson,
+      ],
+      {
+        cwd: REPO_ROOT,
+        env: { PATH: `${fakeNpxDry.binDir}:${process.env.PATH || '/usr/bin:/bin'}`, HOME: tmpDir },
+      }
+    );
+    assert.match(dryRes.stdout, /静态产物校验通过/);
+    assert.deepEqual(fakeNpxDry.readCalls(), [], 'sync-parent-worker-assets.sh --dry-run must NEVER invoke npx');
+    const dryParsed = JSON.parse(fs.readFileSync(dryJson, 'utf8'));
+    assert.equal(dryParsed.dry_run, true);
+    assert.equal(dryParsed.deployed, false);
+    assert.equal(dryParsed.beacon_in_index_html, true);
+    assert.equal(dryParsed.asset_file_count, 5);
+    assert.equal(dryParsed.wrangler_config, 'workers/cn-saas-proxy/wrangler.parent-zone-assets.toml');
+
+    // 2. Reject missing required asset file & reject sarvakosa.com zone
+    for (const badArgs of [
+      ['--dry-run', '--assets-dir', invalidDist, '--zone-name', '371080.xyz'],
+      ['--dry-run', '--assets-dir', validDist, '--zone-name', 'sarvakosa.com'],
+    ]) {
+      let code = 0;
+      try {
+        await execFileAsync('bash', [SYNC_ASSETS_SCRIPT_PATH, ...badArgs], {
+          cwd: REPO_ROOT,
+          env: { PATH: `${fakeNpxDry.binDir}:${process.env.PATH || '/usr/bin:/bin'}`, HOME: tmpDir },
+        });
+      } catch (err) {
+        code = err.code;
+      }
+      assert.equal(code, 2, `Expected exit 2 for invalid args: ${badArgs.join(' ')}`);
+    }
+    assert.deepEqual(fakeNpxDry.readCalls(), []);
+
+    // 3. Layer-1 run_wrangler_deploy() guard exits 99 under DRY_RUN=1
+    const syncText = fs.readFileSync(SYNC_ASSETS_SCRIPT_PATH, 'utf8');
+    const wranglerFn = syncText.match(/run_wrangler_deploy\(\) \{[\s\S]*?\n\}/);
+    assert.ok(wranglerFn, 'Expected run_wrangler_deploy() in sync-parent-worker-assets.sh');
+    let guardCode = 0;
+    let guardErr = '';
+    try {
+      await execFileAsync(
+        'bash',
+        [
+          '-c',
+          `set -euo pipefail
+DRY_RUN=1
+PARENT_ACCOUNT_ID=mock-acct
+PARENT_API_TOKEN=mock-tok
+${wranglerFn[0]}
+run_wrangler_deploy --config workers/cn-saas-proxy/wrangler.parent-zone-assets.toml
+`,
+        ],
+        { env: { PATH: `${fakeNpxDry.binDir}:${process.env.PATH || '/usr/bin:/bin'}` } }
+      );
+    } catch (err) {
+      guardCode = err.code;
+      guardErr = err.stderr || '';
+    }
+    assert.equal(guardCode, 99, 'sync-parent-worker-assets.sh Layer-1 guard must exit 99 when DRY_RUN=1');
+    assert.match(guardErr, /\[dry-run guard\] Refusing wrangler deploy while DRY_RUN=1/);
+    assert.deepEqual(fakeNpxDry.readCalls(), []);
+
+    // 4. Mock --apply deploys once with parent-zone assets config
+    await execFileAsync(
+      'bash',
+      [
+        SYNC_ASSETS_SCRIPT_PATH,
+        '--apply',
+        '--assets-dir',
+        validDist,
+        '--zone-name',
+        '371080.xyz',
+        '--json-out',
+        applyJson,
+      ],
+      {
+        cwd: REPO_ROOT,
+        env: {
+          PATH: `${fakeNpxApply.binDir}:${process.env.PATH || '/usr/bin:/bin'}`,
+          HOME: tmpDir,
+          CF_SAAS_ACCOUNT_ID: 'mock-parent-acct',
+          CF_SAAS_API_TOKEN: 'mock-parent-token',
+        },
+      }
+    );
+    const applyCalls = fakeNpxApply.readCalls();
+    assert.equal(applyCalls.length, 1);
+    assert.match(applyCalls[0], /--config workers\/cn-saas-proxy\/wrangler\.parent-zone-assets\.toml/);
+    assert.match(applyCalls[0], /STATIC_ASSETS_MODE:true/);
+    assert.match(applyCalls[0], /FALLBACK_HOST:fallback\.371080\.xyz/);
+    const applyParsed = JSON.parse(fs.readFileSync(applyJson, 'utf8'));
+    assert.equal(applyParsed.dry_run, false);
+    assert.equal(applyParsed.deployed, true);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('Workers Static Assets config and Pages functions/ have zero static-route collisions', () => {
+  const toml = fs.readFileSync(ASSETS_TOML_PATH, 'utf8');
+  assert.match(toml, /^name\s*=\s*"sarvakosa-apex-saas-proxy"/m);
+  assert.match(toml, /^workers_dev\s*=\s*false/m);
+  assert.match(toml, /^directory\s*=\s*"\.\.\/\.\.\/dist"/m);
+  assert.match(toml, /^binding\s*=\s*"ASSETS"/m);
+  assert.match(toml, /^not_found_handling\s*=\s*"none"/m);
+  assert.match(toml, /^run_worker_first\s*=\s*false/m);
+
+  const functionsDir = path.join(REPO_ROOT, 'functions');
+  const publicDir = path.join(REPO_ROOT, 'public');
+  const entries = fs.readdirSync(functionsDir, { withFileTypes: true });
+  assert.ok(entries.length > 0, 'Expected Pages functions/ directory to be non-empty');
+
+  for (const entry of entries) {
+    if (entry.name.startsWith('_')) continue;
+    const routeName = entry.isFile() ? entry.name.replace(/\.(js|mjs|ts)$/, '') : entry.name;
+    const conflictingPaths = [
+      path.join(publicDir, routeName),
+      path.join(publicDir, `${routeName}.html`),
+      path.join(publicDir, routeName, 'index.html'),
+    ];
+    for (const candidate of conflictingPaths) {
+      assert.equal(
+        fs.existsSync(candidate),
+        false,
+        `Static asset ${path.relative(REPO_ROOT, candidate)} would shadow Pages Function /${routeName} under run_worker_first=false`
+      );
+    }
+  }
+});
+
+test('Worker /_cf-saas-health accurately reports staticAssetsEnabled and billingModel', async () => {
+  const withAssetsRes = await handleSaasProxyRequest(
+    new Request('https://sarvakosa.com/_cf-saas-health'),
+    { ASSETS: {} }
+  );
+  assert.equal(withAssetsRes.status, 200);
+  const withAssetsBody = await withAssetsRes.json();
+  assert.equal(withAssetsBody.staticAssetsEnabled, true);
+  assert.equal(withAssetsBody.billingModel, 'static-assets-free-dynamic-proxy');
+
+  const proxyOnlyRes = await handleSaasProxyRequest(
+    new Request('https://sarvakosa.com/_cf-saas-health'),
+    {}
+  );
+  assert.equal(proxyOnlyRes.status, 200);
+  const proxyOnlyBody = await proxyOnlyRes.json();
+  assert.equal(proxyOnlyBody.staticAssetsEnabled, false);
+  assert.equal(proxyOnlyBody.billingModel, 'full-proxy');
+});
+

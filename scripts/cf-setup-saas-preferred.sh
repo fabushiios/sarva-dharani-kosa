@@ -22,7 +22,7 @@ set -euo pipefail
 # 干跑保护（--dry-run，默认开启）:
 #   - `cf_api()` 层硬拦截任何非 GET/HEAD 请求（触发直接 exit 99，绝不向 Cloudflare 发起写操作）
 #   - `run_wrangler_deploy()` 层硬拦截任何 dry-run 下的 Wrangler 部署（触发直接 exit 99）
-#   - `upsert_worker_route()` 与各步骤均内置独立 `DRY_RUN=1` 保护，只读查询并输出变更计划
+#   - `upsert_worker_route()`、Single Redirect Rules 与各步骤均内置独立 `DRY_RUN=1` 保护，只读查询并输出变更计划
 #
 # 所需 Cloudflare API Token 权限：
 #   - Zone -> Zone -> Read
@@ -30,14 +30,15 @@ set -euo pipefail
 #   - Zone -> DNS -> Edit
 #   - Zone -> SSL and Certificates -> Edit   (Custom Hostnames / Cloudflare for SaaS)
 #   - Zone -> Workers Routes -> Edit         (与 --deploy-worker 配合)
+#   - Zone -> Single Redirect -> Edit        (可选但强烈推荐：配合 Workers Static Assets 实现 0 Worker 消耗 301)
 #   - Account -> Workers Scripts -> Edit     (仅 --deploy-worker 时需要)
 #
 # 用法示例：
-#   # 复用已有父站点安全干跑（含 Worker 路由规划，零写操作，默认放行父站点并保留父区全部设置）：
+#   # 复用已有父站点安全干跑（含 Static Assets + Worker 路由 + 隔离 Redirect Rules 规划，零写操作）：
 #   bash scripts/cf-setup-saas-preferred.sh \
 #     --architecture apex-hybrid \
 #     --zone-name 371080.xyz \
-#     --dry-run --deploy-worker \
+#     --dry-run --deploy-worker --with-static-assets \
 #     --json-out outputs/saas-setup.json
 # ==============================================================================
 
@@ -51,6 +52,9 @@ CUSTOM_HOSTNAMES_RAW="${CF_CUSTOM_HOSTNAMES:-}"
 WEB_ANALYTICS_TOKEN="${CF_WEB_ANALYTICS_TOKEN:-}"
 EXCLUDE_PARENT_SITE="${CF_EXCLUDE_PARENT_SITE:-}"
 MODIFY_ZONE_SETTINGS="${CF_MODIFY_ZONE_SETTINGS:-0}"
+WITH_STATIC_ASSETS="${CF_WITH_STATIC_ASSETS:-0}"
+ASSETS_DIR="${CF_WORKER_ASSETS_DIR:-dist}"
+SYNC_REDIRECT_RULES="${CF_SYNC_REDIRECT_RULES:-}"
 CLOUDFLARE_API_BASE="${CLOUDFLARE_API_BASE:-https://api.cloudflare.com/client/v4}"
 DRY_RUN=1
 DEPLOY_WORKER=0
@@ -83,6 +87,27 @@ while [ "$#" -gt 0 ]; do
       ;;
     --deploy-worker)
       DEPLOY_WORKER=1
+      shift
+      ;;
+    --with-static-assets)
+      WITH_STATIC_ASSETS=1
+      shift
+      ;;
+    --no-static-assets)
+      WITH_STATIC_ASSETS=0
+      shift
+      ;;
+    --assets-dir)
+      ASSETS_DIR="$2"
+      WITH_STATIC_ASSETS=1
+      shift 2
+      ;;
+    --sync-redirect-rules)
+      SYNC_REDIRECT_RULES=1
+      shift
+      ;;
+    --no-sync-redirect-rules)
+      SYNC_REDIRECT_RULES=0
       shift
       ;;
     --architecture)
@@ -135,7 +160,7 @@ while [ "$#" -gt 0 ]; do
       shift 2
       ;;
     *)
-      echo "❌ 未知参数: $1（支持: --dry-run | --apply | --deploy-worker | --architecture | --zone-name | --zone-id | --fallback-host | --cn-host | --custom-hostnames | --web-analytics-token | --exclude-parent-site | --no-exclude-parent-site | --modify-zone-settings | --preserve-zone-settings | --json-out）" >&2
+      echo "❌ 未知参数: $1（支持: --dry-run | --apply | --deploy-worker | --with-static-assets | --no-static-assets | --assets-dir | --sync-redirect-rules | --no-sync-redirect-rules | --architecture | --zone-name | --zone-id | --fallback-host | --cn-host | --custom-hostnames | --web-analytics-token | --exclude-parent-site | --no-exclude-parent-site | --modify-zone-settings | --preserve-zone-settings | --json-out）" >&2
       exit 2
       ;;
   esac
@@ -158,8 +183,18 @@ if [ -z "${EXCLUDE_PARENT_SITE}" ]; then
   fi
 fi
 
+if [ -z "${SYNC_REDIRECT_RULES}" ]; then
+  if [ "${ARCHITECTURE}" = "apex-hybrid" ]; then
+    SYNC_REDIRECT_RULES=1
+  else
+    SYNC_REDIRECT_RULES=0
+  fi
+fi
+
 EXCLUDE_PARENT_SITE="$(normalize_bool "${EXCLUDE_PARENT_SITE}")"
 MODIFY_ZONE_SETTINGS="$(normalize_bool "${MODIFY_ZONE_SETTINGS}")"
+WITH_STATIC_ASSETS="$(normalize_bool "${WITH_STATIC_ASSETS}")"
+SYNC_REDIRECT_RULES="$(normalize_bool "${SYNC_REDIRECT_RULES}")"
 
 if [ "${ARCHITECTURE}" = "apex-hybrid" ]; then
   if [ "${EXPLICIT_ZONE_ID}" = "0" ]; then
@@ -238,7 +273,7 @@ run_wrangler_deploy() {
     npx --yes wrangler deploy "$@"
 }
 
-echo "=== [1/6] 校验 Cloudflare 凭证与 Zone ID (arch=${ARCHITECTURE}, zone=${ZONE_NAME}, fallback=${FALLBACK_HOST}, hostnames=${CUSTOM_HOSTNAMES_RAW}, dry_run=${DRY_RUN}, deploy_worker=${DEPLOY_WORKER}, exclude_parent_site=${EXCLUDE_PARENT_SITE}, modify_zone_settings=${MODIFY_ZONE_SETTINGS}) ==="
+echo "=== [1/7] 校验 Cloudflare 凭证与 Zone ID (arch=${ARCHITECTURE}, zone=${ZONE_NAME}, fallback=${FALLBACK_HOST}, hostnames=${CUSTOM_HOSTNAMES_RAW}, dry_run=${DRY_RUN}, deploy_worker=${DEPLOY_WORKER}, static_assets=${WITH_STATIC_ASSETS}, sync_redirects=${SYNC_REDIRECT_RULES}, exclude_parent_site=${EXCLUDE_PARENT_SITE}, modify_zone_settings=${MODIFY_ZONE_SETTINGS}) ==="
 if [ -z "${ZONE_ID}" ]; then
   ZONE_RESP="$(cf_api GET "/zones?name=${ZONE_NAME}")"
   ZONE_OK="$(echo "${ZONE_RESP}" | jq -r '.success // false')"
@@ -255,7 +290,7 @@ else
   echo "✅ 使用指定 Zone ID: ${ZONE_ID}"
 fi
 
-echo "=== [2/6] 父 Zone 全区协议设置检查（默认保留已有设置，不修改复用父站点配置） ==="
+echo "=== [2/7] 父 Zone 全区协议设置检查（默认保留已有设置，不修改复用父站点配置） ==="
 ZONE_SETTINGS_ACTION="skipped"
 if [ "${ARCHITECTURE}" = "apex-hybrid" ]; then
   if [ "${MODIFY_ZONE_SETTINGS}" = "0" ]; then
@@ -293,7 +328,7 @@ else
   echo "ℹ️ cn-subdomain 模式下由 cf-optimize-zone.yml 管理协议设置，跳过。"
 fi
 
-echo "=== [3/6] 检查/创建回退源占位 DNS 记录 (${FALLBACK_HOST} -> AAAA 100:: Proxied) ==="
+echo "=== [3/7] 检查/创建回退源占位 DNS 记录 (${FALLBACK_HOST} -> AAAA 100:: Proxied) ==="
 EXISTING_FB_DNS="$(cf_api GET "/zones/${ZONE_ID}/dns_records?name=${FALLBACK_HOST}")"
 EXISTING_FB_ID="$(echo "${EXISTING_FB_DNS}" | jq -r '.result[0].id // ""')"
 EXISTING_FB_TYPE="$(echo "${EXISTING_FB_DNS}" | jq -r '.result[0].type // ""')"
@@ -321,7 +356,7 @@ else
   fi
 fi
 
-echo "=== [4/6] 部署/检查 Cloudflare SaaS 代理 Worker (workers/cn-saas-proxy) ==="
+echo "=== [4/7] 部署/检查 Cloudflare SaaS 代理 Worker (workers/cn-saas-proxy) ==="
 PLANNED_ROUTES_JSON='[]'
 
 record_worker_route_plan() {
@@ -384,6 +419,7 @@ upsert_worker_route() {
   fi
 }
 
+WRANGLER_CFG_SELECTED=""
 if [ "${DEPLOY_WORKER}" = "1" ]; then
   WRANGLER_EXTRA_VARS=()
   if [ -n "${WEB_ANALYTICS_TOKEN}" ]; then
@@ -392,9 +428,25 @@ if [ "${DEPLOY_WORKER}" = "1" ]; then
 
   if [ "${ARCHITECTURE}" = "apex-hybrid" ]; then
     WORKER_SCRIPT_NAME="sarvakosa-apex-saas-proxy"
-    WRANGLER_CFG="workers/cn-saas-proxy/wrangler.parent-zone.toml"
+    if [ "${WITH_STATIC_ASSETS}" = "1" ]; then
+      WRANGLER_CFG="workers/cn-saas-proxy/wrangler.parent-zone-assets.toml"
+      WRANGLER_EXTRA_VARS+=(--assets "${ASSETS_DIR}" --var "STATIC_ASSETS_MODE:true")
+    else
+      WRANGLER_CFG="workers/cn-saas-proxy/wrangler.parent-zone.toml"
+    fi
+    WRANGLER_CFG_SELECTED="${WRANGLER_CFG}"
+
     if [ "${DRY_RUN}" = "1" ]; then
-      echo "[dry-run] 将部署 ${WORKER_SCRIPT_NAME} (${WRANGLER_CFG}, FALLBACK_HOST=${FALLBACK_HOST}, webAnalytics=$([ -n "${WEB_ANALYTICS_TOKEN}" ] && echo on || echo off), excludeParentSite=${EXCLUDE_PARENT_SITE})"
+      if [ "${WITH_STATIC_ASSETS}" = "1" ]; then
+        if [ -d "${ASSETS_DIR}" ] && [ -s "${ASSETS_DIR}/index.html" ]; then
+          DRY_ASSET_COUNT="$(find "${ASSETS_DIR}" -type f | wc -l | tr -d '[:space:]')"
+          echo "[dry-run] 将部署 ${WORKER_SCRIPT_NAME} (${WRANGLER_CFG}, staticAssets=on, assetsDir=${ASSETS_DIR}, files=${DRY_ASSET_COUNT}, FALLBACK_HOST=${FALLBACK_HOST}, webAnalytics=$([ -n "${WEB_ANALYTICS_TOKEN}" ] && echo on || echo off), excludeParentSite=${EXCLUDE_PARENT_SITE})"
+        else
+          echo "[dry-run] 将部署 ${WORKER_SCRIPT_NAME} (${WRANGLER_CFG}, staticAssets=on, assetsDir=${ASSETS_DIR} [dry-run 未构建，--apply 时自动构建并校验], FALLBACK_HOST=${FALLBACK_HOST}, webAnalytics=$([ -n "${WEB_ANALYTICS_TOKEN}" ] && echo on || echo off), excludeParentSite=${EXCLUDE_PARENT_SITE})"
+        fi
+      else
+        echo "[dry-run] 将部署 ${WORKER_SCRIPT_NAME} (${WRANGLER_CFG}, staticAssets=off, FALLBACK_HOST=${FALLBACK_HOST}, webAnalytics=$([ -n "${WEB_ANALYTICS_TOKEN}" ] && echo on || echo off), excludeParentSite=${EXCLUDE_PARENT_SITE})"
+      fi
       ROUTES_RESP="$(cf_api GET "/zones/${ZONE_ID}/workers/routes" || echo '{"success":false,"result":[]}')"
       if [ "$(json_or_empty "${ROUTES_RESP}" | jq -r '.success // false' 2>/dev/null || echo false)" != "true" ]; then
         echo "⚠️ 无法只读查询当前 Workers Routes（可能缺少 Zone:Workers Routes:Read 权限），将按空路由表输出干跑计划。" >&2
@@ -406,13 +458,40 @@ if [ "${DEPLOY_WORKER}" = "1" ]; then
       fi
       upsert_worker_route "*/*" "${WORKER_SCRIPT_NAME}" "${ROUTES_RESP}"
     else
+      if [ "${WITH_STATIC_ASSETS}" = "1" ]; then
+        if [ ! -d "${ASSETS_DIR}" ]; then
+          echo "❌ --with-static-assets 需要已构建的前端产物目录 (${ASSETS_DIR})，请先执行 bash scripts/deploy-cf-prod.sh --build-only。" >&2
+          exit 2
+        fi
+        for req_asset in index.html _headers robots.txt sitemap.xml; do
+          if [ ! -s "${ASSETS_DIR}/${req_asset}" ]; then
+            echo "❌ 静态产物目录 ${ASSETS_DIR} 缺少必需文件: ${req_asset}" >&2
+            exit 2
+          fi
+        done
+        ASSET_COUNT="$(find "${ASSETS_DIR}" -type f | wc -l | tr -d '[:space:]')"
+        if [ "${ASSET_COUNT}" -gt 20000 ]; then
+          echo "❌ ${ASSETS_DIR} 文件总数 (${ASSET_COUNT}) 超过 Workers Free Static Assets 上限 (20000)。" >&2
+          exit 2
+        fi
+        OVERSIZED_ASSETS="$(find "${ASSETS_DIR}" -type f -size +24M)"
+        if [ -n "${OVERSIZED_ASSETS}" ]; then
+          echo "❌ ${ASSETS_DIR} 存在超过 24 MiB 的单文件（Cloudflare 上限 25 MiB）：" >&2
+          echo "${OVERSIZED_ASSETS}" >&2
+          exit 2
+        fi
+        if [ -n "${WEB_ANALYTICS_TOKEN}" ] && ! grep -q 'cloudflareinsights\.com/beacon\.min\.js' "${ASSETS_DIR}/index.html" 2>/dev/null; then
+          echo "⚠️ 警告：${ASSETS_DIR}/index.html 未检测到 beacon.min.js（静态首页 0 Worker 消耗直出，请确保构建时注入 VITE_CF_WEB_ANALYTICS_TOKEN）。" >&2
+        fi
+      fi
+
       run_wrangler_deploy --config "${WRANGLER_CFG}" \
         --var "FALLBACK_HOST:${FALLBACK_HOST}" \
         --var "CANONICAL_HOST:sarvakosa.com" \
         --var "REDIRECT_WWW_TO_CANONICAL:true" \
         --var "REDIRECT_CN_TO_CANONICAL:${RETIRE_CN_REDIRECT:-true}" \
         ${WRANGLER_EXTRA_VARS[@]+"${WRANGLER_EXTRA_VARS[@]}"}
-      echo "✅ 已部署父 Zone 代理 Worker: ${WORKER_SCRIPT_NAME} (Web Analytics=$([ -n "${WEB_ANALYTICS_TOKEN}" ] && echo enabled || echo disabled))"
+      echo "✅ 已部署父 Zone 代理 Worker: ${WORKER_SCRIPT_NAME} (StaticAssets=$([ "${WITH_STATIC_ASSETS}" = "1" ] && echo enabled || echo disabled), Web Analytics=$([ -n "${WEB_ANALYTICS_TOKEN}" ] && echo enabled || echo disabled))"
 
       # Idempotently bind Parent Zone routes.
       # When reusing an active parent site, bind parent bypass routes FIRST so */* never hijacks the parent site even briefly.
@@ -426,6 +505,7 @@ if [ "${DEPLOY_WORKER}" = "1" ]; then
       upsert_worker_route "*/*" "${WORKER_SCRIPT_NAME}" "${ROUTES_RESP}"
     fi
   else
+    WRANGLER_CFG_SELECTED="workers/cn-saas-proxy/wrangler.toml"
     if [ "${DRY_RUN}" = "1" ]; then
       echo "[dry-run] 将执行: npx --yes wrangler deploy --config workers/cn-saas-proxy/wrangler.toml (webAnalytics=$([ -n "${WEB_ANALYTICS_TOKEN}" ] && echo on || echo off))"
     else
@@ -444,7 +524,136 @@ else
   fi
 fi
 
-echo "=== [5/6] 配置 Cloudflare for SaaS Fallback Origin (${FALLBACK_HOST}) ==="
+echo "=== [5/7] 同步按主机名隔离的父 Zone Single Redirect Rules（0 Worker 消耗，严禁影响父站点 ${ZONE_NAME}） ==="
+REDIRECT_RULES_ACTION="skipped"
+PRESERVED_REDIRECT_RULES_COUNT=0
+PLANNED_REDIRECT_RULES_JSON='[]'
+
+if [ "${ARCHITECTURE}" = "apex-hybrid" ] && [ "${SYNC_REDIRECT_RULES}" = "1" ]; then
+  RETIRE_CN_BOOL="$(normalize_bool "${RETIRE_CN_REDIRECT:-true}")"
+  if [ "${RETIRE_CN_BOOL}" = "1" ]; then
+    CANONICAL_HOST_EXPR="(http.host in {\"www.sarvakosa.com\" \"${FALLBACK_HOST}\" \"${CN_HOST}\"}) and http.request.uri.path ne \"/_cf-saas-health\" and not starts_with(http.request.uri.path, \"/.well-known/acme-challenge/\") and not starts_with(http.request.uri.path, \"/.well-known/pki-validation/\")"
+    CANONICAL_HOST_SCOPE="www.sarvakosa.com,${FALLBACK_HOST},${CN_HOST}"
+  else
+    CANONICAL_HOST_EXPR="(http.host in {\"www.sarvakosa.com\" \"${FALLBACK_HOST}\"}) and http.request.uri.path ne \"/_cf-saas-health\" and not starts_with(http.request.uri.path, \"/.well-known/acme-challenge/\") and not starts_with(http.request.uri.path, \"/.well-known/pki-validation/\")"
+    CANONICAL_HOST_SCOPE="www.sarvakosa.com,${FALLBACK_HOST}"
+  fi
+  APEX_HTTPS_EXPR="(http.host eq \"sarvakosa.com\") and not ssl and not starts_with(http.request.uri.path, \"/.well-known/acme-challenge/\") and not starts_with(http.request.uri.path, \"/.well-known/pki-validation/\")"
+
+  MANAGED_REDIRECT_RULES_JSON="$(jq -n \
+    --arg host_expr "${CANONICAL_HOST_EXPR}" \
+    --arg https_expr "${APEX_HTTPS_EXPR}" \
+    '[
+      {
+        ref: "sarvakosa_canonical_host_redirect",
+        description: "[sarvakosa-managed] Redirect www/fallback (and retired cn) hostnames to https://sarvakosa.com",
+        enabled: true,
+        expression: $host_expr,
+        action: "redirect",
+        action_parameters: {
+          from_value: {
+            target_url: {
+              expression: "concat(\"https://sarvakosa.com\", http.request.uri.path)"
+            },
+            status_code: 301,
+            preserve_query_string: true
+          }
+        }
+      },
+      {
+        ref: "sarvakosa_apex_https_redirect",
+        description: "[sarvakosa-managed] Enforce HTTPS on sarvakosa.com without modifying parent zone settings",
+        enabled: true,
+        expression: $https_expr,
+        action: "redirect",
+        action_parameters: {
+          from_value: {
+            target_url: {
+              expression: "concat(\"https://sarvakosa.com\", http.request.uri.path)"
+            },
+            status_code: 301,
+            preserve_query_string: true
+          }
+        }
+      }
+    ]')"
+
+  PLANNED_REDIRECT_RULES_JSON="$(jq -n \
+    --arg host_scope "${CANONICAL_HOST_SCOPE}" \
+    '[
+      {ref: "sarvakosa_canonical_host_redirect", host_scope: $host_scope, status_code: 301},
+      {ref: "sarvakosa_apex_https_redirect", host_scope: "http://sarvakosa.com", status_code: 301}
+    ]')"
+
+  REDIRECT_GET_RESP="$(cf_api GET "/zones/${ZONE_ID}/rulesets/phases/http_request_dynamic_redirect/entrypoint" || true)"
+  REDIRECT_GET_OK="$(json_or_empty "${REDIRECT_GET_RESP}" | jq -r '.success // false' 2>/dev/null || echo false)"
+  REDIRECT_NOT_FOUND="$(json_or_empty "${REDIRECT_GET_RESP}" | jq -r '([.errors[]? | (.code == 10003 or .code == 20217 or ((.message // "") | test("could not find|not found"; "i")))] | any) // false' 2>/dev/null || echo false)"
+
+  if [ "${REDIRECT_GET_OK}" != "true" ] && [ "${REDIRECT_NOT_FOUND}" != "true" ]; then
+    if [ "${DRY_RUN}" = "1" ]; then
+      REDIRECT_RULES_ACTION="dry-run-permission-denied"
+    else
+      REDIRECT_RULES_ACTION="permission-denied"
+    fi
+    echo "⚠️ 无法读取父 Zone (${ZONE_NAME}) 的 http_request_dynamic_redirect 规则集（可能缺少 'Zone:Single Redirect:Edit' 权限），已安全跳过且未改动任何已有规则。" >&2
+    json_or_empty "${REDIRECT_GET_RESP}" | jq '{success, errors}' >&2 || true
+  else
+    if [ "${REDIRECT_GET_OK}" = "true" ]; then
+      EXISTING_REDIRECT_RULES="$(json_or_empty "${REDIRECT_GET_RESP}" | jq '(.result.rules // [])')"
+      PRESERVED_RULES_JSON="$(echo "${EXISTING_REDIRECT_RULES}" | jq '[.[] | select((.ref // "") != "sarvakosa_canonical_host_redirect" and (.ref // "") != "sarvakosa_apex_https_redirect" and (((.description // "") | startswith("[sarvakosa-managed] ")) | not)) | del(.version, .last_updated)]')"
+      EXISTING_MANAGED_NORMALIZED="$(echo "${EXISTING_REDIRECT_RULES}" | jq '[.[] | select((.ref // "") == "sarvakosa_canonical_host_redirect" or (.ref // "") == "sarvakosa_apex_https_redirect" or ((.description // "") | startswith("[sarvakosa-managed] "))) | {ref, description, enabled: (if .enabled == null then true else .enabled end), expression, action, action_parameters}]')"
+      RULESET_EXISTS=1
+    else
+      PRESERVED_RULES_JSON='[]'
+      EXISTING_MANAGED_NORMALIZED='[]'
+      RULESET_EXISTS=0
+    fi
+
+    PRESERVED_REDIRECT_RULES_COUNT="$(echo "${PRESERVED_RULES_JSON}" | jq 'length')"
+    MERGED_RULES_JSON="$(jq -n --argjson preserved "${PRESERVED_RULES_JSON}" --argjson managed "${MANAGED_REDIRECT_RULES_JSON}" '$preserved + $managed')"
+    TOTAL_REDIRECT_RULES="$(echo "${MERGED_RULES_JSON}" | jq 'length')"
+
+    if [ "${RULESET_EXISTS}" = "1" ] && [ "$(jq -n --argjson cur "${EXISTING_MANAGED_NORMALIZED}" --argjson want "${MANAGED_REDIRECT_RULES_JSON}" '$cur == $want')" = "true" ]; then
+      REDIRECT_RULES_ACTION="preserved-unchanged"
+      echo "✅ 父 Zone (${ZONE_NAME}) 托管的 2 条 Single Redirect Rules 已就绪且无变化（完整保留父站点已有 ${PRESERVED_REDIRECT_RULES_COUNT} 条规则）。"
+    elif [ "${TOTAL_REDIRECT_RULES}" -gt 10 ]; then
+      REDIRECT_RULES_ACTION="rule-limit-exceeded"
+      echo "⚠️ 跳过同步 Single Redirect Rules：保留父站点已有 ${PRESERVED_REDIRECT_RULES_COUNT} 条规则后，合并总数 (${TOTAL_REDIRECT_RULES}) 超过 Free 套餐 10 条上限，绝不覆盖父站点现有规则。" >&2
+    else
+      PUT_REDIRECT_PAYLOAD="$(jq -n --argjson rules "${MERGED_RULES_JSON}" '{rules: $rules}')"
+      if [ "${DRY_RUN}" = "1" ]; then
+        if [ "${RULESET_EXISTS}" = "1" ]; then
+          REDIRECT_RULES_ACTION="dry-run-update-ruleset"
+        else
+          REDIRECT_RULES_ACTION="dry-run-create-ruleset"
+        fi
+        echo "[dry-run] 将 PUT /zones/${ZONE_ID}/rulesets/phases/http_request_dynamic_redirect/entrypoint 写入 2 条按主机名隔离的 301 规则（完整保留父站点 ${ZONE_NAME} 已有 ${PRESERVED_REDIRECT_RULES_COUNT} 条规则；仅匹配 ${CANONICAL_HOST_SCOPE} 与 http://sarvakosa.com）"
+      else
+        REDIRECT_PUT_RC=0
+        REDIRECT_PUT_RESP="$(cf_api PUT "/zones/${ZONE_ID}/rulesets/phases/http_request_dynamic_redirect/entrypoint" "${PUT_REDIRECT_PAYLOAD}")" || REDIRECT_PUT_RC=$?
+        if [ "${REDIRECT_PUT_RC}" -eq 99 ]; then
+          exit 99
+        fi
+        if [ "${REDIRECT_PUT_RC}" -eq 0 ] && [ "$(json_or_empty "${REDIRECT_PUT_RESP}" | jq -r '.success // false' 2>/dev/null || echo false)" = "true" ]; then
+          if [ "${RULESET_EXISTS}" = "1" ]; then
+            REDIRECT_RULES_ACTION="updated-ruleset"
+          else
+            REDIRECT_RULES_ACTION="created-ruleset"
+          fi
+          echo "✅ 已同步父 Zone 2 条按主机名隔离的 Single Redirect Rules（保留父站点已有 ${PRESERVED_REDIRECT_RULES_COUNT} 条规则，0 Worker 消耗处理 www/fallback/http->https 301）"
+        else
+          REDIRECT_RULES_ACTION="permission-denied"
+          echo "⚠️ 写入父 Zone Single Redirect Rules 失败（请确认 Token 具备 'Zone:Single Redirect:Edit' 权限；失败时已有规则不受影响）：" >&2
+          json_or_empty "${REDIRECT_PUT_RESP}" | jq '{success, errors}' >&2 || true
+        fi
+      fi
+    fi
+  fi
+else
+  echo "ℹ️ 跳过 Single Redirect Rules 同步（arch=${ARCHITECTURE}, sync_redirect_rules=${SYNC_REDIRECT_RULES}）。"
+fi
+
+echo "=== [6/7] 配置 Cloudflare for SaaS Fallback Origin (${FALLBACK_HOST}) ==="
 CUR_FALLBACK="$(cf_api GET "/zones/${ZONE_ID}/custom_hostnames/fallback_origin" || true)"
 CUR_FB_ORIGIN="$(json_or_empty "${CUR_FALLBACK}" | jq -r '.result.origin // ""' 2>/dev/null || true)"
 CUR_FB_STATUS="$(json_or_empty "${CUR_FALLBACK}" | jq -r '.result.status // ""' 2>/dev/null || true)"
@@ -466,7 +675,7 @@ else
   fi
 fi
 
-echo "=== [6/6] 检查/创建 Custom Hostnames (${CUSTOM_HOSTNAMES_RAW}) 与 DNSPod 验证记录 ==="
+echo "=== [7/7] 检查/创建 Custom Hostnames (${CUSTOM_HOSTNAMES_RAW}) 与 DNSPod 验证记录 ==="
 DCV_UUID_RESP="$(cf_api GET "/zones/${ZONE_ID}/dcv_delegation/uuid" || true)"
 DCV_UUID="$(json_or_empty "${DCV_UUID_RESP}" | jq -r '.result.uuid // ""' 2>/dev/null || true)"
 
@@ -555,8 +764,14 @@ if [ -n "${JSON_OUT}" ]; then
     --arg dcv_uuid "${DCV_UUID}" \
     --arg dcv_target "${FIRST_DCV_TARGET}" \
     --arg zone_settings_action "${ZONE_SETTINGS_ACTION}" \
+    --arg wrangler_config "${WRANGLER_CFG_SELECTED}" \
+    --arg redirect_rules_action "${REDIRECT_RULES_ACTION}" \
     --argjson dry_run "$([ "${DRY_RUN}" = "1" ] && echo true || echo false)" \
     --argjson deploy_worker "$([ "${DEPLOY_WORKER}" = "1" ] && echo true || echo false)" \
+    --argjson static_assets_mode "$([ "${WITH_STATIC_ASSETS}" = "1" ] && echo true || echo false)" \
+    --argjson sync_redirect_rules "$([ "${SYNC_REDIRECT_RULES}" = "1" ] && echo true || echo false)" \
+    --argjson preserved_redirect_rules_count "${PRESERVED_REDIRECT_RULES_COUNT}" \
+    --argjson planned_redirect_rules "${PLANNED_REDIRECT_RULES_JSON}" \
     --argjson exclude_parent_site "$([ "${EXCLUDE_PARENT_SITE}" = "1" ] && echo true || echo false)" \
     --argjson modify_zone_settings "$([ "${MODIFY_ZONE_SETTINGS}" = "1" ] && echo true || echo false)" \
     --argjson planned_worker_routes "${PLANNED_ROUTES_JSON}" \
@@ -567,6 +782,12 @@ if [ -n "${JSON_OUT}" ]; then
       architecture: $architecture,
       dry_run: $dry_run,
       deploy_worker: $deploy_worker,
+      static_assets_mode: $static_assets_mode,
+      wrangler_config: (if $wrangler_config == "" then null else $wrangler_config end),
+      sync_redirect_rules: $sync_redirect_rules,
+      redirect_rules_action: $redirect_rules_action,
+      preserved_redirect_rules_count: $preserved_redirect_rules_count,
+      planned_redirect_rules: $planned_redirect_rules,
       exclude_parent_site: $exclude_parent_site,
       modify_zone_settings: $modify_zone_settings,
       zone_settings_action: $zone_settings_action,

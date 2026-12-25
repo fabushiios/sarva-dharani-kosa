@@ -38,10 +38,15 @@ jobs:
           npx tsc --noEmit -p .
           npx vitest run --no-file-parallelism --maxWorkers=1 --testTimeout=180000
 
-      - name: Build & Deploy Production Bundle to Cloudflare Pages
+      - name: Build & Deploy Production Bundle to Cloudflare Pages (+ Parent Worker Static Assets)
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CF_PAGES_PROJECT: ${{ github.event.inputs.project_name || 'sarva-dharani-kosa' }}
+          CF_WEB_ANALYTICS_TOKEN: ${{ vars.CF_WEB_ANALYTICS_TOKEN }}
+          CF_SAAS_ZONE_NAME: ${{ vars.CF_SAAS_ZONE_NAME }}
+          CF_SAAS_ACCOUNT_ID: ${{ secrets.CF_SAAS_ACCOUNT_ID }}
+          CF_SAAS_API_TOKEN: ${{ secrets.CF_SAAS_API_TOKEN }}
+          RETIRE_CN_REDIRECT: ${{ vars.RETIRE_CN_REDIRECT }}
           NODE_OPTIONS: '--max-old-space-size=6144'
         run: bash scripts/deploy-cf-prod.sh

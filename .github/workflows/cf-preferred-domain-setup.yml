@@ -35,6 +35,16 @@ on:
         required: false
         default: false
         type: boolean
+      deploy_static_assets:
+        description: Bundle dist/ as Workers Static Assets (0 Worker quota for static files; in dry-run plans without building/deploying)
+        required: false
+        default: true
+        type: boolean
+      sync_redirect_rules:
+        description: Sync 2 host-scoped Parent Zone Single Redirect Rules (www/fallback/http->https 301, 0 Worker quota, preserves parent site rules)
+        required: false
+        default: true
+        type: boolean
       exclude_parent_site:
         description: Keep parent domain's own website bypassing the SaaS Worker (default true; safe for reusing active parent sites like 371080.xyz)
         required: false
@@ -78,7 +88,7 @@ concurrency:
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -123,6 +133,16 @@ jobs:
       - name: Run routing, setup script, and Worker unit tests
         run: node --test tests/cf-preferred-domains.test.mjs tests/cf-setup-saas-preferred.test.mjs tests/dns-controller.test.mjs tests/edge-entries.test.mjs tests/probe-coverage.test.mjs
 
+      - name: Build production dist/ for Parent-Zone Workers Static Assets
+        if: inputs.action == 'provision-saas-apply' && inputs.architecture == 'apex-hybrid' && inputs.deploy_worker && inputs.deploy_static_assets
+        env:
+          CF_WEB_ANALYTICS_TOKEN: ${{ inputs.web_analytics_token || vars.CF_WEB_ANALYTICS_TOKEN }}
+          NODE_OPTIONS: '--max-old-space-size=6144'
+        run: |
+          set -euo pipefail
+          npm ci
+          bash scripts/deploy-cf-prod.sh --build-only
+
       - name: Provision Cloudflare for SaaS & Proxy Worker
         if: inputs.action == 'provision-saas-dry-run' || inputs.action == 'provision-saas-apply'
         env:
@@ -134,8 +154,11 @@ jobs:
           CLOUDFLARE_ZONE_ID: ${{ steps.cfg.outputs.arch == 'cn-subdomain' && secrets.CLOUDFLARE_ZONE_ID || '' }}
           CLOUDFLARE_SAAS_ZONE_ID: ${{ steps.cfg.outputs.arch == 'apex-hybrid' && (secrets.CLOUDFLARE_SAAS_ZONE_ID || vars.CF_SAAS_ZONE_ID) || '' }}
           CF_WEB_ANALYTICS_TOKEN: ${{ inputs.web_analytics_token || vars.CF_WEB_ANALYTICS_TOKEN }}
+          RETIRE_CN_REDIRECT: ${{ vars.RETIRE_CN_REDIRECT || 'true' }}
           EXCLUDE_PARENT_SITE: ${{ inputs.exclude_parent_site }}
           MODIFY_ZONE_SETTINGS: ${{ inputs.modify_zone_settings }}
+          DEPLOY_STATIC_ASSETS: ${{ inputs.deploy_static_assets }}
+          SYNC_REDIRECT_RULES: ${{ inputs.sync_redirect_rules }}
           ARCH: ${{ steps.cfg.outputs.arch }}
           SAAS_ZONE: ${{ steps.cfg.outputs.saas_zone }}
           FALLBACK_TARGET: ${{ steps.cfg.outputs.fallback_target }}
@@ -165,6 +188,16 @@ jobs:
           fi
           if [ "${DEPLOY_WORKER}" = "true" ]; then
             ARGS+=(--deploy-worker)
+          fi
+          if [ "${ARCH}" = "apex-hybrid" ] && [ "${DEPLOY_STATIC_ASSETS}" = "true" ]; then
+            ARGS+=(--with-static-assets --assets-dir dist)
+          else
+            ARGS+=(--no-static-assets)
+          fi
+          if [ "${ARCH}" = "apex-hybrid" ] && [ "${SYNC_REDIRECT_RULES}" = "true" ]; then
+            ARGS+=(--sync-redirect-rules)
+          else
+            ARGS+=(--no-sync-redirect-rules)
           fi
           if [ "${EXCLUDE_PARENT_SITE}" = "true" ]; then
             ARGS+=(--exclude-parent-site)

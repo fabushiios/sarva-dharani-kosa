@@ -253,6 +253,14 @@ export function httpsProbe(
             body.match(/<link[^>]+rel=["']canonical["'][^>]+href=["']([^"']+)["']/i)?.[1] || null;
           const cfRay = res.headers['cf-ray'] || null;
           const hasCfWebAnalytics = /cloudflareinsights\.com\/beacon\.min\.js/i.test(body);
+          let jsonBody = null;
+          if (/application\/json/i.test(String(res.headers['content-type'] || ''))) {
+            try {
+              jsonBody = JSON.parse(body);
+            } catch {
+              jsonBody = null;
+            }
+          }
           finish({
             ok: true,
             connectHost,
@@ -274,6 +282,7 @@ export function httpsProbe(
             title,
             canonical,
             hasCfWebAnalytics,
+            jsonBody,
             bodySnippet: body.slice(0, 200),
           });
         });
@@ -593,12 +602,13 @@ async function verifyApexHybrid(args, addCheck) {
     workerHealth.status === 200 &&
     workerHealth.edgeMode === 'cf-saas-preferred' &&
     Boolean(workerHealth.cfRay);
+  const staticAssetsFlag = workerHealth.jsonBody?.staticAssetsEnabled ? 'staticAssets=on' : 'staticAssets=off';
   addCheck(
     'cf-saas-worker-health',
     'blocker',
     workerHealthOk,
     workerHealthOk
-      ? `Parent-Zone Proxy Worker /_cf-saas-health HTTP 200 (POP=${workerHealth.cfPop}, ${workerHealth.elapsedMs}ms)`
+      ? `Parent-Zone Proxy Worker /_cf-saas-health HTTP 200 (POP=${workerHealth.cfPop}, ${staticAssetsFlag}, ${workerHealth.elapsedMs}ms)`
       : `Parent-Zone Proxy Worker /_cf-saas-health failed on ${args.fallbackTarget}: status=${workerHealth.status ?? 'ERR'} edgeMode=${workerHealth.edgeMode} err=${workerHealth.error || ''}`,
     workerHealth
   );

@@ -114,6 +114,7 @@ export function resolveWorkerConfig(env = {}) {
     redirectWwwToCanonical: parseBoolEnv(env.REDIRECT_WWW_TO_CANONICAL, DEFAULT_CONFIG.redirectWwwToCanonical),
     redirectCnToCanonical: parseBoolEnv(env.REDIRECT_CN_TO_CANONICAL, DEFAULT_CONFIG.redirectCnToCanonical),
     webAnalyticsToken: sanitizeWebAnalyticsToken(env.CF_WEB_ANALYTICS_TOKEN),
+    staticAssetsEnabled: Boolean(env.ASSETS) || parseBoolEnv(env.STATIC_ASSETS_MODE, false),
   };
 }
 
@@ -196,6 +197,8 @@ export async function handleRequest(request, env = {}, fetchImpl = fetch) {
         colo: request.cf?.colo || null,
         origin: config.pagesOrigin,
         webAnalyticsEnabled: Boolean(config.webAnalyticsToken),
+        staticAssetsEnabled: config.staticAssetsEnabled,
+        billingModel: config.staticAssetsEnabled ? 'static-assets-free-dynamic-proxy' : 'full-proxy',
       }),
       {
         status: 200,
