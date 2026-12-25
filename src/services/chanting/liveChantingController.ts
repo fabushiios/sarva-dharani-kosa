@@ -387,21 +387,17 @@ export class LiveChantingController {
           if (p.lineTag !== this.currentTarget.segmentKey) return;
           const total = this.currentTarget.units.length;
           if (total === 0) return;
-          const hasActive = p.activeFill > 0.05 && p.completedInLine < total;
-          const rawCount = Math.min(total, p.completedInLine + (hasActive ? 1 : 0));
-          const count = Math.max(this.currentProgress.completedCount, rawCount);
           const confirmedCount = Math.max(
             this.currentProgress.confirmedCount ?? 0,
             Math.min(total, p.completedInLine)
           );
-          const fill =
-            count === rawCount
-              ? hasActive
-                ? Math.max(0.18, p.activeFill)
-                : p.completedInLine > 0
-                  ? 1
-                  : 0
-              : this.lastEmittedFill;
+          const hasActive = p.activeFill > 0.05 && confirmedCount < total;
+          const count = hasActive ? Math.min(total, confirmedCount + 1) : confirmedCount;
+          const fill = hasActive
+            ? Math.max(0.18, p.activeFill)
+            : confirmedCount > 0
+              ? 1
+              : 0;
           if (
             count === this.currentProgress.completedCount &&
             confirmedCount === (this.currentProgress.confirmedCount ?? 0) &&

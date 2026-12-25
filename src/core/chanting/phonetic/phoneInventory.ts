@@ -255,56 +255,58 @@ function buildSoftNeighbors(mode: SoftConfusionMode): SoftNeighbor[][] {
   link(TrackPhone.A, TrackPhone.SCHWA, 0.35, true);
   link(TrackPhone.AA, TrackPhone.SCHWA, 0.55, true);
   link(TrackPhone.E, TrackPhone.SCHWA, 0.28, true);
+  // 1-hop I <- E handles Southern/Cantonese-accented Mandarin [t̪e] for 帝/ti without
+  // opening a 2-hop I <- E <- SCHWA backdoor onto 德 [tɤ] or letting [i] (吉) match [e/ai] (斋).
+  directed(TrackPhone.I, TrackPhone.E, 0.85, true);
   link(TrackPhone.I, TrackPhone.Y, 0.55, true);
   link(TrackPhone.I, TrackPhone.APICAL_I, 0.32, true);
   link(TrackPhone.I, TrackPhone.J_GLIDE, 0.25, true);
   link(TrackPhone.SCHWA, TrackPhone.APICAL_I, 0.45, true);
-  link(TrackPhone.O, TrackPhone.U, 0.65, true);
+  link(TrackPhone.O, TrackPhone.U, 1.05, true);
   link(TrackPhone.U, TrackPhone.W, 0.25, true);
   link(TrackPhone.Y, TrackPhone.U, 0.85, true);
 
   // Stop voicing pairs (Mandarin unaspirated b/d/g often surface as voiceless p/t/k in IPA)
-  link(TrackPhone.P, TrackPhone.B, 0.32);
-  link(TrackPhone.T, TrackPhone.D, 0.32);
-  link(TrackPhone.TT, TrackPhone.DD, 0.35);
-  link(TrackPhone.K, TrackPhone.G, 0.32);
-  link(TrackPhone.C, TrackPhone.J, 0.38);
+  link(TrackPhone.P, TrackPhone.B, 0.28);
+  link(TrackPhone.T, TrackPhone.D, 0.28);
+  link(TrackPhone.TT, TrackPhone.DD, 0.32);
+  link(TrackPhone.K, TrackPhone.G, 0.28);
+  link(TrackPhone.C, TrackPhone.J, 0.35);
 
   // Dental <-> Retroflex (key Sanskrit contrast: small penalty in flow, large in strict!)
-  link(TrackPhone.TT, TrackPhone.T, 0.45);
-  link(TrackPhone.DD, TrackPhone.D, 0.45);
-  directed(TrackPhone.TT, TrackPhone.D, 0.72);
-  directed(TrackPhone.DD, TrackPhone.T, 0.72);
+  link(TrackPhone.TT, TrackPhone.T, 0.38);
+  link(TrackPhone.DD, TrackPhone.D, 0.38);
+  directed(TrackPhone.TT, TrackPhone.D, 0.65);
+  directed(TrackPhone.DD, TrackPhone.T, 0.65);
 
-  // Palatal stops <-> affricate/sibilant overlap
-  link(TrackPhone.C, TrackPhone.T, 0.85);
-  link(TrackPhone.J, TrackPhone.D, 0.85);
+  // Note: palatal stops C/J are intentionally NOT linked to dental stops T/D so
+  // dental syllables (`ti/te/ta`) never falsely match palatal/affricate syllables (`ji/cai/ca`).
 
-  // Sibilants: s / z / ś(ʃ,ɕ) / ṣ(ʂ) / zh(ʒ,ʐ)
-  link(TrackPhone.S, TrackPhone.Z, 0.38);
-  link(TrackPhone.SH, TrackPhone.SSH, 0.38);
+  // Sibilants: s / z / ś(ʃ,ɕ) / ṣ(ʂ) / zh(ʒ,ʐ) (covers Southern Mandarin flat/retroflex merger)
+  link(TrackPhone.S, TrackPhone.Z, 0.35);
+  link(TrackPhone.SH, TrackPhone.SSH, 0.28);
   link(TrackPhone.SH, TrackPhone.ZH, 0.55);
   link(TrackPhone.SSH, TrackPhone.ZH, 0.55);
-  link(TrackPhone.S, TrackPhone.SH, 0.75);
-  link(TrackPhone.S, TrackPhone.SSH, 0.85);
+  link(TrackPhone.S, TrackPhone.SH, 0.55);
+  link(TrackPhone.S, TrackPhone.SSH, 0.55);
 
-  // Nasals: n / ŋ / ɲ / ɳ / m
-  link(TrackPhone.N, TrackPhone.NG, 0.30);
-  link(TrackPhone.N, TrackPhone.NY, 0.35);
-  link(TrackPhone.N, TrackPhone.NN, 0.42);
-  link(TrackPhone.NG, TrackPhone.NY, 0.55);
-  link(TrackPhone.NG, TrackPhone.NN, 0.55);
-  link(TrackPhone.M, TrackPhone.N, 0.75);
-  link(TrackPhone.M, TrackPhone.NG, 0.80);
+  // Nasals: n / ŋ / ɲ / ɳ (coronal/velar codas merge naturally; labial m stays strictly distinct!)
+  link(TrackPhone.N, TrackPhone.NG, 0.22);
+  link(TrackPhone.N, TrackPhone.NY, 0.32);
+  link(TrackPhone.N, TrackPhone.NN, 0.38);
+  link(TrackPhone.NG, TrackPhone.NY, 0.50);
+  link(TrackPhone.NG, TrackPhone.NN, 0.50);
+  link(TrackPhone.M, TrackPhone.N, 2.80);
+  link(TrackPhone.M, TrackPhone.NG, 2.80);
 
-  // Liquids & labiodental/labial glides: r/l, v/w, f/h
-  link(TrackPhone.R, TrackPhone.L, 0.65);
-  link(TrackPhone.R, TrackPhone.ZH, 0.60); // Mandarin r [ʐ] <-> [ɻ/r]
-  link(TrackPhone.V, TrackPhone.W, 0.28);
-  link(TrackPhone.V, TrackPhone.U, 0.48);
-  link(TrackPhone.V, TrackPhone.F, 0.78);
-  link(TrackPhone.P, TrackPhone.F, 1.05);
-  link(TrackPhone.F, TrackPhone.H, 1.25);
+  // Liquids & labiodental/labial glides: r/l, v/w (keep p/f, f/h, v/f strictly separated)
+  link(TrackPhone.R, TrackPhone.L, 0.50);
+  link(TrackPhone.R, TrackPhone.ZH, 0.50); // Mandarin r [ʐ] <-> [ɻ/r]
+  link(TrackPhone.V, TrackPhone.W, 0.22);
+  link(TrackPhone.V, TrackPhone.U, 0.45);
+  link(TrackPhone.V, TrackPhone.F, 2.20);
+  link(TrackPhone.P, TrackPhone.F, 2.80);
+  link(TrackPhone.F, TrackPhone.H, 2.80);
 
   return table;
 }

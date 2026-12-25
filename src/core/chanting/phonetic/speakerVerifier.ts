@@ -71,8 +71,8 @@ export const DEFAULT_SPEAKER_VERIFIER_CONFIG: SpeakerVerifierConfig = {
   minEnrollSec: 0.85,
   verifyWindowSec: 1.0,
   verifyHopFrames: 24, // 480 ms hop (~2 runs/sec when voiced -> < 4% WASM CPU)
-  cosLow: 0.24,
-  cosHigh: 0.44,
+  cosLow: 0.21,
+  cosHigh: 0.38,
   rejectGain: 0.08,
   emaMinCos: 0.60,
   emaAlpha: 0.08,
@@ -82,7 +82,9 @@ const ACTIVE_SPEECH_RMS_FLOOR = 0.008;
 const MIN_VERIFY_ACTIVE_SAMPLES = Math.round(0.48 * CAMPPLUS_SAMPLE_RATE); // >= 480 ms active speech
 const MIN_ADAPT_ACTIVE_SAMPLES = Math.round(0.85 * CAMPPLUS_SAMPLE_RATE); // >= 850 ms accumulated confirmed speech
 const MAX_SPEAKER_PROTOTYPES = 3;
-const NEW_REGISTER_MIN_COS = 0.36;
+const NEW_REGISTER_MIN_COS = 0.30;
+/** Cosine at/below which an audio window is unmistakably a different speaker (immediate hard reject). */
+const HARD_IMPOSTER_COS = 0.15;
 
 /**
  * Extracts only active voiced 20 ms frames (`rms >= rmsFloor`) so room silence, pauses between
@@ -241,6 +243,7 @@ export class SpeakerVerifier {
   private lastVerifiedFrame = -1;
   private lastCosine = 1.0;
   private lastGain = 1.0;
+  private consecutiveLowCount = 0;
   private generation = 0;
 
   // Per-20ms-frame cached speaker gain
@@ -289,6 +292,7 @@ export class SpeakerVerifier {
     this.pcmStartSample = 0;
     this.totalSamples = 0;
     this.lastVerifiedFrame = -1;
+    this.consecutiveLowCount = 0;
     this.tagRing.fill(-1);
     this.gainRing.fill(1.0);
     this.adaptBuf = new Float32Array(0);
@@ -307,13 +311,16 @@ export class SpeakerVerifier {
     this.pcmStartSample = aligned;
     this.totalSamples = aligned;
     this.lastVerifiedFrame = -1;
+    this.consecutiveLowCount = 0;
     this.tagRing.fill(-1);
     this.gainRing.fill(1.0);
   }
 
   /** Clears stale low speaker gain across pause/resume or manual seek while preserving voiceprint. */
   markBoundary(): void {
+    this.lastCosine = 1.0;
     this.lastGain = 1.0;
+    this.consecutiveLowCount = 0;
     this.tagRing.fill(-1);
     this.gainRing.fill(1.0);
   }
@@ -389,6 +396,7 @@ export class SpeakerVerifier {
     if (seg.length < 1600) return this.isEnrolled;
 
     // Self-healing recovery: confirmed chanting proves the chanter is active even if a register shift dipped gain
+    this.consecutiveLowCount = 0;
     if (this.lastGain < 0.7) {
       this.lastGain = 1.0;
     }
@@ -476,7 +484,9 @@ export class SpeakerVerifier {
     // strip silent frames first and fail-open to 1.0 when < 480 ms of active speech is present.
     const activeSeg = extractActiveSpeechPcm(seg);
     if (activeSeg.length < MIN_VERIFY_ACTIVE_SAMPLES) {
+      this.lastCosine = 1.0;
       this.lastGain = 1.0;
+      this.consecutiveLowCount = 0;
       stampGain(1.0);
       return null;
     }
@@ -484,7 +494,9 @@ export class SpeakerVerifier {
     const gen = this.generation;
     const { data, numFrames } = extractCampplusFbankCmn(activeSeg);
     if (numFrames < 45) {
+      this.lastCosine = 1.0;
       this.lastGain = 1.0;
+      this.consecutiveLowCount = 0;
       stampGain(1.0);
       return null;
     }
@@ -499,7 +511,22 @@ export class SpeakerVerifier {
     }
     const emb = l2Normalize(rawEmb);
     const { cosine: cos } = this.bestPrototypeMatch(emb);
-    const gain = speakerGainFromCosine(cos, this.cfg);
+    const rawGain = speakerGainFromCosine(cos, this.cfg);
+    let gain = rawGain;
+    if (cos >= this.cfg.cosHigh) {
+      this.consecutiveLowCount = 0;
+    } else if (cos <= HARD_IMPOSTER_COS) {
+      // Unmistakable background speaker (e.g. different voice at cos <= 0.15): crush immediately
+      this.consecutiveLowCount += 1;
+      gain = rawGain;
+    } else {
+      // Borderline cosine (0.15..cosHigh): protect against a single 480 ms short-window CMN dip
+      // immediately after confident target-speaker verification; crush if sustained for 2+ hops.
+      this.consecutiveLowCount += 1;
+      if (this.consecutiveLowCount === 1 && this.lastCosine >= 0.42) {
+        gain = Math.max(0.75, rawGain);
+      }
+    }
     this.lastCosine = cos;
     this.lastGain = gain;
     stampGain(gain);

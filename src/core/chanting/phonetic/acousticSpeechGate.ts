@@ -87,8 +87,8 @@ export const DEFAULT_ACOUSTIC_SPEECH_GATE_CONFIG: AcousticSpeechGateConfig = {
   vocalBandEdgeHigh: 0.55,
   minBurstFrames: 2,
   burstCandidateThreshold: 0.35,
-  onsetLookbackFrames: 3,
-  onsetLookaheadFrames: 3,
+  onsetLookbackFrames: 4,
+  onsetLookaheadFrames: 9,
   vadWeight: 0.55,
   acousticWeight: 0.45,
   skipInputHpf: false,
@@ -491,9 +491,15 @@ export class AcousticSpeechGate {
   /**
    * Returns protected & optionally VAD-fused per-frame speech probabilities for global frames
    * `[startFrame, startFrame + numFrames)`.
-   * Applies symmetric ±2-frame (40 ms) temporal lookaround around confirmed voiced frames
-   * (`acousticProb >= 0.55`) so voiceless consonant onsets (`s, sh, t, k, p`) immediately
-   * preceding a real vowel nucleus are never clipped.
+   *
+   * Two-pass temporal onset/coda protection:
+   *  - Forward lookahead (`1..onsetLookaheadFrames`, default 9 = 180 ms): protects voiceless stop
+   *    closures & affricate/fricative onsets (`p/t/k/b/d/g/ts/tɕ/tʂ/s/ʃ`) that ZIPA's non-causal
+   *    Conformer + 3-layer Conv2dSubsampling (+40 ms center shift) emits 60–160 ms BEFORE vowel
+   *    RMS/VAD rises. Requires a genuine confirmed voiced speech nucleus ahead (isolated clicks and
+   *    coughs have no confirmed nucleus and stay crushed).
+   *  - Backward lookback (`1..onsetLookbackFrames`, default 4 = 80 ms): protects audible trailing
+   *    voiceless codas (`-s`, `-ḥ`, `-t`, `-k`) immediately after a confirmed vowel nucleus.
    */
   sampleSpeechProbs(
     startFrame: number,
@@ -504,6 +510,7 @@ export class AcousticSpeechGate {
     if (numFrames <= 0) return out;
     const lb = this.cfg.onsetLookbackFrames;
     const la = this.cfg.onsetLookaheadFrames;
+    const hasVad = vadProbs !== undefined && vadProbs.length > 0;
 
     const getAc = (f: number): number => {
       if (f < 0) return 0;
@@ -511,30 +518,75 @@ export class AcousticSpeechGate {
       return this.tagRing[s] === f ? this.acRing[s] : 0;
     };
 
+    const acRaw = new Float32Array(numFrames);
+    const fusedBase = new Float32Array(numFrames);
+    const isNucleus = new Uint8Array(numFrames);
+
+    for (let i = 0; i < numFrames; i++) {
+      const f = startFrame + i;
+      const ac = getAc(f);
+      acRaw[i] = ac;
+      const vp = hasVad && i < vadProbs!.length ? vadProbs![i] : undefined;
+      const fused = fuseSpeechProbability(ac, vp, this.cfg);
+      fusedBase[i] = fused;
+      // Confirmed voiced speech nucleus: periodic vowel (ac >= 0.45) or strong non-click fused VAD
+      if (ac >= 0.45 || (vp !== undefined && fused >= 0.50)) {
+        isNucleus[i] = 1;
+      }
+    }
+
     for (let i = 0; i < numFrames; i++) {
       const f = startFrame + i;
       const slot = f & RING_MASK;
-      let ac = this.tagRing[slot] === f ? this.acRing[slot] : 0;
+      let p = fusedBase[i];
 
-      // Protect voiceless/plosive consonant onsets/releases adjacent to a confirmed voiced vowel
-      if (ac < 0.50 && this.tagRing[slot] === f) {
-        const rms = this.rmsRing[slot];
-        const snr = this.snrRing[slot];
-        if (snr >= 1.3 && rms >= this.cfg.rmsEdgeLow) {
-          let maxNeighbor = 0;
-          for (let d = -lb; d <= la; d++) {
-            if (d === 0) continue;
-            const np = getAc(f + d);
-            if (np > maxNeighbor) maxNeighbor = np;
+      if (p < 0.72) {
+        // 1. Forward lookahead (no RMS floor: voiceless stop closures are near-silent before the vowel)
+        let maxFwd = 0;
+        for (let d = 1; d <= la; d++) {
+          const j = i + d;
+          if (j < numFrames) {
+            if (isNucleus[j] === 1 && fusedBase[j] > maxFwd) {
+              maxFwd = fusedBase[j];
+            }
+          } else {
+            const nac = getAc(f + d);
+            if (nac >= 0.45 && nac > maxFwd) {
+              maxFwd = nac;
+            }
           }
-          if (maxNeighbor >= 0.45) {
-            ac = Math.max(ac, 0.78 * maxNeighbor);
+        }
+        if (maxFwd > 0) {
+          p = Math.max(p, 0.85 * maxFwd);
+        }
+
+        // 2. Backward lookback (energy-guarded to protect trailing codas without bleeding into silence)
+        if (p < 0.70 && this.tagRing[slot] === f) {
+          const rms = this.rmsRing[slot];
+          const snr = this.snrRing[slot];
+          if (snr >= 1.2 && rms >= this.cfg.rmsEdgeLow * 0.5) {
+            let maxBack = 0;
+            for (let d = 1; d <= lb; d++) {
+              const j = i - d;
+              if (j >= 0) {
+                if (isNucleus[j] === 1 && fusedBase[j] > maxBack) {
+                  maxBack = fusedBase[j];
+                }
+              } else {
+                const pac = getAc(f - d);
+                if (pac >= 0.45 && pac > maxBack) {
+                  maxBack = pac;
+                }
+              }
+            }
+            if (maxBack > 0) {
+              p = Math.max(p, 0.78 * maxBack);
+            }
           }
         }
       }
 
-      const vp = vadProbs && i < vadProbs.length ? vadProbs[i] : undefined;
-      out[i] = fuseSpeechProbability(ac, vp, this.cfg);
+      out[i] = clamp01(p);
     }
     return out;
   }

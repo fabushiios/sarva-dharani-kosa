@@ -325,9 +325,15 @@ export class OnlineReadingStyleDetector {
       };
     }
 
-    // Soft negative-log-posterior bias, capped so switching styles stays instantaneous
+    // Soft negative-log-posterior bias, capped so switching visible styles stays instantaneous,
+    // while hidden Classical Han is suppressed strongly once Sanskrit/Modern chanting is confirmed.
     const maxP = Math.max(probs.iast, probs.phonetic, probs.classical, 1e-4);
+    const suppressHiddenClassical =
+      !this.visible.classical && diagnosticCount >= 2 && probs.classical < 0.08 && snap.source !== 'classical';
     const rawBias = (src: PronSource): number => {
+      if (src === 'classical' && suppressHiddenClassical) {
+        return 4.0;
+      }
       const ratio = Math.max(probs[src], 1e-4) / maxP;
       const b = Math.min(1.5, -0.55 * Math.log(ratio));
       // Keep Sanskrit & Modern Phonetic gently coupled when either leads (closely related readings)

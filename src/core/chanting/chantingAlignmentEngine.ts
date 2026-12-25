@@ -247,7 +247,7 @@ const BUDDHIST_EXTRA_PINYINS: Record<string, readonly string[]> = {
   嘎: ['ga', 'ka', 'ge'],
   叠: ['die', 'de', 'te'],
   巴: ['ba', 'pa'],
-  啦: ['la', 'ra'],
+  啦: ['la'],
   博: ['bo', 'bu'],
   瓦: ['wa', 'va'],
   哈: ['ha', 'he'],

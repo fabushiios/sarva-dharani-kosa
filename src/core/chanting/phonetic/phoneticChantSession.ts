@@ -377,7 +377,11 @@ export class PhoneticChantSession {
       };
     });
     const prevCal = preserveCalibration && this.tracker ? this.tracker.exportSpeakerCalibration() : null;
-    const graph = buildRecitationGraph(dec, this.trackerParams);
+    const graph = buildRecitationGraph(dec, {
+      ...this.trackerParams,
+      lineStarts: this.lineStart,
+      enableLineRestartArcs: true,
+    });
     this.tracker = new StreamingRecitationTracker(graph, this.trackerParams, this.lineStart);
     this.tracker.resetAt(0, anchorFrame);
     if (prevCal && anchorFrame > 0) {

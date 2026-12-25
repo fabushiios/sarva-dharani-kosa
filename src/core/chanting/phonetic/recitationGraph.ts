@@ -59,6 +59,12 @@ export interface RecitationDecoderParams {
   enableRepeatArcs?: boolean;
   /** Entry cost (nats) of repeating the immediately preceding syllable without advancing cursor */
   repeatCost?: number;
+  /** Optional global syllable indices where each line begins (for line-restart arcs & cross-line skip blocking) */
+  lineStarts?: ArrayLike<number>;
+  /** Enables backward restart arcs from mid-line junctions k to JB_{lineStart} (default false) */
+  enableLineRestartArcs?: boolean;
+  /** Entry cost (nats) of restarting the current line from its first syllable (default 1.8) */
+  lineRestartCost?: number;
 }
 
 export const DEFAULT_DECODER_PARAMS: RecitationDecoderParams = {
@@ -72,6 +78,8 @@ export const DEFAULT_DECODER_PARAMS: RecitationDecoderParams = {
   numClasses: PHONE_CLASS_COUNT,
   enableRepeatArcs: false,
   repeatCost: 1.1,
+  enableLineRestartArcs: false,
+  lineRestartCost: 2.0,
 };
 
 export const STATE_KIND_JB = 0;
@@ -88,6 +96,8 @@ export interface RecitationGraph {
   numStates: number;
   /** Number of emission classes per frame (17 for coarse PhoneClass, 37 for fine TrackPhone) */
   numClasses: number;
+  /** True when dynamic single-anchor mid-line restart arcs are enabled on this graph */
+  hasLineRestartArcs?: boolean;
   /** -1 garbage, 0 blank, 1..(numClasses-1) phone class */
   label: Int8Array;
   kind: Uint8Array;
@@ -127,6 +137,17 @@ export function buildRecitationGraph(
   const numClasses = params.numClasses ?? PHONE_CLASS_COUNT;
   const enableRepeatArcs = params.enableRepeatArcs ?? false;
   const repeatCost = params.repeatCost ?? 1.1;
+  const enableLineRestartArcs = params.enableLineRestartArcs ?? false;
+
+  const isLineStart = new Uint8Array(K + 1);
+  isLineStart[0] = 1;
+  isLineStart[K] = 1;
+  if (params.lineStarts && params.lineStarts.length > 0) {
+    for (let i = 0; i < params.lineStarts.length; i++) {
+      const idx = params.lineStarts[i];
+      if (idx >= 0 && idx <= K) isLineStart[idx] = 1;
+    }
+  }
 
   const label: number[] = [];
   const kind: number[] = [];
@@ -180,8 +201,13 @@ export function buildRecitationGraph(
       edges.push({ to: jg, from: ex.state, cost: 0 });
     }
     if (prevJB >= 0) {
-      edges.push({ to: jb, from: prevJB, cost: Math.min(params.skipCost, prevEmptyCost) });
-      edges.push({ to: jg, from: prevJG, cost: Math.min(params.mispronounceCost, prevEmptyCost) });
+      // Allow mid-line 1-syllable skip/abandon (or empty syllable), but NEVER skip silently across
+      // a line boundary (e.g. skipping the end of line L to jump onto a matching phrase on line L+1).
+      const crossingLineBoundary = isLineStart[k] === 1;
+      if (!crossingLineBoundary || prevEmptyCost <= 1) {
+        edges.push({ to: jb, from: prevJB, cost: Math.min(params.skipCost, prevEmptyCost) });
+        edges.push({ to: jg, from: prevJG, cost: Math.min(params.mispronounceCost, prevEmptyCost) });
+      }
     }
 
     // Disfluency self-repeat absorption chains at junction k >= 1:
@@ -299,6 +325,7 @@ export function buildRecitationGraph(
     numSyllables: K,
     numStates,
     numClasses,
+    hasLineRestartArcs: enableLineRestartArcs,
     label: Int8Array.from(label),
     kind: Uint8Array.from(kind),
     isRepeat: Uint8Array.from(isRepeat),
@@ -336,10 +363,20 @@ export function garbageEmission(
   return Math.max(blank, bestNb - penalty);
 }
 
+export interface DynamicRestartArc {
+  /** Destination junction blank state (JB_{curLineStart}) */
+  toState: number;
+  /** Source junction blank state (JB_{displayedCompleted}); JG is fromJB + 1 */
+  fromJB: number;
+  /** Transition penalty in nats */
+  cost: number;
+}
+
 /**
  * One Viterbi frame step restricted to states [sLo, sHi). States outside the range are treated
- * as -inf. Returns the max alpha (for normalization). Optionally records backpointers and
- * applies dynamic per-source reading-style entry biases (`styleBiases`: `[iast, phonetic, classical]`).
+ * as -inf. Returns the max alpha (for normalization). Optionally records backpointers, applies
+ * dynamic per-source reading-style entry biases (`styleBiases`: `[iast, phonetic, classical]`),
+ * and optionally injects a single-anchor dynamic line-restart arc from the active cursor.
  */
 export function viterbiStep(
   g: RecitationGraph,
@@ -353,7 +390,8 @@ export function viterbiStep(
   backptr?: Int32Array,
   backOffset = 0,
   midGarbage = garbage,
-  styleBiases?: Float32Array
+  styleBiases?: Float32Array,
+  restartArc?: DynamicRestartArc
 ): number {
   let frameMax = NEG_INF;
   const { label, syl, numSyllables, inStart, inFrom, inCost, blankScale, loopCost, sourceMask } = g;
@@ -361,6 +399,9 @@ export function viterbiStep(
   const b1 = styleBiases ? styleBiases[1] : 0;
   const b2 = styleBiases ? styleBiases[2] : 0;
   const hasBias = styleBiases !== undefined && (b0 > 0 || b1 > 0 || b2 > 0);
+  const restartTo = restartArc ? restartArc.toState : -1;
+  const restartFromJB = restartArc ? restartArc.fromJB : -1;
+  const restartCost = restartArc ? restartArc.cost : 0;
 
   for (let s = sLo; s < sHi; s++) {
     let best = prev[s] - loopCost[s];
@@ -385,6 +426,18 @@ export function viterbiStep(
       if (v > best) {
         best = v;
         arg = from;
+      }
+    }
+    if (s === restartTo && restartFromJB >= sLo && restartFromJB + 1 < sHi) {
+      const vJB = prev[restartFromJB] - restartCost;
+      if (vJB > best) {
+        best = vJB;
+        arg = restartFromJB;
+      }
+      const vJG = prev[restartFromJB + 1] - restartCost;
+      if (vJG > best) {
+        best = vJG;
+        arg = restartFromJB + 1;
       }
     }
     if (best <= NEG_INF / 2) {
