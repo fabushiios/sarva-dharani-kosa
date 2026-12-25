@@ -70,8 +70,8 @@ jobs:
           } >> "$GITHUB_OUTPUT"
           echo "Resolved mode=${MODE} domain=${DNS_DOMAIN} host=${REQUEST_HOST} fallback=${FALLBACK_TARGET} apexAOnly=${APEX_A_ONLY}"
 
-      - name: Test DNS controller, preferred domain pool, and entry checks
-        run: node --test tests/dns-controller.test.mjs tests/probe-coverage.test.mjs tests/edge-entries.test.mjs tests/cf-preferred-domains.test.mjs
+      - name: Test DNS controller, setup guards, preferred domain pool, and entry checks
+        run: node --test tests/dns-controller.test.mjs tests/probe-coverage.test.mjs tests/edge-entries.test.mjs tests/cf-preferred-domains.test.mjs tests/cf-setup-saas-preferred.test.mjs
 
       - name: Verify domestic DNSPod access and zone guardrails
         env:

@@ -38,9 +38,9 @@
 
 ## 二、零停机迁移步骤（按顺序执行）
 
-### Phase 0：邮箱确认与国内 DNSPod 根域预建（切 NS 前必做）
+### Phase 0：邮箱替代实测与国内 DNSPod 根域预建（切 NS 前必做）
 
-> **⚠️ 邮箱特别提醒**：将 `sarvakosa.com` 的 NS 从 Cloudflare 切到国内 DNSPod 后，**Cloudflare Email Routing 会自动停用**。如果你正在使用 `@sarvakosa.com` 收发邮件，请先迁至外部邮局（腾讯企业邮 / 飞书 / Zoho / ImprovMX 等），再将新 `MX` / `SPF` / `DKIM` 写入 DNSPod；若未用该域名邮箱则直接跳过。
+> **⚠️ 邮箱硬前置条件**：将 `sarvakosa.com` 的 NS 从 Cloudflare 切到国内 DNSPod 后，**Cloudflare Email Routing 会自动停用**。**在替代邮箱/转发方案尚未保存并端到端收发实测通过前，严禁切换注册商 NS 或删除旧 MX！** 若正在使用 `@sarvakosa.com` 收发邮件，须先配置新邮局（腾讯企业邮 / 飞书 / Zoho / ImprovMX 等），保存全部 `MX`/`SPF`/`DKIM` 记录并实测收信正常后，再推进后续割接。
 
 1. **导出旧记录**：打开 Cloudflare Dashboard → `sarvakosa.com` → DNS → Records → Export，记录：
    - Google Search Console 验证记录：`@` `TXT` `google-site-verification=...`
@@ -48,7 +48,7 @@
 2. **在国内版 DNSPod 添加根域**：登录腾讯云 DNSPod（国内版）→ 添加域名 `sarvakosa.com`（免费版即可，**先不切注册商 NS**）。
 3. **预填基础记录**：
    - 导入 GSC `TXT`（`google-site-verification=...`）—— 预检脚本会强制校验该记录存在；
-   - 导入所有邮件 `MX`/`TXT` 记录（如有）；
+   - 导入经实测可用的邮件 `MX`/`TXT` 记录（如有）；
    - **切勿**在 `@` 上创建 `CNAME` 记录。
 4. **准备 DNSPod 根域 API 凭证**：
    - 方式 A（推荐）：在腾讯云 CAM 创建/授权可操作 `sarvakosa.com` 根域的密钥，写入 GitHub Actions Secrets：
@@ -60,15 +60,19 @@
 
 ### Phase 1：准备 Cloudflare 中转父 Zone 并开通免费 SaaS
 
-> 为什么不能用 `cn.sarvakosa.com` 做父 Zone？Cloudflare 免费版不允许把子域名作为独立 Zone 接入（仅 Enterprise 支持），因此需要一个独立的根域名（可以是你 Cloudflare 账号下**已有的闲置或在线域名**，或者注册一个常年仅 ~\$0.99/年 的 6–9 位纯数字 `.xyz`）。
+> 为什么不能用 `cn.sarvakosa.com` 做父 Zone？Cloudflare 免费版不允许把子域名作为独立 Zone 接入（仅 Enterprise 支持），因此需要一个独立的根域名（可以是已有在线/闲置域名如 `371080.xyz`，或低价纯数字 `.xyz`）。
+> **复用已有父站点安全保证**：`cf-setup-saas-preferred.sh` 默认**完全保留父 Zone 已有全区设置**（不会改动父站点当前的 `HTTP/3`、最低 `TLS` 版本、`ECH`、`0-RTT` 等全区参数），且工作流默认 `exclude_parent_site: true`、`modify_zone_settings: false`，放行父站点自身流量互不干扰。
 
 1. **接入父 Zone 并开启 Cloudflare for SaaS**：
-   - 确认中转域名（假设 `2026088.xyz`）已在你的 Cloudflare 账号中处于 **Active** 状态；
+   - 确认中转域名（如 `371080.xyz`）已在父 Zone 所属 Cloudflare 账号中处于 **Active** 状态；
    - 进入该域名 → **SSL/TLS → Custom Hostnames** → 点击 **Enable Cloudflare for SaaS**（免费套餐包含 100 个 Custom Hostnames，需绑定支付方式 0 元激活）。
-2. **核对 Cloudflare API Token 权限**：
-   - 确保 GitHub Secret `CLOUDFLARE_ZONE_API_TOKEN`（或 `CLOUDFLARE_API_TOKEN`）覆盖新父 Zone 的以下权限：
+2. **配置父 Zone 独立 Cloudflare Secrets（账号隔离）**：
+   - 在 GitHub Secrets 中配置父 Zone 所属账号的独立凭证（与主账号 `CLOUDFLARE_ACCOUNT_ID` / `CLOUDFLARE_API_TOKEN` 隔离）：
+     - `CF_SAAS_ACCOUNT_ID`
+     - `CF_SAAS_API_TOKEN`
+   - 所需权限：
      - `Zone -> Zone -> Read`
-     - `Zone -> Zone Settings -> Edit`（脚本自动关闭 ECH / HTTP/3 / 0-RTT，防止国内手机与微信断连）
+     - `Zone -> Zone Settings -> Read`（仅只读检查；默认不修改全区设置，无需 `Zone Settings:Edit`）
      - `Zone -> DNS -> Edit`
      - `Zone -> SSL and Certificates -> Edit`
      - `Zone -> Workers Routes -> Edit`
@@ -82,7 +86,7 @@
 2. 选择 **Manage hostnames manually（手动安装 JS 代码片段）**，输入主机名：**`sarvakosa.com`**。
 3. 在生成的 `<script ... data-cf-beacon='{"token": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}'>` 中，**仅复制引号内的 32 位 `token` 字符串**。
 4. 打开 GitHub 仓库 → **Settings → Secrets and variables → Actions → Variables**，填入以下 2 个变量：
-   - `CF_SAAS_ZONE_NAME` = `你的中转父域名`（如 `2026088.xyz`）
+   - `CF_SAAS_ZONE_NAME` = `你的中转父域名`（如 `371080.xyz`）
    - `CF_WEB_ANALYTICS_TOKEN` = `刚才复制的 32 位 Web Analytics token`
    - ⚠️ **此时先不要设置 `ROUTING_MODE`**（线上仍稳跑旧 `cn-subdomain`，零影响）。
 
@@ -95,17 +99,18 @@
 ### Phase 3：一键初始化父 Zone、部署 Worker 并预签发证书（零停机）
 
 1. 打开 GitHub Actions → **`Cloudflare SaaS & Pure Option D Setup / Verification`** → `Run workflow`：
-   - 先用 `action: provision-saas-dry-run`、`architecture: apex-hybrid` 预演一遍；
-   - 确认无误后运行：
+   - 先用 `action: provision-saas-dry-run`、`architecture: apex-hybrid`、`deploy_worker: true`、`exclude_parent_site: true`、`modify_zone_settings: false` 完整演练一遍（脚本内置双重 dry-run 写拦截，零写操作且完整输出计划绑定的 Worker 路由）；
+   - 审查 dry-run 日志与 `outputs/saas-setup.json` 确认无误后，再运行正式写入：
      - `action`: **`provision-saas-apply`**
      - `architecture`: **`apex-hybrid`**
      - `deploy_worker`: **`true`**
+     - `exclude_parent_site`: **`true`**（复用在线父站点如 `371080.xyz` 时必须保持 `true`）
+     - `modify_zone_settings`: **`false`**（复用在线父站点时必须保持 `false`，保留父站点原有 `HTTP/3` / `TLS` 等全区设置）
      - `sync_dcv_dnspod`: **`true`**
-     - `exclude_parent_site`: 若你的中转域名**正在运行其他网站**，请勾选 **`true`**（放行父域名自身网站，绝不干扰）；若是专用闲置/数字 `.xyz` 域名，保持 `false` 即可。
    - 脚本会自动完成：
-     1. 自动关闭父 Zone 的 `ECH` / `HTTP/3` / `0-RTT`，开启 `Brotli` 与 `TLS 1.2+`；
+     1. 保留父 Zone 已有全区设置（零 `PATCH /settings`）；
      2. 创建 `fallback.<父域名>`（`AAAA 100::`，Proxied）；
-     3. 部署 `sarvakosa-apex-saas-proxy` Worker（注入 `CF_WEB_ANALYTICS_TOKEN`，内置 `www -> apex` 301 跳转）并绑定路由；
+     3. 部署 `sarvakosa-apex-saas-proxy` Worker（注入 `CF_WEB_ANALYTICS_TOKEN`，内置 `www -> apex` 301 跳转），并按零劫持窗口顺序先绑定父站点放行路由（`${ZONE_NAME}/* -> None`、`*.${ZONE_NAME}/* -> None`、`fallback.${ZONE_NAME}/* -> Worker`），最后绑定 `*/* -> Worker`；
      4. 创建 `sarvakosa.com` 和 `www.sarvakosa.com` Custom Hostnames，并将所有权 `TXT` 和 Delegated DCV `_acme-challenge` `CNAME` 自动写入国内 DNSPod `sarvakosa.com`。
 2. **在国内 DNSPod `sarvakosa.com` 添加 `www` 记录**：
    - `www` | `CNAME` | `默认` | `fallback.<父域名>` | TTL `600`。
@@ -136,7 +141,7 @@
 
 ### Phase 5：切换 Squarespace NS、正式切换模式与清理旧 `cn` 子域
 
-1. **切换注册商 NS**：登录 **Squarespace Domains** → `sarvakosa.com` → DNS Settings → Name Servers → 改为国内版 DNSPod 分配的两条 NS（通常为 `f1g1ns1.dnspod.net` 与 `f1g1ns2.dnspod.net`）。
+1. **切换注册商 NS**（仅在邮件替代方案实测保存 + Phase 4 全绿后执行）：登录 **Squarespace Domains** → `sarvakosa.com` → DNS Settings → Name Servers → 改为国内版 DNSPod 分配的两条 NS（通常为 `f1g1ns1.dnspod.net` 与 `f1g1ns2.dnspod.net`）。
 2. **割接后全球 & 三网真实验收**：
    - 等待 5~15 分钟 NS 生效后，运行 **`Cloudflare SaaS & Pure Option D Setup / Verification`**：
      - `action`: **`verify-post-cutover`**
@@ -156,7 +161,7 @@
 
 | 类别 | 名称 | 必填 | 说明 |
 | --- | --- | --- | --- |
-| Variable | `CF_SAAS_ZONE_NAME` | **是** | 独立 Cloudflare 父 Zone 域名（如 `2026088.xyz`，不可为 `sarvakosa.com`） |
+| Variable | `CF_SAAS_ZONE_NAME` | **是** | 独立 Cloudflare 父 Zone 域名（如 `371080.xyz`，不可为 `sarvakosa.com`） |
 | Variable | `CF_WEB_ANALYTICS_TOKEN` | **推荐** | Cloudflare Web Analytics 手动安装 32 位 token |
 | Variable | `ROUTING_MODE` | **切 NS 后设为 `apex-hybrid`** | 全局开关（割接前留空保持 `cn-subdomain`） |
 | Variable | `CF_PREFERRED_DOMAINS` | 可选 | 自定义优选域名池（默认内置 `cf.090227.xyz,saas.sin.fan,cloudflare.182682.xyz`） |
@@ -164,9 +169,8 @@
 | Variable | `CF_FALLBACK_IPS` | 可选 | 手工固定海外 `默认` 线路的 Cloudflare SaaS 回退 IPv4 |
 | Variable | `MAX_A_RECORDS_PER_LINE` | 可选 | 每条线路 `@` 最多写入的健康 `A` 记录数量（默认 `2`） |
 | Variable | `RETIRE_CN_REDIRECT` | 可选 | 设为 `true` 后自动巡检 `cn.sarvakosa.com` 301 → `https://sarvakosa.com/` |
+| Secret | `CF_SAAS_ACCOUNT_ID` / `CF_SAAS_API_TOKEN` | **是** | 父 Zone 所属 Cloudflare 账号独立凭证（与主账号隔离） |
 | Secret | `ROOT_DNS_TENCENTCLOUD_SECRET_ID` / `KEY` | 推荐 | 腾讯云 DNSPod 根域 API 密钥（不设则自动回退 `CN_DNS_*`） |
-| Secret | `CLOUDFLARE_ZONE_API_TOKEN` / `CLOUDFLARE_API_TOKEN` | **是** | 需覆盖新父 Zone 与 Workers 权限 |
-| Secret | `CLOUDFLARE_ACCOUNT_ID` | **是** | 部署父 Zone Proxy Worker |
 | Secret | `GLOBALPING_API_TOKEN` | 推荐 | 已有，提升三网实测配额 |
 
 ---

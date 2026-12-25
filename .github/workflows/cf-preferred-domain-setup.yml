@@ -31,12 +31,17 @@ on:
         default: ''
         type: string
       deploy_worker:
-        description: Deploy workers/cn-saas-proxy via Wrangler (used with provision-saas-apply)
+        description: Deploy workers/cn-saas-proxy & bind routes (in dry-run, plans Worker routes without deploying or mutating Cloudflare)
         required: false
         default: false
         type: boolean
       exclude_parent_site:
-        description: Keep parent domain's own website bypassing the SaaS Worker (enable if reusing an active Cloudflare domain)
+        description: Keep parent domain's own website bypassing the SaaS Worker (default true; safe for reusing active parent sites like 371080.xyz)
+        required: false
+        default: true
+        type: boolean
+      modify_zone_settings:
+        description: Allow PATCHing parent zone-wide settings (HTTP/3, min TLS, ECH, 0-RTT). MUST stay false when reusing an active parent site!
         required: false
         default: false
         type: boolean
@@ -115,8 +120,8 @@ jobs:
           } >> "$GITHUB_OUTPUT"
           echo "arch=${ARCH} saas_zone=${SAAS_ZONE} dns_domain=${DNS_DOMAIN} fallback=${FALLBACK_TARGET} hostnames=${CUSTOM_HOSTNAMES}"
 
-      - name: Run routing and Worker unit tests
-        run: node --test tests/cf-preferred-domains.test.mjs tests/dns-controller.test.mjs tests/edge-entries.test.mjs tests/probe-coverage.test.mjs
+      - name: Run routing, setup script, and Worker unit tests
+        run: node --test tests/cf-preferred-domains.test.mjs tests/cf-setup-saas-preferred.test.mjs tests/dns-controller.test.mjs tests/edge-entries.test.mjs tests/probe-coverage.test.mjs
 
       - name: Provision Cloudflare for SaaS & Proxy Worker
         if: inputs.action == 'provision-saas-dry-run' || inputs.action == 'provision-saas-apply'
@@ -130,6 +135,7 @@ jobs:
           CLOUDFLARE_SAAS_ZONE_ID: ${{ steps.cfg.outputs.arch == 'apex-hybrid' && (secrets.CLOUDFLARE_SAAS_ZONE_ID || vars.CF_SAAS_ZONE_ID) || '' }}
           CF_WEB_ANALYTICS_TOKEN: ${{ inputs.web_analytics_token || vars.CF_WEB_ANALYTICS_TOKEN }}
           EXCLUDE_PARENT_SITE: ${{ inputs.exclude_parent_site }}
+          MODIFY_ZONE_SETTINGS: ${{ inputs.modify_zone_settings }}
           ARCH: ${{ steps.cfg.outputs.arch }}
           SAAS_ZONE: ${{ steps.cfg.outputs.saas_zone }}
           FALLBACK_TARGET: ${{ steps.cfg.outputs.fallback_target }}
@@ -162,6 +168,13 @@ jobs:
           fi
           if [ "${EXCLUDE_PARENT_SITE}" = "true" ]; then
             ARGS+=(--exclude-parent-site)
+          else
+            ARGS+=(--no-exclude-parent-site)
+          fi
+          if [ "${MODIFY_ZONE_SETTINGS}" = "true" ]; then
+            ARGS+=(--modify-zone-settings)
+          else
+            ARGS+=(--preserve-zone-settings)
           fi
           bash scripts/cf-setup-saas-preferred.sh "${ARGS[@]}" | tee outputs/saas-setup.txt
 

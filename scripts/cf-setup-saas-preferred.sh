@@ -7,33 +7,37 @@ set -euo pipefail
 # 模式 1 (`--architecture cn-subdomain`, 默认):
 #   在 sarvakosa.com Zone 中配置 fallback.sarvakosa.com + Custom Hostname = cn.sarvakosa.com
 #
-# 模式 2 (`--architecture apex-hybrid`, 方案 D + AxisNow 边缘合体模式):
-#   在独立中转/父 Zone（例如 sarva-edge.xyz，NS 托管在 Cloudflare Free）中：
-#     1. 自动关闭父 Zone 的 ECH / HTTP/3 QUIC / 0-RTT（防国内安卓/微信断连）并开启 Brotli / TLS 1.2+
+# 模式 2 (`--architecture apex-hybrid`, 纯方案 D 父 Zone 模式):
+#   在独立中转/父 Zone（例如 371080.xyz，NS 托管在 Cloudflare Free）中：
+#     1. 默认【完全保留】父 Zone 已有全区协议设置（不改动 HTTP/3、最低 TLS 版本、ECH、0-RTT），
+#        保护复用父站点自身生产业务；仅在专用空父域显式传入 `--modify-zone-settings` 且未启用
+#        `--exclude-parent-site` 时才批量调整全区设置。
 #     2. 幂等创建 fallback.<parent-zone> -> AAAA 100:: (Proxied)
 #     3. 可选部署 workers/cn-saas-proxy（wrangler.parent-zone.toml）并通过 Cloudflare API
-#        在父 Zone 绑定 `*/*` Worker Route，承接所有 Custom Hostnames（sarvakosa.com + www.sarvakosa.com）
+#        在父 Zone 绑定 Worker Route（支持 `--exclude-parent-site` 放行父站点自身流量）
 #     4. 配置 Cloudflare for SaaS Fallback Origin = fallback.<parent-zone>
 #     5. 幂等创建 Custom Hostnames（默认 `sarvakosa.com,www.sarvakosa.com`，可选附加 `cn.sarvakosa.com`）
 #        并导出所有 TXT 所有权验证与 Delegated DCV `_acme-challenge` 自动续期记录
 #
+# 干跑保护（--dry-run，默认开启）:
+#   - `cf_api()` 层硬拦截任何非 GET/HEAD 请求（触发直接 exit 99，绝不向 Cloudflare 发起写操作）
+#   - `run_wrangler_deploy()` 层硬拦截任何 dry-run 下的 Wrangler 部署（触发直接 exit 99）
+#   - `upsert_worker_route()` 与各步骤均内置独立 `DRY_RUN=1` 保护，只读查询并输出变更计划
+#
 # 所需 Cloudflare API Token 权限：
 #   - Zone -> Zone -> Read
-#   - Zone -> Zone Settings -> Edit          (apex-hybrid 自动关闭 ECH/HTTP3/0-RTT)
+#   - Zone -> Zone Settings -> Read          (可选，仅只读展示当前设置；仅显式 --modify-zone-settings 时需 Edit)
 #   - Zone -> DNS -> Edit
 #   - Zone -> SSL and Certificates -> Edit   (Custom Hostnames / Cloudflare for SaaS)
 #   - Zone -> Workers Routes -> Edit         (与 --deploy-worker 配合)
 #   - Account -> Workers Scripts -> Edit     (仅 --deploy-worker 时需要)
 #
 # 用法示例：
-#   # 现有 cn-subdomain 模式：
-#   bash scripts/cf-setup-saas-preferred.sh --dry-run
-#
-#   # 新 apex-hybrid 父 Zone 模式：
+#   # 复用已有父站点安全干跑（含 Worker 路由规划，零写操作，默认放行父站点并保留父区全部设置）：
 #   bash scripts/cf-setup-saas-preferred.sh \
 #     --architecture apex-hybrid \
-#     --zone-name your-relay-domain.xyz \
-#     --apply --deploy-worker \
+#     --zone-name 371080.xyz \
+#     --dry-run --deploy-worker \
 #     --json-out outputs/saas-setup.json
 # ==============================================================================
 
@@ -45,10 +49,27 @@ FALLBACK_HOST="${CF_FALLBACK_TARGET:-}"
 CN_HOST="${CF_CN_HOST:-cn.sarvakosa.com}"
 CUSTOM_HOSTNAMES_RAW="${CF_CUSTOM_HOSTNAMES:-}"
 WEB_ANALYTICS_TOKEN="${CF_WEB_ANALYTICS_TOKEN:-}"
-EXCLUDE_PARENT_SITE="${CF_EXCLUDE_PARENT_SITE:-0}"
+EXCLUDE_PARENT_SITE="${CF_EXCLUDE_PARENT_SITE:-}"
+MODIFY_ZONE_SETTINGS="${CF_MODIFY_ZONE_SETTINGS:-0}"
+CLOUDFLARE_API_BASE="${CLOUDFLARE_API_BASE:-https://api.cloudflare.com/client/v4}"
 DRY_RUN=1
 DEPLOY_WORKER=0
 JSON_OUT=""
+
+normalize_bool() {
+  case "$(printf '%s' "${1:-}" | tr '[:upper:]' '[:lower:]')" in
+    1|true|yes|on) echo "1" ;;
+    *) echo "0" ;;
+  esac
+}
+
+json_or_empty() {
+  if [ -n "${1:-}" ]; then
+    printf '%s' "$1"
+  else
+    printf '{}'
+  fi
+}
 
 while [ "$#" -gt 0 ]; do
   case "$1" in
@@ -97,12 +118,24 @@ while [ "$#" -gt 0 ]; do
       EXCLUDE_PARENT_SITE=1
       shift
       ;;
+    --no-exclude-parent-site)
+      EXCLUDE_PARENT_SITE=0
+      shift
+      ;;
+    --modify-zone-settings)
+      MODIFY_ZONE_SETTINGS=1
+      shift
+      ;;
+    --preserve-zone-settings)
+      MODIFY_ZONE_SETTINGS=0
+      shift
+      ;;
     --json-out)
       JSON_OUT="$2"
       shift 2
       ;;
     *)
-      echo "❌ 未知参数: $1（支持: --dry-run | --apply | --deploy-worker | --architecture | --zone-name | --zone-id | --fallback-host | --cn-host | --custom-hostnames | --web-analytics-token | --exclude-parent-site | --json-out）" >&2
+      echo "❌ 未知参数: $1（支持: --dry-run | --apply | --deploy-worker | --architecture | --zone-name | --zone-id | --fallback-host | --cn-host | --custom-hostnames | --web-analytics-token | --exclude-parent-site | --no-exclude-parent-site | --modify-zone-settings | --preserve-zone-settings | --json-out）" >&2
       exit 2
       ;;
   esac
@@ -117,12 +150,27 @@ case "${ARCHITECTURE}" in
     ;;
 esac
 
+if [ -z "${EXCLUDE_PARENT_SITE}" ]; then
+  if [ "${ARCHITECTURE}" = "apex-hybrid" ]; then
+    EXCLUDE_PARENT_SITE=1
+  else
+    EXCLUDE_PARENT_SITE=0
+  fi
+fi
+
+EXCLUDE_PARENT_SITE="$(normalize_bool "${EXCLUDE_PARENT_SITE}")"
+MODIFY_ZONE_SETTINGS="$(normalize_bool "${MODIFY_ZONE_SETTINGS}")"
+
 if [ "${ARCHITECTURE}" = "apex-hybrid" ]; then
   if [ "${EXPLICIT_ZONE_ID}" = "0" ]; then
     ZONE_ID="${CLOUDFLARE_SAAS_ZONE_ID:-}"
   fi
   if [ "${ZONE_NAME}" = "sarvakosa.com" ]; then
     echo "❌ apex-hybrid 模式必须使用独立的 Cloudflare 父 Zone（中转域名，不能是 sarvakosa.com 自身），请传入 --zone-name <你的中转域名> 或配置仓库变量 CF_SAAS_ZONE_NAME。" >&2
+    exit 2
+  fi
+  if [ "${EXCLUDE_PARENT_SITE}" = "1" ] && [ "${MODIFY_ZONE_SETTINGS}" = "1" ]; then
+    echo "❌ 冲突参数：复用已有父站点（--exclude-parent-site，apex-hybrid 默认开启）时禁止启用 --modify-zone-settings 修改全区设置，以免改变父站点自身的 HTTP/3、TLS 最低版本等生产配置；仅专用空父域可显式传入 --no-exclude-parent-site --modify-zone-settings。" >&2
     exit 2
   fi
   if [ -z "${FALLBACK_HOST}" ] || [ "${FALLBACK_HOST}" = "fallback.sarvakosa.com" ]; then
@@ -164,18 +212,33 @@ cf_api() {
   local method="$1"
   local endpoint="$2"
   local payload="${3:-}"
+  local upper_method
+  upper_method="$(printf '%s' "${method}" | tr '[:lower:]' '[:upper:]')"
+  if [ "${DRY_RUN}" = "1" ] && [ "${upper_method}" != "GET" ] && [ "${upper_method}" != "HEAD" ]; then
+    echo "❌ [dry-run guard] Refusing mutating Cloudflare API request: ${upper_method} ${endpoint}" >&2
+    exit 99
+  fi
   if [ -n "${payload}" ]; then
-    curl -sS -X "${method}" "https://api.cloudflare.com/client/v4${endpoint}" \
+    curl -sS -X "${upper_method}" "${CLOUDFLARE_API_BASE%/}${endpoint}" \
       "${AUTH_ARGS[@]}" \
       -H "Content-Type: application/json" \
       --data "${payload}"
   else
-    curl -sS -X "${method}" "https://api.cloudflare.com/client/v4${endpoint}" \
+    curl -sS -X "${upper_method}" "${CLOUDFLARE_API_BASE%/}${endpoint}" \
       "${AUTH_ARGS[@]}"
   fi
 }
 
-echo "=== [1/6] 校验 Cloudflare 凭证与 Zone ID (arch=${ARCHITECTURE}, zone=${ZONE_NAME}, fallback=${FALLBACK_HOST}, hostnames=${CUSTOM_HOSTNAMES_RAW}, dry_run=${DRY_RUN}) ==="
+run_wrangler_deploy() {
+  if [ "${DRY_RUN}" = "1" ]; then
+    echo "❌ [dry-run guard] Refusing wrangler deploy while DRY_RUN=1: $*" >&2
+    exit 99
+  fi
+  CLOUDFLARE_API_TOKEN="${CLOUDFLARE_WORKERS_API_TOKEN:-${CLOUDFLARE_ZONE_API_TOKEN:-${CLOUDFLARE_API_TOKEN:-}}}" \
+    npx --yes wrangler deploy "$@"
+}
+
+echo "=== [1/6] 校验 Cloudflare 凭证与 Zone ID (arch=${ARCHITECTURE}, zone=${ZONE_NAME}, fallback=${FALLBACK_HOST}, hostnames=${CUSTOM_HOSTNAMES_RAW}, dry_run=${DRY_RUN}, deploy_worker=${DEPLOY_WORKER}, exclude_parent_site=${EXCLUDE_PARENT_SITE}, modify_zone_settings=${MODIFY_ZONE_SETTINGS}) ==="
 if [ -z "${ZONE_ID}" ]; then
   ZONE_RESP="$(cf_api GET "/zones?name=${ZONE_NAME}")"
   ZONE_OK="$(echo "${ZONE_RESP}" | jq -r '.success // false')"
@@ -192,18 +255,38 @@ else
   echo "✅ 使用指定 Zone ID: ${ZONE_ID}"
 fi
 
-echo "=== [2/6] 父 Zone 中国大陆协议优化（关闭 ECH / HTTP/3 / 0-RTT，开启 Brotli / TLS 1.2+） ==="
+echo "=== [2/6] 父 Zone 全区协议设置检查（默认保留已有设置，不修改复用父站点配置） ==="
+ZONE_SETTINGS_ACTION="skipped"
 if [ "${ARCHITECTURE}" = "apex-hybrid" ]; then
-  SETTINGS_PAYLOAD='{"items":[{"id":"ech","value":"off"},{"id":"http3","value":"off"},{"id":"0rtt","value":"off"},{"id":"brotli","value":"on"},{"id":"min_tls_version","value":"1.2"},{"id":"always_use_https","value":"on"}]}'
-  if [ "${DRY_RUN}" = "1" ]; then
-    echo "[dry-run] 将 PATCH /zones/${ZONE_ID}/settings 关闭 ECH / HTTP3 / 0-RTT"
+  if [ "${MODIFY_ZONE_SETTINGS}" = "0" ]; then
+    ZONE_SETTINGS_ACTION="preserved"
+    CUR_SETTINGS_RESP="$(cf_api GET "/zones/${ZONE_ID}/settings" || true)"
+    if [ "$(echo "${CUR_SETTINGS_RESP}" | jq -r '.success // false' 2>/dev/null || echo false)" = "true" ]; then
+      CUR_SETTINGS_SUMMARY="$(echo "${CUR_SETTINGS_RESP}" | jq -r '[.result[]? | select(.id == "ech" or .id == "http3" or .id == "0rtt" or .id == "min_tls_version" or .id == "always_use_https") | "\(.id)=\(.value)"] | join(", ")')"
+      if [ -n "${CUR_SETTINGS_SUMMARY}" ]; then
+        echo "ℹ️ 当前父 Zone (${ZONE_NAME}) 全区设置（只读）: ${CUR_SETTINGS_SUMMARY}"
+      fi
+    fi
+    echo "⏭️ 保留父 Zone (${ZONE_NAME}) 已有全区设置（不发送 PATCH /settings；不修改 HTTP/3、最低 TLS 版本、ECH、0-RTT 等全区参数）。"
   else
-    SETTINGS_RESP="$(cf_api PATCH "/zones/${ZONE_ID}/settings" "${SETTINGS_PAYLOAD}" || true)"
-    if [ "$(echo "${SETTINGS_RESP}" | jq -r '.success // false')" = "true" ]; then
-      echo "✅ 已对父 Zone (${ZONE_NAME}) 关闭 ECH / HTTP3 / 0-RTT"
+    SETTINGS_PAYLOAD='{"items":[{"id":"ech","value":"off"},{"id":"http3","value":"off"},{"id":"0rtt","value":"off"},{"id":"brotli","value":"on"},{"id":"min_tls_version","value":"1.2"},{"id":"always_use_https","value":"on"}]}'
+    if [ "${DRY_RUN}" = "1" ]; then
+      ZONE_SETTINGS_ACTION="dry-run-patch"
+      echo "[dry-run] 将 PATCH /zones/${ZONE_ID}/settings 关闭 ECH / HTTP3 / 0-RTT 并开启 Brotli / TLS 1.2+（仅因显式启用 --modify-zone-settings）"
     else
-      echo "⚠️ 批量设置父 Zone 协议参数未完全成功（请确认 Token 具备 Zone:Zone Settings:Edit，可稍后单独关闭 ECH）：" >&2
-      echo "${SETTINGS_RESP}" | jq '{success, errors}' >&2 || true
+      SETTINGS_RC=0
+      SETTINGS_RESP="$(cf_api PATCH "/zones/${ZONE_ID}/settings" "${SETTINGS_PAYLOAD}")" || SETTINGS_RC=$?
+      if [ "${SETTINGS_RC}" -eq 99 ]; then
+        exit 99
+      fi
+      if [ "${SETTINGS_RC}" -eq 0 ] && [ "$(json_or_empty "${SETTINGS_RESP}" | jq -r '.success // false' 2>/dev/null || echo false)" = "true" ]; then
+        ZONE_SETTINGS_ACTION="patched"
+        echo "✅ 已对专用父 Zone (${ZONE_NAME}) 关闭 ECH / HTTP3 / 0-RTT"
+      else
+        ZONE_SETTINGS_ACTION="patch-failed"
+        echo "⚠️ 批量设置父 Zone 协议参数未完全成功（请确认 Token 具备 Zone:Zone Settings:Edit，可稍后单独关闭 ECH）：" >&2
+        json_or_empty "${SETTINGS_RESP}" | jq '{success, errors}' >&2 || true
+      fi
     fi
   fi
 else
@@ -239,13 +322,27 @@ else
 fi
 
 echo "=== [4/6] 部署/检查 Cloudflare SaaS 代理 Worker (workers/cn-saas-proxy) ==="
+PLANNED_ROUTES_JSON='[]'
+
+record_worker_route_plan() {
+  local pattern="$1"
+  local script_name="$2"
+  local action="$3"
+  PLANNED_ROUTES_JSON="$(jq -n \
+    --argjson arr "${PLANNED_ROUTES_JSON}" \
+    --arg pattern "${pattern}" \
+    --arg script "${script_name}" \
+    --arg action "${action}" \
+    '$arr + [{pattern: $pattern, script: (if $script == "" then null else $script end), action: $action}]')"
+}
+
 upsert_worker_route() {
   local pattern="$1"
   local script_name="$2"
   local routes_resp="$3"
   local existing_id existing_script payload resp
-  existing_id="$(echo "${routes_resp}" | jq -r --arg pat "${pattern}" '.result[]? | select(.pattern == $pat) | .id' | head -n 1)"
-  existing_script="$(echo "${routes_resp}" | jq -r --arg pat "${pattern}" '.result[]? | select(.pattern == $pat) | (.script // "")' | head -n 1)"
+  existing_id="$(json_or_empty "${routes_resp}" | jq -r --arg pat "${pattern}" '([.result[]? | select(.pattern == $pat)][0].id) // ""')"
+  existing_script="$(json_or_empty "${routes_resp}" | jq -r --arg pat "${pattern}" '([.result[]? | select(.pattern == $pat)][0].script) // ""')"
   if [ -n "${script_name}" ]; then
     payload="$(jq -n --arg pat "${pattern}" --arg script "${script_name}" '{pattern: $pat, script: $script}')"
   else
@@ -254,6 +351,12 @@ upsert_worker_route() {
   if [ -n "${existing_id}" ]; then
     if [ "${existing_script}" = "${script_name}" ]; then
       echo "✅ 父 Zone Worker 路由 ${pattern} 已绑定 -> ${script_name:-None(放行原站)}"
+      record_worker_route_plan "${pattern}" "${script_name}" "unchanged"
+      return 0
+    fi
+    if [ "${DRY_RUN}" = "1" ]; then
+      echo "[dry-run] 将 PUT /zones/${ZONE_ID}/workers/routes/${existing_id}: ${pattern} -> ${script_name:-None(放行原站)} (当前: ${existing_script:-None})"
+      record_worker_route_plan "${pattern}" "${script_name}" "dry-run-update"
       return 0
     fi
     resp="$(cf_api PUT "/zones/${ZONE_ID}/workers/routes/${existing_id}" "${payload}")"
@@ -263,7 +366,13 @@ upsert_worker_route() {
       exit 1
     fi
     echo "✅ 已更新父 Zone Worker 路由 ${pattern} -> ${script_name:-None(放行原站)}"
+    record_worker_route_plan "${pattern}" "${script_name}" "updated"
   else
+    if [ "${DRY_RUN}" = "1" ]; then
+      echo "[dry-run] 将 POST /zones/${ZONE_ID}/workers/routes: ${pattern} -> ${script_name:-None(放行原站)}"
+      record_worker_route_plan "${pattern}" "${script_name}" "dry-run-create"
+      return 0
+    fi
     resp="$(cf_api POST "/zones/${ZONE_ID}/workers/routes" "${payload}")"
     if [ "$(echo "${resp}" | jq -r '.success // false')" != "true" ]; then
       echo "❌ 创建父 Zone Worker 路由 ${pattern} 失败（请确认 Token 具备 'Zone:Workers Routes:Edit' 权限）：" >&2
@@ -271,6 +380,7 @@ upsert_worker_route() {
       exit 1
     fi
     echo "✅ 已创建父 Zone Worker 路由 ${pattern} -> ${script_name:-None(放行原站)}"
+    record_worker_route_plan "${pattern}" "${script_name}" "created"
   fi
 }
 
@@ -284,10 +394,19 @@ if [ "${DEPLOY_WORKER}" = "1" ]; then
     WORKER_SCRIPT_NAME="sarvakosa-apex-saas-proxy"
     WRANGLER_CFG="workers/cn-saas-proxy/wrangler.parent-zone.toml"
     if [ "${DRY_RUN}" = "1" ]; then
-      echo "[dry-run] 将部署 ${WORKER_SCRIPT_NAME} (${WRANGLER_CFG}, FALLBACK_HOST=${FALLBACK_HOST}, webAnalytics=$([ -n "${WEB_ANALYTICS_TOKEN}" ] && echo on || echo off), excludeParentSite=${EXCLUDE_PARENT_SITE}) 并在父 Zone ${ZONE_NAME} 绑定路由"
+      echo "[dry-run] 将部署 ${WORKER_SCRIPT_NAME} (${WRANGLER_CFG}, FALLBACK_HOST=${FALLBACK_HOST}, webAnalytics=$([ -n "${WEB_ANALYTICS_TOKEN}" ] && echo on || echo off), excludeParentSite=${EXCLUDE_PARENT_SITE})"
+      ROUTES_RESP="$(cf_api GET "/zones/${ZONE_ID}/workers/routes" || echo '{"success":false,"result":[]}')"
+      if [ "$(json_or_empty "${ROUTES_RESP}" | jq -r '.success // false' 2>/dev/null || echo false)" != "true" ]; then
+        echo "⚠️ 无法只读查询当前 Workers Routes（可能缺少 Zone:Workers Routes:Read 权限），将按空路由表输出干跑计划。" >&2
+      fi
+      if [ "${EXCLUDE_PARENT_SITE}" = "1" ]; then
+        upsert_worker_route "${ZONE_NAME}/*" "" "${ROUTES_RESP}"
+        upsert_worker_route "*.${ZONE_NAME}/*" "" "${ROUTES_RESP}"
+        upsert_worker_route "${FALLBACK_HOST}/*" "${WORKER_SCRIPT_NAME}" "${ROUTES_RESP}"
+      fi
+      upsert_worker_route "*/*" "${WORKER_SCRIPT_NAME}" "${ROUTES_RESP}"
     else
-      CLOUDFLARE_API_TOKEN="${CLOUDFLARE_WORKERS_API_TOKEN:-${CLOUDFLARE_ZONE_API_TOKEN:-${CLOUDFLARE_API_TOKEN:-}}}" \
-        npx --yes wrangler deploy --config "${WRANGLER_CFG}" \
+      run_wrangler_deploy --config "${WRANGLER_CFG}" \
         --var "FALLBACK_HOST:${FALLBACK_HOST}" \
         --var "CANONICAL_HOST:sarvakosa.com" \
         --var "REDIRECT_WWW_TO_CANONICAL:true" \
@@ -295,30 +414,29 @@ if [ "${DEPLOY_WORKER}" = "1" ]; then
         ${WRANGLER_EXTRA_VARS[@]+"${WRANGLER_EXTRA_VARS[@]}"}
       echo "✅ 已部署父 Zone 代理 Worker: ${WORKER_SCRIPT_NAME} (Web Analytics=$([ -n "${WEB_ANALYTICS_TOKEN}" ] && echo enabled || echo disabled))"
 
-      # Idempotently bind */* route on the Parent Zone so all Custom Hostnames (sarvakosa.com, www.sarvakosa.com) hit this Worker.
+      # Idempotently bind Parent Zone routes.
+      # When reusing an active parent site, bind parent bypass routes FIRST so */* never hijacks the parent site even briefly.
       ROUTES_RESP="$(cf_api GET "/zones/${ZONE_ID}/workers/routes")"
-      upsert_worker_route "*/*" "${WORKER_SCRIPT_NAME}" "${ROUTES_RESP}"
-      if [ "${EXCLUDE_PARENT_SITE}" = "1" ] || [ "${EXCLUDE_PARENT_SITE}" = "true" ]; then
-        # Per Cloudflare SaaS docs: exclude the parent domain's own site while explicitly keeping fallback host routed to the SaaS Worker.
-        ROUTES_RESP="$(cf_api GET "/zones/${ZONE_ID}/workers/routes")"
+      if [ "${EXCLUDE_PARENT_SITE}" = "1" ]; then
         upsert_worker_route "${ZONE_NAME}/*" "" "${ROUTES_RESP}"
         upsert_worker_route "*.${ZONE_NAME}/*" "" "${ROUTES_RESP}"
         upsert_worker_route "${FALLBACK_HOST}/*" "${WORKER_SCRIPT_NAME}" "${ROUTES_RESP}"
+        ROUTES_RESP="$(cf_api GET "/zones/${ZONE_ID}/workers/routes")"
       fi
+      upsert_worker_route "*/*" "${WORKER_SCRIPT_NAME}" "${ROUTES_RESP}"
     fi
   else
     if [ "${DRY_RUN}" = "1" ]; then
       echo "[dry-run] 将执行: npx --yes wrangler deploy --config workers/cn-saas-proxy/wrangler.toml (webAnalytics=$([ -n "${WEB_ANALYTICS_TOKEN}" ] && echo on || echo off))"
     else
-      CLOUDFLARE_API_TOKEN="${CLOUDFLARE_WORKERS_API_TOKEN:-${CLOUDFLARE_ZONE_API_TOKEN:-${CLOUDFLARE_API_TOKEN:-}}}" \
-        npx --yes wrangler deploy --config workers/cn-saas-proxy/wrangler.toml \
+      run_wrangler_deploy --config workers/cn-saas-proxy/wrangler.toml \
         ${WRANGLER_EXTRA_VARS[@]+"${WRANGLER_EXTRA_VARS[@]}"}
       echo "✅ 已部署 Worker: sarvakosa-cn-saas-proxy"
     fi
   fi
 else
   ROUTES_RESP="$(cf_api GET "/zones/${ZONE_ID}/workers/routes" || true)"
-  if [ "$(echo "${ROUTES_RESP}" | jq -r '.success // false')" = "true" ]; then
+  if [ "$(json_or_empty "${ROUTES_RESP}" | jq -r '.success // false' 2>/dev/null || echo false)" = "true" ]; then
     echo "当前 Zone Workers Routes:"
     echo "${ROUTES_RESP}" | jq '[.result[]? | {pattern, script}]'
   else
@@ -328,8 +446,8 @@ fi
 
 echo "=== [5/6] 配置 Cloudflare for SaaS Fallback Origin (${FALLBACK_HOST}) ==="
 CUR_FALLBACK="$(cf_api GET "/zones/${ZONE_ID}/custom_hostnames/fallback_origin" || true)"
-CUR_FB_ORIGIN="$(echo "${CUR_FALLBACK}" | jq -r '.result.origin // ""')"
-CUR_FB_STATUS="$(echo "${CUR_FALLBACK}" | jq -r '.result.status // ""')"
+CUR_FB_ORIGIN="$(json_or_empty "${CUR_FALLBACK}" | jq -r '.result.origin // ""' 2>/dev/null || true)"
+CUR_FB_STATUS="$(json_or_empty "${CUR_FALLBACK}" | jq -r '.result.status // ""' 2>/dev/null || true)"
 
 if [ "${CUR_FB_ORIGIN}" = "${FALLBACK_HOST}" ] && [ -n "${CUR_FB_STATUS}" ]; then
   echo "✅ Fallback Origin 已配置: ${CUR_FB_ORIGIN} (status=${CUR_FB_STATUS})"
@@ -350,7 +468,7 @@ fi
 
 echo "=== [6/6] 检查/创建 Custom Hostnames (${CUSTOM_HOSTNAMES_RAW}) 与 DNSPod 验证记录 ==="
 DCV_UUID_RESP="$(cf_api GET "/zones/${ZONE_ID}/dcv_delegation/uuid" || true)"
-DCV_UUID="$(echo "${DCV_UUID_RESP}" | jq -r '.result.uuid // ""')"
+DCV_UUID="$(json_or_empty "${DCV_UUID_RESP}" | jq -r '.result.uuid // ""' 2>/dev/null || true)"
 
 CH_ARRAY_JSON='[]'
 DCV_MAP_JSON='{}'
@@ -362,10 +480,10 @@ for raw_host in "${CUSTOM_HOSTNAMES[@]}"; do
   [ -z "${H}" ] && continue
 
   EXISTING_CH="$(cf_api GET "/zones/${ZONE_ID}/custom_hostnames?hostname=${H}" || true)"
-  EXISTING_CH_COUNT="$(echo "${EXISTING_CH}" | jq -r '(.result // []) | length')"
+  EXISTING_CH_COUNT="$(json_or_empty "${EXISTING_CH}" | jq -r '(.result // []) | length' 2>/dev/null || echo 0)"
   CH_OBJ='null'
 
-  if [ "${EXISTING_CH_COUNT}" != "0" ]; then
+  if [ "${EXISTING_CH_COUNT:-0}" != "0" ]; then
     CH_OBJ="$(echo "${EXISTING_CH}" | jq '.result[0]')"
     echo "✅ 已找到 Custom Hostname: ${H}"
   else
@@ -436,11 +554,23 @@ if [ -n "${JSON_OUT}" ]; then
     --arg cn_host "${CN_HOST}" \
     --arg dcv_uuid "${DCV_UUID}" \
     --arg dcv_target "${FIRST_DCV_TARGET}" \
+    --arg zone_settings_action "${ZONE_SETTINGS_ACTION}" \
+    --argjson dry_run "$([ "${DRY_RUN}" = "1" ] && echo true || echo false)" \
+    --argjson deploy_worker "$([ "${DEPLOY_WORKER}" = "1" ] && echo true || echo false)" \
+    --argjson exclude_parent_site "$([ "${EXCLUDE_PARENT_SITE}" = "1" ] && echo true || echo false)" \
+    --argjson modify_zone_settings "$([ "${MODIFY_ZONE_SETTINGS}" = "1" ] && echo true || echo false)" \
+    --argjson planned_worker_routes "${PLANNED_ROUTES_JSON}" \
     --argjson dcv_targets "${DCV_MAP_JSON}" \
     --argjson custom_hostname "${FIRST_CH_JSON}" \
     --argjson custom_hostnames "${CH_ARRAY_JSON}" \
     '{
       architecture: $architecture,
+      dry_run: $dry_run,
+      deploy_worker: $deploy_worker,
+      exclude_parent_site: $exclude_parent_site,
+      modify_zone_settings: $modify_zone_settings,
+      zone_settings_action: $zone_settings_action,
+      planned_worker_routes: $planned_worker_routes,
       zone_id: $zone_id,
       zone_name: $zone_name,
       fallback_host: $fallback_host,
@@ -456,7 +586,7 @@ fi
 
 echo ""
 if [ "${ARCHITECTURE}" = "apex-hybrid" ]; then
-  echo "🎉 下一步：在 DNSPod (sarvakosa.com 根域) 同步上述 TXT 所有权验证与 _acme-challenge DCV 记录，并配置 AxisNow 边缘回源 sarva-dharani-kosa.pages.dev，待证书 Active 后运行 verify-cf-preferred-domains.mjs --architecture apex-hybrid --mode preflight！"
+  echo "🎉 下一步：在 DNSPod (sarvakosa.com 根域) 同步上述 TXT 所有权验证与 _acme-challenge DCV 记录，待证书 Active 且邮件替代方案实测保存后，运行 verify-cf-preferred-domains.mjs --architecture apex-hybrid --mode preflight！"
 else
   echo "🎉 下一步：在 DNSPod (cn.sarvakosa.com) 添加上述 TXT 所有权验证记录与 _acme-challenge DCV 记录，待 status 和 ssl_status 均为 active 后，运行 scripts/verify-cf-preferred-domains.mjs --mode preflight！"
 fi
