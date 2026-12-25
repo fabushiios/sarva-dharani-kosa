@@ -2,9 +2,47 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   DEFAULT_ENTRIES,
+  buildDefaultEntries,
   evaluateEntryResponse,
   checkEdgeEntries,
 } from '../scripts/check-edge-entries.mjs';
+
+test('buildDefaultEntries adapts cleanly between cn-subdomain and apex-hybrid modes', () => {
+  const legacy = buildDefaultEntries({});
+  assert.deepEqual(
+    legacy.map((e) => [e.host, e.mode]),
+    [
+      ['sarvakosa.com', 'html-200'],
+      ['cn.sarvakosa.com', 'html-200'],
+      ['www.sarvakosa.com', 'canonical-redirect'],
+      ['sarva-dharani-kosa.pages.dev', 'html-200'],
+    ]
+  );
+
+  const hybrid = buildDefaultEntries({ ROUTING_MODE: 'apex-hybrid' });
+  assert.deepEqual(
+    hybrid.map((e) => [e.host, e.mode]),
+    [
+      ['sarvakosa.com', 'html-200'],
+      ['www.sarvakosa.com', 'canonical-redirect'],
+      ['sarva-dharani-kosa.pages.dev', 'html-200'],
+    ]
+  );
+
+  const hybridRetireCn = buildDefaultEntries({
+    ROUTING_MODE: 'apex-hybrid',
+    RETIRE_CN_REDIRECT: 'true',
+  });
+  assert.deepEqual(
+    hybridRetireCn.map((e) => [e.host, e.mode]),
+    [
+      ['sarvakosa.com', 'html-200'],
+      ['www.sarvakosa.com', 'canonical-redirect'],
+      ['sarva-dharani-kosa.pages.dev', 'html-200'],
+      ['cn.sarvakosa.com', 'canonical-redirect'],
+    ]
+  );
+});
 
 test('www.sarvakosa.com validates canonical 301/308 redirect to https://sarvakosa.com/', () => {
   const wwwEntry = DEFAULT_ENTRIES.find((e) => e.host === 'www.sarvakosa.com');

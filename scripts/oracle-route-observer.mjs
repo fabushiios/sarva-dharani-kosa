@@ -1,30 +1,47 @@
 #!/usr/bin/env node
 // Bounded, read-only route observations from the Oracle VPS. Never writes DNS.
-// Monitors Cloudflare root apex, Cloudflare SaaS fallback origin (for cn.sarvakosa.com),
-// Cloudflare Pages origin, live cn.sarvakosa.com (preferred domain), and an optional
-// explicit preferred domain candidate (`CF_OBSERVER_PREFERRED_TARGET`).
+// Supports both `cn-subdomain` and `apex-hybrid` (AxisNow Edge + Cloudflare Parent-Zone SaaS).
 import https from 'node:https';
 import fs from 'node:fs';
 import path from 'node:path';
 import { performance } from 'node:perf_hooks';
+import { parseAxisnowEdgeList, resolveHybridConfigFromEnv } from './lib/cf-preferred-domains.mjs';
 
 const stateDir =
   process.env.STATE_DIRECTORY ||
   process.env.ROUTE_OBSERVER_STATE ||
   '/var/lib/sarvakosa-route-observer';
 
-const fallbackTarget = (process.env.CF_FALLBACK_TARGET || 'fallback.sarvakosa.com').trim();
+const hybrid = resolveHybridConfigFromEnv(process.env);
 const preferredTarget = (process.env.CF_OBSERVER_PREFERRED_TARGET || '').trim();
 
-const targets = [
-  { id: 'public-root', connect: 'sarvakosa.com', host: 'sarvakosa.com' },
-  { id: 'cf-saas-fallback-cn', connect: fallbackTarget, host: 'cn.sarvakosa.com' },
-  { id: 'cloudflare-pages-origin', connect: 'sarva-dharani-kosa.pages.dev', host: 'sarva-dharani-kosa.pages.dev' },
-  { id: 'public-cn', connect: 'cn.sarvakosa.com', host: 'cn.sarvakosa.com' },
+const targets = hybrid.isApexHybrid
+  ? [
+      { id: 'public-root', connect: 'sarvakosa.com', host: 'sarvakosa.com' },
+      { id: 'cf-saas-parent-fallback', connect: hybrid.fallbackTarget, host: 'sarvakosa.com' },
+      { id: 'cloudflare-pages-origin', connect: 'sarva-dharani-kosa.pages.dev', host: 'sarva-dharani-kosa.pages.dev' },
+    ]
+  : [
+      { id: 'public-root', connect: 'sarvakosa.com', host: 'sarvakosa.com' },
+      { id: 'cf-saas-fallback-cn', connect: hybrid.fallbackTarget, host: 'cn.sarvakosa.com' },
+      { id: 'cloudflare-pages-origin', connect: 'sarva-dharani-kosa.pages.dev', host: 'sarva-dharani-kosa.pages.dev' },
+      { id: 'public-cn', connect: 'cn.sarvakosa.com', host: 'cn.sarvakosa.com' },
+    ];
+
+const axisnowNodes = [
+  ...parseAxisnowEdgeList(hybrid.axisnowEnv),
+  ...parseAxisnowEdgeList(hybrid.axisnowCarrierOverrides.CT, { carrierAffinity: 'CT' }),
+  ...parseAxisnowEdgeList(hybrid.axisnowCarrierOverrides.CU, { carrierAffinity: 'CU' }),
+  ...parseAxisnowEdgeList(hybrid.axisnowCarrierOverrides.CMCC, { carrierAffinity: 'CMCC' }),
 ];
+for (const node of axisnowNodes) {
+  if (!targets.some((t) => t.connect === node.target)) {
+    targets.push({ id: node.id, connect: node.target, host: hybrid.requestHost });
+  }
+}
 
 if (preferredTarget) {
-  targets.push({ id: 'cf-preferred-cn', connect: preferredTarget, host: 'cn.sarvakosa.com' });
+  targets.push({ id: 'cf-preferred', connect: preferredTarget, host: hybrid.requestHost });
 }
 
 function probe(t) {

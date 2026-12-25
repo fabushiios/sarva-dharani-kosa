@@ -1,4 +1,4 @@
-name: Three-carrier edge observations (Cloudflare Preferred vs Default)
+name: Three-carrier edge observations (Hybrid AxisNow Edge vs Cloudflare)
 on:
   schedule:
     - cron: '45 */6 * * *'
@@ -20,16 +20,43 @@ jobs:
       - name: Test edge checks, preferred-domain pool, and prober
         run: node --test tests/edge-entries.test.mjs tests/probe-coverage.test.mjs tests/cf-preferred-domains.test.mjs
       - name: Check public entry correctness
+        env:
+          ROUTING_MODE: ${{ vars.ROUTING_MODE || 'cn-subdomain' }}
+          RETIRE_CN_REDIRECT: ${{ vars.RETIRE_CN_REDIRECT }}
         run: |
           mkdir -p outputs
           node scripts/check-edge-entries.mjs > outputs/entry-correctness.json
       - name: Measure mainland carriers and overseas
         env:
-          CF_FALLBACK_TARGET: ${{ vars.CF_FALLBACK_TARGET || 'fallback.sarvakosa.com' }}
+          ROUTING_MODE: ${{ vars.ROUTING_MODE || 'cn-subdomain' }}
+          CF_SAAS_ZONE_NAME: ${{ vars.CF_SAAS_ZONE_NAME }}
+          CF_FALLBACK_TARGET: ${{ vars.CF_FALLBACK_TARGET }}
+          AXISNOW_CN_IPS: ${{ vars.AXISNOW_CN_IPS }}
+          AXISNOW_CT_IP: ${{ vars.AXISNOW_CT_IP }}
+          AXISNOW_CU_IP: ${{ vars.AXISNOW_CU_IP }}
+          AXISNOW_CM_IP: ${{ vars.AXISNOW_CM_IP }}
           GLOBALPING_API_TOKEN: ${{ secrets.GLOBALPING_API_TOKEN }}
         run: |
+          if [ "${ROUTING_MODE}" = "apex-hybrid" ]; then
+            FALLBACK="${CF_FALLBACK_TARGET}"
+            if [ -z "${FALLBACK}" ] && [ -n "${CF_SAAS_ZONE_NAME}" ] && [ "${CF_SAAS_ZONE_NAME}" != "sarvakosa.com" ]; then
+              FALLBACK="fallback.${CF_SAAS_ZONE_NAME}"
+            fi
+            FALLBACK="${FALLBACK:-fallback.sarvakosa.com}"
+            ORIGINS="apex=https://sarvakosa.com,cf_fallback=${FALLBACK}@sarvakosa.com"
+            AX_IPS="$(printf '%s,%s,%s,%s' "${AXISNOW_CN_IPS}" "${AXISNOW_CT_IP}" "${AXISNOW_CU_IP}" "${AXISNOW_CM_IP}" | tr ' ;,\n' '\n' | sed 's/^[^=]*=//' | sed '/^$/d' | awk '!seen[$0]++')"
+            IDX=1
+            for IP in ${AX_IPS}; do
+              ORIGINS="${ORIGINS},axisnow_${IDX}=${IP}@sarvakosa.com"
+              IDX=$((IDX + 1))
+            done
+          else
+            FALLBACK="${CF_FALLBACK_TARGET:-fallback.sarvakosa.com}"
+            ORIGINS="cn=https://cn.sarvakosa.com,cf_fallback=${FALLBACK}@cn.sarvakosa.com,apex=https://sarvakosa.com"
+          fi
+          echo "Probing origins: ${ORIGINS}"
           node scripts/probe-china-carriers.mjs \
-            --origins "cn=https://cn.sarvakosa.com,cf_fallback=${CF_FALLBACK_TARGET}@cn.sarvakosa.com,apex=https://sarvakosa.com" \
+            --origins "${ORIGINS}" \
             --paths / \
             --write-manifest outputs/observations-only.json \
             --csv outputs/carrier-probes.csv \
@@ -37,9 +64,15 @@ jobs:
             --json outputs/carrier-probes.json
       - name: Publish observations
         if: always()
+        env:
+          ROUTING_MODE: ${{ vars.ROUTING_MODE || 'cn-subdomain' }}
         run: |
-          echo '## Observations only: no DNS changes' >> "$GITHUB_STEP_SUMMARY"
-          echo 'Compares `cn.sarvakosa.com` (live Cloudflare SaaS + three-carrier preferred domains), `fallback.sarvakosa.com` (Cloudflare SaaS official baseline for `cn.sarvakosa.com`), and `sarvakosa.com` (root Cloudflare Pages).' >> "$GITHUB_STEP_SUMMARY"
+          echo "## Observations only: no DNS changes (mode=\`${ROUTING_MODE}\`)" >> "$GITHUB_STEP_SUMMARY"
+          if [ "${ROUTING_MODE}" = "apex-hybrid" ]; then
+            echo 'Compares live unified `sarvakosa.com`, Parent-Zone Cloudflare SaaS fallback (`cf_fallback`), and configured AxisNow Edge EIPs.' >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo 'Compares `cn.sarvakosa.com` (live Cloudflare SaaS + three-carrier preferred domains), `fallback.sarvakosa.com` (Cloudflare SaaS official baseline for `cn.sarvakosa.com`), and `sarvakosa.com` (root Cloudflare Pages).' >> "$GITHUB_STEP_SUMMARY"
+          fi
           if [ -f outputs/carrier-probes.md ]; then cat outputs/carrier-probes.md >> "$GITHUB_STEP_SUMMARY"; fi
       - uses: actions/upload-artifact@v4
         if: always()

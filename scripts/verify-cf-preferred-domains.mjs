@@ -2,23 +2,33 @@
 /**
  * scripts/verify-cf-preferred-domains.mjs
  *
- * Automated preflight & post-cutover verifier for migrating `cn.sarvakosa.com`
- * off Tencent Cloud EdgeOne onto Cloudflare for SaaS + Worker Proxy + Preferred Domains.
+ * Automated preflight & post-cutover verifier supporting both architectures:
  *
- * Modes:
- *   - preflight:
- *       Verifies Cloudflare root authority (`sarvakosa.com`), `cn.sarvakosa.com` DNSPod NS
- *       delegation, Cloudflare for SaaS fallback origin (`fallback.sarvakosa.com`) TLS +
- *       full route matrix with `Host: cn.sarvakosa.com`, and tests every preferred domain
- *       candidate against hijacks / TLS errors before switching DNSPod CNAME records.
- *   - post-cutover:
- *       Verifies public `cn.sarvakosa.com` is now served exclusively by Cloudflare
- *       (`cf-ray` + `x-sarva-edge-mode: cf-saas-preferred`, zero EdgeOne headers), and
- *       optionally runs a Mainland China three-carrier Globalping confirmation (`--check-china`).
+ * 1. `cn-subdomain` (legacy/current):
+ *   - preflight: verifies Cloudflare root authority (`sarvakosa.com`), `cn.sarvakosa.com`
+ *     DNSPod NS delegation, `fallback.sarvakosa.com` TLS + route matrix for `Host: cn.sarvakosa.com`,
+ *     and every Cloudflare preferred domain candidate.
+ *   - post-cutover: verifies public `cn.sarvakosa.com` serves via Cloudflare (`cf-ray`, zero EdgeOne),
+ *     plus optional Globalping mainland China check (`--check-china`).
+ *
+ * 2. `apex-hybrid` (unified `sarvakosa.com` — Option D Parent-Zone CF SaaS + AxisNow Edge):
+ *   - preflight (before Squarespace NS switch):
+ *     * verifies Parent Zone (`CF_SAAS_ZONE_NAME`, != `sarvakosa.com`) NS is on Cloudflare
+ *     * verifies Parent-Zone SaaS fallback (`fallback.<parent-zone>`) TLS + Worker + route matrix
+ *       for `sarvakosa.com` AND canonical 301 for `www.sarvakosa.com -> https://sarvakosa.com/`
+ *     * verifies every configured AxisNow Edge EIP (strict TLS SNI=`sarvakosa.com`, HTTP 200 HTML,
+ *       route spot-checks, zero hijack redirect)
+ *     * verifies Cloudflare preferred domain failover candidates for `sarvakosa.com`
+ *     * queries domestic DNSPod authoritative NS directly (`f1g1ns1.dnspod.net`) BEFORE NS cutover
+ *       to confirm GSC `TXT`, root `@` `A` records, zero `@` `CNAME` conflicts, and MX status.
+ *   - post-cutover (after Squarespace NS switch):
+ *     * verifies public `sarvakosa.com` NS is now DNSPod, GSC TXT present, `@` has `A` records only
+ *     * verifies live `https://sarvakosa.com/` (200 HTML), `https://www.sarvakosa.com/` (301 -> apex),
+ *       route matrix, Parent-Zone fallback, AxisNow EIPs, and optional Globalping 3-carrier China probe.
  *
  * Usage:
- *   node scripts/verify-cf-preferred-domains.mjs --mode preflight [--preferred "cf.090227.xyz,saas.sin.fan"] [--json outputs/verify.json]
- *   node scripts/verify-cf-preferred-domains.mjs --mode post-cutover [--check-china] [--json outputs/verify.json]
+ *   node scripts/verify-cf-preferred-domains.mjs --mode preflight [--architecture apex-hybrid] [--saas-zone relay.example] [--axisnow "1.2.3.4"] [--json outputs/verify.json]
+ *   node scripts/verify-cf-preferred-domains.mjs --mode post-cutover [--architecture apex-hybrid] [--check-china] [--json outputs/verify.json]
  */
 
 import dns from 'node:dns';
@@ -34,7 +44,10 @@ import {
   DEFAULT_PAGES_ORIGIN,
   DEFAULT_ROOT_DOMAIN,
   FALLBACK_CANDIDATE_ID,
+  ROUTING_MODES,
   buildPreferredCandidatePool,
+  normalizeTargetHost,
+  resolveHybridConfigFromEnv,
 } from './lib/cf-preferred-domains.mjs';
 
 const dnsPromises = dns.promises;
@@ -42,15 +55,27 @@ const dnsPromises = dns.promises;
 export const EXPECTED_SITE_TITLE_RE = /梵音宝典|Sarva-Dhāraṇī-Kośa/;
 export const EXPECTED_GSC_TXT_PREFIX = 'google-site-verification=';
 export const MIN_CERT_DAYS_REMAINING = 14;
+export const DEFAULT_DNSPOD_AUTHORITATIVE_NS = 'f1g1ns1.dnspod.net';
 
 export function parseVerifyArgs(argv, env = process.env) {
+  const hybrid = resolveHybridConfigFromEnv(env);
+  let explicitArch = '';
+  let explicitFallback = '';
+  let explicitTargetHost = '';
+
   const args = {
+    architecture: hybrid.mode,
     mode: 'preflight',
     domain: DEFAULT_ROOT_DOMAIN,
+    saasZone: hybrid.saasZoneName,
     cnHost: env.CF_CN_HOST || DEFAULT_CN_HOST,
-    fallbackTarget: env.CF_FALLBACK_TARGET || DEFAULT_FALLBACK_TARGET,
+    targetHost: '',
+    fallbackTarget: env.CF_FALLBACK_TARGET ? normalizeTargetHost(env.CF_FALLBACK_TARGET) : '',
     pagesOrigin: DEFAULT_PAGES_ORIGIN,
-    preferredRaw: env.CF_PREFERRED_DOMAINS || '',
+    preferredRaw: hybrid.preferredEnv,
+    axisnowRaw: hybrid.axisnowEnv,
+    axisnowCarrierOverrides: hybrid.axisnowCarrierOverrides,
+    dnspodNs: env.DNSPOD_AUTHORITATIVE_NS || DEFAULT_DNSPOD_AUTHORITATIVE_NS,
     checkChina: false,
     requirePreferredPass: false,
     jsonOut: '',
@@ -59,18 +84,44 @@ export function parseVerifyArgs(argv, env = process.env) {
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--mode' && argv[i + 1]) args.mode = argv[++i];
+    else if (a === '--architecture' && argv[i + 1]) explicitArch = argv[++i].trim().toLowerCase();
     else if (a === '--domain' && argv[i + 1]) args.domain = argv[++i].trim().toLowerCase();
+    else if (a === '--saas-zone' && argv[i + 1]) args.saasZone = argv[++i].trim().toLowerCase();
     else if (a === '--cn-host' && argv[i + 1]) args.cnHost = argv[++i].trim().toLowerCase();
-    else if (a === '--fallback-target' && argv[i + 1]) args.fallbackTarget = argv[++i].trim().toLowerCase();
+    else if (a === '--target-host' && argv[i + 1]) explicitTargetHost = argv[++i].trim().toLowerCase();
+    else if (a === '--fallback-target' && argv[i + 1]) explicitFallback = argv[++i].trim().toLowerCase();
     else if (a === '--pages-origin' && argv[i + 1]) args.pagesOrigin = argv[++i].trim().toLowerCase();
     else if (a === '--preferred' && argv[i + 1]) args.preferredRaw = argv[++i];
+    else if (a === '--axisnow' && argv[i + 1]) args.axisnowRaw = argv[++i];
+    else if (a === '--dnspod-ns' && argv[i + 1]) args.dnspodNs = argv[++i].trim().toLowerCase();
     else if (a === '--check-china') args.checkChina = true;
     else if (a === '--require-preferred') args.requirePreferredPass = true;
     else if (a === '--json' && argv[i + 1]) args.jsonOut = argv[++i];
   }
 
+  if (explicitArch) {
+    if (explicitArch !== ROUTING_MODES.CN_SUBDOMAIN && explicitArch !== ROUTING_MODES.APEX_HYBRID) {
+      throw new Error(
+        `Invalid --architecture "${explicitArch}" (expected "${ROUTING_MODES.CN_SUBDOMAIN}" or "${ROUTING_MODES.APEX_HYBRID}")`
+      );
+    }
+    args.architecture = explicitArch;
+  }
+
   if (args.mode !== 'preflight' && args.mode !== 'post-cutover') {
     throw new Error(`Invalid --mode "${args.mode}" (expected "preflight" or "post-cutover")`);
+  }
+
+  const isApexHybrid = args.architecture === ROUTING_MODES.APEX_HYBRID;
+  args.targetHost = explicitTargetHost || (isApexHybrid ? args.domain : args.cnHost);
+
+  if (explicitFallback) {
+    args.fallbackTarget = explicitFallback;
+  } else if (!args.fallbackTarget) {
+    args.fallbackTarget =
+      isApexHybrid && args.saasZone && args.saasZone !== args.domain
+        ? `fallback.${args.saasZone}`
+        : DEFAULT_FALLBACK_TARGET;
   }
 
   return args;
@@ -185,7 +236,7 @@ export function httpsProbe(
         headers: {
           Host: hostHeader,
           Accept: accept,
-          'User-Agent': 'sarvakosa-preferred-domain-verifier/1.0',
+          'User-Agent': 'sarvakosa-preferred-domain-verifier/2.0',
         },
       },
       (res) => {
@@ -211,7 +262,7 @@ export function httpsProbe(
             location: res.headers.location || null,
             cacheControl: res.headers['cache-control'] || null,
             cdnCacheControl: res.headers['cdn-cache-control'] || null,
-            cfCache: res.headers['cf-cache-status'] || null,
+            cfCache: res.headers['cf-cache-status'] || res.headers['x-cache'] || null,
             cfRay,
             cfPop: cfRay && String(cfRay).includes('-') ? String(cfRay).split('-').pop() : null,
             edgeMode: res.headers['x-sarva-edge-mode'] || null,
@@ -249,10 +300,41 @@ async function resolveSafe(resolver, name, rrtype) {
   }
 }
 
-async function probeChinaPreferredLive(cnHost) {
+export function flattenTxtRecords(records = []) {
+  return (records || []).map((chunks) => (Array.isArray(chunks) ? chunks.join('') : String(chunks)));
+}
+
+export function evaluateChinaProbeSamples(samples = [], { allowNonCloudflareEdge = false } = {}) {
+  const cnSamples = samples.filter((s) => s.country === 'CN');
+  const cnPassed = cnSamples.filter((s) => s.ok).length;
+  const hasLegacyEo = samples.some((s) => s.isLegacyEo);
+  const hasCnRedirect = samples.some(
+    (s) => s.location && /cn\.sarvakosa\.com/i.test(String(s.location))
+  );
+  const cfCount = cnSamples.filter((s) => s.ok && Boolean(s.cfRay)).length;
+  const edgeCount = cnSamples.filter((s) => s.ok && !s.cfRay).length;
+  const ok =
+    cnSamples.length >= 3 &&
+    cnPassed / cnSamples.length >= 0.8 &&
+    !hasLegacyEo &&
+    (!allowNonCloudflareEdge || !hasCnRedirect);
+
+  return {
+    ok,
+    cnCount: cnSamples.length,
+    cnPassed,
+    cfCount,
+    edgeCount,
+    hasLegacyEo,
+    hasCnRedirect,
+    samples,
+  };
+}
+
+async function probeChinaPreferredLive(targetHost, { allowNonCloudflareEdge = false } = {}) {
   const headers = {
     'Content-Type': 'application/json',
-    'User-Agent': 'sarvakosa-preferred-domain-verifier/1.0',
+    'User-Agent': 'sarvakosa-preferred-domain-verifier/2.0',
   };
   if (process.env.GLOBALPING_API_TOKEN) {
     headers.Authorization = `Bearer ${process.env.GLOBALPING_API_TOKEN}`;
@@ -263,7 +345,7 @@ async function probeChinaPreferredLive(cnHost) {
     signal: AbortSignal.timeout(20000),
     body: JSON.stringify({
       type: 'http',
-      target: cnHost,
+      target: targetHost,
       locations: [
         { country: 'CN', asn: 4134, limit: 2 },
         { country: 'CN', asn: 4837, limit: 2 },
@@ -303,31 +385,34 @@ async function probeChinaPreferredLive(cnHost) {
     const h = r.headers || {};
     const cfRay = h['cf-ray'] || null;
     const isLegacyEo = Boolean(h['eo-cache-status'] || h['eo-log-uuid']);
+    const contentType = String(h['content-type'] || '');
+    const htmlOk = !contentType || /text\/html/i.test(contentType);
     const pop = cfRay && String(cfRay).includes('-') ? String(cfRay).split('-').pop() : null;
+    const cfRequirementMet = allowNonCloudflareEdge ? true : Boolean(cfRay);
     return {
       country: p.country,
       city: p.city,
       asn: p.asn,
       status: r.statusCode ?? null,
       location: h.location || null,
+      contentType: contentType || null,
       resolvedIp: r.resolvedAddress || null,
       cfRay,
       cfPop: pop,
-      edgeMode: h['x-sarva-edge-mode'] || null,
+      edgeMode: h['x-sarva-edge-mode'] || (cfRay ? 'cloudflare' : 'axisnow-edge'),
       isLegacyEo,
       totalMs: typeof r.timings?.total === 'number' ? Math.round(r.timings.total) : null,
-      ok: r.status === 'finished' && r.statusCode === 200 && Boolean(cfRay) && !isLegacyEo && !h.location,
+      ok:
+        r.status === 'finished' &&
+        r.statusCode === 200 &&
+        htmlOk &&
+        cfRequirementMet &&
+        !isLegacyEo &&
+        !h.location,
       error: r.status !== 'finished' ? String(r.rawOutput || r.status).slice(0, 120) : null,
     };
   });
-  const cnSamples = samples.filter((s) => s.country === 'CN');
-  const cnPassed = cnSamples.filter((s) => s.ok).length;
-  return {
-    ok: cnSamples.length >= 3 && cnPassed / cnSamples.length >= 0.8 && !samples.some((s) => s.isLegacyEo),
-    cnCount: cnSamples.length,
-    cnPassed,
-    samples,
-  };
+  return evaluateChinaProbeSamples(samples, { allowNonCloudflareEdge });
 }
 
 export function summarizeVerificationChecks(checks, mode) {
@@ -345,12 +430,414 @@ export function summarizeVerificationChecks(checks, mode) {
   };
 }
 
-async function runVerification(args) {
-  const checks = [];
-  const addCheck = (id, severity, ok, reason, details = {}) => {
-    checks.push({ id, severity, ok, reason, details });
-  };
+const ROUTE_MATRIX = [
+  { id: 'ssr-dharani', path: '/dharani', expectStatus: 200, expectCt: /text\/html/i },
+  { id: 'static-font', path: '/fonts/GentiumPlus-Regular.woff2', method: 'HEAD', expectStatus: 200 },
+  { id: 'sitemap', path: '/sitemap.xml', expectStatus: 200, expectCt: /xml/i },
+  { id: 'llms', path: '/llms.txt', expectStatus: 200, expectCt: /text\/plain/i },
+  { id: 'sw', path: '/sw.js', expectStatus: 200, expectCt: /javascript/i },
+];
 
+async function verifyApexHybrid(args, addCheck) {
+  const wwwHost = `www.${args.domain}`;
+  const canonicalHome = `https://${args.domain}/`;
+
+  // 1. Parent Zone must be distinct from sarvakosa.com and hosted on Cloudflare
+  const distinctParentZone = Boolean(args.saasZone) && args.saasZone !== args.domain;
+  let parentNsInfo = classifyNameservers([]);
+  if (distinctParentZone) {
+    const parentNsRes = await resolveSafe(dnsPromises, args.saasZone, 'NS');
+    parentNsInfo = classifyNameservers(parentNsRes.records);
+  }
+  addCheck(
+    'parent-zone-cloudflare-ns',
+    'blocker',
+    distinctParentZone && parentNsInfo.isCloudflare,
+    !distinctParentZone
+      ? `apex-hybrid requires a dedicated Cloudflare Parent Zone distinct from ${args.domain} (got "${args.saasZone}")`
+      : parentNsInfo.isCloudflare
+        ? `Parent Zone ${args.saasZone} NS is on Cloudflare (${parentNsInfo.nameservers.join(', ')})`
+        : `Parent Zone ${args.saasZone} NS is NOT on Cloudflare (${parentNsInfo.nameservers.join(', ') || 'none'})`,
+    { saasZone: args.saasZone, parentNsInfo }
+  );
+
+  // 2. DNS readiness: pre-cutover queries DNSPod directly; post-cutover checks live public DNS
+  if (args.mode === 'preflight') {
+    const nsIpsRes = await resolveSafe(dnsPromises, args.dnspodNs, 'A');
+    const dnspodIp = nsIpsRes.records?.[0] || '';
+    if (!dnspodIp) {
+      addCheck(
+        'dnspod-precutover-records',
+        'blocker',
+        false,
+        `Could not resolve DNSPod authoritative NS ${args.dnspodNs} to inspect pre-cutover records`,
+        { dnspodNs: args.dnspodNs, nsIpsRes }
+      );
+    } else {
+      const dpResolver = new dnsPromises.Resolver();
+      dpResolver.setServers([dnspodIp]);
+      const [dpTxtRes, dpARes, dpCnameRes, dpMxRes] = await Promise.all([
+        resolveSafe(dpResolver, args.domain, 'TXT'),
+        resolveSafe(dpResolver, args.domain, 'A'),
+        resolveSafe(dpResolver, args.domain, 'CNAME'),
+        resolveSafe(dpResolver, args.domain, 'MX'),
+      ]);
+      const flatTxt = flattenTxtRecords(dpTxtRes.records);
+      const hasGscTxt = flatTxt.some((v) => v.includes(EXPECTED_GSC_TXT_PREFIX));
+      const aRecords = dpARes.records || [];
+      const cnameRecords = dpCnameRes.records || [];
+      const mxRecords = dpMxRes.records || [];
+      const dpOk = hasGscTxt && aRecords.length > 0 && cnameRecords.length === 0;
+      addCheck(
+        'dnspod-precutover-records',
+        'blocker',
+        dpOk,
+        dpOk
+          ? `DNSPod (${args.dnspodNs}) pre-cutover check passed for ${args.domain}: ${aRecords.length} A record(s) [${aRecords.join(', ')}], 0 CNAME conflicts, GSC TXT present`
+          : `DNSPod (${args.dnspodNs}) pre-cutover incomplete for ${args.domain}: A=${aRecords.length}, CNAME=${cnameRecords.length}, GSC TXT=${hasGscTxt ? 'present' : 'MISSING'}`,
+        { dnspodNs: args.dnspodNs, dnspodIp, aRecords, cnameRecords, hasGscTxt }
+      );
+      addCheck(
+        'dnspod-precutover-mx',
+        'warning',
+        mxRecords.length > 0,
+        mxRecords.length > 0
+          ? `DNSPod has ${mxRecords.length} MX record(s) configured for ${args.domain}`
+          : `DNSPod has 0 MX records for ${args.domain} (confirm whether @${args.domain} email / Cloudflare Email Routing needs migration before switching registrar NS)`,
+        { mxRecords }
+      );
+    }
+  } else {
+    const [rootNsRes, rootTxtRes, rootARes, rootCnameRes, wwwARes] = await Promise.all([
+      resolveSafe(dnsPromises, args.domain, 'NS'),
+      resolveSafe(dnsPromises, args.domain, 'TXT'),
+      resolveSafe(dnsPromises, args.domain, 'A'),
+      resolveSafe(dnsPromises, args.domain, 'CNAME'),
+      resolveSafe(dnsPromises, wwwHost, 'A'),
+    ]);
+    const rootNsInfo = classifyNameservers(rootNsRes.records);
+    const hasGscTxt = flattenTxtRecords(rootTxtRes.records).some((v) => v.includes(EXPECTED_GSC_TXT_PREFIX));
+    const aRecords = rootARes.records || [];
+    const cnameRecords = rootCnameRes.records || [];
+    const rootOk = rootNsInfo.isDnspod && rootNsInfo.nameservers.length >= 2 && hasGscTxt && aRecords.length > 0 && cnameRecords.length === 0;
+    addCheck(
+      'root-dnspod-ns',
+      'blocker',
+      rootOk,
+      rootOk
+        ? `Public ${args.domain} NS is on DNSPod (${rootNsInfo.nameservers.join(', ')}), ${aRecords.length} A record(s) [${aRecords.join(', ')}], GSC TXT present`
+        : `Public ${args.domain} post-cutover DNS invalid: provider=${rootNsInfo.provider} (${rootNsInfo.nameservers.join(', ') || 'none'}), A=${aRecords.length}, CNAME=${cnameRecords.length}, GSC TXT=${hasGscTxt ? 'present' : 'MISSING'}`,
+      { rootNsInfo, aRecords, cnameRecords, hasGscTxt }
+    );
+    addCheck(
+      'www-dns-resolves',
+      'blocker',
+      (wwwARes.records || []).length > 0,
+      (wwwARes.records || []).length > 0
+        ? `${wwwHost} resolves cleanly (${wwwARes.records.join(', ')})`
+        : `${wwwHost} did not resolve to any A record (${wwwARes.error || 'empty'})`,
+      { wwwHost, aRecords: wwwARes.records || [] }
+    );
+  }
+
+  // 3. Parent-Zone Cloudflare for SaaS fallback TLS + Worker + apex route matrix + www canonical 301
+  const fallbackTls = await inspectTls(args.fallbackTarget, args.domain);
+  addCheck('cf-saas-apex-tls', 'blocker', fallbackTls.ok, fallbackTls.reason, fallbackTls);
+
+  const fallbackHome = await httpsProbe(args.fallbackTarget, args.domain, '/', { method: 'GET' });
+  const fallbackHomeOk =
+    fallbackHome.ok &&
+    fallbackHome.status === 200 &&
+    /text\/html/i.test(fallbackHome.contentType) &&
+    EXPECTED_SITE_TITLE_RE.test(fallbackHome.title) &&
+    Boolean(fallbackHome.cfRay) &&
+    !fallbackHome.location &&
+    !fallbackHome.legacyEoCache;
+  addCheck(
+    'cf-saas-apex-home',
+    'blocker',
+    fallbackHomeOk,
+    fallbackHomeOk
+      ? `${args.fallbackTarget} serves https://${args.domain}/ HTTP 200 via Cloudflare (POP=${fallbackHome.cfPop}, mode=${fallbackHome.edgeMode || 'cf'}, ${fallbackHome.elapsedMs}ms)`
+      : `${args.fallbackTarget} -> https://${args.domain}/ failed: status=${fallbackHome.status ?? 'ERR'} loc=${fallbackHome.location} cfRay=${fallbackHome.cfRay} err=${fallbackHome.error || 'mismatch'}`,
+    fallbackHome
+  );
+
+  const workerHealth = await httpsProbe(args.fallbackTarget, args.domain, '/_cf-saas-health', {
+    accept: 'application/json',
+  });
+  const workerHealthOk =
+    workerHealth.ok &&
+    workerHealth.status === 200 &&
+    workerHealth.edgeMode === 'cf-saas-preferred' &&
+    Boolean(workerHealth.cfRay);
+  addCheck(
+    'cf-saas-worker-health',
+    'blocker',
+    workerHealthOk,
+    workerHealthOk
+      ? `Parent-Zone Proxy Worker /_cf-saas-health HTTP 200 (POP=${workerHealth.cfPop}, ${workerHealth.elapsedMs}ms)`
+      : `Parent-Zone Proxy Worker /_cf-saas-health failed on ${args.fallbackTarget}: status=${workerHealth.status ?? 'ERR'} edgeMode=${workerHealth.edgeMode} err=${workerHealth.error || ''}`,
+    workerHealth
+  );
+
+  const wwwFallbackTls = await inspectTls(args.fallbackTarget, wwwHost);
+  const wwwFallbackRes = wwwFallbackTls.ok
+    ? await httpsProbe(args.fallbackTarget, wwwHost, '/', { method: 'GET' })
+    : null;
+  const wwwFallbackOk =
+    wwwFallbackTls.ok &&
+    Boolean(wwwFallbackRes?.ok) &&
+    (wwwFallbackRes.status === 301 || wwwFallbackRes.status === 308) &&
+    String(wwwFallbackRes.location || '').replace(/\/?$/, '/') === canonicalHome;
+  addCheck(
+    'cf-saas-www-canonical-redirect',
+    'blocker',
+    wwwFallbackOk,
+    wwwFallbackOk
+      ? `${args.fallbackTarget} redirects https://${wwwHost}/ (${wwwFallbackRes.status}) -> ${canonicalHome}`
+      : `${args.fallbackTarget} -> https://${wwwHost}/ failed: ${!wwwFallbackTls.ok ? wwwFallbackTls.reason : `HTTP ${wwwFallbackRes?.status ?? 'ERR'} loc=${wwwFallbackRes?.location} err=${wwwFallbackRes?.error || ''}`}`,
+    { tls: wwwFallbackTls, http: wwwFallbackRes }
+  );
+
+  const fallbackMatrixResults = await Promise.all(
+    ROUTE_MATRIX.map(async (item) => {
+      const res = await httpsProbe(args.fallbackTarget, args.domain, item.path, { method: item.method || 'GET' });
+      const ok =
+        res.ok &&
+        res.status === item.expectStatus &&
+        (!item.expectCt || item.expectCt.test(res.contentType)) &&
+        Boolean(res.cfRay) &&
+        !res.legacyEoCache;
+      return { item, res, ok };
+    })
+  );
+  for (const { item, res, ok } of fallbackMatrixResults) {
+    addCheck(
+      `cf-saas-${item.id}`,
+      'blocker',
+      ok,
+      ok
+        ? `${item.path} HTTP ${res.status} via ${args.fallbackTarget} (cache=${res.cfCache}, POP=${res.cfPop}, ${res.elapsedMs}ms)`
+        : `${item.path} failed via ${args.fallbackTarget}: status=${res.status ?? 'ERR'} cfRay=${res.cfRay} err=${res.error || ''}`,
+      res
+    );
+  }
+
+  const directFallback = await httpsProbe(args.fallbackTarget, args.fallbackTarget, '/', { method: 'GET' });
+  const directFallbackOk =
+    directFallback.ok &&
+    directFallback.status === 301 &&
+    String(directFallback.location || '').replace(/\/?$/, '/') === canonicalHome;
+  addCheck(
+    'fallback-direct-noindex-redirect',
+    'warning',
+    directFallbackOk,
+    directFallbackOk
+      ? `Direct https://${args.fallbackTarget}/ redirects 301 -> ${canonicalHome} (prevents duplicate indexing)`
+      : `Direct https://${args.fallbackTarget}/ returned HTTP ${directFallback.status ?? 'ERR'} loc=${directFallback.location}`,
+    directFallback
+  );
+
+  // 4. Candidate pool: AxisNow Edge EIPs + Cloudflare preferred failover domains
+  const pool = buildPreferredCandidatePool({
+    preferredEnv: args.preferredRaw,
+    fallbackTarget: args.fallbackTarget,
+    requestHost: args.domain,
+    axisnowEnv: args.axisnowRaw,
+    axisnowCarrierOverrides: args.axisnowCarrierOverrides,
+    includeDefaultsWhenUnset: true,
+  });
+
+  const axisnowCandidates = pool.filter((c) => c.role === 'edge');
+  if (axisnowCandidates.length === 0) {
+    addCheck(
+      'axisnow-edge-pool-availability',
+      'warning',
+      false,
+      'No AxisNow Edge EIPs configured (AXISNOW_CN_IPS / --axisnow empty); mainland carriers will use Cloudflare preferred IPs only',
+      { configured: 0 }
+    );
+  } else {
+    const axisnowResults = await Promise.all(
+      axisnowCandidates.map(async (cand) => {
+        const tlsRes = await inspectTls(cand.connectHost, args.domain);
+        const homeRes = tlsRes.ok ? await httpsProbe(cand.connectHost, args.domain, '/', { method: 'GET' }) : null;
+        const homeOk =
+          tlsRes.ok &&
+          Boolean(homeRes?.ok) &&
+          homeRes.status === 200 &&
+          /text\/html/i.test(homeRes.contentType) &&
+          EXPECTED_SITE_TITLE_RE.test(homeRes.title) &&
+          !homeRes.location &&
+          !homeRes.legacyEoCache;
+        let spotChecks = [];
+        if (homeOk) {
+          spotChecks = await Promise.all(
+            [
+              { path: '/dharani', method: 'GET', expectCt: /text\/html/i },
+              { path: '/fonts/GentiumPlus-Regular.woff2', method: 'HEAD', expectCt: null },
+              { path: '/sw.js', method: 'GET', expectCt: /javascript/i },
+            ].map(async (s) => {
+              const r = await httpsProbe(cand.connectHost, args.domain, s.path, { method: s.method });
+              const ok = r.ok && r.status === 200 && (!s.expectCt || s.expectCt.test(r.contentType)) && !r.location;
+              return { path: s.path, ok, status: r.status ?? 'ERR', cache: r.cfCache, elapsedMs: r.elapsedMs };
+            })
+          );
+        }
+        const ok = homeOk && spotChecks.every((s) => s.ok);
+        return { cand, tlsRes, homeRes, spotChecks, ok };
+      })
+    );
+
+    const healthyAxisnow = axisnowResults.filter((r) => r.ok);
+    for (const { cand, tlsRes, homeRes, spotChecks, ok } of axisnowResults) {
+      const failedSpot = spotChecks.find((s) => !s.ok);
+      addCheck(
+        `axisnow-edge-${cand.id}`,
+        'warning',
+        ok,
+        ok
+          ? `AxisNow Edge ${cand.target} verified for https://${args.domain}/ (HTTP 200, cache=${homeRes.cfCache || '-'}, ${homeRes.elapsedMs}ms, spot routes OK)`
+          : `AxisNow Edge ${cand.target} failed verification: ${!tlsRes.ok ? tlsRes.reason : failedSpot ? `${failedSpot.path} HTTP ${failedSpot.status}` : `HTTP ${homeRes?.status ?? 'ERR'} loc=${homeRes?.location} err=${homeRes?.error || 'mismatch'}`}`,
+        { target: cand.target, tlsRes, homeRes, spotChecks }
+      );
+    }
+
+    addCheck(
+      'axisnow-edge-pool-availability',
+      'blocker',
+      healthyAxisnow.length > 0,
+      healthyAxisnow.length > 0
+        ? `${healthyAxisnow.length}/${axisnowResults.length} AxisNow Edge EIPs passed strict TLS + HTML + asset proxy checks (${healthyAxisnow.map((r) => r.cand.target).join(', ')})`
+        : `0/${axisnowResults.length} configured AxisNow Edge EIPs passed verification`,
+      { healthyTargets: healthyAxisnow.map((r) => r.cand.target) }
+    );
+  }
+
+  const preferredCandidates = pool.filter((c) => c.role === 'preferred');
+  const preferredResults = await Promise.all(
+    preferredCandidates.map(async (cand) => {
+      const tlsRes = await inspectTls(cand.connectHost, args.domain);
+      const httpRes = tlsRes.ok ? await httpsProbe(cand.connectHost, args.domain, '/', { method: 'GET' }) : null;
+      const ok =
+        tlsRes.ok &&
+        Boolean(httpRes?.ok) &&
+        httpRes.status === 200 &&
+        /text\/html/i.test(httpRes.contentType) &&
+        EXPECTED_SITE_TITLE_RE.test(httpRes.title) &&
+        Boolean(httpRes.cfRay) &&
+        !httpRes.location &&
+        !httpRes.legacyEoCache;
+      return { cand, tlsRes, httpRes, ok };
+    })
+  );
+
+  const healthyPreferred = preferredResults.filter((r) => r.ok);
+  for (const { cand, tlsRes, httpRes, ok } of preferredResults) {
+    addCheck(
+      `preferred-candidate-${cand.id}`,
+      'warning',
+      ok,
+      ok
+        ? `${cand.target} verified for ${args.domain} (HTTP 200, POP=${httpRes.cfPop}, ${httpRes.elapsedMs}ms)`
+        : `${cand.target} failed verification: ${!tlsRes.ok ? tlsRes.reason : `HTTP ${httpRes?.status ?? 'ERR'} loc=${httpRes?.location} cfRay=${httpRes?.cfRay} err=${httpRes?.error || 'mismatch'}`}`,
+      { target: cand.target, tlsRes, httpRes }
+    );
+  }
+
+  addCheck(
+    'preferred-pool-availability',
+    args.requirePreferredPass ? 'blocker' : 'warning',
+    healthyPreferred.length > 0,
+    healthyPreferred.length > 0
+      ? `${healthyPreferred.length}/${preferredResults.length} Cloudflare failover preferred domains passed strict TLS + content checks (${healthyPreferred.map((r) => r.cand.target).join(', ')})`
+      : `0/${preferredResults.length} Cloudflare preferred domains passed verification (fallback ${args.fallbackTarget} remains active)`,
+    { healthyTargets: healthyPreferred.map((r) => r.cand.target) }
+  );
+
+  // 5. Post-cutover live unified-apex checks + optional Mainland China 3-carrier Globalping check
+  if (args.mode === 'post-cutover') {
+    const liveTls = await inspectTls(args.domain, args.domain);
+    addCheck('live-apex-tls', 'blocker', liveTls.ok, liveTls.reason, liveTls);
+
+    const liveHome = await httpsProbe(args.domain, args.domain, '/', { method: 'GET' });
+    const liveHomeOk =
+      liveHome.ok &&
+      liveHome.status === 200 &&
+      /text\/html/i.test(liveHome.contentType) &&
+      EXPECTED_SITE_TITLE_RE.test(liveHome.title) &&
+      !liveHome.location &&
+      !liveHome.legacyEoCache;
+    addCheck(
+      'live-apex-home',
+      'blocker',
+      liveHomeOk,
+      liveHomeOk
+        ? `Live https://${args.domain}/ HTTP 200 HTML verified (edge=${liveHome.cfPop || liveHome.edgeMode || 'axisnow'}, ${liveHome.elapsedMs}ms)`
+        : `Live https://${args.domain}/ failed: status=${liveHome.status ?? 'ERR'} loc=${liveHome.location} err=${liveHome.error || 'mismatch'}`,
+      liveHome
+    );
+
+    const liveWww = await httpsProbe(wwwHost, wwwHost, '/', { method: 'GET' });
+    const liveWwwOk =
+      liveWww.ok &&
+      (liveWww.status === 301 || liveWww.status === 308) &&
+      String(liveWww.location || '').replace(/\/?$/, '/') === canonicalHome;
+    addCheck(
+      'live-www-canonical-redirect',
+      'blocker',
+      liveWwwOk,
+      liveWwwOk
+        ? `Live https://${wwwHost}/ redirects ${liveWww.status} -> ${canonicalHome}`
+        : `Live https://${wwwHost}/ failed: status=${liveWww.status ?? 'ERR'} loc=${liveWww.location} err=${liveWww.error || ''}`,
+      liveWww
+    );
+
+    const liveMatrix = await Promise.all(
+      ROUTE_MATRIX.map(async (item) => {
+        const res = await httpsProbe(args.domain, args.domain, item.path, { method: item.method || 'GET' });
+        const ok =
+          res.ok &&
+          res.status === item.expectStatus &&
+          (!item.expectCt || item.expectCt.test(res.contentType)) &&
+          !res.location &&
+          !res.legacyEoCache;
+        return { item, res, ok };
+      })
+    );
+    for (const { item, res, ok } of liveMatrix) {
+      addCheck(
+        `live-apex-${item.id}`,
+        'blocker',
+        ok,
+        ok
+          ? `Live ${item.path} HTTP ${res.status} (cache=${res.cfCache || '-'}, ${res.elapsedMs}ms)`
+          : `Live ${item.path} failed: status=${res.status ?? 'ERR'} loc=${res.location} err=${res.error || ''}`,
+        res
+      );
+    }
+
+    if (args.checkChina) {
+      try {
+        const cnProbe = await probeChinaPreferredLive(args.domain, { allowNonCloudflareEdge: true });
+        addCheck(
+          'china-apex-live-probe',
+          'blocker',
+          cnProbe.ok,
+          cnProbe.ok
+            ? `Mainland China 3-carrier probes hit https://${args.domain}/ directly (${cnProbe.cnPassed}/${cnProbe.cnCount} HTTP 200 HTML; AxisNow=${cnProbe.edgeCount}, CF=${cnProbe.cfCount}, zero cn redirect)`
+            : `Mainland China probe failed (${cnProbe.cnPassed}/${cnProbe.cnCount} passed, cnRedirect=${cnProbe.hasCnRedirect}, legacyEo=${cnProbe.hasLegacyEo})`,
+          cnProbe
+        );
+      } catch (err) {
+        addCheck('china-apex-live-probe', 'warning', false, `Globalping probe error: ${err.message}`);
+      }
+    }
+  }
+}
+
+async function verifyCnSubdomain(args, addCheck) {
   // 1. Root Cloudflare NS + GSC TXT + cn.sarvakosa.com DNSPod delegation
   const [rootNsRes, rootTxtRes, cnNsRes] = await Promise.all([
     resolveSafe(dnsPromises, args.domain, 'NS'),
@@ -359,9 +846,7 @@ async function runVerification(args) {
   ]);
   const rootNsInfo = classifyNameservers(rootNsRes.records);
   const cnNsInfo = classifyNameservers(cnNsRes.records);
-  const flatTxt = (rootTxtRes.records || []).map((chunks) =>
-    Array.isArray(chunks) ? chunks.join('') : String(chunks)
-  );
+  const flatTxt = flattenTxtRecords(rootTxtRes.records);
   const hasGscTxt = flatTxt.some((v) => v.startsWith(EXPECTED_GSC_TXT_PREFIX));
 
   addCheck(
@@ -423,15 +908,8 @@ async function runVerification(args) {
     workerHealth
   );
 
-  const routeMatrix = [
-    { id: 'cf-saas-ssr-dharani', path: '/dharani', expectStatus: 200, expectCt: /text\/html/i },
-    { id: 'cf-saas-static-font', path: '/fonts/GentiumPlus-Regular.woff2', method: 'HEAD', expectStatus: 200 },
-    { id: 'cf-saas-sitemap', path: '/sitemap.xml', expectStatus: 200, expectCt: /xml/i },
-    { id: 'cf-saas-llms', path: '/llms.txt', expectStatus: 200, expectCt: /text\/plain/i },
-    { id: 'cf-saas-sw', path: '/sw.js', expectStatus: 200, expectCt: /javascript/i },
-  ];
   const matrixResults = await Promise.all(
-    routeMatrix.map(async (item) => {
+    ROUTE_MATRIX.map(async (item) => {
       const res = await httpsProbe(primaryConnect, args.cnHost, item.path, { method: item.method || 'GET' });
       const ok =
         res.ok &&
@@ -444,7 +922,7 @@ async function runVerification(args) {
   );
   for (const { item, res, ok } of matrixResults) {
     addCheck(
-      item.id,
+      `cf-saas-${item.id}`,
       'blocker',
       ok,
       ok
@@ -535,7 +1013,7 @@ async function runVerification(args) {
 
     if (args.checkChina) {
       try {
-        const cnProbe = await probeChinaPreferredLive(args.cnHost);
+        const cnProbe = await probeChinaPreferredLive(args.cnHost, { allowNonCloudflareEdge: false });
         addCheck(
           'china-preferred-live-probe',
           'blocker',
@@ -550,11 +1028,27 @@ async function runVerification(args) {
       }
     }
   }
+}
+
+async function runVerification(args) {
+  const checks = [];
+  const addCheck = (id, severity, ok, reason, details = {}) => {
+    checks.push({ id, severity, ok, reason, details });
+  };
+
+  if (args.architecture === ROUTING_MODES.APEX_HYBRID) {
+    await verifyApexHybrid(args, addCheck);
+  } else {
+    await verifyCnSubdomain(args, addCheck);
+  }
 
   const summary = summarizeVerificationChecks(checks, args.mode);
   return {
     checkedAt: new Date().toISOString(),
+    architecture: args.architecture,
     domain: args.domain,
+    saasZone: args.saasZone,
+    targetHost: args.targetHost,
     cnHost: args.cnHost,
     fallbackTarget: args.fallbackTarget,
     mode: args.mode,
@@ -568,7 +1062,7 @@ async function main() {
   const report = await runVerification(args);
 
   console.log(
-    `=== Cloudflare SaaS + Preferred Domain Verification (${report.cnHost}, mode=${report.mode}) ===`
+    `=== Verification (${report.targetHost}, architecture=${report.architecture}, mode=${report.mode}) ===`
   );
   for (const c of report.checks) {
     const icon = c.ok ? '✅' : c.severity === 'blocker' ? '⛔' : '⚠️';

@@ -5,6 +5,7 @@ import {
   decideCarrierWinner,
   evaluateGlobalpingSample,
   evaluateProbeCoverage,
+  shouldProbeOriginForCarrier,
 } from '../scripts/probe-china-carriers.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -91,10 +92,47 @@ test('evaluateGlobalpingSample validates Cloudflare 200 HTML and rejects BYOIP 3
   assert.match(nonCloudflare.error, /cf-ray/i);
 });
 
-test('evaluateProbeCoverage tolerates a dead preferred domain while failing closed on missing fallback coverage', () => {
-  const groups = [{ carrier: 'CT' }, { carrier: 'CU' }];
+test('AxisNow Edge candidates skip OVERSEAS, respect carrierAffinity, allow cached edge HIT without cf-ray, and reject 3xx hijacks', () => {
+  const genericEdge = { id: 'axisnow_1', role: 'edge', provider: 'axisnow-edge', requireCloudflareRay: false };
+  const cmEdge = {
+    id: 'axisnow_cmcc',
+    role: 'edge',
+    provider: 'axisnow-edge',
+    carrierAffinity: 'CMCC',
+    requireCloudflareRay: false,
+  };
+
+  assert.equal(shouldProbeOriginForCarrier(genericEdge, 'CT'), true);
+  assert.equal(shouldProbeOriginForCarrier(genericEdge, 'OVERSEAS'), false);
+  assert.equal(shouldProbeOriginForCarrier(cmEdge, 'CMCC'), true);
+  assert.equal(shouldProbeOriginForCarrier(cmEdge, 'CT'), false);
+
+  const edgeHit = evaluateGlobalpingSample(genericEdge, '/', {
+    status: 'finished',
+    statusCode: 200,
+    headers: {
+      'content-type': 'text/html; charset=utf-8',
+      'x-cache': 'HIT',
+    },
+  });
+  assert.equal(edgeHit.ok, true);
+  assert.equal(edgeHit.cacheHit, true);
+  assert.equal(edgeHit.providerDetected, 'axisnow-edge');
+
+  const edgeHijack = evaluateGlobalpingSample(genericEdge, '/', {
+    status: 'finished',
+    statusCode: 302,
+    headers: { location: 'https://evil.example/' },
+  });
+  assert.equal(edgeHijack.ok, false);
+  assert.match(edgeHijack.error, /redirect/i);
+});
+
+test('evaluateProbeCoverage tolerates dead preferred or AxisNow Edge candidates while failing closed on missing fallback coverage', () => {
+  const groups = [{ carrier: 'CT' }, { carrier: 'CU' }, { carrier: 'OVERSEAS' }];
   const origins = [
     { id: 'cf_fallback', role: 'fallback' },
+    { id: 'axisnow_1', role: 'edge' },
     { id: 'cf_090227', role: 'preferred' },
     { id: 'cf_dead', role: 'preferred' },
   ];
@@ -103,23 +141,35 @@ test('evaluateProbeCoverage tolerates a dead preferred domain while failing clos
     { carrier: 'CT', originId: 'cf_fallback' },
     { carrier: 'CT', originId: 'cf_090227' },
     { carrier: 'CU', originId: 'cf_fallback' },
+    { carrier: 'OVERSEAS', originId: 'cf_fallback' },
   ];
   const covOk = evaluateProbeCoverage(groups, origins, partialDeadRows);
   assert.equal(covOk.complete, true);
+  assert.ok(covOk.degradedPreferredCandidates.includes('CT/axisnow_1'));
+  assert.ok(!covOk.degradedPreferredCandidates.includes('OVERSEAS/axisnow_1'));
   assert.ok(covOk.degradedPreferredCandidates.includes('CT/cf_dead'));
   assert.ok(covOk.degradedPreferredCandidates.includes('CU/cf_dead'));
 
   const missingFallbackRows = [
     { carrier: 'CT', originId: 'cf_fallback' },
     { carrier: 'CU', originId: 'cf_090227' },
+    { carrier: 'OVERSEAS', originId: 'cf_fallback' },
   ];
   const covFail = evaluateProbeCoverage(groups, origins, missingFallbackRows);
   assert.equal(covFail.complete, false);
   assert.deepEqual(covFail.missingCoverage, ['CU/cf_fallback']);
 });
 
-test('single measured entry does not invent a fallback provider and hysteresis prevents flapping', () => {
-  const m = computeCarrierMetrics([{ ok: true, totalMs: 100 }]);
+test('computeCarrierMetrics ranks healthyIps by success count then P50 latency and hysteresis prevents flapping', () => {
+  const m = computeCarrierMetrics([
+    { ok: true, totalMs: 280, resolvedIp: '172.67.177.136' },
+    { ok: true, totalMs: 220, resolvedIp: '172.67.177.136' },
+    { ok: true, totalMs: 140, resolvedIp: '104.21.1.2' },
+    { ok: false, totalMs: null, resolvedIp: '104.21.72.79', error: 'read ECONNRESET' },
+  ]);
+  assert.deepEqual(m.healthyIps, ['172.67.177.136', '104.21.1.2']);
+  assert.equal(m.resetCount, 1);
+
   const single = decideCarrierWinner('CT', { cf_fallback: m });
   assert.equal(single.recommendedOriginId, 'cf_fallback');
   assert.equal(single.fallbackOriginId, null);

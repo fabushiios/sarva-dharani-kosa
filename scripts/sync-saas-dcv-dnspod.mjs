@@ -28,41 +28,73 @@ export function toChildSubdomain(fullName, zoneDomain) {
 
 export function buildSaasVerificationRecords(setupJson, zoneDomain = 'cn.sarvakosa.com') {
   const records = [];
-  const ch = setupJson?.custom_hostname || {};
-  const ownership = ch?.ownership_verification;
+  const seenKeys = new Set();
+  const pushRec = (rec) => {
+    const key = `${rec.subDomain}|${rec.recordType}|${rec.value}`;
+    if (seenKeys.has(key)) return;
+    seenKeys.add(key);
+    records.push(rec);
+  };
 
-  if (ownership?.name && ownership?.value) {
-    const sub = toChildSubdomain(ownership.name, zoneDomain);
-    if (sub === '@') {
-      throw new Error('Refusing to write verification record on @ apex');
-    }
-    records.push({
-      subDomain: sub,
-      recordType: String(ownership.type || 'TXT').toUpperCase(),
-      value: String(ownership.value).trim(),
-      purpose: 'Cloudflare for SaaS hostname ownership pre-validation',
-    });
-  }
+  const hostList =
+    Array.isArray(setupJson?.custom_hostnames) && setupJson.custom_hostnames.length > 0
+      ? setupJson.custom_hostnames
+      : setupJson?.custom_hostname
+        ? [setupJson.custom_hostname]
+        : [];
+  const dcvTargetsMap = setupJson?.dcv_delegation_targets || {};
+  const dcvUuid = String(setupJson?.dcv_delegation_uuid || '').trim();
 
-  const dcvTarget = String(setupJson?.dcv_delegation_target || '').trim().replace(/\.$/, '');
-  if (dcvTarget) {
-    records.push({
-      subDomain: '_acme-challenge',
-      recordType: 'CNAME',
-      value: dcvTarget,
-      purpose: 'Cloudflare Delegated DCV (initial issuance + automatic renewal)',
-    });
-  } else if (Array.isArray(ch?.ssl_validation_records)) {
-    for (const rec of ch.ssl_validation_records) {
-      if (!rec?.txt_name || !rec?.txt_value) continue;
-      const sub = toChildSubdomain(rec.txt_name, zoneDomain);
-      if (sub === '@') continue;
-      records.push({
+  for (const ch of hostList) {
+    if (!ch || typeof ch !== 'object') continue;
+    const ownership = ch?.ownership_verification;
+    if (ownership?.name && ownership?.value) {
+      const sub = toChildSubdomain(ownership.name, zoneDomain);
+      if (sub === '@') {
+        throw new Error('Refusing to write verification record on @ apex');
+      }
+      pushRec({
         subDomain: sub,
-        recordType: 'TXT',
-        value: String(rec.txt_value).trim(),
-        purpose: 'Cloudflare SaaS TXT DCV validation',
+        recordType: String(ownership.type || 'TXT').toUpperCase(),
+        value: String(ownership.value).trim(),
+        purpose: `Cloudflare for SaaS ownership pre-validation (${ch.hostname || sub})`,
       });
+    }
+
+    const hostName = String(ch.hostname || '').trim().toLowerCase();
+    const mappedDcvTarget =
+      String(
+        (hostName && dcvTargetsMap[hostName]) ||
+          (hostName && dcvUuid ? `${hostName}.${dcvUuid}.dcv.cloudflare.com` : '') ||
+          (hostList.length === 1 ? setupJson?.dcv_delegation_target || '' : '')
+      )
+        .trim()
+        .replace(/\.$/, '');
+
+    if (mappedDcvTarget) {
+      const acmeFullName = hostName ? `_acme-challenge.${hostName}` : `_acme-challenge.${zoneDomain}`;
+      const acmeSub = toChildSubdomain(acmeFullName, zoneDomain);
+      if (acmeSub === '@') {
+        throw new Error('Refusing to write DCV record on @ apex');
+      }
+      pushRec({
+        subDomain: acmeSub,
+        recordType: 'CNAME',
+        value: mappedDcvTarget,
+        purpose: `Cloudflare Delegated DCV (${hostName || zoneDomain})`,
+      });
+    } else if (Array.isArray(ch?.ssl_validation_records)) {
+      for (const rec of ch.ssl_validation_records) {
+        if (!rec?.txt_name || !rec?.txt_value) continue;
+        const sub = toChildSubdomain(rec.txt_name, zoneDomain);
+        if (sub === '@') continue;
+        pushRec({
+          subDomain: sub,
+          recordType: 'TXT',
+          value: String(rec.txt_value).trim(),
+          purpose: `Cloudflare SaaS TXT DCV validation (${hostName || sub})`,
+        });
+      }
     }
   }
 
@@ -72,7 +104,7 @@ export function buildSaasVerificationRecords(setupJson, zoneDomain = 'cn.sarvako
 function parseArgs(argv) {
   const args = {
     input: 'outputs/saas-setup.json',
-    domain: 'cn.sarvakosa.com',
+    domain: process.env.DNS_DOMAIN || 'cn.sarvakosa.com',
     ttl: 600,
     apply: false,
   };

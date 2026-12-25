@@ -1,0 +1,16 @@
+name = "sarvakosa-apex-saas-proxy"
+main = "src/index.js"
+compatibility_date = "2025-12-01"
+workers_dev = false
+
+# Parent-Zone deployment template for `apex-hybrid` mode.
+# Routes (`*/*` on the dedicated Parent Zone) and `FALLBACK_HOST` are bound
+# automatically by `scripts/cf-setup-saas-preferred.sh --architecture apex-hybrid --apply --deploy-worker`
+# via the Cloudflare Workers Routes API so no parent-zone domain needs to be hardcoded here.
+
+[vars]
+PAGES_ORIGIN = "sarva-dharani-kosa.pages.dev"
+CANONICAL_HOST = "sarvakosa.com"
+CN_HOST = "cn.sarvakosa.com"
+REDIRECT_WWW_TO_CANONICAL = "true"
+REDIRECT_CN_TO_CANONICAL = "true"

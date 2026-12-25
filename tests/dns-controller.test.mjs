@@ -4,6 +4,8 @@ import {
   buildCarrierDnsPlan,
   buildTargetMapFromManifestAndEnv,
   certMatchesHostname,
+  planDnspodLineMutations,
+  resolveCandidateIpv4Pool,
   selectHealthyMeasuredCandidates,
   verifyTlsCertForHostname,
 } from '../scripts/sync-china-carrier-dns.mjs';
@@ -90,20 +92,108 @@ test('selectHealthyMeasuredCandidates requires >=3 samples and >=95% success rat
   );
 });
 
-test('buildTargetMapFromManifestAndEnv supports env preferred pool and IPv4 A records', () => {
+test('buildTargetMapFromManifestAndEnv supports env preferred pool, AxisNow Edge EIPs, and IPv4 A records', () => {
   const targetMap = buildTargetMapFromManifestAndEnv(
     { origins: [] },
     {
-      CF_FALLBACK_TARGET: 'origin-fb.sarvakosa.com',
+      ROUTING_MODE: 'apex-hybrid',
+      CF_SAAS_ZONE_NAME: 'sarva-edge.xyz',
+      CF_FALLBACK_TARGET: 'fallback.sarva-edge.xyz',
+      AXISNOW_CN_IPS: '203.0.113.10',
       CF_PREFERRED_DOMAINS: 'custom_a=cf.example.net,104.18.10.20',
       CT_PREFERRED_DOMAIN: '104.16.12.34',
     }
   );
-  assert.equal(targetMap.cf_fallback.value, 'origin-fb.sarvakosa.com');
+  assert.equal(targetMap.cf_fallback.value, 'fallback.sarva-edge.xyz');
   assert.equal(targetMap.cf_fallback.recordType, 'CNAME');
+  assert.equal(targetMap.cf_fallback.requireCloudflareRay, true);
+  assert.equal(targetMap.axisnow_1.value, '203.0.113.10');
+  assert.equal(targetMap.axisnow_1.recordType, 'A');
+  assert.equal(targetMap.axisnow_1.provider, 'axisnow-edge');
+  assert.equal(targetMap.axisnow_1.requireCloudflareRay, false);
   assert.equal(targetMap.custom_a.value, 'cf.example.net');
   assert.equal(targetMap.ct_pref.value, '104.16.12.34');
   assert.equal(targetMap.ct_pref.recordType, 'A');
+});
+
+test('resolveCandidateIpv4Pool honors direct IPv4 -> fallbackIps -> carrier healthyIps -> live resolve4 priority', async () => {
+  let dnsCalled = false;
+  const direct = await resolveCandidateIpv4Pool(
+    { originId: 'axisnow_1', value: '203.0.113.10' },
+    {
+      resolve4Impl: async () => {
+        dnsCalled = true;
+        return ['1.1.1.1'];
+      },
+    }
+  );
+  assert.deepEqual(direct, ['203.0.113.10']);
+  assert.equal(dnsCalled, false);
+
+  const fallbackPool = await resolveCandidateIpv4Pool(
+    { originId: 'cf_fallback', value: 'fallback.sarva-edge.xyz' },
+    {
+      fallbackIps: ['172.67.177.136'],
+      carrierDecision: {
+        metrics: {
+          cf_fallback: { healthyIps: ['104.21.1.2', '172.67.177.136'] },
+        },
+      },
+      resolve4Impl: async () => ['104.21.1.3', '104.21.1.2'],
+    }
+  );
+  assert.deepEqual(fallbackPool, ['172.67.177.136', '104.21.1.2', '104.21.1.3']);
+});
+
+test('planDnspodLineMutations enforces apexAOnly, preserves MX/TXT, and computes zero-downtime modify/create/delete sets', () => {
+  const existing = [
+    { RecordId: 1, Name: '@', Line: '默认', Type: 'MX', Value: 'mx.mail.example.', TTL: 600 },
+    { RecordId: 2, Name: '@', Line: '默认', Type: 'TXT', Value: 'google-site-verification=abc', TTL: 600 },
+    { RecordId: 3, Name: '@', Line: '移动', Type: 'A', Value: '203.0.113.10', TTL: 600 },
+    { RecordId: 4, Name: '@', Line: '移动', Type: 'A', Value: '203.0.113.99', TTL: 600 },
+    { RecordId: 5, Name: '@', Line: '移动', Type: 'A', Value: '203.0.113.88', TTL: 600 },
+  ];
+
+  // Refuse CNAME in apexAOnly mode
+  assert.throws(() =>
+    planDnspodLineMutations(existing, [{ recordType: 'CNAME', value: 'fallback.sarva-edge.xyz' }], {
+      subdomain: '@',
+      recordLine: '默认',
+      ttl: 600,
+      apexAOnly: true,
+    })
+  );
+
+  // Moving from 3 existing A records [10, 99, 88] -> desired [10, 20]: keep 10, modify 99->20, delete 88; never touch MX/TXT
+  const diff = planDnspodLineMutations(
+    existing,
+    [
+      { recordType: 'A', value: '203.0.113.10' },
+      { recordType: 'A', value: '203.0.113.20' },
+    ],
+    { subdomain: '@', recordLine: '移动', ttl: 600, apexAOnly: true }
+  );
+  assert.equal(diff.unchanged.length, 1);
+  assert.equal(diff.unchanged[0].existing.RecordId, 3);
+  assert.equal(diff.toModify.length, 1);
+  assert.equal(diff.toModify[0].existing.RecordId, 4);
+  assert.equal(diff.toModify[0].desired.value, '203.0.113.20');
+  assert.equal(diff.toCreate.length, 0);
+  assert.equal(diff.toDelete.length, 1);
+  assert.equal(diff.toDelete[0].existing.RecordId, 5);
+
+  // Expanding 默认 line from 0 A records -> 2 A records creates 2 A records while ignoring existing MX & TXT
+  const defaultDiff = planDnspodLineMutations(
+    existing,
+    [
+      { recordType: 'A', value: '172.67.177.136' },
+      { recordType: 'A', value: '104.21.1.2' },
+    ],
+    { subdomain: '@', recordLine: '默认', ttl: 600, apexAOnly: true }
+  );
+  assert.equal(defaultDiff.toModify.length, 0);
+  assert.equal(defaultDiff.toCreate.length, 2);
+  assert.equal(defaultDiff.toDelete.length, 0);
 });
 
 test('certMatchesHostname and verifyTlsCertForHostname enforce exact SAN and reject untrusted TLS', async () => {
