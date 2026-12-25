@@ -76,6 +76,7 @@ export function parseVerifyArgs(argv, env = process.env) {
     axisnowRaw: hybrid.axisnowEnv,
     axisnowCarrierOverrides: hybrid.axisnowCarrierOverrides,
     dnspodNs: env.DNSPOD_AUTHORITATIVE_NS || DEFAULT_DNSPOD_AUTHORITATIVE_NS,
+    expectWebAnalytics: Boolean(String(env.CF_WEB_ANALYTICS_TOKEN || '').trim()),
     checkChina: false,
     requirePreferredPass: false,
     jsonOut: '',
@@ -94,6 +95,7 @@ export function parseVerifyArgs(argv, env = process.env) {
     else if (a === '--preferred' && argv[i + 1]) args.preferredRaw = argv[++i];
     else if (a === '--axisnow' && argv[i + 1]) args.axisnowRaw = argv[++i];
     else if (a === '--dnspod-ns' && argv[i + 1]) args.dnspodNs = argv[++i].trim().toLowerCase();
+    else if (a === '--expect-web-analytics') args.expectWebAnalytics = true;
     else if (a === '--check-china') args.checkChina = true;
     else if (a === '--require-preferred') args.requirePreferredPass = true;
     else if (a === '--json' && argv[i + 1]) args.jsonOut = argv[++i];
@@ -243,13 +245,14 @@ export function httpsProbe(
         let body = '';
         res.setEncoding('utf8');
         res.on('data', (chunk) => {
-          if (body.length < 65536) body += chunk;
+          if (body.length < 131072) body += chunk;
         });
         res.on('end', () => {
           const title = body.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1]?.trim() || '';
           const canonical =
             body.match(/<link[^>]+rel=["']canonical["'][^>]+href=["']([^"']+)["']/i)?.[1] || null;
           const cfRay = res.headers['cf-ray'] || null;
+          const hasCfWebAnalytics = /cloudflareinsights\.com\/beacon\.min\.js/i.test(body);
           finish({
             ok: true,
             connectHost,
@@ -270,6 +273,7 @@ export function httpsProbe(
             age: res.headers.age || null,
             title,
             canonical,
+            hasCfWebAnalytics,
             bodySnippet: body.slice(0, 200),
           });
         });
@@ -304,7 +308,10 @@ export function flattenTxtRecords(records = []) {
   return (records || []).map((chunks) => (Array.isArray(chunks) ? chunks.join('') : String(chunks)));
 }
 
-export function evaluateChinaProbeSamples(samples = [], { allowNonCloudflareEdge = false } = {}) {
+export function evaluateChinaProbeSamples(
+  samples = [],
+  { allowNonCloudflareEdge = false, rejectCnRedirect = allowNonCloudflareEdge } = {}
+) {
   const cnSamples = samples.filter((s) => s.country === 'CN');
   const cnPassed = cnSamples.filter((s) => s.ok).length;
   const hasLegacyEo = samples.some((s) => s.isLegacyEo);
@@ -317,7 +324,7 @@ export function evaluateChinaProbeSamples(samples = [], { allowNonCloudflareEdge
     cnSamples.length >= 3 &&
     cnPassed / cnSamples.length >= 0.8 &&
     !hasLegacyEo &&
-    (!allowNonCloudflareEdge || !hasCnRedirect);
+    (!rejectCnRedirect || !hasCnRedirect);
 
   return {
     ok,
@@ -331,7 +338,10 @@ export function evaluateChinaProbeSamples(samples = [], { allowNonCloudflareEdge
   };
 }
 
-async function probeChinaPreferredLive(targetHost, { allowNonCloudflareEdge = false } = {}) {
+async function probeChinaPreferredLive(
+  targetHost,
+  { allowNonCloudflareEdge = false, rejectCnRedirect = allowNonCloudflareEdge } = {}
+) {
   const headers = {
     'Content-Type': 'application/json',
     'User-Agent': 'sarvakosa-preferred-domain-verifier/2.0',
@@ -399,7 +409,7 @@ async function probeChinaPreferredLive(targetHost, { allowNonCloudflareEdge = fa
       resolvedIp: r.resolvedAddress || null,
       cfRay,
       cfPop: pop,
-      edgeMode: h['x-sarva-edge-mode'] || (cfRay ? 'cloudflare' : 'axisnow-edge'),
+      edgeMode: h['x-sarva-edge-mode'] || (cfRay ? 'cloudflare' : 'external-edge'),
       isLegacyEo,
       totalMs: typeof r.timings?.total === 'number' ? Math.round(r.timings.total) : null,
       ok:
@@ -412,7 +422,7 @@ async function probeChinaPreferredLive(targetHost, { allowNonCloudflareEdge = fa
       error: r.status !== 'finished' ? String(r.rawOutput || r.status).slice(0, 120) : null,
     };
   });
-  return evaluateChinaProbeSamples(samples, { allowNonCloudflareEdge });
+  return evaluateChinaProbeSamples(samples, { allowNonCloudflareEdge, rejectCnRedirect });
 }
 
 export function summarizeVerificationChecks(checks, mode) {
@@ -563,6 +573,18 @@ async function verifyApexHybrid(args, addCheck) {
     fallbackHome
   );
 
+  if (args.expectWebAnalytics || fallbackHome.hasCfWebAnalytics) {
+    addCheck(
+      'cf-saas-web-analytics',
+      args.expectWebAnalytics ? 'blocker' : 'warning',
+      Boolean(fallbackHome.hasCfWebAnalytics),
+      fallbackHome.hasCfWebAnalytics
+        ? `Cloudflare Web Analytics beacon detected in https://${args.domain}/ HTML`
+        : `Cloudflare Web Analytics beacon missing from https://${args.domain}/ HTML (check CF_WEB_ANALYTICS_TOKEN and re-deploy Worker)`,
+      { hasCfWebAnalytics: Boolean(fallbackHome.hasCfWebAnalytics) }
+    );
+  }
+
   const workerHealth = await httpsProbe(args.fallbackTarget, args.domain, '/_cf-saas-health', {
     accept: 'application/json',
   });
@@ -639,7 +661,7 @@ async function verifyApexHybrid(args, addCheck) {
     directFallback
   );
 
-  // 4. Candidate pool: AxisNow Edge EIPs + Cloudflare preferred failover domains
+  // 4. Candidate pool: optional external Edge EIPs + Cloudflare preferred domains
   const pool = buildPreferredCandidatePool({
     preferredEnv: args.preferredRaw,
     fallbackTarget: args.fallbackTarget,
@@ -650,13 +672,14 @@ async function verifyApexHybrid(args, addCheck) {
   });
 
   const axisnowCandidates = pool.filter((c) => c.role === 'edge');
-  if (axisnowCandidates.length === 0) {
+  const hasExternalEdge = axisnowCandidates.length > 0;
+  if (!hasExternalEdge) {
     addCheck(
       'axisnow-edge-pool-availability',
       'warning',
-      false,
-      'No AxisNow Edge EIPs configured (AXISNOW_CN_IPS / --axisnow empty); mainland carriers will use Cloudflare preferred IPs only',
-      { configured: 0 }
+      true,
+      'Pure Option D mode (no external edge EIPs configured); mainland carriers use verified Cloudflare Preferred IPv4s',
+      { configured: 0, mode: 'pure-cloudflare-option-d' }
     );
   } else {
     const axisnowResults = await Promise.all(
@@ -698,8 +721,8 @@ async function verifyApexHybrid(args, addCheck) {
         'warning',
         ok,
         ok
-          ? `AxisNow Edge ${cand.target} verified for https://${args.domain}/ (HTTP 200, cache=${homeRes.cfCache || '-'}, ${homeRes.elapsedMs}ms, spot routes OK)`
-          : `AxisNow Edge ${cand.target} failed verification: ${!tlsRes.ok ? tlsRes.reason : failedSpot ? `${failedSpot.path} HTTP ${failedSpot.status}` : `HTTP ${homeRes?.status ?? 'ERR'} loc=${homeRes?.location} err=${homeRes?.error || 'mismatch'}`}`,
+          ? `Edge EIP ${cand.target} verified for https://${args.domain}/ (HTTP 200, cache=${homeRes.cfCache || '-'}, ${homeRes.elapsedMs}ms, spot routes OK)`
+          : `Edge EIP ${cand.target} failed verification: ${!tlsRes.ok ? tlsRes.reason : failedSpot ? `${failedSpot.path} HTTP ${failedSpot.status}` : `HTTP ${homeRes?.status ?? 'ERR'} loc=${homeRes?.location} err=${homeRes?.error || 'mismatch'}`}`,
         { target: cand.target, tlsRes, homeRes, spotChecks }
       );
     }
@@ -709,8 +732,8 @@ async function verifyApexHybrid(args, addCheck) {
       'blocker',
       healthyAxisnow.length > 0,
       healthyAxisnow.length > 0
-        ? `${healthyAxisnow.length}/${axisnowResults.length} AxisNow Edge EIPs passed strict TLS + HTML + asset proxy checks (${healthyAxisnow.map((r) => r.cand.target).join(', ')})`
-        : `0/${axisnowResults.length} configured AxisNow Edge EIPs passed verification`,
+        ? `${healthyAxisnow.length}/${axisnowResults.length} configured Edge EIPs passed strict TLS + HTML + asset proxy checks (${healthyAxisnow.map((r) => r.cand.target).join(', ')})`
+        : `0/${axisnowResults.length} configured Edge EIPs passed verification`,
       { healthyTargets: healthyAxisnow.map((r) => r.cand.target) }
     );
   }
@@ -751,7 +774,7 @@ async function verifyApexHybrid(args, addCheck) {
     args.requirePreferredPass ? 'blocker' : 'warning',
     healthyPreferred.length > 0,
     healthyPreferred.length > 0
-      ? `${healthyPreferred.length}/${preferredResults.length} Cloudflare failover preferred domains passed strict TLS + content checks (${healthyPreferred.map((r) => r.cand.target).join(', ')})`
+      ? `${healthyPreferred.length}/${preferredResults.length} Cloudflare preferred domains passed strict TLS + content checks (${healthyPreferred.map((r) => r.cand.target).join(', ')})`
       : `0/${preferredResults.length} Cloudflare preferred domains passed verification (fallback ${args.fallbackTarget} remains active)`,
     { healthyTargets: healthyPreferred.map((r) => r.cand.target) }
   );
@@ -767,6 +790,7 @@ async function verifyApexHybrid(args, addCheck) {
       liveHome.status === 200 &&
       /text\/html/i.test(liveHome.contentType) &&
       EXPECTED_SITE_TITLE_RE.test(liveHome.title) &&
+      (hasExternalEdge || Boolean(liveHome.cfRay)) &&
       !liveHome.location &&
       !liveHome.legacyEoCache;
     addCheck(
@@ -774,8 +798,8 @@ async function verifyApexHybrid(args, addCheck) {
       'blocker',
       liveHomeOk,
       liveHomeOk
-        ? `Live https://${args.domain}/ HTTP 200 HTML verified (edge=${liveHome.cfPop || liveHome.edgeMode || 'axisnow'}, ${liveHome.elapsedMs}ms)`
-        : `Live https://${args.domain}/ failed: status=${liveHome.status ?? 'ERR'} loc=${liveHome.location} err=${liveHome.error || 'mismatch'}`,
+        ? `Live https://${args.domain}/ HTTP 200 HTML verified (edge=${liveHome.cfPop || liveHome.edgeMode || 'edge'}, ${liveHome.elapsedMs}ms)`
+        : `Live https://${args.domain}/ failed: status=${liveHome.status ?? 'ERR'} cfRay=${liveHome.cfRay} loc=${liveHome.location} err=${liveHome.error || 'mismatch'}`,
       liveHome
     );
 
@@ -801,6 +825,7 @@ async function verifyApexHybrid(args, addCheck) {
           res.ok &&
           res.status === item.expectStatus &&
           (!item.expectCt || item.expectCt.test(res.contentType)) &&
+          (hasExternalEdge || Boolean(res.cfRay)) &&
           !res.location &&
           !res.legacyEoCache;
         return { item, res, ok };
@@ -812,21 +837,26 @@ async function verifyApexHybrid(args, addCheck) {
         'blocker',
         ok,
         ok
-          ? `Live ${item.path} HTTP ${res.status} (cache=${res.cfCache || '-'}, ${res.elapsedMs}ms)`
-          : `Live ${item.path} failed: status=${res.status ?? 'ERR'} loc=${res.location} err=${res.error || ''}`,
+          ? `Live ${item.path} HTTP ${res.status} (cache=${res.cfCache || '-'}, POP=${res.cfPop || 'edge'}, ${res.elapsedMs}ms)`
+          : `Live ${item.path} failed: status=${res.status ?? 'ERR'} cfRay=${res.cfRay} loc=${res.location} err=${res.error || ''}`,
         res
       );
     }
 
     if (args.checkChina) {
       try {
-        const cnProbe = await probeChinaPreferredLive(args.domain, { allowNonCloudflareEdge: true });
+        const cnProbe = await probeChinaPreferredLive(args.domain, {
+          allowNonCloudflareEdge: hasExternalEdge,
+          rejectCnRedirect: true,
+        });
         addCheck(
           'china-apex-live-probe',
           'blocker',
           cnProbe.ok,
           cnProbe.ok
-            ? `Mainland China 3-carrier probes hit https://${args.domain}/ directly (${cnProbe.cnPassed}/${cnProbe.cnCount} HTTP 200 HTML; AxisNow=${cnProbe.edgeCount}, CF=${cnProbe.cfCount}, zero cn redirect)`
+            ? hasExternalEdge
+              ? `Mainland China 3-carrier probes hit https://${args.domain}/ directly (${cnProbe.cnPassed}/${cnProbe.cnCount} HTTP 200 HTML; Edge=${cnProbe.edgeCount}, CF=${cnProbe.cfCount}, zero cn redirect)`
+              : `Mainland China 3-carrier probes hit https://${args.domain}/ via Cloudflare SaaS (${cnProbe.cnPassed}/${cnProbe.cnCount} HTTP 200 HTML with cf-ray, zero cn redirect)`
             : `Mainland China probe failed (${cnProbe.cnPassed}/${cnProbe.cnCount} passed, cnRedirect=${cnProbe.hasCnRedirect}, legacyEo=${cnProbe.hasLegacyEo})`,
           cnProbe
         );

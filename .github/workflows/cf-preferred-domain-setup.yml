@@ -1,4 +1,4 @@
-name: Cloudflare SaaS & Hybrid Routing Setup / Verification
+name: Cloudflare SaaS & Pure Option D Setup / Verification
 on:
   workflow_dispatch:
     inputs:
@@ -13,7 +13,7 @@ on:
           - provision-saas-dry-run
           - provision-saas-apply
       architecture:
-        description: Target routing architecture (apex-hybrid = Parent-Zone CF SaaS + AxisNow Edge on sarvakosa.com)
+        description: Target routing architecture (apex-hybrid = Pure Option D Parent-Zone CF SaaS on sarvakosa.com)
         required: true
         default: apex-hybrid
         type: choice
@@ -35,18 +35,28 @@ on:
         required: false
         default: false
         type: boolean
+      exclude_parent_site:
+        description: Keep parent domain's own website bypassing the SaaS Worker (enable if reusing an active Cloudflare domain)
+        required: false
+        default: false
+        type: boolean
+      web_analytics_token:
+        description: Optional Cloudflare Web Analytics token override (defaults to vars.CF_WEB_ANALYTICS_TOKEN)
+        required: false
+        default: ''
+        type: string
       sync_dcv_dnspod:
         description: Automatically sync SaaS ownership TXT & Delegated DCV CNAME to domestic DNSPod (used with provision-saas-apply)
         required: false
         default: true
         type: boolean
-      axisnow_ips:
-        description: Optional comma-separated AxisNow Edge EIPs override (defaults to vars.AXISNOW_CN_IPS)
+      preferred_domains:
+        description: Optional comma-separated Cloudflare preferred domains override (defaults to vars.CF_PREFERRED_DOMAINS)
         required: false
         default: ''
         type: string
-      preferred_domains:
-        description: Optional comma-separated Cloudflare preferred domains override (defaults to vars.CF_PREFERRED_DOMAINS)
+      axisnow_ips:
+        description: Optional external edge EIPs (leave empty for Pure Option D / Cloudflare-only)
         required: false
         default: ''
         type: string
@@ -116,6 +126,8 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ZONE_ID: ${{ steps.cfg.outputs.arch == 'cn-subdomain' && secrets.CLOUDFLARE_ZONE_ID || '' }}
           CLOUDFLARE_SAAS_ZONE_ID: ${{ steps.cfg.outputs.arch == 'apex-hybrid' && (secrets.CLOUDFLARE_SAAS_ZONE_ID || vars.CF_SAAS_ZONE_ID) || '' }}
+          CF_WEB_ANALYTICS_TOKEN: ${{ inputs.web_analytics_token || vars.CF_WEB_ANALYTICS_TOKEN }}
+          EXCLUDE_PARENT_SITE: ${{ inputs.exclude_parent_site }}
           ARCH: ${{ steps.cfg.outputs.arch }}
           SAAS_ZONE: ${{ steps.cfg.outputs.saas_zone }}
           FALLBACK_TARGET: ${{ steps.cfg.outputs.fallback_target }}
@@ -142,6 +154,9 @@ jobs:
           if [ "${DEPLOY_WORKER}" = "true" ]; then
             ARGS+=(--deploy-worker)
           fi
+          if [ "${EXCLUDE_PARENT_SITE}" = "true" ]; then
+            ARGS+=(--exclude-parent-site)
+          fi
           bash scripts/cf-setup-saas-preferred.sh "${ARGS[@]}" | tee outputs/saas-setup.txt
 
       - name: Sync Cloudflare SaaS ownership TXT & Delegated DCV CNAME to domestic DNSPod
@@ -155,7 +170,7 @@ jobs:
           set -euo pipefail
           node scripts/sync-saas-dcv-dnspod.mjs --input outputs/saas-setup.json --domain "${DNS_DOMAIN}" --apply | tee outputs/dcv-sync.txt
 
-      - name: Verify Cloudflare SaaS, AxisNow Edge & Preferred Domains
+      - name: Verify Cloudflare SaaS, Preferred Domains & Web Analytics
         if: inputs.action == 'verify-preflight' || inputs.action == 'verify-post-cutover'
         env:
           GLOBALPING_API_TOKEN: ${{ secrets.GLOBALPING_API_TOKEN }}
@@ -163,6 +178,7 @@ jobs:
           CF_SAAS_ZONE_NAME: ${{ steps.cfg.outputs.saas_zone }}
           CF_CN_HOST: cn.sarvakosa.com
           CF_FALLBACK_TARGET: ${{ steps.cfg.outputs.fallback_target }}
+          CF_WEB_ANALYTICS_TOKEN: ${{ inputs.web_analytics_token || vars.CF_WEB_ANALYTICS_TOKEN }}
           AXISNOW_CN_IPS: ${{ inputs.axisnow_ips || vars.AXISNOW_CN_IPS }}
           AXISNOW_CT_IP: ${{ vars.AXISNOW_CT_IP }}
           AXISNOW_CU_IP: ${{ vars.AXISNOW_CU_IP }}
@@ -196,7 +212,7 @@ jobs:
       - name: Publish summary
         if: always()
         run: |
-          echo "## Cloudflare SaaS & Hybrid Setup (${{ inputs.action }}, arch=\`${{ inputs.architecture }}\`)" >> "$GITHUB_STEP_SUMMARY"
+          echo "## Cloudflare SaaS Setup (${{ inputs.action }}, arch=\`${{ inputs.architecture }}\`)" >> "$GITHUB_STEP_SUMMARY"
           echo '```' >> "$GITHUB_STEP_SUMMARY"
           if [ -f outputs/saas-setup.txt ]; then cat outputs/saas-setup.txt >> "$GITHUB_STEP_SUMMARY"; fi
           if [ -f outputs/dcv-sync.txt ]; then cat outputs/dcv-sync.txt >> "$GITHUB_STEP_SUMMARY"; fi

@@ -20,9 +20,12 @@ import {
 } from '../scripts/verify-cf-preferred-domains.mjs';
 import {
   buildCanonicalRedirectUrl,
+  buildWebAnalyticsSnippet,
   handleRequest,
+  injectWebAnalyticsBeacon,
   isDcvPath,
   rewriteRedirectLocation,
+  sanitizeWebAnalyticsToken,
   shouldEdgeCachePath,
 } from '../workers/cn-saas-proxy/src/index.js';
 
@@ -377,4 +380,83 @@ test('sync-saas-dcv-dnspod builds ownership TXT and Delegated DCV CNAME for both
       ['_acme-challenge.www', 'CNAME', 'www.sarvakosa.com.u999.dcv.cloudflare.com'],
     ]
   );
+});
+
+test('Cloudflare Web Analytics injection sanitizes tokens, deduplicates HTML, skips non-HTML, and integrates with Pure Option D verifier', async () => {
+  const validToken = 'a1b2c3d4e5f60718293a4b5c6d7e8f90';
+  assert.equal(sanitizeWebAnalyticsToken(`  ${validToken}  `), validToken);
+  assert.equal(sanitizeWebAnalyticsToken('short'), '');
+  assert.equal(sanitizeWebAnalyticsToken('"><script>alert(1)</script>'), '');
+
+  const snippet = buildWebAnalyticsSnippet(validToken);
+  assert.match(snippet, /https:\/\/static\.cloudflareinsights\.com\/beacon\.min\.js/);
+  assert.match(snippet, /type="module"/);
+  assert.ok(snippet.includes(validToken));
+
+  // Health endpoint exposes boolean only, never leaks token value
+  const healthWithAnalytics = await handleRequest(
+    new Request('https://sarvakosa.com/_cf-saas-health'),
+    { CF_WEB_ANALYTICS_TOKEN: validToken }
+  );
+  const healthText = await healthWithAnalytics.text();
+  assert.equal(healthText.includes(validToken), false);
+  assert.equal(JSON.parse(healthText).webAnalyticsEnabled, true);
+
+  // Proxied GET 200 HTML injects beacon once before </body> and strips stale content-length
+  const injectedRes = await handleRequest(
+    new Request('https://sarvakosa.com/dharani'),
+    { CF_WEB_ANALYTICS_TOKEN: validToken },
+    async () =>
+      new Response('<html><body><h1>梵音宝典</h1></body></html>', {
+        status: 200,
+        headers: { 'content-type': 'text/html; charset=utf-8', 'content-length': '44' },
+      })
+  );
+  assert.equal(injectedRes.headers.get('content-length'), null);
+  const injectedHtml = await injectedRes.text();
+  assert.equal((injectedHtml.match(/cloudflareinsights\.com\/beacon\.min\.js/g) || []).length, 1);
+  assert.ok(injectedHtml.endsWith(`${snippet}</body></html>`));
+
+  // Deduplication: if Vite already embedded the beacon, Worker must not inject a second copy
+  const alreadyEmbeddedRes = await injectWebAnalyticsBeacon(
+    new Response(`<html><body><main>ok</main>${snippet}</body></html>`, {
+      status: 200,
+      headers: { 'content-type': 'text/html; charset=utf-8' },
+    }),
+    validToken
+  );
+  const dedupHtml = await alreadyEmbeddedRes.text();
+  assert.equal((dedupHtml.match(/cloudflareinsights\.com\/beacon\.min\.js/g) || []).length, 1);
+
+  // Non-HTML responses are untouched
+  const jsonRes = await handleRequest(
+    new Request('https://sarvakosa.com/api/geo/stats'),
+    { CF_WEB_ANALYTICS_TOKEN: validToken },
+    async () =>
+      new Response('{"ok":true}', {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })
+  );
+  assert.equal(await jsonRes.text(), '{"ok":true}');
+
+  // Pure Option D verifier detects CF_WEB_ANALYTICS_TOKEN and enforces zero cn redirects even when cf-ray is required
+  const parsedWithToken = parseVerifyArgs(
+    ['--architecture', 'apex-hybrid', '--saas-zone', '2026088.xyz'],
+    { CF_WEB_ANALYTICS_TOKEN: validToken }
+  );
+  assert.equal(parsedWithToken.expectWebAnalytics, true);
+  assert.equal(parsedWithToken.fallbackTarget, 'fallback.2026088.xyz');
+
+  const pureOptionDCnRedirectFail = evaluateChinaProbeSamples(
+    [
+      { country: 'CN', ok: true, cfRay: '111-HKG', isLegacyEo: false, location: null },
+      { country: 'CN', ok: true, cfRay: '222-SIN', isLegacyEo: false, location: null },
+      { country: 'CN', ok: true, cfRay: '333-NRT', isLegacyEo: false, location: null },
+      { country: 'CN', ok: false, cfRay: '444-HKG', isLegacyEo: false, location: 'https://cn.sarvakosa.com/' },
+    ],
+    { allowNonCloudflareEdge: false, rejectCnRedirect: true }
+  );
+  assert.equal(pureOptionDCnRedirectFail.ok, false);
+  assert.equal(pureOptionDCnRedirectFail.hasCnRedirect, true);
 });

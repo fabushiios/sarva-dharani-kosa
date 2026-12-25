@@ -44,6 +44,8 @@ EXPLICIT_ZONE_ID=0
 FALLBACK_HOST="${CF_FALLBACK_TARGET:-}"
 CN_HOST="${CF_CN_HOST:-cn.sarvakosa.com}"
 CUSTOM_HOSTNAMES_RAW="${CF_CUSTOM_HOSTNAMES:-}"
+WEB_ANALYTICS_TOKEN="${CF_WEB_ANALYTICS_TOKEN:-}"
+EXCLUDE_PARENT_SITE="${CF_EXCLUDE_PARENT_SITE:-0}"
 DRY_RUN=1
 DEPLOY_WORKER=0
 JSON_OUT=""
@@ -87,12 +89,20 @@ while [ "$#" -gt 0 ]; do
       CUSTOM_HOSTNAMES_RAW="$2"
       shift 2
       ;;
+    --web-analytics-token)
+      WEB_ANALYTICS_TOKEN="$2"
+      shift 2
+      ;;
+    --exclude-parent-site)
+      EXCLUDE_PARENT_SITE=1
+      shift
+      ;;
     --json-out)
       JSON_OUT="$2"
       shift 2
       ;;
     *)
-      echo "❌ 未知参数: $1（支持: --dry-run | --apply | --deploy-worker | --architecture | --zone-name | --zone-id | --fallback-host | --cn-host | --custom-hostnames | --json-out）" >&2
+      echo "❌ 未知参数: $1（支持: --dry-run | --apply | --deploy-worker | --architecture | --zone-name | --zone-id | --fallback-host | --cn-host | --custom-hostnames | --web-analytics-token | --exclude-parent-site | --json-out）" >&2
       exit 2
       ;;
   esac
@@ -229,54 +239,80 @@ else
 fi
 
 echo "=== [4/6] 部署/检查 Cloudflare SaaS 代理 Worker (workers/cn-saas-proxy) ==="
+upsert_worker_route() {
+  local pattern="$1"
+  local script_name="$2"
+  local routes_resp="$3"
+  local existing_id existing_script payload resp
+  existing_id="$(echo "${routes_resp}" | jq -r --arg pat "${pattern}" '.result[]? | select(.pattern == $pat) | .id' | head -n 1)"
+  existing_script="$(echo "${routes_resp}" | jq -r --arg pat "${pattern}" '.result[]? | select(.pattern == $pat) | (.script // "")' | head -n 1)"
+  if [ -n "${script_name}" ]; then
+    payload="$(jq -n --arg pat "${pattern}" --arg script "${script_name}" '{pattern: $pat, script: $script}')"
+  else
+    payload="$(jq -n --arg pat "${pattern}" '{pattern: $pat}')"
+  fi
+  if [ -n "${existing_id}" ]; then
+    if [ "${existing_script}" = "${script_name}" ]; then
+      echo "✅ 父 Zone Worker 路由 ${pattern} 已绑定 -> ${script_name:-None(放行原站)}"
+      return 0
+    fi
+    resp="$(cf_api PUT "/zones/${ZONE_ID}/workers/routes/${existing_id}" "${payload}")"
+    if [ "$(echo "${resp}" | jq -r '.success // false')" != "true" ]; then
+      echo "❌ 更新父 Zone Worker 路由 ${pattern} 失败：" >&2
+      echo "${resp}" | jq '{success, errors, messages}' >&2
+      exit 1
+    fi
+    echo "✅ 已更新父 Zone Worker 路由 ${pattern} -> ${script_name:-None(放行原站)}"
+  else
+    resp="$(cf_api POST "/zones/${ZONE_ID}/workers/routes" "${payload}")"
+    if [ "$(echo "${resp}" | jq -r '.success // false')" != "true" ]; then
+      echo "❌ 创建父 Zone Worker 路由 ${pattern} 失败（请确认 Token 具备 'Zone:Workers Routes:Edit' 权限）：" >&2
+      echo "${resp}" | jq '{success, errors, messages}' >&2
+      exit 1
+    fi
+    echo "✅ 已创建父 Zone Worker 路由 ${pattern} -> ${script_name:-None(放行原站)}"
+  fi
+}
+
 if [ "${DEPLOY_WORKER}" = "1" ]; then
+  WRANGLER_EXTRA_VARS=()
+  if [ -n "${WEB_ANALYTICS_TOKEN}" ]; then
+    WRANGLER_EXTRA_VARS+=(--var "CF_WEB_ANALYTICS_TOKEN:${WEB_ANALYTICS_TOKEN}")
+  fi
+
   if [ "${ARCHITECTURE}" = "apex-hybrid" ]; then
     WORKER_SCRIPT_NAME="sarvakosa-apex-saas-proxy"
     WRANGLER_CFG="workers/cn-saas-proxy/wrangler.parent-zone.toml"
     if [ "${DRY_RUN}" = "1" ]; then
-      echo "[dry-run] 将部署 ${WORKER_SCRIPT_NAME} (${WRANGLER_CFG}, FALLBACK_HOST=${FALLBACK_HOST}) 并在父 Zone ${ZONE_NAME} 绑定路由 */*"
+      echo "[dry-run] 将部署 ${WORKER_SCRIPT_NAME} (${WRANGLER_CFG}, FALLBACK_HOST=${FALLBACK_HOST}, webAnalytics=$([ -n "${WEB_ANALYTICS_TOKEN}" ] && echo on || echo off), excludeParentSite=${EXCLUDE_PARENT_SITE}) 并在父 Zone ${ZONE_NAME} 绑定路由"
     else
       CLOUDFLARE_API_TOKEN="${CLOUDFLARE_WORKERS_API_TOKEN:-${CLOUDFLARE_ZONE_API_TOKEN:-${CLOUDFLARE_API_TOKEN:-}}}" \
         npx --yes wrangler deploy --config "${WRANGLER_CFG}" \
         --var "FALLBACK_HOST:${FALLBACK_HOST}" \
         --var "CANONICAL_HOST:sarvakosa.com" \
         --var "REDIRECT_WWW_TO_CANONICAL:true" \
-        --var "REDIRECT_CN_TO_CANONICAL:${RETIRE_CN_REDIRECT:-true}"
-      echo "✅ 已部署父 Zone 代理 Worker: ${WORKER_SCRIPT_NAME}"
+        --var "REDIRECT_CN_TO_CANONICAL:${RETIRE_CN_REDIRECT:-true}" \
+        ${WRANGLER_EXTRA_VARS[@]+"${WRANGLER_EXTRA_VARS[@]}"}
+      echo "✅ 已部署父 Zone 代理 Worker: ${WORKER_SCRIPT_NAME} (Web Analytics=$([ -n "${WEB_ANALYTICS_TOKEN}" ] && echo enabled || echo disabled))"
 
       # Idempotently bind */* route on the Parent Zone so all Custom Hostnames (sarvakosa.com, www.sarvakosa.com) hit this Worker.
       ROUTES_RESP="$(cf_api GET "/zones/${ZONE_ID}/workers/routes")"
-      EXISTING_ROUTE_ID="$(echo "${ROUTES_RESP}" | jq -r '.result[]? | select(.pattern == "*/*") | .id' | head -n 1)"
-      EXISTING_ROUTE_SCRIPT="$(echo "${ROUTES_RESP}" | jq -r '.result[]? | select(.pattern == "*/*") | .script' | head -n 1)"
-      ROUTE_PAYLOAD="$(jq -n --arg script "${WORKER_SCRIPT_NAME}" '{pattern: "*/*", script: $script}')"
-      if [ -n "${EXISTING_ROUTE_ID}" ]; then
-        if [ "${EXISTING_ROUTE_SCRIPT}" = "${WORKER_SCRIPT_NAME}" ]; then
-          echo "✅ 父 Zone Worker 路由 */* 已绑定 -> ${WORKER_SCRIPT_NAME}"
-        else
-          PUT_ROUTE_RESP="$(cf_api PUT "/zones/${ZONE_ID}/workers/routes/${EXISTING_ROUTE_ID}" "${ROUTE_PAYLOAD}")"
-          if [ "$(echo "${PUT_ROUTE_RESP}" | jq -r '.success // false')" != "true" ]; then
-            echo "❌ 更新父 Zone Worker 路由 */* 失败：" >&2
-            echo "${PUT_ROUTE_RESP}" | jq '{success, errors, messages}' >&2
-            exit 1
-          fi
-          echo "✅ 已更新父 Zone Worker 路由 */* -> ${WORKER_SCRIPT_NAME}"
-        fi
-      else
-        POST_ROUTE_RESP="$(cf_api POST "/zones/${ZONE_ID}/workers/routes" "${ROUTE_PAYLOAD}")"
-        if [ "$(echo "${POST_ROUTE_RESP}" | jq -r '.success // false')" != "true" ]; then
-          echo "❌ 创建父 Zone Worker 路由 */* 失败（请确认 Token 具备 'Zone:Workers Routes:Edit' 权限）：" >&2
-          echo "${POST_ROUTE_RESP}" | jq '{success, errors, messages}' >&2
-          exit 1
-        fi
-        echo "✅ 已创建父 Zone Worker 路由 */* -> ${WORKER_SCRIPT_NAME}"
+      upsert_worker_route "*/*" "${WORKER_SCRIPT_NAME}" "${ROUTES_RESP}"
+      if [ "${EXCLUDE_PARENT_SITE}" = "1" ] || [ "${EXCLUDE_PARENT_SITE}" = "true" ]; then
+        # Per Cloudflare SaaS docs: exclude the parent domain's own site while explicitly keeping fallback host routed to the SaaS Worker.
+        ROUTES_RESP="$(cf_api GET "/zones/${ZONE_ID}/workers/routes")"
+        upsert_worker_route "${ZONE_NAME}/*" "" "${ROUTES_RESP}"
+        upsert_worker_route "*.${ZONE_NAME}/*" "" "${ROUTES_RESP}"
+        upsert_worker_route "${FALLBACK_HOST}/*" "${WORKER_SCRIPT_NAME}" "${ROUTES_RESP}"
       fi
     fi
   else
     if [ "${DRY_RUN}" = "1" ]; then
-      echo "[dry-run] 将执行: npx --yes wrangler deploy --config workers/cn-saas-proxy/wrangler.toml"
+      echo "[dry-run] 将执行: npx --yes wrangler deploy --config workers/cn-saas-proxy/wrangler.toml (webAnalytics=$([ -n "${WEB_ANALYTICS_TOKEN}" ] && echo on || echo off))"
     else
       CLOUDFLARE_API_TOKEN="${CLOUDFLARE_WORKERS_API_TOKEN:-${CLOUDFLARE_ZONE_API_TOKEN:-${CLOUDFLARE_API_TOKEN:-}}}" \
-        npx --yes wrangler deploy --config workers/cn-saas-proxy/wrangler.toml
+        npx --yes wrangler deploy --config workers/cn-saas-proxy/wrangler.toml \
+        ${WRANGLER_EXTRA_VARS[@]+"${WRANGLER_EXTRA_VARS[@]}"}
       echo "✅ 已部署 Worker: sarvakosa-cn-saas-proxy"
     fi
   fi

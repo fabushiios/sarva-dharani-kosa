@@ -18,11 +18,77 @@ export const DEFAULT_CONFIG = Object.freeze({
   fallbackHost: 'fallback.sarvakosa.com',
   redirectWwwToCanonical: true,
   redirectCnToCanonical: false,
+  webAnalyticsToken: '',
 });
 
 const NO_CACHE_PREFIXES = ['/api/', '/qa-api/', '/_cf-saas-health'];
 
 const DCV_PREFIXES = ['/.well-known/acme-challenge/', '/.well-known/pki-validation/'];
+const CF_WEB_ANALYTICS_BEACON_URL = 'https://static.cloudflareinsights.com/beacon.min.js';
+const VALID_ANALYTICS_TOKEN_RE = /^[a-zA-Z0-9_-]{16,64}$/;
+
+export function sanitizeWebAnalyticsToken(raw) {
+  const clean = String(raw || '').trim();
+  return VALID_ANALYTICS_TOKEN_RE.test(clean) ? clean : '';
+}
+
+export function buildWebAnalyticsSnippet(token) {
+  const safeToken = sanitizeWebAnalyticsToken(token);
+  if (!safeToken) return '';
+  return `<script defer type="module" src="${CF_WEB_ANALYTICS_BEACON_URL}" data-cf-beacon='${JSON.stringify({ token: safeToken })}'></script>`;
+}
+
+export async function injectWebAnalyticsBeacon(response, token) {
+  const snippet = buildWebAnalyticsSnippet(token);
+  if (!snippet || !response || response.status !== 200) return response;
+  const contentType = String(response.headers.get('content-type') || '');
+  if (!/text\/html/i.test(contentType)) return response;
+
+  const headers = new Headers(response.headers);
+  headers.delete('content-length');
+
+  if (typeof globalThis.HTMLRewriter === 'function') {
+    let alreadyPresent = false;
+    const baseResponse = new Response(response.body, {
+      status: response.status,
+      statusText: response.statusText,
+      headers,
+    });
+    return new globalThis.HTMLRewriter()
+      .on('script[src*="cloudflareinsights.com/beacon.min.js"]', {
+        element() {
+          alreadyPresent = true;
+        },
+      })
+      .on('body', {
+        element(el) {
+          el.onEndTag((endTag) => {
+            if (!alreadyPresent) {
+              endTag.before(snippet, { html: true });
+            }
+          });
+        },
+      })
+      .transform(baseResponse);
+  }
+
+  const html = await response.text();
+  if (/cloudflareinsights\.com\/beacon\.min\.js/i.test(html)) {
+    return new Response(html, {
+      status: response.status,
+      statusText: response.statusText,
+      headers,
+    });
+  }
+  const injected = /<\/body>/i.test(html)
+    ? html.replace(/<\/body>/i, `${snippet}</body>`)
+    : `${html}${snippet}`;
+  return new Response(injected, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
 
 function parseBoolEnv(raw, fallback) {
   if (raw === undefined || raw === null || raw === '') return fallback;
@@ -47,6 +113,7 @@ export function resolveWorkerConfig(env = {}) {
     fallbackHost: cleanHost(env.FALLBACK_HOST, DEFAULT_CONFIG.fallbackHost),
     redirectWwwToCanonical: parseBoolEnv(env.REDIRECT_WWW_TO_CANONICAL, DEFAULT_CONFIG.redirectWwwToCanonical),
     redirectCnToCanonical: parseBoolEnv(env.REDIRECT_CN_TO_CANONICAL, DEFAULT_CONFIG.redirectCnToCanonical),
+    webAnalyticsToken: sanitizeWebAnalyticsToken(env.CF_WEB_ANALYTICS_TOKEN),
   };
 }
 
@@ -128,6 +195,7 @@ export async function handleRequest(request, env = {}, fetchImpl = fetch) {
         fallbackHost: config.fallbackHost,
         colo: request.cf?.colo || null,
         origin: config.pagesOrigin,
+        webAnalyticsEnabled: Boolean(config.webAnalyticsToken),
       }),
       {
         status: 200,
@@ -234,11 +302,17 @@ export async function handleRequest(request, env = {}, fetchImpl = fetch) {
 
   responseHeaders.set('x-sarva-edge-mode', 'cf-saas-preferred');
 
-  return new Response(method === 'HEAD' ? null : upstreamResponse.body, {
+  let finalResponse = new Response(method === 'HEAD' ? null : upstreamResponse.body, {
     status: upstreamResponse.status,
     statusText: upstreamResponse.statusText,
     headers: responseHeaders,
   });
+
+  if (method === 'GET' && upstreamResponse.status === 200 && config.webAnalyticsToken) {
+    finalResponse = await injectWebAnalyticsBeacon(finalResponse, config.webAnalyticsToken);
+  }
+
+  return finalResponse;
 }
 
 export default {

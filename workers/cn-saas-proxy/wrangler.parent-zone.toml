@@ -3,10 +3,11 @@ main = "src/index.js"
 compatibility_date = "2025-12-01"
 workers_dev = false
 
-# Parent-Zone deployment template for `apex-hybrid` mode.
-# Routes (`*/*` on the dedicated Parent Zone) and `FALLBACK_HOST` are bound
-# automatically by `scripts/cf-setup-saas-preferred.sh --architecture apex-hybrid --apply --deploy-worker`
-# via the Cloudflare Workers Routes API so no parent-zone domain needs to be hardcoded here.
+# Parent-Zone deployment template for `apex-hybrid` (Pure Option D / optional edge failover).
+# Routes (`*/*` on the dedicated Parent Zone), `FALLBACK_HOST`, and optional
+# `CF_WEB_ANALYTICS_TOKEN` are bound automatically by
+# `scripts/cf-setup-saas-preferred.sh --architecture apex-hybrid --apply --deploy-worker`
+# so no parent-zone domain or analytics token needs to be hardcoded in git.
 
 [vars]
 PAGES_ORIGIN = "sarva-dharani-kosa.pages.dev"

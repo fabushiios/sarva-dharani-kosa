@@ -1,4 +1,4 @@
-name: Three-carrier edge observations (Hybrid AxisNow Edge vs Cloudflare)
+name: Three-carrier edge observations (Cloudflare SaaS Preferred vs Default)
 on:
   schedule:
     - cron: '45 */6 * * *'
@@ -69,7 +69,7 @@ jobs:
         run: |
           echo "## Observations only: no DNS changes (mode=\`${ROUTING_MODE}\`)" >> "$GITHUB_STEP_SUMMARY"
           if [ "${ROUTING_MODE}" = "apex-hybrid" ]; then
-            echo 'Compares live unified `sarvakosa.com`, Parent-Zone Cloudflare SaaS fallback (`cf_fallback`), and configured AxisNow Edge EIPs.' >> "$GITHUB_STEP_SUMMARY"
+            echo 'Compares live unified `sarvakosa.com` (Pure Option D Cloudflare Preferred IPv4s) against Parent-Zone Cloudflare SaaS fallback (`cf_fallback`) and any optional edge EIPs.' >> "$GITHUB_STEP_SUMMARY"
           else
             echo 'Compares `cn.sarvakosa.com` (live Cloudflare SaaS + three-carrier preferred domains), `fallback.sarvakosa.com` (Cloudflare SaaS official baseline for `cn.sarvakosa.com`), and `sarvakosa.com` (root Cloudflare Pages).' >> "$GITHUB_STEP_SUMMARY"
           fi

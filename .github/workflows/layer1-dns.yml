@@ -1,4 +1,4 @@
-name: Layer 1 carrier DNS scheduling (Hybrid AxisNow Edge + Cloudflare SaaS)
+name: Layer 1 carrier DNS scheduling (Cloudflare SaaS Preferred IPv4s)
 on:
   schedule:
     - cron: '15 */3 * * *'
@@ -90,7 +90,7 @@ jobs:
           RETIRE_CN_REDIRECT: ${{ vars.RETIRE_CN_REDIRECT }}
         run: node scripts/check-edge-entries.mjs > outputs/entries.json
 
-      - name: Probe AxisNow Edge and Cloudflare preferred pool across China three carriers
+      - name: Probe Cloudflare preferred pool (and optional edge EIPs) across China three carriers
         env:
           ROUTING_MODE: ${{ steps.mode.outputs.routing_mode }}
           CF_SAAS_ZONE_NAME: ${{ vars.CF_SAAS_ZONE_NAME }}
@@ -161,7 +161,7 @@ jobs:
         run: |
           echo "## ${DNS_DOMAIN} Carrier Scheduling (mode=\`${ROUTING_MODE}\`)" >> "$GITHUB_STEP_SUMMARY"
           if [ "${ROUTING_MODE}" = "apex-hybrid" ]; then
-            echo "Unified apex \`sarvakosa.com\` hybrid scheduling (DNSPod \`@\` A-records only, MX/TXT preserved): Mainland China CT/CU/CMCC prioritize healthy AxisNow Edge EIPs with automatic failover to verified Cloudflare Preferred IPv4s; Overseas (\`默认\`) stays pinned to Parent-Zone Cloudflare SaaS (\`${FALLBACK_TARGET}\`)." >> "$GITHUB_STEP_SUMMARY"
+            echo "Unified apex \`sarvakosa.com\` Pure Option D scheduling (DNSPod \`@\` A-records only, MX/TXT preserved): Mainland China CT/CU/CMCC select fastest verified Cloudflare Preferred IPv4s (or optional configured edge EIPs); Overseas (\`默认\`) stays pinned to Parent-Zone Cloudflare SaaS (\`${FALLBACK_TARGET}\`)." >> "$GITHUB_STEP_SUMMARY"
           else
             echo "Legacy \`cn.sarvakosa.com\` Cloudflare Preferred-Domain scheduling: \`默认\` stays pinned to \`${FALLBACK_TARGET}\`; mainland lines pick fastest verified Cloudflare preferred CNAME." >> "$GITHUB_STEP_SUMMARY"
           fi

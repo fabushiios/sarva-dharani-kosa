@@ -2,9 +2,9 @@
 
 > **Architecture switch (`ROUTING_MODE`)**:
 > - Default (`ROUTING_MODE` unset or `cn-subdomain`): manages the current live `cn.sarvakosa.com` child zone on domestic DNSPod with Cloudflare SaaS preferred domains.
-> - Unified apex (`ROUTING_MODE=apex-hybrid`): manages the root `sarvakosa.com` zone on domestic DNSPod (`@` **`A` records only**, preserving `MX`/`TXT`), routing Mainland China (`电信` / `联通` / `移动`) primarily to **AxisNow Edge EIPs** with automatic failover to verified **Cloudflare Preferred IPv4s** (via a dedicated Cloudflare Parent Zone SaaS + proxy Worker), while keeping Overseas (`默认`) pinned to Parent-Zone Cloudflare SaaS.
+> - Unified apex (`ROUTING_MODE=apex-hybrid`, **Pure Option D**): manages the root `sarvakosa.com` zone on domestic DNSPod (`@` **`A` records only**, preserving `MX`/`TXT`), routing Mainland China (`电信` / `联通` / `移动`) to verified carrier-optimal **Cloudflare Preferred IPv4s** (via a dedicated Cloudflare Parent Zone SaaS + proxy Worker with **Cloudflare Web Analytics** injection), while keeping Overseas (`默认`) pinned to Parent-Zone Cloudflare SaaS. Optionally supports plugging in external edge EIPs (`AXISNOW_CN_IPS`) later with zero code changes.
 >
-> For complete zero-downtime cutover steps, Parent-Zone setup, AxisNow Edge configuration, and emergency rollback, see [scripts/APEX-HYBRID-GUIDE.md](APEX-HYBRID-GUIDE.md).
+> For complete zero-downtime cutover steps, Parent-Zone setup, Cloudflare Web Analytics setup, and emergency rollback, see [scripts/APEX-HYBRID-GUIDE.md](APEX-HYBRID-GUIDE.md).
 
 ## Mode 1: `cn-subdomain` (Default until cutover)
 
@@ -19,11 +19,11 @@
   - `默认`: always pinned to `fallback.sarvakosa.com`.
   - `电信`, `联通`, `移动`: automatically scheduled to the fastest healthy verified preferred domain (`cf.090227.xyz`, `saas.sin.fan`, `cloudflare.182682.xyz`, or custom `CF_PREFERRED_DOMAINS`), failing back to `fallback.sarvakosa.com` if preferred domains degrade.
 
-## Mode 2: `apex-hybrid` (Unified `sarvakosa.com` — Option D + AxisNow Edge)
+## Mode 2: `apex-hybrid` (Unified `sarvakosa.com` — Pure Option D + Cloudflare Web Analytics)
 
 - **Root authority**: domestic DNSPod (`sarvakosa.com` root zone). `@` uses **`A` records only** (`--apex-a-only`, up to `MAX_A_RECORDS_PER_LINE=2` verified IPs per line) so root `MX` and `TXT` (GSC verification, SPF) remain 100% intact.
-- **Mainland primary (`电信`, `联通`, `移动`)**: AxisNow Edge EIPs (`AXISNOW_CN_IPS`, plus optional per-carrier `AXISNOW_CT_IP` / `AXISNOW_CU_IP` / `AXISNOW_CM_IP`) reverse-proxying directly to `sarva-dharani-kosa.pages.dev` (zero Cloudflare Worker quota, low latency, no `104.21.72.79` CMCC resets).
-- **Mainland failover & Overseas default (`默认`)**: Dedicated Cloudflare Parent Zone (`CF_SAAS_ZONE_NAME`, distinct from `sarvakosa.com`, ECH/HTTP3/0-RTT disabled) running Cloudflare for SaaS (`fallback.<parent-zone>`) + `workers/cn-saas-proxy/wrangler.parent-zone.toml` (also handles canonical 301 for `www.sarvakosa.com` and optional `cn.sarvakosa.com` -> `https://sarvakosa.com`).
+- **Cloudflare Parent-Zone SaaS (`CF_SAAS_ZONE_NAME`)**: dedicated Cloudflare Free zone (distinct from `sarvakosa.com`, ECH/HTTP3/0-RTT disabled) running Cloudflare for SaaS (`fallback.<parent-zone>`) + `workers/cn-saas-proxy/wrangler.parent-zone.toml` (handles canonical 301 for `www.sarvakosa.com` and optional `cn.sarvakosa.com` -> `https://sarvakosa.com`, plus streaming **Cloudflare Web Analytics** injection across both SPA and Edge SSR HTML pages).
+- **Mainland (`电信`, `联通`, `移动`) & Overseas (`默认`)**: Mainland lines resolve to the fastest carrier-verified Cloudflare Preferred IPv4s (avoiding broken Free IPs like `104.21.72.79`); Overseas stays pinned to `fallback.<parent-zone>`. Optional external edge EIPs (`AXISNOW_CN_IPS` / `AXISNOW_{CT,CU,CM}_IP`) can be plugged in anytime with automatic failover back to Cloudflare.
 
 ## Credentials and schedule
 
@@ -34,19 +34,20 @@
   - Actions Secrets: `CLOUDFLARE_ZONE_API_TOKEN` / `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, optional `CLOUDFLARE_SAAS_ZONE_ID`.
 - Repository Variables:
   - `ROUTING_MODE` (`cn-subdomain` default | `apex-hybrid`)
-  - `CF_SAAS_ZONE_NAME` (required for `apex-hybrid`, e.g. `sarva-edge.xyz`)
+  - `CF_SAAS_ZONE_NAME` (required for `apex-hybrid`, e.g. `2026088.xyz`)
+  - `CF_WEB_ANALYTICS_TOKEN` (Cloudflare Web Analytics manual JS token — injected via Worker + Vite build with automatic deduplication)
   - `CF_FALLBACK_TARGET` (auto-derived as `fallback.<CF_SAAS_ZONE_NAME>` in `apex-hybrid`)
   - `CF_FALLBACK_IPS` (optional static IPv4 overrides for `默认` fallback A records)
-  - `AXISNOW_CN_IPS`, `AXISNOW_CT_IP`, `AXISNOW_CU_IP`, `AXISNOW_CM_IP` (AxisNow Edge EIPs)
   - `CF_PREFERRED_DOMAINS`, `CT_PREFERRED_DOMAIN`, `CU_PREFERRED_DOMAIN`, `CM_PREFERRED_DOMAIN`
+  - `AXISNOW_CN_IPS`, `AXISNOW_CT_IP`, `AXISNOW_CU_IP`, `AXISNOW_CM_IP` (optional external edge EIPs; leave unset for Pure Option D)
   - `MAX_A_RECORDS_PER_LINE` (default `2` in `apex-hybrid`), `RETIRE_CN_REDIRECT` (`true` when `cn.sarvakosa.com` 301s to apex)
 
 `layer1-dns.yml` runs every three hours (`15 */3 * * *`). Manual runs default to `--dry-run` and accept `routing_mode_override` (`auto` | `cn-subdomain` | `apex-hybrid`) for safe pre-cutover testing. Its order is:
 
 1. Controller, preferred-domain pool, Worker, prober, and entry unit tests.
 2. Domestic DNSPod guardrail check (`check-child-dns-access.mjs`) and public website entry checks (`check-edge-entries.mjs`).
-3. Real Globalping HTTPS measurements across China Telecom, Unicom, Mobile, and Overseas (skipping AxisNow Edge on `OVERSEAS` and honoring carrier-affinity overrides).
-4. Direct TLS SNI + HTTP 200 HTML title verification (enforcing `cf-ray` on Cloudflare candidates, allowing cached edge hits on AxisNow Edge EIPs) followed by zero-downtime idempotent DNSPod synchronization (`Modify` -> `Create` -> `Delete`).
+3. Real Globalping HTTPS measurements across China Telecom, Unicom, Mobile, and Overseas.
+4. Direct TLS SNI + HTTP 200 HTML title + `cf-ray` verification followed by zero-downtime idempotent DNSPod synchronization (`Modify` -> `Create` -> `Delete`).
 
 ## Safety & fail-closed invariants
 
