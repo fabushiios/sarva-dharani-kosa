@@ -181,7 +181,7 @@ const BUDDHIST_EXTRA_PINYINS: Record<string, readonly string[]> = {
   陀: ['tuo', 'duo', 'da'],
   怛: ['da', 'dan', 'ta'],
   吒: ['zha', 'ta', 'cha'],
-  唵: ['ong', 'an', 'om', 'weng'],
+  唵: ['ong', 'weng', 'om', 'an'],
   嗡: ['weng', 'ong', 'om'],
   吽: ['hong', 'hou', 'hum'],
   揭: ['jie', 'ge', 'ga'],

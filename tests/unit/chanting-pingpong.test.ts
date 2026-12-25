@@ -131,11 +131,58 @@ describe('Chanting 2-Slot Alternating Ping-Pong Buffer (双行交替预载)', ()
     expect(r0).toMatchObject({ item: null, role: 'empty', justSwapped: false });
     expect(r1).toMatchObject({ item: 'L3', role: 'active', justSwapped: false });
 
-    // Non-sequential jump resets cleanly to Row 0 active, Row 1 preloaded
+    // Non-sequential jump resets cleanly to Row 0 active, Row 1 preloaded when no preferredSlot is remembered
     const aSeek = resolveNextPingPongAnchor(a3, { activeSegKey: 'L10', nextSegKey: 'L11' });
     expect(aSeek.activeSlot).toBe(0);
     expect(aSeek.activeSegKey).toBe('L10');
     expect(aSeek.nextSegKey).toBe('L11');
+  });
+
+  it('preserves exact original row positions on backward stepping and remembered-slot jumps (e.g. #130 on Row 1)', () => {
+    // Advance sequentially L0 (Row 0) -> L1 (Row 1) -> L2 (Row 0) -> L3 (Row 1)
+    let a = resolveNextPingPongAnchor(null, { activeSegKey: 'L0', nextSegKey: 'L1' });
+    a = resolveNextPingPongAnchor(a, { activeSegKey: 'L1', nextSegKey: 'L2' });
+    a = resolveNextPingPongAnchor(a, { activeSegKey: 'L2', nextSegKey: 'L3' });
+    a = resolveNextPingPongAnchor(a, { activeSegKey: 'L3', nextSegKey: 'L4' });
+    expect(a.activeSlot).toBe(1); // L3 sits on Row 1 (2nd row)
+
+    // Step backward L3 -> L2: L3 stays rock-solid on Row 1 (waiting, no swap!), L2 restores on Row 0 (active)
+    const backToL2 = resolveNextPingPongAnchor(a, { activeSegKey: 'L2', nextSegKey: 'L3' });
+    expect(backToL2.activeSlot).toBe(0);
+    expect(backToL2.row1SwapTick).toBe(a.row1SwapTick);
+    const [r0_2, r1_2] = resolvePingPongRows({
+      activeItem: 'L2',
+      nextItem: 'L3',
+      activeSlot: backToL2.activeSlot,
+      row0SwapTick: backToL2.row0SwapTick,
+      row1SwapTick: backToL2.row1SwapTick,
+      lastSwappedSlot: backToL2.lastSwappedSlot,
+    });
+    expect(r0_2).toMatchObject({ slotIndex: 0, item: 'L2', role: 'active', justSwapped: false });
+    expect(r1_2).toMatchObject({ slotIndex: 1, item: 'L3', role: 'waiting', justSwapped: false });
+
+    // Step backward L2 -> L1: L2 stays rock-solid on Row 0 (waiting), L1 restores on its original Row 1 (active)!
+    const backToL1 = resolveNextPingPongAnchor(backToL2, { activeSegKey: 'L1', nextSegKey: 'L2' });
+    expect(backToL1.activeSlot).toBe(1);
+    expect(backToL1.row0SwapTick).toBe(backToL2.row0SwapTick);
+    const [r0_1, r1_1] = resolvePingPongRows({
+      activeItem: 'L1',
+      nextItem: 'L2',
+      activeSlot: backToL1.activeSlot,
+      row0SwapTick: backToL1.row0SwapTick,
+      row1SwapTick: backToL1.row1SwapTick,
+      lastSwappedSlot: backToL1.lastSwappedSlot,
+    });
+    expect(r0_1).toMatchObject({ slotIndex: 0, item: 'L2', role: 'waiting', justSwapped: false });
+    expect(r1_1).toMatchObject({ slotIndex: 1, item: 'L1', role: 'active', justSwapped: false });
+
+    // Direct non-adjacent jump back to L3 with preferredSlot=1 restores L3 on Row 1 (not Row 0)!
+    const jumpToL3 = resolveNextPingPongAnchor(backToL1, {
+      activeSegKey: 'L3',
+      nextSegKey: 'L4',
+      preferredSlot: 1,
+    });
+    expect(jumpToL3.activeSlot).toBe(1);
   });
 
   it('keeps anchor stable when activeSegKey is unchanged', () => {

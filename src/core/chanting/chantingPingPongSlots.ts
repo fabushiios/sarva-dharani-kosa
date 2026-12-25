@@ -27,30 +27,36 @@ export interface ChantingPingPongAnchor {
   row0SwapTick: number;
   /** Monotonic swap counter for Row 1 (increments only when Row 1 content is replaced) */
   row1SwapTick: number;
+  /** Which slot(s) actually changed content on the latest transition */
+  lastSwappedSlot?: 0 | 1 | 'both' | null;
 }
 
 export interface ResolvePingPongAnchorParams {
   activeSegKey: string;
   nextSegKey: string | null;
+  /** Optional remembered slot (0 or 1) so jumping back to a previously visited line restores its exact original row */
+  preferredSlot?: 0 | 1 | null;
 }
 
 /**
  * Transitions the ping-pong anchor when chanting starts, advances line-by-line,
- * or jumps to a non-adjacent line via manual seek.
+ * steps backward by 1 line (preserving each line's original slot!), or jumps to a
+ * non-adjacent line via manual seek.
  */
 export function resolveNextPingPongAnchor(
   prev: ChantingPingPongAnchor | null,
   params: ResolvePingPongAnchorParams
 ): ChantingPingPongAnchor {
-  const { activeSegKey, nextSegKey } = params;
+  const { activeSegKey, nextSegKey, preferredSlot = null } = params;
 
   if (!prev) {
     return {
-      activeSlot: 0,
+      activeSlot: preferredSlot ?? 0,
       activeSegKey,
       nextSegKey,
       row0SwapTick: 0,
       row1SwapTick: 0,
+      lastSwappedSlot: null,
     };
   }
 
@@ -65,7 +71,7 @@ export function resolveNextPingPongAnchor(
     };
   }
 
-  // Sequential advance: user finished the active line and moved to the preloaded next line.
+  // Sequential forward advance: user finished the active line and moved to the preloaded next line.
   if (prev.nextSegKey !== null && prev.nextSegKey === activeSegKey) {
     const nextActiveSlot: 0 | 1 = prev.activeSlot === 0 ? 1 : 0;
     return {
@@ -75,16 +81,40 @@ export function resolveNextPingPongAnchor(
       // Only the JUST-FINISHED slot swaps to the new upcoming line; the newly active slot stays rock-solid.
       row0SwapTick: prev.activeSlot === 0 ? prev.row0SwapTick + 1 : prev.row0SwapTick,
       row1SwapTick: prev.activeSlot === 1 ? prev.row1SwapTick + 1 : prev.row1SwapTick,
+      lastSwappedSlot: prev.activeSlot,
     };
   }
 
-  // Non-sequential manual seek / jump: reset cleanly to Row 0 active, Row 1 preloaded.
+  // Sequential backward step: user stepped back 1 line so the previously active line becomes `nextSegKey`.
+  // Keep the previously active line rock-solid in its existing slot and restore the previous line in the opposite slot!
+  if (nextSegKey !== null && nextSegKey === prev.activeSegKey) {
+    const nextActiveSlot: 0 | 1 = prev.activeSlot === 0 ? 1 : 0;
+    return {
+      activeSlot: nextActiveSlot,
+      activeSegKey,
+      nextSegKey,
+      row0SwapTick: nextActiveSlot === 0 ? prev.row0SwapTick + 1 : prev.row0SwapTick,
+      row1SwapTick: nextActiveSlot === 1 ? prev.row1SwapTick + 1 : prev.row1SwapTick,
+      lastSwappedSlot: nextActiveSlot,
+    };
+  }
+
+  // Non-sequential manual seek / jump: restore remembered slot if known, otherwise reset cleanly to Row 0 active.
+  const targetSlot: 0 | 1 = preferredSlot ?? 0;
+  const prevRow0 = prev.activeSlot === 0 ? prev.activeSegKey : prev.nextSegKey;
+  const prevRow1 = prev.activeSlot === 1 ? prev.activeSegKey : prev.nextSegKey;
+  const nextRow0 = targetSlot === 0 ? activeSegKey : nextSegKey;
+  const nextRow1 = targetSlot === 1 ? activeSegKey : nextSegKey;
+  const r0Changed = prevRow0 !== nextRow0;
+  const r1Changed = prevRow1 !== nextRow1;
+
   return {
-    activeSlot: 0,
+    activeSlot: targetSlot,
     activeSegKey,
     nextSegKey,
-    row0SwapTick: prev.row0SwapTick + 1,
-    row1SwapTick: prev.row1SwapTick + 1,
+    row0SwapTick: r0Changed ? prev.row0SwapTick + 1 : prev.row0SwapTick,
+    row1SwapTick: r1Changed ? prev.row1SwapTick + 1 : prev.row1SwapTick,
+    lastSwappedSlot: r0Changed && r1Changed ? 'both' : r0Changed ? 0 : r1Changed ? 1 : null,
   };
 }
 
@@ -106,8 +136,9 @@ export function resolvePingPongRows<T>(params: {
   activeSlot: 0 | 1;
   row0SwapTick: number;
   row1SwapTick: number;
+  lastSwappedSlot?: 0 | 1 | 'both' | null;
 }): [ChantingPingPongRowSlot<T>, ChantingPingPongRowSlot<T>] {
-  const { activeItem, nextItem, activeSlot, row0SwapTick, row1SwapTick } = params;
+  const { activeItem, nextItem, activeSlot, row0SwapTick, row1SwapTick, lastSwappedSlot } = params;
 
   const row0Item = activeSlot === 0 ? activeItem : nextItem;
   const row1Item = activeSlot === 0 ? nextItem : activeItem;
@@ -123,20 +154,25 @@ export function resolvePingPongRows<T>(params: {
       ? 'active'
       : 'waiting';
 
+  const row0WasSwapped =
+    lastSwappedSlot === undefined || lastSwappedSlot === 0 || lastSwappedSlot === 'both';
+  const row1WasSwapped =
+    lastSwappedSlot === undefined || lastSwappedSlot === 1 || lastSwappedSlot === 'both';
+
   return [
     {
       slotIndex: 0,
       item: row0Item,
       role: row0Role,
       swapTick: row0SwapTick,
-      justSwapped: row0Role === 'waiting' && row0SwapTick > 0,
+      justSwapped: row0Role === 'waiting' && row0SwapTick > 0 && row0WasSwapped,
     },
     {
       slotIndex: 1,
       item: row1Item,
       role: row1Role,
       swapTick: row1SwapTick,
-      justSwapped: row1Role === 'waiting' && row1SwapTick > 0,
+      justSwapped: row1Role === 'waiting' && row1SwapTick > 0 && row1WasSwapped,
     },
   ];
 }

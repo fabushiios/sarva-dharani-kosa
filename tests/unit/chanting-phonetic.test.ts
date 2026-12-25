@@ -867,4 +867,174 @@ describe('strict model-download gating (no basic chanting fallback)', () => {
       vi.resetModules();
     }
   });
+
+  it('never replays previous-line audio or skips 1-syllable lines (oṃ / hūṃ / trūṃ) across window rotation or trailing vowels', () => {
+    // Exact reproduction of DB1 Fangshan F28n1071_pF28p0006a1401 verses #130 -> #138:
+    // #130 sarvasattvānāṃ ca (6 syls) -> #131 oṃ (1 syl, rotation boundary!) -> #132 ṛṣigaṇa praśastāya
+    // -> #133 sarva tathāgatoṣṇīṣāya -> #134 hūṃ (1 syl) -> #135 trūṃ (1 syl)
+    const v130: LexiconSyllableInput[] = [
+      syl('sar', '萨₍尔₎', '薩'),
+      syl('va', '瓦', '嚩'),
+      syl('sat', '萨', '薩'),
+      syl('tvā', '₍特₎瓦', '怛嚩'),
+      syl('nāṃ', '南', '難'),
+      syl('ca', '佳', '左'),
+    ];
+    const v131Om: LexiconSyllableInput[] = [syl('oṃ', '嗡', '唵')];
+    const v132: LexiconSyllableInput[] = [
+      syl('ṛ', '日', '乙'),
+      syl('ṣi', '师', '㗚'),
+      syl('ga', '嘎', '史'),
+      syl('ṇa', '拿', '誐拏'),
+      syl('pra', '₍普₎啦', '鉢囉'),
+      syl('śas', '沙₍斯₎', '設娑'),
+      syl('tā', '达', '跢'),
+      syl('ya', '呀', '野'),
+    ];
+    const v134Hum: LexiconSyllableInput[] = [syl('hūṃ', '吽', '吽')];
+    const v135Trum: LexiconSyllableInput[] = [syl('trūṃ', '₍特₎隆', '豽嚕唵')];
+
+    // 1. Lexicon must NEVER emit bare single-vowel variants ([o], [u], [a]) for oṃ / 嗡 / 唵
+    const omPron = compileSyllablePronunciation(v131Om[0], getMandarinPinyinsForChar);
+    const omSigs = omPron.variants.map(classSig);
+    expect(omSigs).not.toContain('o');
+    expect(omSigs).not.toContain('u');
+    expect(omSigs).not.toContain('a');
+    expect(omSigs).toEqual(expect.arrayContaining(['om', 'on', 'uen', 'un']));
+
+    const buildSeq = (sequence: Array<[string | null, number, number?]>, tail = 40) => {
+      const rows: Float32Array[] = [];
+      const blank = () => {
+        const r = new Float32Array(ZIPA_VOCAB_SIZE).fill(-10);
+        r[0] = -0.02;
+        return r;
+      };
+      for (let i = 0; i < 6; i++) rows.push(blank());
+      for (const [tok, frames, prob = 0.88] of sequence) {
+        if (tok === null) {
+          for (let i = 0; i < frames; i++) rows.push(blank());
+        } else {
+          const r = new Float32Array(ZIPA_VOCAB_SIZE).fill(-10);
+          r[0] = Math.log(1 - prob);
+          r[tokenId(tok)] = Math.log(prob);
+          for (let i = 0; i < frames; i++) rows.push(Float32Array.from(r));
+        }
+      }
+      for (let i = 0; i < tail; i++) rows.push(blank());
+      const out = new Float32Array(rows.length * ZIPA_VOCAB_SIZE);
+      rows.forEach((r, i) => out.set(r, i * ZIPA_VOCAB_SIZE));
+      return { data: out, numFrames: rows.length };
+    };
+    const tokSeq = (toks: (string | null)[], dur = 1, gap = 1): Array<[string | null, number]> =>
+      toks.flatMap((t) =>
+        t === null ? ([[null, 4]] as Array<[string | null, number]>) : ([[t, dur], [null, gap]] as Array<[string | null, number]>)
+      );
+
+    // 2. Window rotation right after #130 (previously replayed 400ms of nāṃ ca onto #131 oṃ!)
+    const allLines = [v130, v131Om, v132, v134Hum, v135Trum];
+    const allTags = ['v130', 'v131-om', 'v132', 'v134-hum', 'v135-trum'];
+    const runWithRotation = (seq: Array<[string | null, number]>, forceRotateAfterV130: boolean) => {
+      const done: string[] = [];
+      let rotated = false;
+      const session = new PhoneticChantSession(
+        allLines,
+        getMandarinPinyinsForChar,
+        {
+          onLineCompleted: (ev) => {
+            done.push(ev.lineTag);
+            if (forceRotateAfterV130 && !rotated && ev.lineTag === 'v130') {
+              rotated = true;
+              session.replaceLines(allLines.slice(1), allTags.slice(1), session.currentLineEntryFrame);
+            }
+          },
+        },
+        { disableScoring: true },
+        allTags
+      );
+      const { data, numFrames } = buildSeq(seq, 45);
+      // Overlapping 36-frame sliding windows matching ZipaStreamingFrontend
+      for (let we = 8; we <= numFrames; we += 2) {
+        const startF = Math.max(0, we - 36);
+        session.ingest({
+          startFrame: startF,
+          numFrames: we - startF,
+          tokenLogProbs: data.slice(startF * ZIPA_VOCAB_SIZE, we * ZIPA_VOCAB_SIZE),
+          commitBefore: Math.max(0, we - 34),
+          inferenceMs: 0,
+          audioEndFrame: we,
+        });
+      }
+      return { done, currentTag: session.currentTag };
+    };
+
+    const sarva130Mandarin = tokSeq(['s', 'a', 'ə', 'ɹ', 'w', 'a', 's', 'a', 't', 'ə', 'w', 'a', 'n', 'a', 'n', 't', 'ɕ', 'i', 'a'], 1, 1);
+    const sarva130Sanskrit = tokSeq(['s', 'a', 'r', 'v', 'a', 's', 'a', 't', 'v', 'a', 'n', 'a', 'm', 't', 'ɕ', 'a'], 2, 1);
+
+    // With forced window rotation right after #130: must stop cleanly on v131-om!
+    expect(runWithRotation(sarva130Mandarin, true)).toEqual({ done: ['v130'], currentTag: 'v131-om' });
+    expect(runWithRotation(sarva130Sanskrit, true)).toEqual({ done: ['v130'], currentTag: 'v131-om' });
+
+    // Re-reading #130 (no rotation) with trailing vowel offglides [o]/[u]/[a] + long silence: must NOT skip v131-om!
+    expect(runWithRotation([...sarva130Sanskrit, ['o', 3]], false)).toEqual({ done: ['v130'], currentTag: 'v131-om' });
+    expect(runWithRotation([...sarva130Sanskrit, ['u', 3]], false)).toEqual({ done: ['v130'], currentTag: 'v131-om' });
+    expect(runWithRotation([...sarva130Sanskrit, ['a', 4]], false)).toEqual({ done: ['v130'], currentTag: 'v131-om' });
+
+    // Chanting #130 followed seamlessly by #131 oṃ across rotation: completes both cleanly without losing oṃ!
+    expect(runWithRotation([...sarva130Sanskrit, ...tokSeq(['o', 'm'], 2, 1)], true)).toEqual({
+      done: ['v130', 'v131-om'],
+      currentTag: 'v132',
+    });
+
+    // Chanting #130 + pause + #131 嗡 (weng) + #132 + #134 hūṃ (only): stops right on #135 trūṃ!
+    const fullChain = runWithRotation(
+      [
+        ...sarva130Sanskrit,
+        [null, 12],
+        ...tokSeq(['w', 'ə', 'ŋ'], 2, 1),
+        [null, 8],
+        ...tokSeq(['r', 'i', 'ʂ', 'i', 'g', 'a', 'n', 'a', 'p', 'r', 'a', 'ʃ', 'a', 's', 't', 'a', 'j', 'a'], 1, 1),
+        [null, 8],
+        ...tokSeq(['h', 'u', 'm'], 2, 1),
+      ],
+      true
+    );
+    expect(fullChain).toEqual({
+      done: ['v130', 'v131-om', 'v132', 'v134-hum'],
+      currentTag: 'v135-trum',
+    });
+  });
+
+  it('ZipaStreamingFrontend.markBoundary() isolates post-seek/resume Conformer windows while keeping the global frame clock monotonic', async () => {
+    const { ZipaStreamingFrontend } = await import('../../src/core/chanting/phonetic/streamingFrontend');
+    const seenFeatLens: number[] = [];
+    const fe = new ZipaStreamingFrontend(async (_feats, numFeatFrames) => {
+      seenFeatLens.push(numFeatFrames);
+      const numOutFrames = Math.floor((numFeatFrames - 7) / 2);
+      const logProbs = new Float32Array(numOutFrames * ZIPA_VOCAB_SIZE).fill(-10);
+      for (let f = 0; f < numOutFrames; f++) logProbs[f * ZIPA_VOCAB_SIZE] = 0;
+      return { logProbs, numOutFrames };
+    });
+
+    // Feed 0.64 s (32 frames) before boundary
+    const tone = new Float32Array(10240).map((_, i) => Math.sin(i * 0.1) * 0.2);
+    fe.pushPcm(tone);
+    const before = await fe.step(false);
+    expect(before).not.toBeNull();
+    expect(before!.audioEndFrame).toBe(32);
+
+    // Mark boundary (manual seek or pause/resume)
+    fe.markBoundary();
+    // 40 ms after boundary is below minWindowSec (0.16 s) -> must wait (no pre-boundary bleed!)
+    fe.pushPcm(tone.subarray(0, 640));
+    expect(fe.hasPendingHop()).toBe(false);
+
+    // 160 ms total after boundary -> runs cleanly starting AT global frame 32 (never <= 31!)
+    fe.pushPcm(tone.subarray(0, 1920));
+    expect(fe.hasPendingHop()).toBe(true);
+    const after = await fe.step(false);
+    expect(after).not.toBeNull();
+    expect(after!.startFrame).toBe(32);
+    expect(after!.audioEndFrame).toBe(40);
+    expect(after!.commitBefore).toBeGreaterThanOrEqual(32);
+  });
 });

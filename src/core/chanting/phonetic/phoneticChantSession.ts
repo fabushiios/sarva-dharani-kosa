@@ -93,8 +93,6 @@ export interface PhoneticSessionOptions {
 }
 
 const FRAME_MS = 20;
-/** The next line is assumed to start up to this many frames before completion was decided */
-const ENTRY_BACKOFF_FRAMES = 20;
 /** Posterior history kept for re-decoding and scoring (~40 s) */
 const HISTORY_FRAMES = 2000;
 
@@ -125,6 +123,7 @@ export class PhoneticChantSession {
   private currentLine = 0;
   private committedFrame = 0;
   private lastCompleted = 0;
+  private windowGen = 0;
   private pending: PendingScore[] = [];
 
   constructor(
@@ -214,6 +213,7 @@ export class PhoneticChantSession {
   }
 
   private installLines(lines: LexiconSyllableInput[][], tags: string[], anchorFrame: number): void {
+    this.windowGen += 1;
     this.currentLines = lines;
     this.lineCount = lines.length;
     this.tags = tags.slice(0, lines.length);
@@ -237,9 +237,13 @@ export class PhoneticChantSession {
               [{ classes: [], cost: 0 }],
       };
     });
+    const prevCal = this.tracker ? this.tracker.exportSpeakerCalibration() : null;
     const graph = buildRecitationGraph(dec, this.trackerParams);
-    this.tracker = new StreamingRecitationTracker(graph, this.trackerParams);
+    this.tracker = new StreamingRecitationTracker(graph, this.trackerParams, this.lineStart);
     this.tracker.resetAt(0, anchorFrame);
+    if (prevCal && anchorFrame > 0) {
+      this.tracker.importSpeakerCalibration(prevCal);
+    }
     this.lineEntryFrame = new Array(lines.length).fill(-1);
     this.lineEntryFrame[0] = anchorFrame;
     this.currentLine = 0;
@@ -337,6 +341,7 @@ export class PhoneticChantSession {
   }
 
   private handleUpdate(upd: TrackerUpdate): void {
+    const gen = this.windowGen;
     const audioMs = upd.frame * FRAME_MS;
     if (upd.lastAcceptedSpan) {
       this.cb.onConfirmedSpeechSpan?.(upd.lastAcceptedSpan);
@@ -358,7 +363,15 @@ export class PhoneticChantSession {
           });
         }
         if (li + 1 < this.lineCount) {
-          this.lineEntryFrame[li + 1] = Math.max(this.lineEntryFrame[li] ?? 0, upd.frame - ENTRY_BACKOFF_FRAMES);
+          const exactEntry = this.tracker.getLineEntryFrame(
+            this.lineStart[li + 1],
+            this.lineStart[li + 2]
+          );
+          const floorEntry = this.lineEntryFrame[li] ?? 0;
+          this.lineEntryFrame[li + 1] =
+            exactEntry >= 0
+              ? Math.max(floorEntry, Math.min(exactEntry, upd.frame))
+              : Math.max(floorEntry, upd.frame);
         }
       }
       this.lastCompleted = upd.completed;
@@ -370,6 +383,7 @@ export class PhoneticChantSession {
           audioMs,
           advanceSteps: newLine - prevLine,
         });
+        if (this.windowGen !== gen) return;
       }
     }
 

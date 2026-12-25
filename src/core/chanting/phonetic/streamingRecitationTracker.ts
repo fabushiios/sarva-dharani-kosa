@@ -202,6 +202,8 @@ class Lattice {
   good: Int32Array;
   /** Accepted syllables in a row since the last rejected one */
   run: Int32Array;
+  /** Exact global frame at which this path entered its current line (strictly after previous line's last token) */
+  lineEnterFrame: Int32Array;
 
   constructor(n: number) {
     this.alpha = new Float64Array(n).fill(NEG_INF);
@@ -212,6 +214,7 @@ class Lattice {
     this.sylVoicedFrames = new Int32Array(n);
     this.good = new Int32Array(n);
     this.run = new Int32Array(n);
+    this.lineEnterFrame = new Int32Array(n);
   }
 
   copyFrom(o: Lattice, lo = 0, hi = o.alpha.length): void {
@@ -223,6 +226,7 @@ class Lattice {
     this.sylVoicedFrames.set(o.sylVoicedFrames.subarray(lo, hi), lo);
     this.good.set(o.good.subarray(lo, hi), lo);
     this.run.set(o.run.subarray(lo, hi), lo);
+    this.lineEnterFrame.set(o.lineEnterFrame.subarray(lo, hi), lo);
   }
 }
 
@@ -242,6 +246,8 @@ export class StreamingRecitationTracker {
   private lastAcceptedFrame = -1;
   /** 1 if state's syllable variant contains any vowel class (PhoneClass.A..U) */
   private readonly variantHasVowel: Uint8Array;
+  /** 1 if syllable k is the first syllable of a line (blocks cross-line silentTail spillover & anchors line boundaries) */
+  private readonly isLineStart: Uint8Array;
   private committed: Lattice;
   private work: Lattice;
   private work2: Lattice;
@@ -256,10 +262,24 @@ export class StreamingRecitationTracker {
   private lastFill = 0;
   private readonly logFloor: number;
 
-  constructor(graph: RecitationGraph, params: Partial<TrackerParams> = {}) {
+  constructor(
+    graph: RecitationGraph,
+    params: Partial<TrackerParams> = {},
+    lineStarts?: ArrayLike<number>
+  ) {
     this.graph = graph;
     this.params = { ...DEFAULT_TRACKER_PARAMS, ...params };
     this.logFloor = Math.log(Math.max(1e-6, this.params.tokenFloor));
+    this.isLineStart = new Uint8Array(graph.numSyllables + 1);
+    this.isLineStart[0] = 1;
+    if (lineStarts && lineStarts.length > 0) {
+      for (let i = 0; i < lineStarts.length; i++) {
+        const idx = lineStarts[i];
+        if (idx >= 0 && idx <= graph.numSyllables) {
+          this.isLineStart[idx] = 1;
+        }
+      }
+    }
     this.variantHasVowel = new Uint8Array(graph.numStates);
     for (let k = 0; k < graph.numSyllables; k++) {
       const s0 = graph.sylStart[k];
@@ -290,6 +310,8 @@ export class StreamingRecitationTracker {
     return this.displayedCompleted;
   }
 
+  private lastTail: Lattice | null = null;
+
   get primarySpeakerRefRms(): number {
     return this.userRefRms;
   }
@@ -298,9 +320,54 @@ export class StreamingRecitationTracker {
     return this.chatterFrames >= CHATTER_BREAKER_FRAMES;
   }
 
+  /** Exports adaptive near-field primary-speaker calibration so window rotations never lose it. */
+  exportSpeakerCalibration(): { userRefRms: number; lastAcceptedFrame: number } {
+    return { userRefRms: this.userRefRms, lastAcceptedFrame: this.lastAcceptedFrame };
+  }
+
+  /** Restores adaptive near-field primary-speaker calibration after a sliding-window rotation. */
+  importSpeakerCalibration(cal: { userRefRms: number; lastAcceptedFrame: number }): void {
+    if (Number.isFinite(cal.userRefRms) && cal.userRefRms > 0) {
+      this.userRefRms = cal.userRefRms;
+    }
+    if (Number.isFinite(cal.lastAcceptedFrame) && cal.lastAcceptedFrame >= 0) {
+      this.lastAcceptedFrame = cal.lastAcceptedFrame;
+    }
+  }
+
+  /**
+   * Returns the exact global frame at which the highest-scoring active Viterbi hypothesis in
+   * line `[lineStartSyl, nextLineStartSyl)` entered `lineStartSyl` (strictly after the previous
+   * line's last token frame), or `-1` if no active hypothesis currently occupies that line.
+   */
+  getLineEntryFrame(lineStartSyl: number, nextLineStartSyl: number): number {
+    const lat = this.lastTail;
+    if (!lat) return -1;
+    const g = this.graph;
+    const { sLo, sHi } = this.activeRange();
+    const clampedStart = Math.max(0, Math.min(g.numSyllables, lineStartSyl));
+    const clampedEnd = Math.max(clampedStart, Math.min(g.numSyllables, nextLineStartSyl));
+    const sStart = Math.max(sLo, g.sylStart[clampedStart]);
+    const sEnd =
+      clampedEnd > clampedStart
+        ? Math.min(sHi, g.sylStart[clampedEnd])
+        : Math.min(sHi, g.sylStart[clampedStart + 1]);
+    let bestAlpha = NEG_INF;
+    let bestFrame = -1;
+    for (let s = sStart; s < sEnd; s++) {
+      const a = lat.alpha[s];
+      if (a > bestAlpha && a > NEG_INF / 2) {
+        bestAlpha = a;
+        bestFrame = lat.lineEnterFrame[s];
+      }
+    }
+    return bestFrame;
+  }
+
   /** (Re)anchors the cursor at syllable `syllable` starting from global frame `frame`. */
   resetAt(syllable: number, frame: number): void {
     const k = Math.max(0, Math.min(this.graph.numSyllables, syllable));
+    const safeFrame = Math.max(frame, 0);
     const c = this.committed;
     c.alpha.fill(NEG_INF);
     const jb = this.graph.sylStart[k];
@@ -313,14 +380,16 @@ export class StreamingRecitationTracker {
       c.sylVoicedFrames[s] = 0;
       c.good[s] = k;
       c.run[s] = 0;
+      c.lineEnterFrame[s] = safeFrame;
     }
-    this.committedFrame = Math.max(frame, 0);
+    this.committedFrame = safeFrame;
     this.activeLo = k;
     this.displayedCompleted = k;
     this.forcedAcceptedUpTo = k;
     this.lastFill = 0;
     this.chatterFrames = 0;
-    this.lastChatterEvalFrame = Math.max(frame, 0);
+    this.lastChatterEvalFrame = safeFrame;
+    this.lastTail = null;
     if (frame <= 0) {
       this.userRefRms = 0;
       this.lastAcceptedFrame = -1;
@@ -349,16 +418,19 @@ export class StreamingRecitationTracker {
     off: number,
     sLo: number,
     sHi: number,
-    sp: number
+    sp: number,
+    frameIdx: number
   ): void {
     const g = this.graph;
     const { kind, syl, label, chainLen, variantCost, emptyOk } = g;
     const arg = this.arg;
     const baseAccept = this.params.acceptThreshold;
+    const singlePhoneAccept = Math.min(baseAccept, 1.6);
     const chatterActive = this.chatterFrames >= CHATTER_BREAKER_FRAMES;
     const confirm = chatterActive ? Math.max(this.params.confirmSyllables, 3) : this.params.confirmSyllables;
     const gapThresh = -this.params.gapSpeechThreshold;
     const forcedGood = this.forcedAcceptedUpTo;
+    const isLineStart = this.isLineStart;
     // best non-blank class of this frame
     let nb = NEG_INF;
     for (let c = 1; c < PHONE_CLASS_COUNT; c++) if (arr[off + c] > nb) nb = arr[off + c];
@@ -381,6 +453,7 @@ export class StreamingRecitationTracker {
       let sylVoiced = 0;
       let good: number;
       let run: number;
+      let lineEnter = cur.lineEnterFrame[p];
 
       if (kd === STATE_KIND_JB || kd === STATE_KIND_JG) {
         if (p === s || (pJunction && pSyl === k)) {
@@ -392,19 +465,23 @@ export class StreamingRecitationTracker {
           // finished syllable pSyl (= k - 1) through its last phone
           const score = cur.sum[p] + phoneScoreFromTop2(cur.tok[p], cur.tok2[p]);
           const len = chainLen[p];
-          const sylTheta = -(baseAccept + Math.min(2.1, Math.max(0, len - 2) * 0.65));
+          const sylTheta =
+            len <= 1 ? -singlePhoneAccept : -(baseAccept + Math.min(2.1, Math.max(0, len - 2) * 0.65));
           const vowelOk = this.variantHasVowel[p] === 0 || cur.hasVowel[p] === 1;
+          const durOk = len >= 2 || cur.sylVoicedFrames[p] >= 2;
           const strongMatch = !chatterActive && vowelOk && len >= 3 && score >= -1.2;
           const prevGood = pSyl >= forcedGood ? Math.max(cur.good[p], forcedGood) : cur.good[p];
-          [good, run] = finalize(score >= sylTheta && vowelOk, prevGood, cur.run[p], pSyl, confirm, strongMatch);
+          [good, run] = finalize(score >= sylTheta && vowelOk && durOk, prevGood, cur.run[p], pSyl, confirm, strongMatch);
           sylVoiced = cur.sylVoicedFrames[p];
           sum = 0;
+          if (isLineStart[k] === 1) lineEnter = frameIdx;
         } else {
           // junction k-1 -> junction k: syllable skipped / abandoned
           const prevGood = pSyl >= forcedGood ? Math.max(cur.good[p], forcedGood) : cur.good[p];
           [good, run] = finalize(emptyOk[pSyl] === 1 && !chatterActive, prevGood, cur.run[p], pSyl, confirm, false);
           sylVoiced = 0;
           sum = 0;
+          if (isLineStart[k] === 1) lineEnter = frameIdx;
         }
         // At mid-line junctions (k > 0), track recent unexplained speech while decaying cleanly
         // during silence so brief pauses after hesitations, coughs, or retries never poison
@@ -453,16 +530,19 @@ export class StreamingRecitationTracker {
           // last phone of syllable k-1 directly into the first phone of k
           const score = cur.sum[p] + phoneScoreFromTop2(cur.tok[p], cur.tok2[p]);
           const len = chainLen[p];
-          const sylTheta = -(baseAccept + Math.min(2.1, Math.max(0, len - 2) * 0.65));
+          const sylTheta =
+            len <= 1 ? -singlePhoneAccept : -(baseAccept + Math.min(2.1, Math.max(0, len - 2) * 0.65));
           const vowelOk = this.variantHasVowel[p] === 0 || cur.hasVowel[p] === 1;
+          const durOk = len >= 2 || cur.sylVoicedFrames[p] >= 2;
           const strongMatch = !chatterActive && vowelOk && len >= 3 && score >= -1.2;
           const prevGood = pSyl >= forcedGood ? Math.max(cur.good[p], forcedGood) : cur.good[p];
-          [good, run] = finalize(score >= sylTheta && vowelOk, prevGood, cur.run[p], pSyl, confirm, strongMatch);
+          [good, run] = finalize(score >= sylTheta && vowelOk && durOk, prevGood, cur.run[p], pSyl, confirm, strongMatch);
           sum = -variantCost[s];
           tok = NEG_INF;
           tok2 = NEG_INF;
           hasVowel = 0;
           sylVoiced = 0;
+          if (isLineStart[k] === 1) lineEnter = frameIdx;
         }
         if (kd === STATE_KIND_TOKEN) {
           const lab = label[s];
@@ -499,6 +579,7 @@ export class StreamingRecitationTracker {
       nxt.sylVoicedFrames[s] = sylVoiced;
       nxt.good[s] = good;
       nxt.run[s] = run;
+      nxt.lineEnterFrame[s] = lineEnter;
     }
   }
 
@@ -515,7 +596,7 @@ export class StreamingRecitationTracker {
       const garb = garbageEmission(arr, off, this.params.garbagePenalty * spScale);
       const midGarb = useUniformGarb ? garb : garbageEmission(arr, off, midPen * spScale);
       const mx = viterbiStep(this.graph, cur.alpha, nxt.alpha, arr, off, garb, sLo, sHi, this.arg, 0, midGarb);
-      this.passTokens(cur, nxt, arr, off, sLo, sHi, sp);
+      this.passTokens(cur, nxt, arr, off, sLo, sHi, sp, f);
       // normalize to keep numbers bounded
       if (mx > NEG_INF / 2) {
         const a = nxt.alpha;
@@ -593,6 +674,7 @@ export class StreamingRecitationTracker {
     // 2. Provisional decode of the tail
     this.work2.copyFrom(this.committed);
     const tail = this.runFrames(this.work2, this.work, this.committedFrame, latest);
+    this.lastTail = tail;
     return this.decide(tail, latest);
   }
 
@@ -686,9 +768,10 @@ export class StreamingRecitationTracker {
         }
       }
       // gate 2: never pass the best path's accepted prefix — except when the user already
-      // chanted >= 1 accepted syllable, stopped speaking (>= 200 ms silence), and Viterbi
-      // strongly confirms one final weak/post-gap syllable (so a mumbled line-ending syllable
-      // completes the line and gets scored instead of stalling forever).
+      // chanted >= 1 accepted syllable ON THIS SAME LINE (never across a line boundary or on a
+      // 1-syllable line like `oṃ` / `hūṃ` / `trūṃ`), stopped speaking (>= 200 ms silence), and
+      // Viterbi strongly confirms one final weak/post-gap syllable (so a mumbled line-ending
+      // syllable completes the line and gets scored instead of stalling forever).
       let allowed = lat.good[bestState];
       let usedSilentTail = false;
       const tailStart = Math.max(this.store.firstFrame, latest - 10);
@@ -696,6 +779,7 @@ export class StreamingRecitationTracker {
         this.chatterFrames < 25 &&
         decided > allowed &&
         allowed >= 1 &&
+        this.isLineStart[allowed] === 0 &&
         bestCompleted === allowed + 1 &&
         latest - tailStart >= 10
       ) {

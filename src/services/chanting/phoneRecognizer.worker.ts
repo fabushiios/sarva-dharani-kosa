@@ -446,6 +446,7 @@ type WorkerMsg =
   | InitMsg
   | { type: 'pcm'; samples?: Float32Array; gen?: number }
   | { type: 'enrollSpeaker'; startFrame: number; endFrame: number; gen?: number }
+  | { type: 'boundary'; gen?: number }
   | { type: 'flush'; gen?: number }
   | { type: 'reset'; gen?: number; keepSpeakerEnrollment?: boolean };
 
@@ -494,6 +495,12 @@ ctx.onmessage = (ev: MessageEvent) => {
         });
         if (pendingEnrollSpans.length > 8) pendingEnrollSpans.shift();
         void pump();
+      }
+      break;
+    case 'boundary':
+      if (msg.gen === undefined || msg.gen === currentSessionGen) {
+        frontend?.markBoundary();
+        vad?.resetStateOnly();
       }
       break;
     case 'reset':

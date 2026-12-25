@@ -688,6 +688,9 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
   );
   const chantingControllerRef = useRef<LiveChantingController | null>(null);
   const chantingAutoAdvanceTimerRef = useRef<number | null>(null);
+  const chantingAutoAdvanceTargetKeyRef = useRef<string | null>(null);
+  const chantingSlotMemoryRef = useRef<Map<string, 0 | 1>>(new Map());
+  const chantingSlotMemoryEntryIdRef = useRef<string>('');
   const chantingPendingCarryoverRef = useRef<string>('');
   const chantingPhaseRef = useRef<'idle' | 'listening' | 'paused' | 'completed'>('idle');
   chantingPhaseRef.current = chantingPhase;
@@ -1955,6 +1958,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       window.clearTimeout(chantingAutoAdvanceTimerRef.current);
       chantingAutoAdvanceTimerRef.current = null;
     }
+    chantingAutoAdvanceTargetKeyRef.current = null;
     chantingPendingCarryoverRef.current = '';
     chantingControllerRef.current?.dispose();
     chantingControllerRef.current = null;
@@ -2136,6 +2140,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
 
   const stepVerse = useCallback(
     (delta: number) => {
+      chantingAutoAdvanceTargetKeyRef.current = null;
       if (recitationMode && recitationWindowRef.current) {
         const target =
           delta > 0
@@ -2213,6 +2218,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       targetSegmentIdx = 0,
       options?: { wasPlayingWhenDragStarted?: boolean }
     ) => {
+      chantingAutoAdvanceTargetKeyRef.current = null;
       const clamped = Math.max(0, Math.min(Math.max(0, stageEntry.verses.length - 1), targetIdx));
       pendingSegmentTargetRef.current = targetSegmentIdx;
       setFocusVerseIdx(clamped);
@@ -2248,6 +2254,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       targetSegmentIdx: number,
       options?: { wasPlayingWhenDragStarted?: boolean }
     ) => {
+      chantingAutoAdvanceTargetKeyRef.current = null;
       if (targetVerseIdx === focusVerseIdx) {
         setFocusSegmentIdx(Math.max(0, targetSegmentIdx));
         return;
@@ -2877,7 +2884,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
         focusSegmentIdx: effectiveDisplaySegmentIdx,
         layers: effectiveStageLayers,
         prevCount: 2,
-        nextCount: chantingMode ? 8 : !isParallelDesktop ? 5 : 3,
+        nextCount: chantingMode ? 12 : !isParallelDesktop ? 5 : 3,
       }),
     [
       stageEntry.verses,
@@ -2986,7 +2993,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
         ? activeStageItems
             .filter((it) => it.distance >= 0)
             .sort((a, b) => a.distance - b.distance)
-            .slice(0, 8)
+            .slice(0, 12)
         : [],
     [chantingMode, activeStageItems]
   );
@@ -2998,18 +3005,33 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
 
   useLayoutEffect(() => {
     if (!chantingMode || !activeChantingFocalItem) {
-      if (chantingPairAnchor !== null) setChantingPairAnchor(null);
+      chantingSlotMemoryRef.current.clear();
+      chantingSlotMemoryEntryIdRef.current = '';
+      setChantingPairAnchor((prev) => (prev !== null ? null : prev));
       return;
+    }
+    const entryChanged = chantingSlotMemoryEntryIdRef.current !== currentEntry.id;
+    if (entryChanged) {
+      chantingSlotMemoryRef.current.clear();
+      chantingSlotMemoryEntryIdRef.current = currentEntry.id;
     }
     const curKey = activeChantingFocalItem.segment.key;
     const nextKey = chantingNextGhostItem?.segment.key ?? null;
-    setChantingPairAnchor((prev) =>
-      resolveNextPingPongAnchor(prev, {
+    const preferredSlot = chantingSlotMemoryRef.current.get(curKey) ?? null;
+    setChantingPairAnchor((prev) => {
+      const next = resolveNextPingPongAnchor(entryChanged ? null : prev, {
         activeSegKey: curKey,
         nextSegKey: nextKey,
-      })
-    );
-  }, [chantingMode, activeChantingFocalItem, chantingNextGhostItem, chantingPairAnchor]);
+        preferredSlot,
+      });
+      const mem = chantingSlotMemoryRef.current;
+      for (const it of activeStageItems) {
+        const expectedSlot = ((next.activeSlot + Math.abs(it.distance)) & 1) as 0 | 1;
+        mem.set(it.segment.key, expectedSlot);
+      }
+      return next;
+    });
+  }, [chantingMode, currentEntry.id, activeChantingFocalItem, chantingNextGhostItem, activeStageItems]);
 
   const chantingWheelCanvasRef = useRef<HTMLCanvasElement | null>(null);
   useEffect(() => {
@@ -3183,6 +3205,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       const executeAdvance = () => {
         const ctx = chantingAdvanceContextRef.current;
         if (nextTargetLocation) {
+          chantingAutoAdvanceTargetKeyRef.current = nextTargetLocation.segmentKey;
           chantingPendingCarryoverRef.current = carryoverTranscript;
           if (nextTargetLocation.verseIdx !== ctx.focusVerseIdx) {
             pendingSegmentTargetRef.current = nextTargetLocation.segmentIdx;
@@ -3196,6 +3219,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
         const safeSteps = Math.max(1, advanceSteps);
         if (ctx.upcomingItems.length > safeSteps) {
           const dest = ctx.upcomingItems[safeSteps].segment;
+          chantingAutoAdvanceTargetKeyRef.current = dest.key;
           chantingPendingCarryoverRef.current = carryoverTranscript;
           if (dest.verseIdx !== ctx.focusVerseIdx) {
             pendingSegmentTargetRef.current = dest.segmentIdx;
@@ -3205,15 +3229,18 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
             setFocusSegmentIdx(dest.segmentIdx);
           }
         } else if (safeSteps === 1 && ctx.clampedSegmentIdx + 1 < ctx.focalSegmentCount) {
+          chantingAutoAdvanceTargetKeyRef.current = null;
           chantingPendingCarryoverRef.current = carryoverTranscript;
           setFocusSegmentIdx(ctx.clampedSegmentIdx + 1);
         } else if (safeSteps === 1 && ctx.focusVerseIdx + 1 < ctx.totalVerses) {
+          chantingAutoAdvanceTargetKeyRef.current = null;
           chantingPendingCarryoverRef.current = carryoverTranscript;
           pendingSegmentTargetRef.current = 0;
           setFocusVerseIdx(ctx.focusVerseIdx + 1);
           setFocusSegmentIdx(0);
         } else {
           // User has finished the very last sentence of the mantra -> finalize & open Video/Audio Export Modal!
+          chantingAutoAdvanceTargetKeyRef.current = null;
           void ctx.finishFn(true);
         }
       };
@@ -3360,6 +3387,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
   );
 
   const handleResetChantingLine = useCallback(() => {
+    chantingAutoAdvanceTargetKeyRef.current = null;
     setChantingLineCompleteFlash(false);
     setChantingLineProgress(createInitialLineProgress());
     if (activeChantingTarget) {
@@ -3381,6 +3409,8 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
   }, [activeChantingTarget, upcomingChantingTargets]);
 
   const handleRestartChantingAll = useCallback(() => {
+    chantingAutoAdvanceTargetKeyRef.current = null;
+    chantingSlotMemoryRef.current.clear();
     setCompletedChantRecording((prev) => {
       if (prev?.recording.video?.url) {
         try {
@@ -3431,6 +3461,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
   useEffect(() => {
     if (!chantingMode) {
       prevChantSegKeyRef.current = '';
+      chantingAutoAdvanceTargetKeyRef.current = null;
       return;
     }
     const nextKey = activeChantingTarget?.segmentKey ?? '';
@@ -3441,13 +3472,29 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     chantingPendingCarryoverRef.current = '';
     setChantingLineCompleteFlash(false);
 
-    if (chantingControllerRef.current) {
+    const ctrl = chantingControllerRef.current;
+    if (ctrl) {
+      const pendingAutoKey = chantingAutoAdvanceTargetKeyRef.current;
+      // If rapid auto-advance already superseded this intermediate render, do not rewind the controller.
+      if (
+        pendingAutoKey !== null &&
+        pendingAutoKey !== nextKey &&
+        ctrl.getCurrentTargetKey() === pendingAutoKey
+      ) {
+        return;
+      }
+      const isMatchingAutoAdvance = pendingAutoKey !== null && pendingAutoKey === nextKey;
+      if (isMatchingAutoAdvance) {
+        chantingAutoAdvanceTargetKeyRef.current = null;
+      }
       // If controller already pre-rotated synchronously during rapid chanting, `setActiveLine`
-      // preserves already-captured syllables & immediately calls `onProgressUpdate`!
-      chantingControllerRef.current.setActiveLine(
+      // preserves already-captured syllables & immediately calls `onProgressUpdate`;
+      // manual navigation always forces a clean restart with a fresh Conformer/VAD audio boundary.
+      ctrl.setActiveLine(
         activeChantingTarget,
         carryover,
-        upcomingChantingTargets
+        upcomingChantingTargets,
+        !isMatchingAutoAdvance
       );
     } else {
       setChantingLineProgress(createInitialLineProgress());
@@ -5784,6 +5831,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                             activeSlot: activeChantSlot,
                             row0SwapTick: chantingPairAnchor?.row0SwapTick ?? 0,
                             row1SwapTick: chantingPairAnchor?.row1SwapTick ?? 0,
+                            lastSwappedSlot: chantingPairAnchor?.lastSwappedSlot,
                           });
                           const hasSecondSlot = Boolean(chantingNextGhostItem || activeChantSlot === 1);
                           const prevGhosts = activeStageItems.filter((it) => it.distance < 0);

@@ -340,11 +340,17 @@ export function compileIastSyllable(iastRaw: string, prevIastCoda?: string | nul
   }
   phonemes.forEach((p, idx) => {
     if (p === 'ṃ') {
-      // Avoid creating a bare single-vowel variant for `oṃ` (matches any vowel in unrelated speech)
-      const dropCost = phonemes.length <= 2 ? 1.8 : 0.7;
-      slots.push(
-        one([[ph(PhoneClass.M, 'ṃ', 'mŋn')], 0], [[ph(PhoneClass.N, 'ṃ', 'ŋnm')], 0], [[], dropCost])
-      );
+      // Never emit a bare single-vowel variant for zero-onset anusvāra syllables (`oṃ`, `aṃ`, `uṃ`):
+      // a bare `[o]` / `[a]` / `[u]` matches trailing vowels/exhales of the preceding line and skips `oṃ`.
+      if (nucleusIdx === 0 && phonemes.length <= 2) {
+        slots.push(
+          one([[ph(PhoneClass.M, 'ṃ', 'mŋn')], 0], [[ph(PhoneClass.N, 'ṃ', 'ŋnm')], 0])
+        );
+      } else {
+        slots.push(
+          one([[ph(PhoneClass.M, 'ṃ', 'mŋn')], 0], [[ph(PhoneClass.N, 'ṃ', 'ŋnm')], 0], [[], 0.7])
+        );
+      }
       return;
     }
     if (p === 'ḥ') {
@@ -440,8 +446,17 @@ const V_U = (l: string) => ph(U, l, 'uwʊ');
 const V_Y = (l: string) => ph(I, l, 'yɥi');
 const C_N = (l: string) => ph(PhoneClass.N, l, 'nŋ');
 
-/** Optional final nasal (`-n` / `-ng`). Expensive when there is no onset (prevents `an -> a`). */
-const nasalCoda = (l: string, zeroOnset = false): Slot => one([[C_N(l)], 0], [[], zeroOnset ? 2.2 : 0.8]);
+/**
+ * Optional final nasal (`-n` / `-ng`).
+ * - Zero-onset finals without a medial (`ong`, `an`, `en`, `ang`, `eng`, `in`, `ing`, `vn`) MUST keep
+ *   their nasal coda so they never degenerate into a bare single vowel (`[u]`, `[o]`, `[a]`) that
+ *   falsely triggers 1-syllable lines like `oṃ` / `唵` on a trailing vowel from the preceding line.
+ * - Zero-onset finals with a medial (`weng` = `ueng`) penalize nasal drop heavily (`2.2`).
+ */
+const nasalCoda = (l: string, zeroOnset = false, hasMedial = false): Slot =>
+  zeroOnset && !hasMedial
+    ? one([[C_N(l)], 0])
+    : one([[C_N(l)], 0], [[], zeroOnset ? 2.2 : 0.8]);
 /** Medial glide that fast chanting often drops (`duo` -> `do`), except when it is the syllable's only onset (`ya`, `wa`). */
 const medial = (p: PhoneSpec, zeroOnset = false): Slot => (zeroOnset ? one([[p], 0]) : one([[p], 0], [[], 0.8]));
 
@@ -503,15 +518,15 @@ function mandarinFinalSlots(final: string, initial: string): Slot[] | null {
     case 'iou':
       return [medial(V_I('i'), zeroOnset), one([[V_O('ou'), V_U('ou')], 0], [[V_U('u')], 0.3], [[V_O('o')], 0.6])];
     case 'ian':
-      return [medial(V_I('i'), zeroOnset), one([[V_E('a')], 0], [[V_A('a')], 0]), nasalCoda('n')];
+      return [medial(V_I('i'), zeroOnset), one([[V_E('a')], 0], [[V_A('a')], 0]), nasalCoda('n', zeroOnset, true)];
     case 'in':
       return [one([[V_I('in')], 0]), nasalCoda('n', zeroOnset)];
     case 'iang':
-      return [medial(V_I('i'), zeroOnset), one([[V_A('ang')], 0]), nasalCoda('ng')];
+      return [medial(V_I('i'), zeroOnset), one([[V_A('ang')], 0]), nasalCoda('ng', zeroOnset, true)];
     case 'ing':
       return [one([[V_I('ing')], 0]), nasalCoda('ng', zeroOnset)];
     case 'iong':
-      return [medial(V_I('i'), zeroOnset), one([[V_U('ong')], 0], [[V_O('ong')], 0]), nasalCoda('ng')];
+      return [medial(V_I('i'), zeroOnset), one([[V_U('ong')], 0], [[V_O('ong')], 0]), nasalCoda('ng', zeroOnset, true)];
     case 'ua':
       return [medial(V_U('u'), zeroOnset), one([[V_A('a')], 0])];
     case 'uo':
@@ -522,19 +537,19 @@ function mandarinFinalSlots(final: string, initial: string): Slot[] | null {
     case 'uei':
       return [medial(V_U('u'), zeroOnset), one([[V_E('ei'), V_I('ei')], 0], [[V_I('i')], 0.3])];
     case 'uan':
-      return [medial(V_U('u'), zeroOnset), one([[V_A('an')], 0]), nasalCoda('n')];
+      return [medial(V_U('u'), zeroOnset), one([[V_A('an')], 0]), nasalCoda('n', zeroOnset, true)];
     case 'un':
     case 'uen':
-      return [medial(V_U('u'), zeroOnset), one([[V_E('en')], 0], [[], 0.4]), nasalCoda('n')];
+      return [medial(V_U('u'), zeroOnset), one([[V_E('en')], 0], [[], 0.4]), nasalCoda('n', zeroOnset, true)];
     case 'uang':
-      return [medial(V_U('u'), zeroOnset), one([[V_A('ang')], 0]), nasalCoda('ng')];
+      return [medial(V_U('u'), zeroOnset), one([[V_A('ang')], 0]), nasalCoda('ng', zeroOnset, true)];
     case 'ueng':
-      return [medial(V_U('u'), zeroOnset), one([[V_E('eng')], 0]), nasalCoda('ng')];
+      return [medial(V_U('u'), zeroOnset), one([[V_E('eng')], 0]), nasalCoda('ng', zeroOnset, true)];
     case 've':
     case 'ue':
       return [medial(V_Y('ü'), zeroOnset), one([[V_E('e')], 0])];
     case 'van':
-      return [medial(V_Y('ü'), zeroOnset), one([[V_E('a')], 0], [[V_A('a')], 0]), nasalCoda('n')];
+      return [medial(V_Y('ü'), zeroOnset), one([[V_E('a')], 0], [[V_A('a')], 0]), nasalCoda('n', zeroOnset, true)];
     case 'vn':
       return [one([[V_Y('ün')], 0]), nasalCoda('n', zeroOnset)];
     default:

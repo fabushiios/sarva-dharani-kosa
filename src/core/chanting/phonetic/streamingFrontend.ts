@@ -144,10 +144,11 @@ export class ZipaStreamingFrontend {
   private emaInferenceMs = 0;
   private buf: Float32Array;
   private bufStart = 0; // global sample index of buf[0]
+  private boundarySample = 0; // frame-aligned discontinuity boundary (pause/resume/seek)
   private total = 0; // global samples received
   private processedEnd = 0; // global sample index up to which windows were run
   private lastVoicedSample = -Infinity; // global sample index of newest voiced hop
-  private generation = 0; // increments on reset() so stale in-flight inference is safely dropped
+  private generation = 0; // increments on reset()/markBoundary() so stale in-flight inference is safely dropped
   private busy = false;
 
   // O(1) bit-identical incremental cache for interior Kaldi fbank frames
@@ -225,11 +226,29 @@ export class ZipaStreamingFrontend {
   reset(): void {
     this.generation += 1;
     this.bufStart = 0;
+    this.boundarySample = 0;
     this.total = 0;
     this.processedEnd = 0;
     this.lastVoicedSample = -Infinity;
     this.fbankRingTag.fill(-1);
     this.speechGate?.reset();
+  }
+
+  /**
+   * Marks an audio discontinuity (pause/resume or manual seek) WITHOUT resetting the global
+   * sample/frame clock: drops any in-flight window spanning pre-boundary audio and prevents
+   * future Conformer windows from attending to pre-boundary PCM.
+   */
+  markBoundary(): void {
+    this.generation += 1;
+    const aligned = Math.floor(this.total / SAMPLES_PER_OUTPUT_FRAME) * SAMPLES_PER_OUTPUT_FRAME;
+    if (this.total > aligned && aligned >= this.bufStart) {
+      this.buf.fill(0, aligned - this.bufStart, this.total - this.bufStart);
+    }
+    this.boundarySample = aligned;
+    this.processedEnd = Math.max(this.processedEnd, aligned);
+    this.lastVoicedSample = -Infinity;
+    this.fbankRingTag.fill(-1);
   }
 
   pushPcm(chunk: Float32Array): void {
@@ -252,7 +271,7 @@ export class ZipaStreamingFrontend {
   /** True when at least one valid window + hop of new audio is waiting. */
   hasPendingHop(): boolean {
     const alignedEnd = Math.floor(this.total / SAMPLES_PER_OUTPUT_FRAME) * SAMPLES_PER_OUTPUT_FRAME;
-    if (alignedEnd < this.minWindowSamples) return false;
+    if (alignedEnd - this.boundarySample < this.minWindowSamples) return false;
     return alignedEnd - this.processedEnd >= this.hopSamples;
   }
 
@@ -320,7 +339,10 @@ export class ZipaStreamingFrontend {
   async step(final = false): Promise<FrontendChunk | null> {
     if (this.busy) return null;
     const alignedEnd = Math.floor(this.total / SAMPLES_PER_OUTPUT_FRAME) * SAMPLES_PER_OUTPUT_FRAME;
-    if (!final && (alignedEnd < this.minWindowSamples || alignedEnd - this.processedEnd < this.hopSamples)) {
+    if (
+      !final &&
+      (alignedEnd - this.boundarySample < this.minWindowSamples || alignedEnd - this.processedEnd < this.hopSamples)
+    ) {
       return null;
     }
     if (alignedEnd <= this.processedEnd) return null;
@@ -330,7 +352,7 @@ export class ZipaStreamingFrontend {
       const curWinSamples = this.activeWindowSamples;
       const curLeftMargin = this.activeLeftMarginFrames;
       const we = alignedEnd;
-      const ws = Math.max(0, we - curWinSamples);
+      const ws = Math.max(this.boundarySample, we - curWinSamples);
       const wsFrame = ws / SAMPLES_PER_OUTPUT_FRAME;
       const pcm = this.buf.subarray(ws - this.bufStart, we - this.bufStart);
       const maxRealOut = Math.floor(pcm.length / SAMPLES_PER_OUTPUT_FRAME);
@@ -374,7 +396,7 @@ export class ZipaStreamingFrontend {
       let silent = false;
       const tooShortForModel = pcm.length < ZIPA_HARD_MIN_SAMPLES;
       const inHangover = we - this.lastVoicedSample <= this.hangoverSamples;
-      if (tooShortForModel || (!hasSpeechEvidence && !inHangover && this.processedEnd > 0)) {
+      if (tooShortForModel || (!hasSpeechEvidence && !inHangover && this.processedEnd > this.boundarySample)) {
         // Either micro-flush below ZIPA Conv2dSubsampling floor (< 100 ms) or true silence
         // past right-context hangover: synthesize "certain blank" rows at 0% CPU.
         silent = true;
@@ -394,9 +416,9 @@ export class ZipaStreamingFrontend {
         this.updateAdaptiveWindow(inferenceMs);
       }
 
-      // Rows to write: skip the untrusted left margin unless this is the very first window.
+      // Rows to write: skip the untrusted left margin unless this is the very first window after start/boundary.
       // Silent windows only fill the newly received region (older rows hold real speech).
-      const firstTrusted = ws === 0 ? 0 : curLeftMargin;
+      const firstTrusted = ws === this.boundarySample ? 0 : curLeftMargin;
       const prevEndFrame = this.processedEnd / SAMPLES_PER_OUTPUT_FRAME;
       // never leave a gap: if the trusted region starts after what we already have, start earlier
       const writeFrom = silent
@@ -406,12 +428,12 @@ export class ZipaStreamingFrontend {
       const tokenLogProbs = logProbs.slice(writeFrom * ZIPA_VOCAB_SIZE, numOut * ZIPA_VOCAB_SIZE);
 
       this.processedEnd = we;
-      const nextWs = Math.max(0, we + this.hopSamples - this.activeWindowSamples);
+      const nextWs = Math.max(this.boundarySample, we + this.hopSamples - this.activeWindowSamples);
       const commitBefore = final
         ? wsFrame + numOut
-        : nextWs > 0
+        : nextWs > this.boundarySample
           ? nextWs / SAMPLES_PER_OUTPUT_FRAME + this.activeLeftMarginFrames
-          : 0;
+          : this.boundarySample / SAMPLES_PER_OUTPUT_FRAME;
 
       const outStartFrame = wsFrame + writeFrom;
       let speechProbs: Float32Array | undefined;

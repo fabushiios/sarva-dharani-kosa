@@ -453,7 +453,7 @@ export class LiveChantingController {
     this.currentTarget = opts.target;
     this.upcomingTargets =
       opts.upcomingTargets && opts.upcomingTargets.length > 0
-        ? opts.upcomingTargets.slice(0, 8)
+        ? opts.upcomingTargets.slice(0, 12)
         : opts.target
           ? [opts.target]
           : [];
@@ -849,6 +849,10 @@ export class LiveChantingController {
     return this.activeElapsedMs / 1000;
   }
 
+  public getCurrentTargetKey(): string | null {
+    return this.currentTarget?.segmentKey ?? null;
+  }
+
   /**
    * Transitions tracking onto a new line/segment (or refreshes the lookahead window if
    * the controller already pre-rotated synchronously to `target` with 0ms deadtime!).
@@ -860,7 +864,7 @@ export class LiveChantingController {
     forceRestart = false
   ): void {
     const queue =
-      upcomingTargets.length > 0 ? upcomingTargets.slice(0, 8) : target ? [target] : [];
+      upcomingTargets.length > 0 ? upcomingTargets.slice(0, 12) : target ? [target] : [];
 
     // Zero-deadtime fast path: controller ALREADY pre-rotated to this exact line!
     if (
@@ -872,7 +876,9 @@ export class LiveChantingController {
     ) {
       this.upcomingTargets = queue;
       this.phoneticEngine?.setQueue(queue, false);
-      this.callbacks.onProgressUpdate(this.currentProgress);
+      if (this.currentTarget?.segmentKey === target.segmentKey) {
+        this.callbacks.onProgressUpdate(this.currentProgress);
+      }
       return;
     }
 
@@ -885,7 +891,9 @@ export class LiveChantingController {
     resetAcousticLineTracking(this.acousticState);
 
     this.phoneticEngine?.setQueue(queue, true);
-    this.callbacks.onProgressUpdate(this.currentProgress);
+    if (this.currentTarget?.segmentKey === (target?.segmentKey ?? null)) {
+      this.callbacks.onProgressUpdate(this.currentProgress);
+    }
   }
 
   /**
@@ -945,6 +953,7 @@ export class LiveChantingController {
     this.activeElapsedMs += performance.now() - this.lastResumeWallMs;
     this.state = 'paused';
     this.stopAnalysisLoop();
+    this.phoneticEngine?.markAudioBoundary();
     this.videoRecorder?.pause();
   }
 

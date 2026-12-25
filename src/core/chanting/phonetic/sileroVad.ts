@@ -64,6 +64,16 @@ export class SileroVadFrontend {
     this.nextChunkIdx = 0;
   }
 
+  /** Clears LSTM state and zeroes buffered partial chunk audio without breaking the global chunk clock. */
+  resetStateOnly(): void {
+    this.generation += 1;
+    this.context.fill(0);
+    this.state.fill(0);
+    if (this.pendingLen > 0) {
+      this.pending.fill(0, 0, this.pendingLen);
+    }
+  }
+
   pushPcm(samples: Float32Array): void {
     if (samples.length === 0) return;
     if (this.pendingLen + samples.length > this.pending.length) {

@@ -457,11 +457,21 @@ export class PhoneticChantingEngine {
     this.session?.setStandard(standard);
   }
 
+  /** Clears buffered pre-boundary PCM and marks a clean Conformer/VAD discontinuity in the worker. */
+  markAudioBoundary(): void {
+    this.pendingPcm = [];
+    this.pendingLen = 0;
+    if (this.active && worker) {
+      worker.postMessage({ type: 'boundary', gen: this.sessionGen });
+    }
+  }
+
   /**
    * Syncs the line window with the app's queue (current line first).
-   * Preserves the live Viterbi lattice across line transitions whenever at least 3 upcoming
+   * Preserves the live Viterbi lattice across line transitions whenever at least 4 upcoming
    * lines (or all remaining lines near the end) already match the active window; otherwise
-   * rotates cleanly from the current line's entry frame.
+   * rotates cleanly from the current line's exact Viterbi entry frame (or marks a fresh audio
+   * boundary on manual seek/restart).
    */
   setQueue(queue: readonly ChantingLineTarget[], restartLine = false): void {
     const s = this.session;
@@ -470,7 +480,7 @@ export class PhoneticChantingEngine {
     const cur = s.currentTag;
     const remainingInWindow = s.windowTags.length - s.line;
     const overlap = Math.min(keys.length, remainingInWindow);
-    let prefixMatches = !restartLine && keys[0] === cur && overlap >= Math.min(keys.length, 3);
+    let prefixMatches = !restartLine && keys[0] === cur && overlap >= Math.min(keys.length, 4);
     if (prefixMatches) {
       for (let i = 0; i < overlap; i++) {
         if (s.windowTags[s.line + i] !== keys[i]) {
@@ -480,7 +490,11 @@ export class PhoneticChantingEngine {
       }
     }
     if (prefixMatches) return;
-    const anchor = !restartLine && keys[0] === cur ? s.currentLineEntryFrame : s.latestFrame;
+    const isSeamlessRotation = !restartLine && keys[0] === cur;
+    if (!isSeamlessRotation) {
+      this.markAudioBoundary();
+    }
+    const anchor = isSeamlessRotation ? s.currentLineEntryFrame : s.latestFrame;
     s.replaceLines(queue.map(chantingTargetToLexicon), keys, anchor);
   }
 
