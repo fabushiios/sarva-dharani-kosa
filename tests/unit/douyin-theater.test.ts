@@ -49,8 +49,16 @@ import {
 } from '../../src/core/sanskrit/translitPlaybackAlign';
 import {
   DISCOVERY_CATEGORIES,
+  TheaterDiscoveryHome,
   filterDiscoveryEntries,
 } from '../../src/components/theater/TheaterDiscoveryHome';
+import {
+  filterDiscoveryEntriesBySmartFacet,
+  getEntryClickableSmartTags,
+  resolveSmartTagRecallForQuery,
+  resolveSutraCollectionForEntry,
+  resolveTheaterCategorySmartFacets,
+} from '../../src/core/theater/theaterSmartFacets';
 import {
   MantraWheelSvg,
   TheaterBackdropMantraWheel,
@@ -3340,6 +3348,271 @@ describe('Douyin Immersive Mantra Theater', () => {
     }
     expect(theaterCss).toContain('.th-search-wheel-frame');
     expect(theaterCss).toContain(".th-search-wheel-svg[data-wheel-in-view='false']");
+  });
+
+  it('supports Douyin Level-2 smart sutra/family filters, clickable smart tags (no merit tags), Fullscreen sutra collections (合集), and Screenshot-5 floating search filter popover', async () => {
+    // 1. Legacy merit categories are removed from DISCOVERY_CATEGORIES while all 32 DBs + 3 media modes remain
+    const catLabels = DISCOVERY_CATEGORIES.map((c) => c.labelZh);
+    expect(catLabels).not.toContain('息灾护身');
+    expect(catLabels).not.toContain('消业灭罪');
+    expect(catLabels).not.toContain('开智增慧');
+    expect(catLabels).not.toContain('往生净土');
+    expect(DISCOVERY_CATEGORIES.some((c) => c.id === 'db1_fangshan')).toBe(true);
+    expect(DISCOVERY_CATEGORIES.some((c) => c.id === 'cbeta_canon')).toBe(true);
+
+    // 2. Build a multi-mantra Fangshan corpus with multiple spells sharing the same sutra (`T20n1092` 不空羂索神变真言经)
+    const template = FIRST_SCREEN_CORPUS[0];
+    const makeFangshanSpell = (
+      id: string,
+      titleZh: string,
+      taishoNo: string,
+      sutraSourceZh: string,
+      verseCount: number
+    ): DharaniEntry => ({
+      ...template,
+      id,
+      titleZh,
+      taishoNo,
+      sutraSourceZh,
+      translatorZh: '唐·菩提流志译',
+      provenance: {
+        ...template.provenance,
+        databaseId: 'db1_fangshan',
+        cbetaId: taishoNo,
+      },
+      verses: Array.from({ length: verseCount }, (_, idx) => ({
+        ...template.verses[0],
+        id: `${id}-v${idx + 1}`,
+        index: idx + 1,
+      })),
+    });
+
+    const amogha1 = makeFangshanSpell(
+      'db1-fangshan-amogha-1',
+      '不空羂索毗卢遮那佛大灌顶光真言',
+      'T20n1092',
+      '不空羂索神变真言经',
+      23
+    );
+    const amogha2 = makeFangshanSpell(
+      'db1-fangshan-amogha-2',
+      '不空羂索神变真言经心真言',
+      'T20n1092',
+      '不空羂索神变真言经',
+      8
+    );
+    const amogha3 = makeFangshanSpell(
+      'db1-fangshan-amogha-3',
+      '不空羂索神变真言经莲华顶灌顶咒',
+      'T20n1092',
+      '不空羂索神变真言经',
+      75
+    );
+    const dabeizhou1 = makeFangshanSpell(
+      'db1-fangshan-dabei-1',
+      '千手千眼观世音菩萨大悲心陀罗尼',
+      'T20n1060',
+      '千手千眼观世音菩萨广大圆满无碍大悲心陀罗尼经',
+      84
+    );
+    const dabeizhou2 = makeFangshanSpell(
+      'db1-fangshan-dabei-2',
+      '千手千眼大悲心随心陀罗尼',
+      'T20n1060',
+      '千手千眼观世音菩萨广大圆满无碍大悲心陀罗尼经',
+      12
+    );
+    const singletonSpell = makeFangshanSpell(
+      'db1-fangshan-singleton-1',
+      '佛说奇特独本测试咒',
+      'T21n1400',
+      '独本测试经',
+      4
+    );
+
+    const syntheticFangshan: DharaniEntry[] = [
+      amogha1,
+      amogha2,
+      amogha3,
+      dabeizhou1,
+      dabeizhou2,
+      singletonSpell,
+    ];
+
+    // 3. Level-2 Smart Facets under db1_fangshan classify sutras & families and filter accurately
+    const catFacets = resolveTheaterCategorySmartFacets({
+      category: 'db1_fangshan',
+      categoryEntries: syntheticFangshan,
+      allEntries: syntheticFangshan,
+    });
+    const amoghaTag = catFacets.facets.tags.find(
+      (t) => t.kind === 'sutra' && t.labelZh.includes('不空羂索')
+    );
+    expect(amoghaTag).toBeTruthy();
+    expect(amoghaTag!.count).toBe(3);
+
+    const filteredAmogha = filterDiscoveryEntriesBySmartFacet({
+      entries: syntheticFangshan,
+      category: 'db1_fangshan',
+      facets: catFacets.facets,
+      activeSmartTagId: amoghaTag!.id,
+    });
+    expect(filteredAmogha.map((e) => e.id)).toEqual([
+      'db1-fangshan-amogha-1',
+      'db1-fangshan-amogha-2',
+      'db1-fangshan-amogha-3',
+    ]);
+
+    // 4. Discovery Home renders Level-2 bar under db1_fangshan with clickable smart tags (zero legacy merit tags)
+    const smartFacetsMod = await import('../../src/core/theater/theaterSmartFacets');
+    const discoveryHtml = renderToStaticMarkup(
+      React.createElement(TheaterDiscoveryHome, {
+        basePlaylist: syntheticFangshan,
+        allEntries: syntheticFangshan,
+        classicIds: new Set([amogha1.id]),
+        category: 'db1_fangshan',
+        activeSmartTagId: amoghaTag!.id,
+        onCategoryChange: () => {},
+        onClickSmartTag: () => {},
+        smartFacetsMod,
+        bookmarkedIds: new Set<string>(),
+        onToggleBookmark: () => {},
+        onOpenCardFullscreen: () => {},
+      })
+    );
+    expect(discoveryHtml).toContain('id="theater-subcat-bar"');
+    expect(discoveryHtml).toContain('id="th-subcat-pill-all"');
+    expect(discoveryHtml).toContain('id="th-subcat-play-filtered-btn"');
+    expect(discoveryHtml).toContain('th-card-inline-tag is-clickable');
+    expect(discoveryHtml).toContain('data-smart-tag-id=');
+    expect(discoveryHtml).not.toContain('#消业灭罪');
+    expect(discoveryHtml).not.toContain('#息灾护身');
+    expect(discoveryHtml).not.toContain('#开智证悟');
+    expect(discoveryHtml).not.toContain('#净土安乐');
+
+    // 5. Entry clickable smart tags match smart facet tags (never legacy merit words)
+    const clickableTags = getEntryClickableSmartTags({
+      entry: amogha1,
+      allEntries: syntheticFangshan,
+      maxTags: 2,
+    });
+    expect(clickableTags.length).toBeGreaterThanOrEqual(1);
+    expect(clickableTags[0].labelZh).toContain('不空羂索');
+    expect(clickableTags.every((t) => !/消业灭罪|息灾护身|开智|净土安乐/.test(t.labelZh))).toBe(true);
+
+    // 6. Fullscreen Sutra Collection (合集): multi-mantra scripture resolves collection; singleton returns null
+    const collection = resolveSutraCollectionForEntry({
+      entry: amogha1,
+      allEntries: syntheticFangshan,
+    });
+    expect(collection).not.toBeNull();
+    expect(collection!.totalCount).toBe(3);
+    expect(collection!.currentIndex).toBe(0);
+    expect(collection!.episodes.map((e) => e.id)).toEqual([
+      'db1-fangshan-amogha-1',
+      'db1-fangshan-amogha-2',
+      'db1-fangshan-amogha-3',
+    ]);
+
+    const noCollection = resolveSutraCollectionForEntry({
+      entry: singletonSpell,
+      allEntries: syntheticFangshan,
+    });
+    expect(noCollection).toBeNull();
+
+    // 7. Fullscreen Cinema SSR renders Screenshot-2 Collection Pill & Screenshot-3 Collection Drawer tab
+    const dbCounts = new Map<DatabaseGroupId, number>([['db1_fangshan', syntheticFangshan.length]]);
+    const fsWithCollectionHtml = renderToStaticMarkup(
+      React.createElement(DouyinMantraTheater, {
+        activeEntry: amogha1,
+        allEntries: syntheticFangshan,
+        canonCatalog: [],
+        dbCounts,
+        activeDatabaseId: 'db1_fangshan',
+        onSelectDatabaseId: () => {},
+        onSelectEntry: () => {},
+        bookmarkedIds: new Set<string>([amogha2.id]),
+        onToggleBookmark: () => {},
+        scriptConfig: DEFAULT_SCRIPTS,
+        onScriptConfigChange: () => {},
+        playbackState: IDLE_PLAYBACK,
+        onStopPlayback: () => {},
+        onPlaySingleSyllable: () => {},
+        onRequestShare: () => {},
+        onSwitchToScriptorium: () => {},
+        onAskBuddhistAiFull: () => {},
+        theme: 'dark',
+        onToggleTheme: () => {},
+        initialViewMode: 'fullscreen',
+        initialDrawerTab: 'collection',
+        initialFeedIds: filteredAmogha.map((e) => e.id),
+      })
+    );
+    expect(fsWithCollectionHtml).toContain('id="theater-sutra-collection-pill"');
+    expect(fsWithCollectionHtml).toContain('合集：');
+    expect(fsWithCollectionHtml).toContain('共 3 集');
+    expect(fsWithCollectionHtml).toContain('id="theater-drawer-tab-collection"');
+    expect(fsWithCollectionHtml).toContain('id="theater-collection-drawer"');
+    expect(fsWithCollectionHtml).toContain('第 1 集：');
+    expect(fsWithCollectionHtml).toContain('播放中');
+    expect(fsWithCollectionHtml).toContain('id="theater-collection-binge-btn"');
+    expect(fsWithCollectionHtml).toContain('连播中');
+    expect(fsWithCollectionHtml).toContain('data-smart-tag-id=');
+
+    // 8. Smart-Tag Search Recall & Screenshot-5 Floating Search Filter Popover
+    const recall = resolveSmartTagRecallForQuery({
+      query: amoghaTag!.labelZh,
+      allEntries: syntheticFangshan,
+      canonCatalog: [],
+    });
+    expect(recall.matchedTag).not.toBeNull();
+    expect(recall.entries.length).toBe(3);
+
+    const groupedAmogha = searchAllByDatabase(syntheticFangshan, [], '不空羂索', 50);
+    const shortOnly = filterAndSortTheaterSearchHits({
+      grouped: groupedAmogha,
+      primaryTab: 'all',
+      selectedDb: 'all',
+      contentFilter: 'all',
+      sortOrder: 'relevance',
+      bookmarkedIds: new Set(),
+      lengthFilter: 'short',
+    });
+    const longOnly = filterAndSortTheaterSearchHits({
+      grouped: groupedAmogha,
+      primaryTab: 'all',
+      selectedDb: 'all',
+      contentFilter: 'all',
+      sortOrder: 'relevance',
+      bookmarkedIds: new Set(),
+      lengthFilter: 'long',
+    });
+    expect(shortOnly.map((h) => h.entry?.id)).toEqual(['db1-fangshan-amogha-2']);
+    expect(longOnly.map((h) => h.entry?.id)).toEqual(['db1-fangshan-amogha-3']);
+
+    const searchPopoverHtml = renderToStaticMarkup(
+      React.createElement(TheaterSearchResultsView, {
+        query: amoghaTag!.labelZh,
+        allEntries: syntheticFangshan,
+        canonCatalog: [],
+        bookmarkedIds: new Set<string>(),
+        onToggleBookmark: () => {},
+        onQueryChange: () => {},
+        onOpenEntryFullscreen: () => {},
+        onOpenCanonScripture: () => {},
+        onExitSearch: () => {},
+        initialFilterPanelOpen: true,
+      })
+    );
+    expect(searchPopoverHtml).toContain('th-search-filter-popover');
+    expect(searchPopoverHtml).toContain('排序依据');
+    expect(searchPopoverHtml).toContain('咒句篇幅');
+    expect(searchPopoverHtml).toContain('搜索范围');
+    expect(searchPopoverHtml).toContain('内容形式');
+    expect(searchPopoverHtml).toContain('10句以下');
+    expect(searchPopoverHtml).toContain('60句以上');
+    expect(searchPopoverHtml).toContain('th-card-inline-tag is-clickable');
+    expect(searchPopoverHtml).not.toContain('#消业灭罪');
   });
 });
 

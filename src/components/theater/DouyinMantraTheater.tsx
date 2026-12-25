@@ -196,6 +196,13 @@ import {
   TheaterDiscoveryHome,
   type DiscoveryCategoryId,
 } from './TheaterDiscoveryHome';
+import * as theaterSmartFacetsMod from '../../core/theater/theaterSmartFacets';
+import {
+  getEntryClickableSmartTags,
+  resolveSutraCollectionForEntry,
+  type TheaterClickableSmartTag,
+} from '../../core/theater/theaterSmartFacets';
+import { getCatalogStubHint } from '../../core/corpus/catalogIndexTypes';
 import {
   MantraWheelSvg,
   TheaterBackdropMantraWheel,
@@ -337,7 +344,7 @@ function loadCanonLibraryModule(): Promise<CanonLibraryMod> {
   return canonLibraryModPromise;
 }
 
-type TheaterDrawerTab = 'scroll' | 'original' | 'merits' | 'ai' | 'library';
+type TheaterDrawerTab = 'scroll' | 'original' | 'merits' | 'ai' | 'collection' | 'library';
 export type TheaterViewMode = 'home' | 'search' | 'fullscreen';
 
 export interface TheaterStageState {
@@ -378,6 +385,10 @@ export interface DouyinMantraTheaterProps {
   onToggleTheme: () => void;
   initialViewMode?: TheaterViewMode;
   initialSearchQuery?: string;
+  initialCategory?: DiscoveryCategoryId;
+  initialSmartTagId?: string | null;
+  initialFeedIds?: string[] | null;
+  initialDrawerTab?: TheaterDrawerTab | null;
   /** Emitted whenever theater view mode, focused entry (incl. transient CBETA card), or search query changes */
   onStageStateChange?: (state: TheaterStageState) => void;
   /** External Back/Forward (`popstate`) signal synchronizing theater view mode & query without history loops */
@@ -599,6 +610,10 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
   onToggleTheme,
   initialViewMode = 'home',
   initialSearchQuery = '',
+  initialCategory = 'all',
+  initialSmartTagId = null,
+  initialFeedIds = null,
+  initialDrawerTab = null,
   onStageStateChange,
   syncSignal = null,
   overrideStageLayoutMode,
@@ -743,14 +758,18 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     initialViewMode === 'search' ? 'search' : 'home'
   );
   const [channel, setChannel] = useState<TheaterFeedChannel>('recommend');
-  const [discoveryCategory, setDiscoveryCategory] = useState<DiscoveryCategoryId>('all');
-  const [fullscreenFeedIds, setFullscreenFeedIds] = useState<string[] | null>(null);
+  const [discoveryCategory, setDiscoveryCategory] = useState<DiscoveryCategoryId>(initialCategory);
+  const [discoverySmartTagId, setDiscoverySmartTagId] = useState<string | null>(initialSmartTagId);
+  const homeFilteredFeedRef = useRef<DharaniEntry[]>([]);
+  const [fullscreenFeedIds, setFullscreenFeedIds] = useState<string[] | null>(
+    initialFeedIds && initialFeedIds.length > 0 ? initialFeedIds : null
+  );
   const [transientFullscreenEntry, setTransientFullscreenEntry] = useState<DharaniEntry | null>(null);
   const [feedAnchorId, setFeedAnchorId] = useState<string>(() => activeEntry.id);
   const [visitHistory, setVisitHistory] = useState<string[]>([]);
   const [focusVerseIdx, setFocusVerseIdx] = useState<number>(initialFocusVerseIdx);
   const [focusSegmentIdx, setFocusSegmentIdx] = useState<number>(0);
-  const [drawerTab, setDrawerTab] = useState<TheaterDrawerTab | null>(null);
+  const [drawerTab, setDrawerTab] = useState<TheaterDrawerTab | null>(initialDrawerTab);
   const [acousticOpen, setAcousticOpen] = useState<boolean>(false);
   const [mobileLayerSheetOpen, setMobileLayerSheetOpen] = useState<boolean>(false);
   const [modeSettingsOpen, setModeSettingsOpen] = useState<boolean>(false);
@@ -4065,15 +4084,42 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     [stageEntry]
   );
 
-  const activeMeritTags = useMemo(() => {
-    if (linkedMerits[0]?.tags?.length) {
-      return linkedMerits[0].tags.slice(0, 3);
+  const activeSmartTags = useMemo(
+    () =>
+      getEntryClickableSmartTags({
+        entry: currentEntry,
+        allEntries,
+        canonCatalog: effectiveCanonCatalog,
+        maxTags: 3,
+      }),
+    [currentEntry, allEntries, effectiveCanonCatalog]
+  );
+
+  const currentSutraCollection = useMemo(
+    () =>
+      resolveSutraCollectionForEntry({
+        entry: currentEntry,
+        allEntries,
+        canonCatalog: effectiveCanonCatalog,
+      }),
+    [currentEntry, allEntries, effectiveCanonCatalog]
+  );
+
+  const isPlayingCurrentCollection = useMemo(() => {
+    if (!currentSutraCollection || !fullscreenFeedIds) return false;
+    if (fullscreenFeedIds.length !== currentSutraCollection.episodes.length) return false;
+    for (let i = 0; i < fullscreenFeedIds.length; i++) {
+      if (fullscreenFeedIds[i] !== currentSutraCollection.episodes[i].id) return false;
     }
-    if (ownMeritProfile?.hasMerits && ownMeritProfile.tags.length > 0) {
-      return ownMeritProfile.tags.slice(0, 3);
+    return true;
+  }, [currentSutraCollection, fullscreenFeedIds]);
+
+  // If user switches to an entry without a multi-entry sutra collection while viewing 合集 tab, close cleanly
+  useEffect(() => {
+    if (drawerTab === 'collection' && !currentSutraCollection) {
+      setDrawerTab(null);
     }
-    return [];
-  }, [ownMeritProfile, linkedMerits]);
+  }, [drawerTab, currentSutraCollection]);
 
   const hasMeritDot = Boolean(ownMeritProfile?.hasMerits || linkedMerits.length > 0);
   const rateLabel = formatChantRateLabel(effectiveRate);
@@ -4108,6 +4154,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     setCanonModalItem(null);
     setFeedAnchorId(currentEntry.id);
     setDiscoveryCategory('all');
+    setDiscoverySmartTagId(null);
     if (enterFullscreen) {
       setReturnBrowseMode('home');
       setViewMode('fullscreen');
@@ -4158,6 +4205,40 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     },
     [stopPlaybackManually]
   );
+
+  const handleClickSmartTag = useCallback(
+    (tag: TheaterClickableSmartTag) => {
+      handleRunSearch(tag.searchQuery);
+    },
+    [handleRunSearch]
+  );
+
+  const handleEnterFullscreenFromHome = useCallback(() => {
+    const filtered = homeFilteredFeedRef.current;
+    if (filtered.length > 0) {
+      const target = filtered.find((e) => e.id === currentEntry.id) || filtered[0];
+      handleOpenCardFullscreen(target, filtered);
+      return;
+    }
+    handleOpenCardFullscreen(currentEntry, channelPlaylist);
+  }, [currentEntry, channelPlaylist, handleOpenCardFullscreen]);
+
+  const handleSelectCollectionEpisode = useCallback(
+    (episode: DharaniEntry, episodes: DharaniEntry[]) => {
+      setFullscreenFeedIds(episodes.map((e) => e.id));
+      if (episode.id === currentEntry.id) return;
+      const curIdx = episodes.findIndex((e) => e.id === currentEntry.id);
+      const nextIdx = episodes.findIndex((e) => e.id === episode.id);
+      const dir: 'up' | 'down' = curIdx >= 0 && nextIdx < curIdx ? 'down' : 'up';
+      transitionToEntry(episode, dir, true);
+    },
+    [currentEntry.id, transitionToEntry]
+  );
+
+  const handleBingePlayCollection = useCallback(() => {
+    if (!currentSutraCollection) return;
+    setFullscreenFeedIds(currentSutraCollection.episodes.map((e) => e.id));
+  }, [currentSutraCollection]);
 
   const handleExitSearch = useCallback(() => {
     setDesktopSearchFocused(false);
@@ -4635,7 +4716,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
               id="theater-nav-enter-fullscreen"
               type="button"
               className="theater-rail-item"
-              onClick={() => handleOpenCardFullscreen(currentEntry, channelPlaylist)}
+              onClick={handleEnterFullscreenFromHome}
             >
               <Compass size={18} aria-hidden="true" />
               <span>推荐刷咒</span>
@@ -4887,7 +4968,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                   id="btn-enter-fullscreen-feed"
                   type="button"
                   className="th-home-cta-pill"
-                  onClick={() => handleOpenCardFullscreen(currentEntry, channelPlaylist)}
+                  onClick={handleEnterFullscreenFromHome}
                   title="直接进入抖音式全屏沉浸刷咒播放"
                 >
                   <Play size={13} fill="currentColor" aria-hidden="true" />
@@ -4938,7 +5019,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                       role="tab"
                       aria-selected={false}
                       className="th-mhc-tab"
-                      onClick={() => handleOpenCardFullscreen(currentEntry, channelPlaylist)}
+                      onClick={handleEnterFullscreenFromHome}
                     >
                       刷咒
                     </button>
@@ -4986,10 +5067,18 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                   category={discoveryCategory}
                   onCategoryChange={(cat) => {
                     setDiscoveryCategory(cat);
+                    setDiscoverySmartTagId(null);
                     if (channel !== 'recommend') {
                       setChannel('recommend');
                     }
                   }}
+                  activeSmartTagId={discoverySmartTagId}
+                  onSmartTagChange={setDiscoverySmartTagId}
+                  onClickSmartTag={handleClickSmartTag}
+                  onFilteredFeedChange={(feed) => {
+                    homeFilteredFeedRef.current = feed;
+                  }}
+                  smartFacetsMod={theaterSmartFacetsMod}
                   bookmarkedIds={bookmarkedIds}
                   onToggleBookmark={onToggleBookmark}
                   onOpenCardFullscreen={handleOpenCardFullscreen}
@@ -4998,6 +5087,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                   onResetToAll={() => {
                     setChannel('recommend');
                     setDiscoveryCategory('all');
+                    setDiscoverySmartTagId(null);
                   }}
                 />
               </>
@@ -6852,17 +6942,19 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                 <span className="theater-caption-translator" title={currentEntry.translatorZh}>
                   {currentEntry.translatorZh}
                 </span>
-                {activeMeritTags.map((tg) => (
+                {activeSmartTags.map((tag) => (
                   <button
-                    key={tg}
+                    key={tag.id}
                     type="button"
                     className="theater-hashtag-btn"
+                    data-smart-tag-id={tag.id}
+                    title={`点击搜索「${tag.labelZh}」相关经咒`}
                     onClick={(e) => {
                       e.stopPropagation();
-                      setDrawerTab('merits');
+                      handleClickSmartTag(tag);
                     }}
                   >
-                    #{tg}
+                    #{tag.shortLabelZh}
                   </button>
                 ))}
                 <button
@@ -6881,6 +6973,30 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                   {rateLabel}
                 </button>
               </div>
+
+              {/* Douyin-Style Sutra Collection Bar (图2: 合集：XXX | 共 N 集) for same-sutra multi-mantra series */}
+              {currentSutraCollection && (
+                <button
+                  id="theater-sutra-collection-pill"
+                  type="button"
+                  className={`theater-collection-bar ${drawerTab === 'collection' ? 'is-open' : ''}`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setDrawerTab((cur) => (cur === 'collection' ? null : 'collection'));
+                  }}
+                  title={`查看《${currentSutraCollection.tag.labelZh}》合集选集（共 ${currentSutraCollection.totalCount} 集）`}
+                >
+                  <Layers size={13} className="theater-collection-icon" aria-hidden="true" />
+                  <span className="theater-collection-title">
+                    合集：{currentSutraCollection.tag.shortLabelZh}
+                  </span>
+                  <span className="theater-collection-sep" aria-hidden="true">|</span>
+                  <span className="theater-collection-count">
+                    共 {currentSutraCollection.totalCount} 集
+                  </span>
+                  <ChevronRight size={13} className="theater-collection-arrow" aria-hidden="true" />
+                </button>
+              )}
             </div>
 
             {/* 5. Acoustic & Audio Export Floating Popover (Triggered by Spinning Turntable Disc / 声学 button) */}
@@ -7664,6 +7780,18 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                     >
                       AI
                     </button>
+                    {currentSutraCollection && (
+                      <button
+                        id="theater-drawer-tab-collection"
+                        type="button"
+                        role="tab"
+                        aria-selected={drawerTab === 'collection'}
+                        className={`theater-drawer-tab ${drawerTab === 'collection' ? 'active' : ''}`}
+                        onClick={() => setDrawerTab('collection')}
+                      >
+                        合集
+                      </button>
+                    )}
                     <button
                       type="button"
                       role="tab"
@@ -8007,8 +8135,158 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                     </Suspense>
                   )}
 
+                  {drawerTab === 'collection' && currentSutraCollection && (
+                    <div id="theater-collection-drawer" className="theater-collection-drawer">
+                      <div className="theater-collection-head">
+                        <div className="theater-collection-head-info">
+                          <h3 className="theater-collection-head-title">
+                            合集 · {currentSutraCollection.tag.labelZh}
+                          </h3>
+                          <div className="theater-collection-head-meta">
+                            <span>{currentSutraCollection.dbLabelZh}</span>
+                            <span aria-hidden="true">·</span>
+                            <span>
+                              第 {currentSutraCollection.currentIndex + 1} / {currentSutraCollection.totalCount} 集
+                            </span>
+                          </div>
+                        </div>
+
+                        <button
+                          id="theater-collection-binge-btn"
+                          type="button"
+                          className={`theater-collection-cta ${isPlayingCurrentCollection ? 'is-active' : ''}`}
+                          onClick={handleBingePlayCollection}
+                          title="将本经全部咒语设为当前上下滑动连播队列"
+                        >
+                          {isPlayingCurrentCollection ? (
+                            <>
+                              <Check size={13} aria-hidden="true" />
+                              <span>连播中</span>
+                            </>
+                          ) : (
+                            <>
+                              <Play size={12} fill="currentColor" aria-hidden="true" />
+                              <span>连播合集</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
+
+                      <div className="theater-collection-episode-list" role="list">
+                        {currentSutraCollection.episodes.map((ep, epIdx) => {
+                          const isEpPlaying = ep.id === currentEntry.id;
+                          const isEpBookmarked = bookmarkedIds.has(ep.id);
+                          const epTitleInfo = extractReaderDisplayTitle(ep.titleZh);
+                          const epVerses =
+                            ep.verses.length > 0
+                              ? ep.verses.length
+                              : (getCatalogStubHint(ep)?.verseCount ?? 0);
+                          return (
+                            <div
+                              key={ep.id}
+                              role="listitem"
+                              className={`theater-collection-ep-row ${isEpPlaying ? 'is-playing' : ''}`}
+                            >
+                              <button
+                                type="button"
+                                className="theater-collection-ep-btn"
+                                onClick={() =>
+                                  handleSelectCollectionEpisode(ep, currentSutraCollection.episodes)
+                                }
+                              >
+                                <div className="theater-collection-ep-thumb">
+                                  <MantraWheelSvg
+                                    entry={ep}
+                                    variant="mini-avatar"
+                                    className="theater-collection-ep-wheel"
+                                  />
+                                  {isEpPlaying ? (
+                                    <span className="theater-collection-playing-scrim">
+                                      <span className="theater-eq-bars" aria-hidden="true">
+                                        <i />
+                                        <i />
+                                        <i />
+                                      </span>
+                                      <span>播放中</span>
+                                    </span>
+                                  ) : (
+                                    <span className="theater-collection-ep-dur">
+                                      {epVerses > 0 ? `${epVerses}句` : '原典'}
+                                    </span>
+                                  )}
+                                </div>
+
+                                <div className="theater-collection-ep-info">
+                                  <div className="theater-collection-ep-title">
+                                    第 {epIdx + 1} 集：{epTitleInfo.shortTitle}
+                                  </div>
+                                  <div className="theater-collection-ep-meta">
+                                    <span>{ep.taishoNo || ep.id}</span>
+                                    {ep.translatorZh && (
+                                      <>
+                                        <span aria-hidden="true">·</span>
+                                        <span>{ep.translatorZh}</span>
+                                      </>
+                                    )}
+                                  </div>
+                                </div>
+                              </button>
+
+                              <button
+                                type="button"
+                                className={`theater-collection-ep-like ${isEpBookmarked ? 'is-liked' : ''}`}
+                                onClick={() => onToggleBookmark(ep.id)}
+                                aria-label={isEpBookmarked ? '取消收藏' : '收藏'}
+                                title={isEpBookmarked ? '取消收藏' : '收藏'}
+                              >
+                                <Heart size={13} fill={isEpBookmarked ? 'currentColor' : 'none'} />
+                              </button>
+                            </div>
+                          );
+                        })}
+                        <div className="theater-collection-end-hint">
+                          共收录同经 {currentSutraCollection.totalCount} 篇 · 到底了
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
                   {drawerTab === 'library' && (
                     <div className="theater-library-drawer">
+                      {playlist.length > 1 && (
+                        <div className="theater-lib-section">
+                          <div className="theater-lib-heading">
+                            当前连播队列（第 {currentFeedIdx + 1} / {playlist.length} 条）
+                          </div>
+                          <div className="theater-lib-queue-list">
+                            {playlist.slice(0, 60).map((item, qIdx) => {
+                              const isCurrentItem = item.id === currentEntry.id;
+                              const qTitle = extractReaderDisplayTitle(item.titleZh).shortTitle;
+                              return (
+                                <button
+                                  key={item.id}
+                                  type="button"
+                                  className={`theater-lib-queue-item ${isCurrentItem ? 'active' : ''}`}
+                                  onClick={() => {
+                                    if (!isCurrentItem) {
+                                      const dir: 'up' | 'down' = qIdx < currentFeedIdx ? 'down' : 'up';
+                                      transitionToEntry(item, dir, true);
+                                    }
+                                    setDrawerTab(null);
+                                  }}
+                                >
+                                  <span className="theater-lib-queue-idx">
+                                    {isCurrentItem ? '▶' : qIdx + 1}
+                                  </span>
+                                  <span className="theater-lib-queue-name">{qTitle}</span>
+                                  <span className="theater-lib-queue-code">{item.taishoNo}</span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+
                       <div className="theater-lib-section">
                         <div className="theater-lib-heading">32 大权威佛典数据库（全库抖音卡）</div>
                         <div className="theater-lib-db-list">

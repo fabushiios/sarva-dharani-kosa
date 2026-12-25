@@ -49,11 +49,13 @@ import {
 export interface FastHomeHandoffRequest {
   viewMode: 'fullscreen' | 'search';
   entry?: DharaniEntry;
+  feedIds?: string[];
   searchQuery?: string;
   chantingMode?: boolean;
   recitationMode?: boolean;
   channel?: TheaterFeedChannel;
   category?: DiscoveryCategoryId;
+  smartTagId?: string | null;
 }
 
 export interface TheaterHomeFastShellProps {
@@ -81,7 +83,9 @@ export const TheaterHomeFastShell: React.FC<TheaterHomeFastShellProps> = ({
 }) => {
   const [channel, setChannel] = useState<TheaterFeedChannel>('recommend');
   const [discoveryCategory, setDiscoveryCategory] = useState<DiscoveryCategoryId>('all');
+  const [discoverySmartTagId, setDiscoverySmartTagId] = useState<string | null>(null);
   const [searchDraft, setSearchDraft] = useState<string>('');
+  const filteredFeedRef = React.useRef<DharaniEntry[]>([]);
 
   const classicIdSet = useMemo(() => {
     const picks = resolveCuratedClassicPicks(allEntries);
@@ -107,12 +111,20 @@ export const TheaterHomeFastShell: React.FC<TheaterHomeFastShellProps> = ({
 
   const primaryEntry = channelPlaylist[0] || activeEntry;
 
-  const handleOpenFullscreen = (entry?: DharaniEntry) => {
+  const handleOpenFullscreen = (entry?: DharaniEntry, feed?: DharaniEntry[]) => {
+    const effectiveFeed =
+      feed && feed.length > 0
+        ? feed
+        : filteredFeedRef.current.length > 0
+          ? filteredFeedRef.current
+          : channelPlaylist;
     onHandoffToFullTheater({
       viewMode: 'fullscreen',
-      entry: entry || primaryEntry,
+      entry: entry || effectiveFeed[0] || primaryEntry,
+      feedIds: effectiveFeed.length > 0 ? effectiveFeed.map((e) => e.id) : undefined,
       channel,
       category: discoveryCategory,
+      smartTagId: discoverySmartTagId,
     });
   };
 
@@ -124,6 +136,7 @@ export const TheaterHomeFastShell: React.FC<TheaterHomeFastShellProps> = ({
       searchQuery: trimmed,
       channel,
       category: discoveryCategory,
+      smartTagId: discoverySmartTagId,
     });
   };
 
@@ -131,6 +144,7 @@ export const TheaterHomeFastShell: React.FC<TheaterHomeFastShellProps> = ({
     setChannel(nextCh);
     if (nextCh !== 'recommend') {
       setDiscoveryCategory('all');
+      setDiscoverySmartTagId(null);
     }
   };
 
@@ -513,18 +527,26 @@ export const TheaterHomeFastShell: React.FC<TheaterHomeFastShellProps> = ({
           category={discoveryCategory}
           onCategoryChange={(cat) => {
             setDiscoveryCategory(cat);
+            setDiscoverySmartTagId(null);
             if (channel !== 'recommend') {
               setChannel('recommend');
             }
           }}
+          activeSmartTagId={discoverySmartTagId}
+          onSmartTagChange={setDiscoverySmartTagId}
+          onClickSmartTag={(tag) => handleRunSearch(tag.searchQuery)}
+          onFilteredFeedChange={(feed) => {
+            filteredFeedRef.current = feed;
+          }}
           bookmarkedIds={bookmarkedIds}
           onToggleBookmark={onToggleBookmark}
-          onOpenCardFullscreen={(entry) => handleOpenFullscreen(entry)}
+          onOpenCardFullscreen={(entry, feed) => handleOpenFullscreen(entry, feed)}
           activeEntryId={primaryEntry?.id || activeEntryId}
           emptyKind={channel === 'bookmarks' ? 'bookmarks' : 'default'}
           onResetToAll={() => {
             setChannel('recommend');
             setDiscoveryCategory('all');
+            setDiscoverySmartTagId(null);
           }}
         />
       </div>
