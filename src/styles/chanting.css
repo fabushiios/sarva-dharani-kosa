@@ -2043,11 +2043,11 @@
 
 /* Chanting 2-Slot Ping-Pong Adaptive Typography (spacious, balanced, zero clipping) */
 .theater-mv-focal-zone.is-chanting-focal-zone.is-chant-paired {
-  --uni-siddham-size: clamp(2.35rem, min(4.2vw, 6.4vh), 3.8rem);
-  --uni-sub-classical-size: clamp(0.86rem, min(1.22vw, 1.95vh), 1.18rem);
-  --uni-sub-phonetic-size: clamp(0.76rem, min(1.06vw, 1.7vh), 1.04rem);
-  --uni-atom-gap: clamp(0.4rem, 1.05vw, 1.05rem);
-  --uni-word-gap: clamp(0.7rem, 1.6vw, 1.55rem);
+  --uni-siddham-size: clamp(2.85rem, min(5.0vw, 8.6vh), 4.65rem);
+  --uni-sub-classical-size: clamp(0.98rem, min(1.45vw, 2.55vh), 1.45rem);
+  --uni-sub-phonetic-size: clamp(0.86rem, min(1.26vw, 2.2vh), 1.26rem);
+  --uni-atom-gap: clamp(0.55rem, 1.3vw, 1.35rem);
+  --uni-word-gap: clamp(0.85rem, 1.9vw, 1.85rem);
 }
 
 /* Mobile Ping-Pong Chanting Fit: Zero Vertical Overflow or Bottom Clipping */
@@ -2059,11 +2059,11 @@
   .theater-mv-focal-zone.is-chanting-focal-zone.is-chant-paired {
     padding: 0.42rem 0.48rem 0.46rem;
     border-radius: 14px;
-    --uni-siddham-size: clamp(1.85rem, min(8.0vw, 4.9vh), 2.5rem);
-    --uni-sub-classical-size: clamp(0.72rem, 2.85vw, 0.86rem);
-    --uni-sub-phonetic-size: clamp(0.64rem, 2.55vw, 0.78rem);
-    --uni-atom-gap: clamp(0.2rem, 1.0vw, 0.38rem);
-    --uni-word-gap: clamp(0.38rem, 1.6vw, 0.65rem);
+    --uni-siddham-size: clamp(2.2rem, min(9.4vw, 5.8vh), 2.95rem);
+    --uni-sub-classical-size: clamp(0.78rem, 3.15vw, 0.94rem);
+    --uni-sub-phonetic-size: clamp(0.70rem, 2.8vw, 0.84rem);
+    --uni-atom-gap: clamp(0.32rem, 1.35vw, 0.55rem);
+    --uni-word-gap: clamp(0.48rem, 1.9vw, 0.8rem);
   }
 
   .theater-mv-focal-zone.is-chanting-focal-zone.is-chant-paired .chant-pair-stack {
