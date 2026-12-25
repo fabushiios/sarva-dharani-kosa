@@ -26,14 +26,14 @@
  */
 
 import { FrameMatrixStore } from './frameMatrixStore';
-import { PHONE_CLASS_COUNT, PhoneClass } from './phoneInventory';
+import { PHONE_CLASS_COUNT, PhoneClass, TRACK_PHONE_COUNT, isTrackVowel } from './phoneInventory';
 
 export const VAD_NON_SPEECH_THRESHOLD = 0.25;
 export const VAD_BLANK_FLOOR_LOGPROB = -0.02; // ≈ P(blank) = 0.98
 export const VAD_NON_BLANK_FLOOR_LOGPROB = -9.0; // ≈ P(cls) = 1.2e-4
 
 /**
- * Pure function: returns a copy of `classFrames` (numFrames x PHONE_CLASS_COUNT log-probs)
+ * Pure function: returns a copy of `classFrames` (numFrames x numClasses log-probs)
  * with non-speech frames (`speechProb < threshold`) smoothly attenuated toward <blank> (class 0).
  * If `speechProbs` is omitted, returns `classFrames` unchanged (100% backward compatible).
  */
@@ -41,23 +41,24 @@ export function applySpeechMaskToClassMatrix(
   classFrames: Float32Array,
   speechProbs: Float32Array | undefined,
   numFrames: number,
-  threshold = VAD_NON_SPEECH_THRESHOLD
+  threshold = VAD_NON_SPEECH_THRESHOLD,
+  numClasses = PHONE_CLASS_COUNT
 ): Float32Array {
   if (!speechProbs || numFrames <= 0) return classFrames;
   const out = new Float32Array(classFrames.length);
   for (let f = 0; f < numFrames; f++) {
     const rawP = f < speechProbs.length ? speechProbs[f] : 1.0;
     const p = Number.isFinite(rawP) ? Math.max(0, Math.min(1, rawP)) : 1.0;
-    const base = f * PHONE_CLASS_COUNT;
+    const base = f * numClasses;
     if (p >= threshold) {
-      out.set(classFrames.subarray(base, base + PHONE_CLASS_COUNT), base);
+      out.set(classFrames.subarray(base, base + numClasses), base);
       continue;
     }
     const keep = threshold > 0 ? p / threshold : 0;
     const drop = 1 - keep;
     const origBlank = classFrames[base];
     out[base] = origBlank * keep + VAD_BLANK_FLOOR_LOGPROB * drop;
-    for (let c = 1; c < PHONE_CLASS_COUNT; c++) {
+    for (let c = 1; c < numClasses; c++) {
       const orig = classFrames[base + c];
       out[base + c] = Math.min(orig, orig * keep + VAD_NON_BLANK_FLOOR_LOGPROB * drop);
     }
@@ -65,8 +66,8 @@ export function applySpeechMaskToClassMatrix(
   return out;
 }
 
-function isVowelClass(cls: number): boolean {
-  return cls >= PhoneClass.A && cls <= PhoneClass.U;
+function isVowelLabel(lab: number, numClasses: number): boolean {
+  return numClasses === TRACK_PHONE_COUNT ? isTrackVowel(lab) : lab >= PhoneClass.A && lab <= PhoneClass.U;
 }
 
 export const NEAR_FIELD_MIN_REF_RMS = 0.035;
@@ -183,6 +184,8 @@ export interface TrackerUpdate {
   isVoiced: boolean;
   /** Frame span of genuinely accepted chanting speech (omitted on silentTail/no-advance) for speaker enrollment */
   lastAcceptedSpan?: { startFrame: number; endFrame: number };
+  /** Newly confirmed syllable span (including frame window) for online reading-style inference */
+  confirmedRange?: { prevCompleted: number; newCompleted: number; startFrame: number; endFrame: number };
 }
 
 /** Viterbi scores plus per-path tokens (syllable acceptance bookkeeping). */
@@ -233,7 +236,8 @@ class Lattice {
 export class StreamingRecitationTracker {
   readonly graph: RecitationGraph;
   readonly params: TrackerParams;
-  private store = new FrameMatrixStore(PHONE_CLASS_COUNT);
+  private readonly numClasses: number;
+  private store: FrameMatrixStore;
   private speechStore = new FrameMatrixStore(1);
   private rmsStore = new FrameMatrixStore(1);
   /** Adaptive primary-speaker reference RMS (0 = cold start; updated only on confirmed chanting) */
@@ -244,7 +248,14 @@ export class StreamingRecitationTracker {
   private lastChatterEvalFrame = 0;
   /** Last global frame at which a genuine syllable was accepted */
   private lastAcceptedFrame = -1;
-  /** 1 if state's syllable variant contains any vowel class (PhoneClass.A..U) */
+  /** Dynamic per-source reading-style entry cost biases `[iast, phonetic, classical]` */
+  private styleBiases: Float32Array | undefined = undefined;
+  /** Noise defense mode: 'auto' enables near-field RMS gate; 'quiet' bypasses it for quiet solo chanting */
+  private noiseDefense: 'auto' | 'quiet' = 'auto';
+  /** Base thresholds preserved so practiceMode toggles cleanly without drifting */
+  private readonly baseAcceptThreshold: number;
+  private readonly baseAdvanceMarginNats: number;
+  /** 1 if state's syllable variant contains any vowel class */
   private readonly variantHasVowel: Uint8Array;
   /** 1 if syllable k is the first syllable of a line (blocks cross-line silentTail spillover & anchors line boundaries) */
   private readonly isLineStart: Uint8Array;
@@ -268,7 +279,11 @@ export class StreamingRecitationTracker {
     lineStarts?: ArrayLike<number>
   ) {
     this.graph = graph;
+    this.numClasses = graph.numClasses ?? PHONE_CLASS_COUNT;
+    this.store = new FrameMatrixStore(this.numClasses);
     this.params = { ...DEFAULT_TRACKER_PARAMS, ...params };
+    this.baseAcceptThreshold = this.params.acceptThreshold;
+    this.baseAdvanceMarginNats = this.params.advanceMarginNats;
     this.logFloor = Math.log(Math.max(1e-6, this.params.tokenFloor));
     this.isLineStart = new Uint8Array(graph.numSyllables + 1);
     this.isLineStart[0] = 1;
@@ -287,12 +302,12 @@ export class StreamingRecitationTracker {
       const s1 = graph.sylStart[k + 1];
       const vHas = new Map<number, boolean>();
       for (let s = s0; s < s1; s++) {
-        if (graph.kind[s] === STATE_KIND_TOKEN && isVowelClass(graph.label[s])) {
+        if (graph.isRepeat[s] === 0 && graph.kind[s] === STATE_KIND_TOKEN && isVowelLabel(graph.label[s], this.numClasses)) {
           vHas.set(graph.variant[s], true);
         }
       }
       for (let s = s0; s < s1; s++) {
-        if (graph.variant[s] >= 0 && vHas.get(graph.variant[s])) {
+        if (graph.isRepeat[s] === 0 && graph.variant[s] >= 0 && vHas.get(graph.variant[s])) {
           this.variantHasVowel[s] = 1;
         }
       }
@@ -319,6 +334,38 @@ export class StreamingRecitationTracker {
 
   get isChatterBreakerActive(): boolean {
     return this.chatterFrames >= CHATTER_BREAKER_FRAMES;
+  }
+
+  get currentChatterFrames(): number {
+    return this.chatterFrames;
+  }
+
+  /** Dynamically updates per-source reading-style entry cost biases without rebuilding the graph. */
+  setStyleBiases(biases: { iast: number; phonetic: number; classical: number } | null): void {
+    if (!biases) {
+      this.styleBiases = undefined;
+      return;
+    }
+    if (!this.styleBiases) this.styleBiases = new Float32Array(3);
+    this.styleBiases[0] = Math.max(0, biases.iast);
+    this.styleBiases[1] = Math.max(0, biases.phonetic);
+    this.styleBiases[2] = Math.max(0, biases.classical);
+  }
+
+  /** Switches near-field RMS gating on ('auto') or off ('quiet' solo chanting). */
+  setNoiseDefense(mode: 'auto' | 'quiet'): void {
+    this.noiseDefense = mode;
+  }
+
+  /** Switches between forgiving 'flow' chanting and tighter 'coach' pronunciation tracking. */
+  setPracticeMode(mode: 'flow' | 'coach'): void {
+    if (mode === 'coach') {
+      this.params.acceptThreshold = Math.min(this.baseAcceptThreshold, 2.2);
+      this.params.advanceMarginNats = Math.max(this.baseAdvanceMarginNats, 1.25);
+    } else {
+      this.params.acceptThreshold = Math.max(this.baseAcceptThreshold, 2.65);
+      this.params.advanceMarginNats = Math.min(this.baseAdvanceMarginNats, 1.05);
+    }
   }
 
   /** Exports adaptive near-field primary-speaker calibration so window rotations never lose it. */
@@ -423,7 +470,8 @@ export class StreamingRecitationTracker {
     frameIdx: number
   ): void {
     const g = this.graph;
-    const { kind, syl, label, chainLen, variantCost, emptyOk } = g;
+    const { kind, isRepeat, syl, label, chainLen, variantCost, emptyOk } = g;
+    const numClasses = this.numClasses;
     const arg = this.arg;
     const baseAccept = this.params.acceptThreshold;
     const singlePhoneAccept = Math.min(baseAccept, 1.6);
@@ -434,7 +482,7 @@ export class StreamingRecitationTracker {
     const isLineStart = this.isLineStart;
     // best non-blank class of this frame
     let nb = NEG_INF;
-    for (let c = 1; c < PHONE_CLASS_COUNT; c++) if (arr[off + c] > nb) nb = arr[off + c];
+    for (let c = 1; c < numClasses; c++) if (arr[off + c] > nb) nb = arr[off + c];
     const floor = this.logFloor;
     const blank = arr[off];
 
@@ -446,6 +494,8 @@ export class StreamingRecitationTracker {
       const k = syl[s];
       const pk = kind[p];
       const pSyl = syl[p];
+      const sRep = isRepeat[s] === 1;
+      const pRep = isRepeat[p] === 1;
       const pJunction = pk === STATE_KIND_JB || pk === STATE_KIND_JG;
       let sum: number;
       let tok = 0;
@@ -456,9 +506,16 @@ export class StreamingRecitationTracker {
       let run: number;
       let lineEnter = cur.lineEnterFrame[p];
 
-      if (kd === STATE_KIND_JB || kd === STATE_KIND_JG) {
-        if (p === s || (pJunction && pSyl === k)) {
-          sum = cur.sum[p];
+      if (sRep) {
+        // Inside Disfluency self-repeat absorption chain: never advance `good`, never penalize gap `sum`
+        sum = 0;
+        sylVoiced = cur.sylVoicedFrames[p];
+        good = k >= forcedGood ? Math.max(cur.good[p], forcedGood) : cur.good[p];
+        run = cur.run[p];
+      } else if (kd === STATE_KIND_JB || kd === STATE_KIND_JG) {
+        if (p === s || (pJunction && pSyl === k) || pRep) {
+          // Staying at junction k or cleanly returning from a self-repeat chain of syllable k-1
+          sum = pRep ? 0 : cur.sum[p];
           sylVoiced = cur.sylVoicedFrames[p];
           good = k >= forcedGood ? Math.max(cur.good[p], forcedGood) : cur.good[p];
           run = cur.run[p];
@@ -491,7 +548,7 @@ export class StreamingRecitationTracker {
         // during silence so brief pauses after hesitations, coughs, or retries never poison
         // subsequent syllables permanently. Any burst of unexplained speech breaks a pending
         // confirmation `run` so isolated chance matches during unrelated chatter cannot chain.
-        if (k > 0) {
+        if (k > 0 && !pRep) {
           if (blank < -0.7) {
             sum = Math.max(-18, sum + blank + 0.7);
             if (sum < gapThresh && run > 0) {
@@ -502,7 +559,7 @@ export class StreamingRecitationTracker {
           }
         }
       } else {
-        // token or intra-blank of syllable k
+        // forward token or intra-blank of syllable k
         if (p === s) {
           sum = cur.sum[p];
           tok = cur.tok[p];
@@ -511,7 +568,7 @@ export class StreamingRecitationTracker {
           sylVoiced = cur.sylVoicedFrames[p];
           good = cur.good[p];
           run = cur.run[p];
-        } else if (pSyl === k && !pJunction) {
+        } else if (pSyl === k && !pJunction && !pRep) {
           // next position inside the same chain: flush the finished phone
           sum = cur.sum[p] + (pk === STATE_KIND_TOKEN ? phoneScoreFromTop2(cur.tok[p], cur.tok2[p]) : 0);
           tok = NEG_INF;
@@ -520,7 +577,7 @@ export class StreamingRecitationTracker {
           sylVoiced = cur.sylVoicedFrames[p];
           good = cur.good[p];
           run = cur.run[p];
-        } else if (pJunction) {
+        } else if (pJunction || pRep) {
           sum = -variantCost[s];
           tok = NEG_INF;
           tok2 = NEG_INF;
@@ -529,7 +586,7 @@ export class StreamingRecitationTracker {
           good = pSyl >= forcedGood ? Math.max(cur.good[p], forcedGood) : cur.good[p];
           // Recent continuous unexplained speech right before this syllable (no silence break)
           // requires either a crisp >=3-phone match at the cursor or 2 consecutive syllables.
-          run = pSyl > 0 && cur.sum[p] < gapThresh ? -1 : cur.run[p];
+          run = !pRep && pSyl > 0 && cur.sum[p] < gapThresh ? -1 : cur.run[p];
         } else {
           // last phone of syllable k-1 directly into the first phone of k
           const score = cur.sum[p] + phoneScoreFromTop2(cur.tok[p], cur.tok2[p]);
@@ -564,7 +621,7 @@ export class StreamingRecitationTracker {
           const isVoicedFrame = sp >= VAD_NON_SPEECH_THRESHOLD && (blank < -0.7 || v >= floor);
           if (isVoicedFrame) {
             sylVoiced += 1;
-            if (isVowelClass(lab) && v >= floor) {
+            if (isVowelLabel(lab, numClasses) && v >= floor) {
               hasVowel = 1;
             }
           }
@@ -594,15 +651,29 @@ export class StreamingRecitationTracker {
     const { sLo, sHi } = this.activeRange();
     let cur = alpha;
     let nxt = scratch;
+    const numClasses = this.numClasses;
     const midPen = this.params.garbagePenalty + (this.params.midGarbageExtra ?? 0);
     const useUniformGarb = midPen === this.params.garbagePenalty;
     for (let f = fromFrame; f < toFrame; f++) {
       const { arr, off } = this.store.view(f);
       const sp = this.speechProbAt(f);
       const spScale = Math.max(0.15, Math.min(1.0, sp));
-      const garb = garbageEmission(arr, off, this.params.garbagePenalty * spScale);
-      const midGarb = useUniformGarb ? garb : garbageEmission(arr, off, midPen * spScale);
-      const mx = viterbiStep(this.graph, cur.alpha, nxt.alpha, arr, off, garb, sLo, sHi, this.arg, 0, midGarb);
+      const garb = garbageEmission(arr, off, this.params.garbagePenalty * spScale, numClasses);
+      const midGarb = useUniformGarb ? garb : garbageEmission(arr, off, midPen * spScale, numClasses);
+      const mx = viterbiStep(
+        this.graph,
+        cur.alpha,
+        nxt.alpha,
+        arr,
+        off,
+        garb,
+        sLo,
+        sHi,
+        this.arg,
+        0,
+        midGarb,
+        this.styleBiases
+      );
       this.passTokens(cur, nxt, arr, off, sLo, sHi, sp, f);
       // normalize to keep numbers bounded
       if (mx > NEG_INF / 2) {
@@ -632,17 +703,26 @@ export class StreamingRecitationTracker {
       if (frameRms && frameRms.length >= numFrames) {
         this.rmsStore.write(startFrame, frameRms.subarray(0, numFrames), numFrames);
       }
-      // Idle relaxation: if >= 3 s (150 frames) elapsed without accepted chanting, relax ref RMS
+      // Idle relaxation: if >= 1.5 s (75 frames) elapsed without accepted chanting, relax ref RMS
       // gently toward NEAR_FIELD_MIN_REF_RMS so intentional soft chanting never stalls.
       if (
         this.userRefRms > NEAR_FIELD_MIN_REF_RMS &&
         this.lastAcceptedFrame >= 0 &&
-        startFrame - this.lastAcceptedFrame >= 150
+        startFrame - this.lastAcceptedFrame >= 75
       ) {
         this.userRefRms = Math.max(NEAR_FIELD_MIN_REF_RMS, this.userRefRms * 0.94);
       }
-      const gatedSpeechProbs = applyNearFieldRmsGate(speechProbs, frameRms, numFrames, this.userRefRms);
-      const masked = applySpeechMaskToClassMatrix(classFrames, gatedSpeechProbs, numFrames);
+      const gatedSpeechProbs =
+        this.noiseDefense === 'quiet'
+          ? speechProbs
+          : applyNearFieldRmsGate(speechProbs, frameRms, numFrames, this.userRefRms);
+      const masked = applySpeechMaskToClassMatrix(
+        classFrames,
+        gatedSpeechProbs,
+        numFrames,
+        VAD_NON_SPEECH_THRESHOLD,
+        this.numClasses
+      );
       this.store.write(startFrame, masked, numFrames);
       const spBuf =
         gatedSpeechProbs && gatedSpeechProbs.length >= numFrames
@@ -776,19 +856,28 @@ export class StreamingRecitationTracker {
       }
       // gate 2: never pass the best path's accepted prefix — except when the user already
       // chanted >= 1 accepted syllable ON THIS SAME LINE (never across a line boundary or on a
-      // 1-syllable line like `oṃ` / `hūṃ` / `trūṃ`), stopped speaking (>= 200 ms silence), and
-      // Viterbi strongly confirms one final weak/post-gap syllable (so a mumbled line-ending
-      // syllable completes the line and gets scored instead of stalling forever).
+      // 1-syllable line like `oṃ` / `hūṃ` / `trūṃ`), stopped speaking, and Viterbi confirms
+      // one final weak/post-gap syllable (so a crisp or soft line-ending syllable like `ka`
+      // completes the line cleanly instead of stalling forever).
       let allowed = lat.good[bestState];
       let usedSilentTail = false;
-      const tailStart = Math.max(this.store.firstFrame, latest - 10);
+      const isLineFinalSyl =
+        bestCompleted === allowed + 1 &&
+        allowed >= 1 &&
+        this.isLineStart[allowed] === 0 &&
+        this.isLineStart[bestCompleted] === 1;
+      const reqSilentFrames = isLineFinalSyl ? 8 : 10; // 160 ms at line end vs 200 ms mid-line
+      const maxChatterForTail = isLineFinalSyl ? CHATTER_BREAKER_FRAMES : 25;
+      const minVoicedForTail = isLineFinalSyl ? 1 : 2;
+      const extraMargin = isLineFinalSyl ? 0.6 : 1.5;
+      const tailStart = Math.max(this.store.firstFrame, latest - reqSilentFrames);
       if (
-        this.chatterFrames < 25 &&
+        this.chatterFrames < maxChatterForTail &&
         decided > allowed &&
         allowed >= 1 &&
         this.isLineStart[allowed] === 0 &&
         bestCompleted === allowed + 1 &&
-        latest - tailStart >= 10
+        latest - tailStart >= reqSilentFrames
       ) {
         let silentTail = true;
         for (let f = tailStart; f < latest; f++) {
@@ -801,8 +890,8 @@ export class StreamingRecitationTracker {
         const below = bestCompleted - kLo - 1 >= startI ? prefixMax[bestCompleted - kLo - 1] : NEG_INF;
         if (
           silentTail &&
-          lat.sylVoicedFrames[bestState] >= 2 &&
-          best - below >= this.params.advanceMarginNats + 1.5
+          lat.sylVoicedFrames[bestState] >= minVoicedForTail &&
+          best - below >= this.params.advanceMarginNats + extraMargin
         ) {
           allowed = bestCompleted;
           this.forcedAcceptedUpTo = Math.max(this.forcedAcceptedUpTo, allowed);
@@ -812,19 +901,36 @@ export class StreamingRecitationTracker {
       decided = Math.max(this.displayedCompleted, Math.min(decided, allowed));
       fill = bestCompleted > decided ? 0.95 : stateSyllableFill(g, bestState);
       if (decided > this.displayedCompleted) {
+        const prevCompleted = this.displayedCompleted;
         const prevAccepted = this.lastAcceptedFrame;
         this.displayedCompleted = decided;
         this.lastFill = 0;
         this.chatterFrames = 0;
         this.lastChatterEvalFrame = latest;
         this.lastAcceptedFrame = latest;
+        const spanStart = Math.max(
+          this.store.firstFrame,
+          prevAccepted >= 0 ? Math.max(prevAccepted, latest - 60) : Math.max(0, latest - 60)
+        );
+        const confirmedRange = {
+          prevCompleted,
+          newCompleted: decided,
+          startFrame: spanStart,
+          endFrame: latest,
+        };
         if (!usedSilentTail) {
-          const spanStart = Math.max(this.store.firstFrame, prevAccepted >= 0 ? Math.max(prevAccepted, latest - 60) : Math.max(0, latest - 60));
           this.updatePrimarySpeakerRefRms(spanStart, latest);
-          return this.buildUpdate(bestCompleted, latest, { startFrame: spanStart, endFrame: latest });
+          return this.buildUpdate(bestCompleted, latest, { startFrame: spanStart, endFrame: latest }, confirmedRange);
         }
+        return this.buildUpdate(bestCompleted, latest, undefined, confirmedRange);
       } else {
-        this.accumulateChatterDebt(latest);
+        if (g.isRepeat[bestState] === 1) {
+          // Legitimate repetition of the preceding syllable: do not punish as chatter!
+          this.chatterFrames = Math.max(0, this.chatterFrames - 0.5);
+          this.lastChatterEvalFrame = latest;
+        } else {
+          this.accumulateChatterDebt(latest);
+        }
         // If Viterbi ran ahead on unaccepted syllables (`bestCompleted > displayedCompleted`) and
         // has stalled >= 2 s with a clean >= 400 ms silence pause, prune the stale ahead-path back
         // to `displayedCompleted` (preserving chatterFrames & RMS calibration) so the practitioner's
@@ -884,7 +990,8 @@ export class StreamingRecitationTracker {
   private buildUpdate(
     bestCompleted: number,
     latest: number,
-    lastAcceptedSpan?: { startFrame: number; endFrame: number }
+    lastAcceptedSpan?: { startFrame: number; endFrame: number },
+    confirmedRange?: { prevCompleted: number; newCompleted: number; startFrame: number; endFrame: number }
   ): TrackerUpdate {
     let voiced = false;
     const voiceStart = Math.max(this.store.firstFrame, this.committedFrame, latest - 8);
@@ -902,6 +1009,7 @@ export class StreamingRecitationTracker {
       frame: latest,
       isVoiced: voiced,
       ...(lastAcceptedSpan ? { lastAcceptedSpan } : {}),
+      ...(confirmedRange ? { confirmedRange } : {}),
     };
   }
 
@@ -935,11 +1043,11 @@ export class StreamingRecitationTracker {
     }
     if (samples.length < 2) return;
     samples.sort((a, b) => a - b);
-    const p75 = samples[Math.min(samples.length - 1, Math.floor(samples.length * 0.75))];
-    const clamped = Math.max(0.015, Math.min(0.35, p75));
+    const median = samples[Math.floor(samples.length * 0.5)];
+    const clamped = Math.max(0.015, Math.min(0.35, median));
     if (this.userRefRms === 0) {
       this.userRefRms = clamped;
-    } else if (clamped >= this.userRefRms * 0.45) {
+    } else if (clamped >= this.userRefRms * 0.28) {
       this.userRefRms = 0.88 * this.userRefRms + 0.12 * clamped;
     }
   }

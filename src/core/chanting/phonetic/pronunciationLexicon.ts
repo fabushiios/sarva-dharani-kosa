@@ -11,13 +11,15 @@
  * stays a simple set of linear CTC chains.
  */
 
-import { PhoneClass, tokenId } from './phoneInventory';
+import { PhoneClass, TOKEN_TRACK_PHONE, TrackPhone, tokenId } from './phoneInventory';
 
 export type PronSource = 'iast' | 'phonetic' | 'classical';
 
 export interface PhoneSpec {
-  /** Coarse tracking class */
+  /** Coarse tracking class (0..16, legacy/backward-compatible) */
   cls: number;
+  /** Fine articulatory tracking class (0..36, preserves voicing/retroflex/r-l/sibilants) */
+  track: number;
   /** Human-readable label: IAST phoneme (`kh`, `ā`, `ṭ`) or pinyin part (`zh`, `ang`) */
   label: string;
   /** Accepted fine ZIPA token ids for this phone (scoring) */
@@ -42,6 +44,8 @@ export interface PronVariant {
 
 export interface SyllablePronunciation {
   variants: PronVariant[];
+  /** Per-source fine-articulatory variants (preserves Sanskrit vs 拼读 vs 古汉 contrasts cleanly) */
+  variantsBySource?: Record<PronSource, PronVariant[]>;
 }
 
 /** Minimal shape of a chanting syllable target needed by the lexicon (subset of ChantingSyllableTarget). */
@@ -126,8 +130,35 @@ function mergeAdjacentSameClass(phones: PhoneSpec[]): PhoneSpec[] {
 
 const ids = (chars: string): number[] => Array.from(chars).map((c) => tokenId(c));
 
+function deriveTrackPhone(cls: number, fineIds: number[]): number {
+  for (let i = 0; i < fineIds.length; i++) {
+    const tp = TOKEN_TRACK_PHONE[fineIds[i]];
+    if (tp > 0) return tp;
+  }
+  switch (cls) {
+    case PhoneClass.A: return TrackPhone.A;
+    case PhoneClass.E: return TrackPhone.E;
+    case PhoneClass.I: return TrackPhone.I;
+    case PhoneClass.O: return TrackPhone.O;
+    case PhoneClass.U: return TrackPhone.U;
+    case PhoneClass.P: return TrackPhone.P;
+    case PhoneClass.T: return TrackPhone.T;
+    case PhoneClass.K: return TrackPhone.K;
+    case PhoneClass.C: return TrackPhone.C;
+    case PhoneClass.S: return TrackPhone.S;
+    case PhoneClass.H: return TrackPhone.H;
+    case PhoneClass.F: return TrackPhone.F;
+    case PhoneClass.V: return TrackPhone.V;
+    case PhoneClass.M: return TrackPhone.M;
+    case PhoneClass.N: return TrackPhone.N;
+    case PhoneClass.L: return TrackPhone.L;
+    default: return TrackPhone.Blank;
+  }
+}
+
 function ph(cls: number, label: string, fine: string, flags: Partial<PhoneSpec> = {}): PhoneSpec {
-  return { cls, label, fine: ids(fine), ...flags };
+  const fineIds = ids(fine);
+  return { cls, track: flags.track ?? deriveTrackPhone(cls, fineIds), label, fine: fineIds, ...flags };
 }
 
 const one = (...alts: [PhoneSpec[], number][]): Slot => ({
@@ -444,7 +475,7 @@ const V_I = (l: string) => ph(I, l, 'ijɪy');
 const V_O = (l: string) => ph(O, l, 'oɔ');
 const V_U = (l: string) => ph(U, l, 'uwʊ');
 const V_Y = (l: string) => ph(I, l, 'yɥi');
-const C_N = (l: string) => ph(PhoneClass.N, l, 'nŋ');
+const C_N = (l: string) => ph(PhoneClass.N, l, l === 'ng' ? 'ŋn' : 'nŋ');
 
 /**
  * Optional final nasal (`-n` / `-ng`).
@@ -706,14 +737,88 @@ function compileCharSequence(
 // Public entry
 // ---------------------------------------------------------------------------------------------
 
+export const PRON_SOURCE_BIT: Record<PronSource, number> = {
+  iast: 1,
+  phonetic: 2,
+  classical: 4,
+};
+
 function variantSignature(v: PronVariant): string {
   return v.phones.map((p) => p.cls).join(',');
 }
 
+function variantTrackSignature(v: PronVariant): string {
+  return v.phones.map((p) => p.track).join(',');
+}
+
+function dedupeByTrack(vars: PronVariant[], limit: number): PronVariant[] {
+  const sorted = vars.filter((v) => v.phones.length > 0).sort((a, b) => a.cost - b.cost);
+  const seen = new Set<string>();
+  const out: PronVariant[] = [];
+  for (const v of sorted) {
+    const sig = variantTrackSignature(v);
+    if (seen.has(sig)) continue;
+    seen.add(sig);
+    out.push(v);
+    if (out.length >= limit) break;
+  }
+  return out;
+}
+
+export interface TrackGraphVariant {
+  classes: number[];
+  cost: number;
+  /** Bitmask of PRON_SOURCE_BIT (`1 = iast, 2 = phonetic, 4 = classical`) */
+  sourceMask: number;
+}
+
+/**
+ * Collects fine 37-phone variants across all columns with source bitmasks preserved so
+ * online reading-style biases can weight Sanskrit vs 拼读 vs 古汉 dynamically without rebuilding the graph.
+ */
+export function collectTrackVariants(
+  pron: SyllablePronunciation,
+  maxVariants = 22
+): TrackGraphVariant[] {
+  const all: PronVariant[] = pron.variantsBySource
+    ? [
+        ...pron.variantsBySource.iast,
+        ...pron.variantsBySource.phonetic,
+        ...pron.variantsBySource.classical,
+      ]
+    : pron.variants;
+  const sourceRank: Record<PronSource, number> = { iast: 0, phonetic: 1, classical: 2 };
+  const sorted = all
+    .filter((v) => v.phones.length > 0)
+    .sort((a, b) => a.cost - b.cost || sourceRank[a.source] - sourceRank[b.source]);
+
+  const bySig = new Map<string, TrackGraphVariant>();
+  const out: TrackGraphVariant[] = [];
+  for (const v of sorted) {
+    const sig = variantTrackSignature(v);
+    const bit = PRON_SOURCE_BIT[v.source];
+    const existing = bySig.get(sig);
+    if (existing) {
+      existing.sourceMask |= bit;
+      if (v.cost < existing.cost) existing.cost = v.cost;
+      continue;
+    }
+    if (out.length >= maxVariants) continue;
+    const entry: TrackGraphVariant = {
+      classes: v.phones.map((p) => p.track),
+      cost: v.cost,
+      sourceMask: bit,
+    };
+    bySig.set(sig, entry);
+    out.push(entry);
+  }
+  return out;
+}
+
 /**
  * Compiles the union of all column readings for one chanting syllable.
- * Variants with identical coarse-class signatures are deduplicated (keeping the cheapest,
- * preferring the IAST reading for scoring diagnostics on ties).
+ * - `variants`: coarse-class deduplicated union (backward compatible with 17-class graph & tests).
+ * - `variantsBySource`: per-source fine-track deduplicated lists (preserves Sanskrit vs 拼读 vs 古汉).
  */
 export function compileSyllablePronunciation(
   syl: LexiconSyllableInput,
@@ -727,18 +832,30 @@ export function compileSyllablePronunciation(
         ...syl.modernCoreChars.map((ch) => ({ ch, sub: false })),
         ...syl.modernSubChars.map((ch) => ({ ch, sub: true })),
       ];
-  const iastVars = compileIastSyllable(syl.iastRaw, syl.prevIastCoda)
+  const iastRawVars = compileIastSyllable(syl.iastRaw, syl.prevIastCoda)
     .slice(0, MAX_VARIANTS_PER_SOURCE)
     .map((v) => (opts.costScale === 1 ? v : { ...v, cost: v.cost * opts.costScale }));
+  const phoneticRawVars = compileCharSequence(modernItems, lookup, 'phonetic', opts).slice(
+    0,
+    MAX_VARIANTS_PER_SOURCE
+  );
+  const classicalRawVars = compileCharSequence(
+    syl.classicalChars.map((ch) => ({ ch, sub: false })),
+    lookup,
+    'classical',
+    opts
+  ).slice(0, MAX_VARIANTS_PER_SOURCE);
+
+  const variantsBySource: Record<PronSource, PronVariant[]> = {
+    iast: dedupeByTrack(iastRawVars, MAX_VARIANTS_PER_SOURCE),
+    phonetic: dedupeByTrack(phoneticRawVars, MAX_VARIANTS_PER_SOURCE),
+    classical: dedupeByTrack(classicalRawVars, MAX_VARIANTS_PER_SOURCE),
+  };
+
   const pool: PronVariant[] = [
-    ...iastVars,
-    ...compileCharSequence(modernItems, lookup, 'phonetic', opts).slice(0, MAX_VARIANTS_PER_SOURCE),
-    ...compileCharSequence(
-      syl.classicalChars.map((ch) => ({ ch, sub: false })),
-      lookup,
-      'classical',
-      opts
-    ).slice(0, MAX_VARIANTS_PER_SOURCE),
+    ...iastRawVars,
+    ...phoneticRawVars,
+    ...classicalRawVars,
   ].filter((v) => v.phones.length > 0);
 
   const sourceRank: Record<PronSource, number> = { iast: 0, phonetic: 1, classical: 2 };
@@ -756,5 +873,5 @@ export function compileSyllablePronunciation(
     bySig.set(sig, v);
     variants.push(v);
   }
-  return { variants };
+  return { variants, variantsBySource };
 }

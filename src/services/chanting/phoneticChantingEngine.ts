@@ -13,15 +13,23 @@
 import { getMandarinPinyinsForChar, type ChantingLineTarget } from '../../core/chanting/chantingAlignmentEngine';
 import {
   PhoneticChantSession,
+  type ChantingNoiseDefenseMode,
+  type ChantingPracticeMode,
   type PhoneticLineCompleted,
   type PhoneticLineScored,
   type PhoneticProgress,
+  type PhoneticSessionDiagnostics,
 } from '../../core/chanting/phonetic/phoneticChantSession';
 import type { LexiconSyllableInput } from '../../core/chanting/phonetic/pronunciationLexicon';
 import type { PronunciationStandard } from '../../core/chanting/phonetic/pronunciationScorer';
+import type {
+  ReadingStyleSnapshot,
+  VisibleStyleSources,
+} from '../../core/chanting/phonetic/readingStyleDetector';
 import { SILERO_VAD_UPSTREAM_URLS } from '../../core/chanting/phonetic/sileroVad';
 import { CAMPPLUS_UPSTREAM_URLS } from '../../core/chanting/phonetic/speakerVerifier';
 import type { FrontendChunk } from '../../core/chanting/phonetic/streamingFrontend';
+import type { WorkerTelemetry } from './phoneRecognizer.worker';
 import {
   HF_MODEL_CDN_BASE,
   getBrowserOnnxAssetCandidateUrls,
@@ -35,18 +43,28 @@ import {
 export type PhoneRecognizerStatus =
   | { state: 'idle' }
   | { state: 'loading'; loaded: number; total: number }
-  | { state: 'ready'; loadMs: number }
+  | { state: 'ready'; loadMs: number; backend?: 'webgpu' | 'wasm' }
   | { state: 'error'; message: string };
 
-/** Relative path of the model inside the project's HF model repo (served via /hf-cdn). */
-export const ZIPA_MODEL_REL_PATH = 'asr/zipa-small-crctc-500k.int8.onnx';
-/** Upstream public model (CC-BY-4.0, anyspeech/zipa-small-crctc-500k) as last-resort fallback. */
-const ZIPA_UPSTREAM_URLS = [
+/** Relative path of the primary model inside the project's HF model repo (served via /hf-cdn). */
+export const ZIPA_MODEL_REL_PATH = 'asr/zipa-small-crctc-ns-700k.int8.onnx';
+const ZIPA_LEGACY_MODEL_REL_PATH = 'asr/zipa-small-crctc-500k.int8.onnx';
+/**
+ * Upstream public models (CC-BY-4.0, bit-identical 127-token IPA vocab):
+ * Primary: anyspeech/zipa-small-crctc-ns-700k (Noisy-Student 11,851h / 4,000+ languages).
+ * Fallback: anyspeech/zipa-small-crctc-500k for zero-downtime resilience.
+ */
+const ZIPA_UPSTREAM_700K_URLS = [
+  'https://hf-mirror.com/anyspeech/zipa-small-crctc-ns-700k/resolve/main/model.int8.onnx',
+  'https://huggingface.co/anyspeech/zipa-small-crctc-ns-700k/resolve/main/model.int8.onnx',
+];
+const ZIPA_UPSTREAM_500K_URLS = [
   'https://hf-mirror.com/anyspeech/zipa-small-crctc-500k/resolve/main/model.int8.onnx',
   'https://huggingface.co/anyspeech/zipa-small-crctc-500k/resolve/main/model.int8.onnx',
 ];
 const ASR_CACHE_BUCKET = 'sarva-dharani-asr-v1';
-const ASR_CACHE_KEY = 'https://sarva-dharani.local/asr/zipa-small-crctc-500k.int8.onnx';
+const ASR_CACHE_KEY = 'https://sarva-dharani.local/asr/zipa-small-crctc-ns-700k.int8.onnx';
+const ASR_LEGACY_CACHE_KEY = 'https://sarva-dharani.local/asr/zipa-small-crctc-500k.int8.onnx';
 export const SILERO_VAD_MODEL_REL_PATH = 'asr/silero_vad_v5.1.2.onnx';
 const VAD_CACHE_KEY = 'https://sarva-dharani.local/asr/silero_vad_v5.1.2.onnx';
 export const SV_MODEL_REL_PATH = 'asr/3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx';
@@ -55,7 +73,7 @@ const SV_CACHE_KEY = 'https://sarva-dharani.local/asr/3dspeaker_speech_campplus_
 let worker: Worker | null = null;
 let status: PhoneRecognizerStatus = { state: 'idle' };
 const statusListeners = new Set<(s: PhoneRecognizerStatus) => void>();
-let chunkSink: ((chunk: FrontendChunk, gen?: number) => void) | null = null;
+let chunkSink: ((chunk: FrontendChunk, gen?: number, telemetry?: WorkerTelemetry) => void) | null = null;
 let ackSink: ((gen?: number) => void) | null = null;
 let runtimeErrorSink: ((message: string, gen?: number) => void) | null = null;
 let flushWaiters: Array<{ gen: number; resolve: () => void }> = [];
@@ -135,8 +153,10 @@ export function ensurePhoneRecognizer(): void {
       loaded?: number;
       total?: number;
       loadMs?: number;
+      backend?: 'webgpu' | 'wasm';
       message?: string;
       chunk?: FrontendChunk;
+      telemetry?: WorkerTelemetry;
       gen?: number;
     };
     switch (msg.type) {
@@ -146,10 +166,10 @@ export function ensurePhoneRecognizer(): void {
         }
         break;
       case 'ready':
-        setStatus({ state: 'ready', loadMs: msg.loadMs ?? 0 });
+        setStatus({ state: 'ready', loadMs: msg.loadMs ?? 0, backend: msg.backend });
         break;
       case 'chunk':
-        if (msg.chunk && chunkSink) chunkSink(msg.chunk, msg.gen);
+        if (msg.chunk && chunkSink) chunkSink(msg.chunk, msg.gen, msg.telemetry);
         break;
       case 'ack':
         ackSink?.(msg.gen);
@@ -186,7 +206,9 @@ export function ensurePhoneRecognizer(): void {
   const ortUrls = Array.from(new Set(getBrowserOnnxOrtUrls().map(resolveAbsolute)));
   const modelUrls = [
     ...getBrowserOnnxAssetCandidateUrls(`${HF_MODEL_CDN_BASE}/${ZIPA_MODEL_REL_PATH}`),
-    ...ZIPA_UPSTREAM_URLS,
+    ...ZIPA_UPSTREAM_700K_URLS,
+    ...getBrowserOnnxAssetCandidateUrls(`${HF_MODEL_CDN_BASE}/${ZIPA_LEGACY_MODEL_REL_PATH}`),
+    ...ZIPA_UPSTREAM_500K_URLS,
   ];
   const vadUrls = [
     ...getBrowserOnnxAssetCandidateUrls(`${HF_MODEL_CDN_BASE}/${SILERO_VAD_MODEL_REL_PATH}`),
@@ -202,6 +224,7 @@ export function ensurePhoneRecognizer(): void {
     modelUrls: Array.from(new Set(modelUrls)),
     cacheBucket: ASR_CACHE_BUCKET,
     cacheKey: ASR_CACHE_KEY,
+    evictCacheKeys: [ASR_LEGACY_CACHE_KEY],
     vadUrls: Array.from(new Set(vadUrls)),
     vadCacheKey: VAD_CACHE_KEY,
     svUrls: Array.from(new Set(svUrls)),
@@ -351,11 +374,25 @@ export class StreamingResampler16k {
 // Chanting engine
 // ---------------------------------------------------------------------------------------------
 
+export interface PhoneticLiveDiagnostics {
+  session: PhoneticSessionDiagnostics;
+  worker: WorkerTelemetry | null;
+}
+
 export interface PhoneticEngineCallbacks {
   onProgress: (p: PhoneticProgress) => void;
   onLineCompleted: (e: PhoneticLineCompleted) => void;
   onLineScored: (e: PhoneticLineScored) => void;
+  onStyleDetected?: (snap: ReadingStyleSnapshot) => void;
+  onDiagnostics?: (diag: PhoneticLiveDiagnostics) => void;
   onError?: (message: string) => void;
+}
+
+export interface PhoneticEngineOptions {
+  standard?: PronunciationStandard;
+  practiceMode?: ChantingPracticeMode;
+  noiseDefense?: ChantingNoiseDefenseMode;
+  visibleSources?: VisibleStyleSources;
 }
 
 export function chantingTargetToLexicon(target: ChantingLineTarget): LexiconSyllableInput[] {
@@ -374,6 +411,10 @@ export class PhoneticChantingEngine {
   private pendingPcm: Float32Array[] = [];
   private pendingLen = 0;
   private standard: PronunciationStandard;
+  private practiceMode: ChantingPracticeMode;
+  private noiseDefense: ChantingNoiseDefenseMode;
+  private visibleSources: VisibleStyleSources;
+  private lastWorkerTelemetry: WorkerTelemetry | null = null;
   private active = false;
   private workerInFlight = false;
   private workerInFlightSinceMs = 0;
@@ -382,9 +423,19 @@ export class PhoneticChantingEngine {
 
   constructor(
     private readonly callbacks: PhoneticEngineCallbacks,
-    standard: PronunciationStandard = 'any-column'
+    standardOrOpts: PronunciationStandard | PhoneticEngineOptions = 'auto'
   ) {
-    this.standard = standard;
+    if (typeof standardOrOpts === 'string') {
+      this.standard = standardOrOpts;
+      this.practiceMode = 'flow';
+      this.noiseDefense = 'auto';
+      this.visibleSources = { iast: true, phonetic: true, classical: false };
+    } else {
+      this.standard = standardOrOpts.standard ?? 'auto';
+      this.practiceMode = standardOrOpts.practiceMode ?? 'flow';
+      this.noiseDefense = standardOrOpts.noiseDefense ?? 'auto';
+      this.visibleSources = standardOrOpts.visibleSources ?? { iast: true, phonetic: true, classical: false };
+    }
   }
 
   static isReady(): boolean {
@@ -400,6 +451,7 @@ export class PhoneticChantingEngine {
     this.workerInFlightSinceMs = 0;
     this.pendingPcm = [];
     this.pendingLen = 0;
+    this.lastWorkerTelemetry = null;
     this.resampler = new StreamingResampler16k(inputSampleRate);
     this.session = new PhoneticChantSession(
       queue.map(chantingTargetToLexicon),
@@ -408,6 +460,7 @@ export class PhoneticChantingEngine {
         onProgress: (p) => this.callbacks.onProgress(p),
         onLineCompleted: (e) => this.callbacks.onLineCompleted(e),
         onLineScored: (e) => this.callbacks.onLineScored(e),
+        onStyleDetected: (snap) => this.callbacks.onStyleDetected?.(snap),
         onConfirmedSpeechSpan: (span) => {
           worker?.postMessage({
             type: 'enrollSpeaker',
@@ -417,15 +470,28 @@ export class PhoneticChantingEngine {
           });
         },
       },
-      { standard: this.standard },
+      {
+        standard: this.standard,
+        practiceMode: this.practiceMode,
+        noiseDefense: this.noiseDefense,
+        visibleSources: this.visibleSources,
+      },
       queue.map((t) => t.segmentKey)
     );
+    worker.postMessage({ type: 'setNoiseDefense', mode: this.noiseDefense });
     worker.postMessage({ type: 'reset', gen });
-    chunkSink = (chunk, chunkGen) => {
+    chunkSink = (chunk, chunkGen, telemetry) => {
       if (!this.active || !this.session) return;
       if (chunkGen !== undefined && chunkGen !== this.sessionGen) return;
+      if (telemetry) this.lastWorkerTelemetry = telemetry;
       try {
         this.session.ingest(chunk);
+        if (this.callbacks.onDiagnostics) {
+          this.callbacks.onDiagnostics({
+            session: this.session.getDiagnostics(),
+            worker: this.lastWorkerTelemetry,
+          });
+        }
       } finally {
         this.workerInFlight = false;
         this.workerInFlightSinceMs = 0;
@@ -461,6 +527,30 @@ export class PhoneticChantingEngine {
   setStandard(standard: PronunciationStandard): void {
     this.standard = standard;
     this.session?.setStandard(standard);
+  }
+
+  setPracticeMode(mode: ChantingPracticeMode): void {
+    this.practiceMode = mode;
+    this.session?.setPracticeMode(mode);
+  }
+
+  setNoiseDefense(mode: ChantingNoiseDefenseMode): void {
+    this.noiseDefense = mode;
+    this.session?.setNoiseDefense(mode);
+    worker?.postMessage({ type: 'setNoiseDefense', mode });
+  }
+
+  setVisibleSources(sources: VisibleStyleSources): void {
+    this.visibleSources = { ...sources };
+    this.session?.setVisibleSources(sources);
+  }
+
+  getDiagnostics(): PhoneticLiveDiagnostics | null {
+    if (!this.session) return null;
+    return {
+      session: this.session.getDiagnostics(),
+      worker: this.lastWorkerTelemetry,
+    };
   }
 
   /** Clears buffered pre-boundary PCM and marks a clean Conformer/VAD discontinuity in the worker. */

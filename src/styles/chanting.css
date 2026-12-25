@@ -2410,6 +2410,192 @@
   }
 }
 
+/* ==========================================================================
+   Auto-detected reading style pill, clickable A/B coaching popover & ?chantDebug=1 HUD
+   ========================================================================== */
+.theater-chant-whisper-bar {
+  position: relative;
+}
+
+.chant-style-detected-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: rgba(245, 224, 175, 0.9);
+  background: rgba(243, 201, 107, 0.14);
+  border: 1px solid rgba(243, 201, 107, 0.28);
+  white-space: nowrap;
+}
+
+.chant-style-detected-pill.is-locked {
+  color: #fde68a;
+  background: rgba(243, 201, 107, 0.22);
+  border-color: rgba(243, 201, 107, 0.45);
+}
+
+.theater-root[data-theme-mode='light'] .chant-style-detected-pill {
+  color: #7c3f10;
+  background: rgba(196, 128, 34, 0.11);
+  border-color: rgba(196, 128, 34, 0.28);
+}
+
+.theater-root[data-theme-mode='light'] .chant-style-detected-pill.is-locked {
+  color: #991b1b;
+  background: rgba(196, 38, 34, 0.1);
+  border-color: rgba(196, 38, 34, 0.3);
+}
+
+button.chant-score-issue-chip.is-clickable {
+  font-family: inherit;
+  cursor: pointer;
+  transition: transform 0.12s ease, box-shadow 0.14s ease, filter 0.14s ease;
+}
+
+button.chant-score-issue-chip.is-clickable:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.08);
+}
+
+button.chant-score-issue-chip.is-clickable.is-selected {
+  box-shadow: 0 0 0 1.5px currentColor;
+}
+
+.chant-issue-coach-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 42;
+  width: min(340px, calc(100vw - 24px));
+  padding: 11px 13px;
+  border-radius: 14px;
+  background: rgba(24, 20, 16, 0.96);
+  border: 1px solid rgba(243, 201, 107, 0.34);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(14px);
+  color: #f4eedf;
+  text-align: left;
+}
+
+.theater-root[data-theme-mode='light'] .chant-issue-coach-popover {
+  background: rgba(255, 252, 245, 0.98);
+  border-color: rgba(166, 37, 28, 0.24);
+  box-shadow: 0 12px 32px rgba(72, 48, 20, 0.18);
+  color: #2c241d;
+}
+
+.chant-issue-coach-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+  font-size: 0.82rem;
+}
+
+.chant-issue-coach-close {
+  border: none;
+  background: transparent;
+  color: inherit;
+  opacity: 0.7;
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: 6px;
+}
+
+.chant-issue-coach-close:hover {
+  opacity: 1;
+  background: rgba(128, 128, 128, 0.16);
+}
+
+.chant-issue-coach-diag {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 0.76rem;
+  line-height: 1.45;
+  margin-bottom: 9px;
+}
+
+.chant-issue-coach-tip {
+  margin: 2px 0 0;
+  font-size: 0.72rem;
+  opacity: 0.82;
+}
+
+.chant-issue-coach-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.chant-issue-coach-btn {
+  flex: 1;
+  height: 30px;
+  border-radius: 999px;
+  border: 1px solid rgba(243, 201, 107, 0.32);
+  background: rgba(243, 201, 107, 0.14);
+  color: #fde68a;
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.14s ease, opacity 0.14s ease;
+}
+
+.chant-issue-coach-btn:hover:not(:disabled) {
+  background: rgba(243, 201, 107, 0.24);
+}
+
+.chant-issue-coach-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.chant-issue-coach-btn.is-ref {
+  border-color: rgba(94, 234, 212, 0.34);
+  background: rgba(45, 212, 191, 0.14);
+  color: #99f6e4;
+}
+
+.theater-root[data-theme-mode='light'] .chant-issue-coach-btn {
+  border-color: rgba(166, 37, 28, 0.26);
+  background: rgba(196, 38, 34, 0.08);
+  color: #991b1b;
+}
+
+.theater-root[data-theme-mode='light'] .chant-issue-coach-btn.is-ref {
+  border-color: rgba(14, 120, 110, 0.26);
+  background: rgba(14, 120, 110, 0.09);
+  color: #0e786e;
+}
+
+.chant-debug-hud {
+  width: 100%;
+  margin-top: 4px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: rgba(12, 16, 26, 0.82);
+  border: 1px solid rgba(148, 163, 184, 0.26);
+  color: #cbd5e1;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.68rem;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 12px;
+}
+
+.chant-debug-ipa {
+  color: #fde68a;
+}
+
 
 
 

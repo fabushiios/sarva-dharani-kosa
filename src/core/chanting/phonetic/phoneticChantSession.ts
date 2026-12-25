@@ -4,21 +4,27 @@
  * One read-along session over an ordered window of chanting lines.
  *
  *   FrontendChunk (ZIPA token log-probs, 20 ms frames)
- *     -> coarse phone-class posteriors
- *     -> StreamingRecitationTracker (text-constrained Viterbi over the line window)
- *     -> progress / line-completed events
- *     -> per-line forced alignment + GOP scoring once the line's audio is final
- *
- * The line window can be replaced at any time (`replaceLines`) — e.g. when the app rotates to the
- * next lines or the user jumps. Recent posteriors are kept, so the new window is re-decoded from an
- * anchor frame and no chanted syllable is lost across the switch.
+ *     -> 37-phone PanPhon soft-confusion posteriors
+ *     -> StreamingRecitationTracker (text-constrained WFST with Disfluency self-repeat arcs
+ *        and dynamic per-source reading-style cost biases)
+ *     -> OnlineReadingStyleDetector (Bayesian 127-dim CTC likelihood over 梵音 / 拼读 / 古汉)
+ *     -> progress / line-completed / style-detected events
+ *     -> per-line Alignment-Free CTC-GOP + physical Sanskrit scoring once audio is final
  *
  * Pure TypeScript, no DOM: runs in the browser (main thread or worker) and in Node (eval harness).
  */
 
 import { FrameMatrixStore } from './frameMatrixStore';
-import { PHONE_CLASS_COUNT, ZIPA_VOCAB_SIZE, tokenMatrixToClassMatrix } from './phoneInventory';
 import {
+  TRACK_PHONE_COUNT,
+  ZIPA_VOCAB_SIZE,
+  greedyDecodeTokens,
+  tokenMatrixToTrackMatrix,
+  type SoftConfusionMode,
+} from './phoneInventory';
+import {
+  PRON_SOURCE_BIT,
+  collectTrackVariants,
   compileSyllablePronunciation,
   extractTrailingIastCoda,
   type LexiconSyllableInput,
@@ -31,6 +37,12 @@ import {
   type LineScore,
   type PronunciationStandard,
 } from './pronunciationScorer';
+import {
+  OnlineReadingStyleDetector,
+  type DetectedReadingStyle,
+  type ReadingStyleSnapshot,
+  type VisibleStyleSources,
+} from './readingStyleDetector';
 import { buildRecitationGraph, type DecoderSyllable } from './recitationGraph';
 import type { FrontendChunk } from './streamingFrontend';
 import {
@@ -39,6 +51,9 @@ import {
   type TrackerParams,
   type TrackerUpdate,
 } from './streamingRecitationTracker';
+
+export type ChantingPracticeMode = 'flow' | 'coach';
+export type ChantingNoiseDefenseMode = 'auto' | 'quiet';
 
 export interface PhoneticProgress {
   /** Line (index in the current window) the cursor is in */
@@ -56,6 +71,12 @@ export interface PhoneticProgress {
   isVoiced: boolean;
   /** Audio time (ms since session start) of this decision */
   audioMs: number;
+  /** Online-inferred reading style (`sanskrit` | `modern` | `classical`) */
+  detectedStyle?: DetectedReadingStyle;
+  /** Posterior confidence (0..1) of the inferred reading style */
+  styleConfidence?: number;
+  /** True once acoustic evidence has confidently locked onto a reading style */
+  styleLocked?: boolean;
 }
 
 export interface PhoneticLineCompleted {
@@ -73,20 +94,38 @@ export interface PhoneticLineScored {
   score: LineScore;
 }
 
+export interface PhoneticSessionDiagnostics {
+  style: ReadingStyleSnapshot;
+  chatterFrames: number;
+  chatterBreakerActive: boolean;
+  userRefRms: number;
+  confirmedGlobal: number;
+  bestGlobal: number;
+  recentIpa: string;
+  practiceMode: ChantingPracticeMode;
+  noiseDefense: ChantingNoiseDefenseMode;
+  standard: PronunciationStandard;
+}
+
 export interface PhoneticSessionCallbacks {
   onProgress?: (p: PhoneticProgress) => void;
   onLineCompleted?: (e: PhoneticLineCompleted) => void;
   onLineScored?: (e: PhoneticLineScored) => void;
   /** Fires on genuinely accepted chanting syllables to feed poison-proof CAM++ speaker enrollment */
   onConfirmedSpeechSpan?: (span: { startFrame: number; endFrame: number }) => void;
+  /** Fires whenever online reading-style detection changes style or lock status */
+  onStyleDetected?: (snap: ReadingStyleSnapshot) => void;
 }
 
 export interface PhoneticSessionOptions {
   standard?: PronunciationStandard;
+  practiceMode?: ChantingPracticeMode;
+  noiseDefense?: ChantingNoiseDefenseMode;
+  visibleSources?: VisibleStyleSources;
   tracker?: Partial<TrackerParams>;
-  /** Frames of audio before line entry included when scoring (default 40 = 0.8 s) */
+  /** Frames of audio before line entry included when scoring (default 14 = 280 ms) */
   scoreLeadFrames?: number;
-  /** Frames after completion included when scoring (default 15 = 0.3 s) */
+  /** Frames after completion included when scoring (default 10 = 200 ms) */
   scoreTailFrames?: number;
   /** Disable scoring (eval of tracking only) */
   disableScoring?: boolean;
@@ -113,16 +152,26 @@ export class PhoneticChantSession {
   private readonly tokens = new FrameMatrixStore(ZIPA_VOCAB_SIZE);
   private readonly speechProbs = new FrameMatrixStore(1);
   private readonly frameRms = new FrameMatrixStore(1);
+  private readonly styleDetector: OnlineReadingStyleDetector;
   private currentLines: LexiconSyllableInput[][] = [];
   private readonly cb: PhoneticSessionCallbacks;
   private readonly lookup: PinyinLookup;
   private readonly trackerParams: TrackerParams;
-  private readonly opts: Required<Omit<PhoneticSessionOptions, 'tracker'>>;
+  private readonly opts: {
+    standard: PronunciationStandard;
+    practiceMode: ChantingPracticeMode;
+    noiseDefense: ChantingNoiseDefenseMode;
+    scoreLeadFrames: number;
+    scoreTailFrames: number;
+    disableScoring: boolean;
+  };
   private readonly pronCache = new Map<string, SyllablePronunciation[]>();
   private lineEntryFrame: number[] = [];
   private currentLine = 0;
   private committedFrame = 0;
   private lastCompleted = 0;
+  private lastBestCompleted = 0;
+  private lastEmittedStyleKey = '';
   private windowGen = 0;
   private pending: PendingScore[] = [];
 
@@ -137,11 +186,22 @@ export class PhoneticChantSession {
     this.lookup = lookup;
     this.opts = {
       standard: options.standard ?? 'any-column',
-      scoreLeadFrames: options.scoreLeadFrames ?? 40,
-      scoreTailFrames: options.scoreTailFrames ?? 15,
+      practiceMode: options.practiceMode ?? 'flow',
+      noiseDefense: options.noiseDefense ?? 'auto',
+      scoreLeadFrames: options.scoreLeadFrames ?? 14,
+      scoreTailFrames: options.scoreTailFrames ?? 10,
       disableScoring: options.disableScoring ?? false,
     };
-    this.trackerParams = { ...DEFAULT_TRACKER_PARAMS, ...options.tracker };
+    this.trackerParams = {
+      ...DEFAULT_TRACKER_PARAMS,
+      lookaheadSyllables: 20,
+      numClasses: TRACK_PHONE_COUNT,
+      enableRepeatArcs: true,
+      ...options.tracker,
+    };
+    this.styleDetector = new OnlineReadingStyleDetector(
+      options.visibleSources ?? { iast: true, phonetic: true, classical: false }
+    );
     this.installLines(lines, tags ?? lines.map((_, i) => String(i)), 0);
   }
 
@@ -165,6 +225,67 @@ export class PhoneticChantSession {
   /** One past the newest frame with posteriors */
   get latestFrame(): number {
     return this.tokens.length;
+  }
+
+  getStyleSnapshot(): ReadingStyleSnapshot {
+    return this.styleDetector.getSnapshot();
+  }
+
+  getDiagnostics(): PhoneticSessionDiagnostics {
+    const latest = this.tokens.length;
+    const from = Math.max(this.tokens.firstFrame, latest - 40);
+    let recentIpa = '';
+    if (latest > from) {
+      const sl = this.tokens.slice(from, latest);
+      recentIpa = greedyDecodeTokens(sl.data, 0, sl.numFrames);
+    }
+    return {
+      style: this.styleDetector.getSnapshot(),
+      chatterFrames: this.tracker ? this.tracker.currentChatterFrames : 0,
+      chatterBreakerActive: this.tracker ? this.tracker.isChatterBreakerActive : false,
+      userRefRms: this.tracker ? this.tracker.primarySpeakerRefRms : 0,
+      confirmedGlobal: this.lastCompleted,
+      bestGlobal: this.lastBestCompleted,
+      recentIpa,
+      practiceMode: this.opts.practiceMode,
+      noiseDefense: this.opts.noiseDefense,
+      standard: this.opts.standard,
+    };
+  }
+
+  private softModeForTracking(): SoftConfusionMode {
+    if (this.opts.practiceMode === 'coach' || this.opts.standard === 'sanskrit-strict') {
+      return 'balanced';
+    }
+    return 'flow';
+  }
+
+  private applyTrackerDynamicControls(): void {
+    if (!this.tracker) return;
+    this.tracker.setNoiseDefense(this.opts.noiseDefense);
+    this.tracker.setPracticeMode(this.opts.practiceMode);
+    if (this.opts.standard === 'auto') {
+      this.tracker.setStyleBiases(this.styleDetector.getStyleCostBias());
+    } else {
+      this.tracker.setStyleBiases(null);
+    }
+  }
+
+  setPracticeMode(mode: ChantingPracticeMode): void {
+    if (this.opts.practiceMode === mode) return;
+    this.opts.practiceMode = mode;
+    this.applyTrackerDynamicControls();
+  }
+
+  setNoiseDefense(mode: ChantingNoiseDefenseMode): void {
+    if (this.opts.noiseDefense === mode) return;
+    this.opts.noiseDefense = mode;
+    this.applyTrackerDynamicControls();
+  }
+
+  setVisibleSources(sources: VisibleStyleSources): void {
+    this.styleDetector.setVisibleSources(sources);
+    this.applyTrackerDynamicControls();
   }
 
   setStandard(standard: PronunciationStandard): void {
@@ -232,14 +353,27 @@ export class PhoneticChantSession {
     });
     this.lineStart[lines.length] = this.pronunciations.length;
 
+    const multiColumn = this.opts.standard === 'auto' || this.opts.standard === 'any-column';
     const dec: DecoderSyllable[] = this.pronunciations.map((p) => {
+      if (multiColumn) {
+        const trackVars = collectTrackVariants(p, 22);
+        return {
+          variants:
+            trackVars.length > 0
+              ? trackVars
+              : [{ classes: [], cost: 0 }],
+        };
+      }
       const selected = selectVariants(p, this.opts.standard);
       return {
         variants:
           selected.length > 0
-            ? selected.map((v) => ({ classes: v.phones.map((ph) => ph.cls), cost: v.cost }))
-            : // syllable with no readable phones (punctuation leftovers): allow pure skip
-              [{ classes: [], cost: 0 }],
+            ? selected.map((v) => ({
+                classes: v.phones.map((ph) => ph.track),
+                cost: v.cost,
+                sourceMask: PRON_SOURCE_BIT[v.source],
+              }))
+            : [{ classes: [], cost: 0 }],
       };
     });
     const prevCal = preserveCalibration && this.tracker ? this.tracker.exportSpeakerCalibration() : null;
@@ -249,10 +383,12 @@ export class PhoneticChantSession {
     if (prevCal && anchorFrame > 0) {
       this.tracker.importSpeakerCalibration(prevCal);
     }
+    this.applyTrackerDynamicControls();
     this.lineEntryFrame = new Array(lines.length).fill(-1);
     this.lineEntryFrame[0] = anchorFrame;
     this.currentLine = 0;
     this.lastCompleted = 0;
+    this.lastBestCompleted = 0;
   }
 
   /**
@@ -271,7 +407,7 @@ export class PhoneticChantSession {
     const latest = this.tokens.length;
     if (latest > anchor) {
       const sl = this.tokens.slice(anchor, latest);
-      const cls = tokenMatrixToClassMatrix(sl.data, sl.numFrames);
+      const cls = tokenMatrixToTrackMatrix(sl.data, sl.numFrames, this.softModeForTracking());
       const spSl =
         this.speechProbs.length >= latest && this.speechProbs.firstFrame <= anchor
           ? this.speechProbs.slice(anchor, latest).data
@@ -298,6 +434,7 @@ export class PhoneticChantSession {
     this.currentLine = li;
     this.tracker.resetAt(this.lineStart[li], frame);
     this.lastCompleted = this.lineStart[li];
+    this.lastBestCompleted = this.lineStart[li];
     this.lineEntryFrame[li] = frame;
   }
 
@@ -310,10 +447,10 @@ export class PhoneticChantSession {
     const globalSyl = this.lineStart[li] + clamped;
     this.tracker.resetAt(globalSyl, frame);
     this.lastCompleted = globalSyl;
+    this.lastBestCompleted = globalSyl;
   }
 
   private lineOfSyllable(globalSyl: number): number {
-    // binary search: largest i with lineStart[i] <= globalSyl, clamped to last line
     let lo = 0;
     let hi = this.lineCount - 1;
     while (lo < hi) {
@@ -339,9 +476,11 @@ export class PhoneticChantSession {
     }
     this.committedFrame = Math.max(this.committedFrame, Math.min(commitBefore, this.tokens.length));
     if (this.lineCount === 0) return;
-    const classFrames =
-      numFrames > 0 ? tokenMatrixToClassMatrix(tokenLogProbs, numFrames) : new Float32Array(PHONE_CLASS_COUNT * 0);
-    const upd = this.tracker.ingest(startFrame, classFrames, numFrames, commitBefore, speechProbs, frameRms);
+    const trackFrames =
+      numFrames > 0
+        ? tokenMatrixToTrackMatrix(tokenLogProbs, numFrames, this.softModeForTracking())
+        : new Float32Array(0);
+    const upd = this.tracker.ingest(startFrame, trackFrames, numFrames, commitBefore, speechProbs, frameRms);
     this.handleUpdate(upd);
     this.flushScoring(false);
     const dropTo = Math.max(0, this.committedFrame - HISTORY_FRAMES);
@@ -350,15 +489,54 @@ export class PhoneticChantSession {
     this.frameRms.dropBefore(dropTo);
   }
 
+  private observeConfirmedStyle(confirmedRange: {
+    prevCompleted: number;
+    newCompleted: number;
+    startFrame: number;
+    endFrame: number;
+  }): void {
+    const { prevCompleted, newCompleted, startFrame, endFrame } = confirmedRange;
+    const count = newCompleted - prevCompleted;
+    if (count <= 0) return;
+    const sF = Math.max(this.tokens.firstFrame, startFrame);
+    const eF = Math.min(this.tokens.length, endFrame);
+    if (eF - sF < 2) return;
+
+    const sl = this.tokens.slice(sF, eF);
+    const spanLen = sl.numFrames;
+    const perSyl = spanLen / count;
+    for (let i = 0; i < count; i++) {
+      const sylIdx = prevCompleted + i;
+      const pron = this.pronunciations[sylIdx];
+      if (!pron) continue;
+      const localS = Math.max(0, Math.floor(i * perSyl) - 1);
+      const localE = Math.min(spanLen, Math.ceil((i + 1) * perSyl) + 1);
+      this.styleDetector.observeSyllable(pron, sl.data, localS, localE);
+    }
+
+    if (this.opts.standard === 'auto') {
+      this.tracker.setStyleBiases(this.styleDetector.getStyleCostBias());
+    }
+    const snap = this.styleDetector.getSnapshot();
+    const styleKey = `${snap.style}:${snap.locked ? 1 : 0}`;
+    if (styleKey !== this.lastEmittedStyleKey) {
+      this.lastEmittedStyleKey = styleKey;
+      this.cb.onStyleDetected?.(snap);
+    }
+  }
+
   private handleUpdate(upd: TrackerUpdate): void {
     const gen = this.windowGen;
     const audioMs = upd.frame * FRAME_MS;
+    this.lastBestCompleted = upd.bestCompleted;
     if (upd.lastAcceptedSpan) {
       this.cb.onConfirmedSpeechSpan?.(upd.lastAcceptedSpan);
     }
+    if (upd.confirmedRange) {
+      this.observeConfirmedStyle(upd.confirmedRange);
+    }
     if (upd.completed > this.lastCompleted) {
       const prevLine = this.currentLine;
-      // A line counts as done once all its syllables are completed.
       let newLine = prevLine;
       while (newLine < this.lineCount && upd.completed >= this.lineStart[newLine + 1]) newLine++;
       for (let li = prevLine; li < newLine; li++) {
@@ -398,6 +576,7 @@ export class PhoneticChantSession {
     }
 
     const li = Math.min(this.lineOfSyllable(upd.completed), this.lineCount - 1);
+    const styleSnap = this.styleDetector.getSnapshot();
     this.cb.onProgress?.({
       lineIdx: li,
       lineTag: this.tags[li] ?? String(li),
@@ -407,6 +586,9 @@ export class PhoneticChantSession {
       bestCompleted: upd.bestCompleted,
       isVoiced: upd.isVoiced,
       audioMs,
+      detectedStyle: styleSnap.style,
+      styleConfidence: styleSnap.confidence,
+      styleLocked: styleSnap.locked,
     });
   }
 
@@ -420,11 +602,19 @@ export class PhoneticChantSession {
         continue;
       }
       const slice = this.tokens.slice(p.startFrame, p.endFrame);
+      const rmsSlice =
+        this.frameRms.length >= slice.startFrame + slice.numFrames &&
+        this.frameRms.firstFrame <= slice.startFrame
+          ? this.frameRms.slice(slice.startFrame, slice.startFrame + slice.numFrames).data
+          : undefined;
+      const styleSnap = this.styleDetector.getSnapshot();
       const score = scoreLinePronunciation({
         syllables: p.syllables,
         tokenLogProbs: slice.data,
         numFrames: slice.numFrames,
         standard: this.opts.standard,
+        frameRms: rmsSlice,
+        resolvedStyle: this.opts.standard === 'auto' ? styleSnap.style : undefined,
       });
       // make frames global
       for (const s of score.syllables) {

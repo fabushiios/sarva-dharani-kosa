@@ -26,6 +26,8 @@ import { PHONE_CLASS_COUNT } from './phoneInventory';
 export interface DecoderVariant {
   classes: number[];
   cost: number;
+  /** Optional bitmask of PronSource bits (1=iast, 2=phonetic, 4=classical; 0 = unbiased) */
+  sourceMask?: number;
 }
 
 export interface DecoderSyllable {
@@ -51,6 +53,12 @@ export interface RecitationDecoderParams {
    *  hesitations, or repeated syllables; false advances on unrelated speech are gated by per-path
    *  GOP token acceptance and decaying junction gap checks. */
   midGarbageExtra: number;
+  /** Feature dimension of emission frames (17 coarse PhoneClass or 37 fine TrackPhone) */
+  numClasses?: number;
+  /** Enables Interspeech-2023-style Disfluency self-repeat absorption chains at each junction k >= 1 */
+  enableRepeatArcs?: boolean;
+  /** Entry cost (nats) of repeating the immediately preceding syllable without advancing cursor */
+  repeatCost?: number;
 }
 
 export const DEFAULT_DECODER_PARAMS: RecitationDecoderParams = {
@@ -61,6 +69,9 @@ export const DEFAULT_DECODER_PARAMS: RecitationDecoderParams = {
   syllableCost: 0,
   intraBlankLoopCost: 0.15,
   midGarbageExtra: 0,
+  numClasses: PHONE_CLASS_COUNT,
+  enableRepeatArcs: false,
+  repeatCost: 1.1,
 };
 
 export const STATE_KIND_JB = 0;
@@ -70,15 +81,23 @@ export const STATE_KIND_INTRA_BLANK = 3;
 
 export const NEG_INF = -1e30;
 
+const MAX_REPEAT_VARIANTS = 2;
+
 export interface RecitationGraph {
   numSyllables: number;
   numStates: number;
-  /** -1 garbage, 0 blank, 1..16 coarse class */
+  /** Number of emission classes per frame (17 for coarse PhoneClass, 37 for fine TrackPhone) */
+  numClasses: number;
+  /** -1 garbage, 0 blank, 1..(numClasses-1) phone class */
   label: Int8Array;
   kind: Uint8Array;
+  /** 1 for Disfluency self-repeat absorption states (do not advance cursor or count as chatter) */
+  isRepeat: Uint8Array;
+  /** Bitmask of PronSource bits (1=iast, 2=phonetic, 4=classical) on entry token states (0 elsewhere) */
+  sourceMask: Uint8Array;
   /** Syllable index the state belongs to (junction k -> k) */
   syl: Int32Array;
-  /** Variant index within its syllable (-1 for junctions) */
+  /** Variant index within its syllable (-1 for junctions / repeat chains) */
   variant: Int16Array;
   /** Token position within variant chain (-1 for junctions; intra blank B_i -> i - 0.5 encoded as i) */
   tokPos: Int16Array;
@@ -105,22 +124,42 @@ export function buildRecitationGraph(
   params: RecitationDecoderParams = DEFAULT_DECODER_PARAMS
 ): RecitationGraph {
   const K = syllables.length;
+  const numClasses = params.numClasses ?? PHONE_CLASS_COUNT;
+  const enableRepeatArcs = params.enableRepeatArcs ?? false;
+  const repeatCost = params.repeatCost ?? 1.1;
+
   const label: number[] = [];
   const kind: number[] = [];
+  const isRepeat: number[] = [];
+  const sourceMaskArr: number[] = [];
   const sylArr: number[] = [];
   const variantArr: number[] = [];
   const tokPosArr: number[] = [];
   const chainLenArr: number[] = [];
+  const varCostArr: number[] = [];
   const edges: { to: number; from: number; cost: number }[] = [];
   const sylStart = new Int32Array(K + 2);
 
-  const addState = (lab: number, kd: number, k: number, v: number, pos: number, len: number): number => {
+  const addState = (
+    lab: number,
+    kd: number,
+    k: number,
+    v: number,
+    pos: number,
+    len: number,
+    vCost = 0,
+    rep = 0,
+    srcMask = 0
+  ): number => {
     label.push(lab);
     kind.push(kd);
+    isRepeat.push(rep);
+    sourceMaskArr.push(srcMask);
     sylArr.push(k);
     variantArr.push(v);
     tokPosArr.push(pos);
     chainLenArr.push(len);
+    varCostArr.push(vCost);
     return label.length - 1;
   };
 
@@ -144,6 +183,54 @@ export function buildRecitationGraph(
       edges.push({ to: jb, from: prevJB, cost: Math.min(params.skipCost, prevEmptyCost) });
       edges.push({ to: jg, from: prevJG, cost: Math.min(params.mispronounceCost, prevEmptyCost) });
     }
+
+    // Disfluency self-repeat absorption chains at junction k >= 1:
+    // Allows repeating syllable k-1 cleanly (JB_k/JG_k -> repeat_chain(k-1) -> JB_k/JG_k)
+    // without moving backward, double-counting, or accumulating garbage/chatter debt.
+    if (enableRepeatArcs && k >= 1) {
+      const prevVars = syllables[k - 1].variants
+        .filter((v) => v.classes.length > 0)
+        .slice()
+        .sort((a, b) => a.cost - b.cost)
+        .slice(0, MAX_REPEAT_VARIANTS);
+      for (const rv of prevVars) {
+        const cls = rv.classes;
+        const n = cls.length;
+        let prevTok = -1;
+        for (let i = 0; i < n; i++) {
+          let intra = -1;
+          if (i > 0) {
+            intra = addState(0, STATE_KIND_INTRA_BLANK, k, -1, i, n, rv.cost, 1, 0);
+            edges.push({ to: intra, from: prevTok, cost: 0 });
+          }
+          const tok = addState(
+            cls[i],
+            STATE_KIND_TOKEN,
+            k,
+            -1,
+            i,
+            n,
+            rv.cost,
+            1,
+            i === 0 ? (rv.sourceMask ?? 0) : 0
+          );
+          if (i === 0) {
+            const entry = repeatCost + rv.cost;
+            edges.push({ to: tok, from: jb, cost: entry });
+            edges.push({ to: tok, from: jg, cost: entry });
+          } else {
+            edges.push({ to: tok, from: intra, cost: 0 });
+            if (cls[i] !== cls[i - 1]) edges.push({ to: tok, from: prevTok, cost: 0 });
+          }
+          prevTok = tok;
+        }
+        if (prevTok >= 0) {
+          edges.push({ to: jb, from: prevTok, cost: 0 });
+          edges.push({ to: jg, from: prevTok, cost: 0 });
+        }
+      }
+    }
+
     if (k === K) break;
 
     const exits: { state: number; cls: number }[] = [];
@@ -158,10 +245,20 @@ export function buildRecitationGraph(
       for (let i = 0; i < n; i++) {
         let intra = -1;
         if (i > 0) {
-          intra = addState(0, STATE_KIND_INTRA_BLANK, k, vIdx, i, n);
+          intra = addState(0, STATE_KIND_INTRA_BLANK, k, vIdx, i, n, variant.cost, 0, 0);
           edges.push({ to: intra, from: prevTok, cost: 0 });
         }
-        const tok = addState(cls[i], STATE_KIND_TOKEN, k, vIdx, i, n);
+        const tok = addState(
+          cls[i],
+          STATE_KIND_TOKEN,
+          k,
+          vIdx,
+          i,
+          n,
+          variant.cost,
+          0,
+          i === 0 ? (variant.sourceMask ?? 0) : 0
+        );
         if (i === 0) {
           const entry = variant.cost + (params.syllableCost ?? 0);
           edges.push({ to: tok, from: jb, cost: entry });
@@ -201,8 +298,11 @@ export function buildRecitationGraph(
   return {
     numSyllables: K,
     numStates,
+    numClasses,
     label: Int8Array.from(label),
     kind: Uint8Array.from(kind),
+    isRepeat: Uint8Array.from(isRepeat),
+    sourceMask: Uint8Array.from(sourceMaskArr),
     syl: Int32Array.from(sylArr),
     variant: Int16Array.from(variantArr),
     tokPos: Int16Array.from(tokPosArr),
@@ -213,7 +313,7 @@ export function buildRecitationGraph(
     sylStart,
     blankScale: params.blankScale ?? 1,
     loopCost: Float32Array.from(kind, (k) => (k === STATE_KIND_INTRA_BLANK ? params.intraBlankLoopCost ?? 0 : 0)),
-    variantCost: Float32Array.from(variantArr, (v, s) => (v >= 0 ? syllables[sylArr[s]].variants[v].cost : 0)),
+    variantCost: Float32Array.from(varCostArr),
     emptyOk: Uint8Array.from({ length: K + 1 }, (_, k) =>
       k < K && syllables[k].variants.some((v) => v.classes.length === 0 && v.cost <= 1) ? 1 : 0
     ),
@@ -221,9 +321,14 @@ export function buildRecitationGraph(
 }
 
 /** Garbage/filler emission: blank-like on silence, `best non-blank - penalty` on speech peaks. */
-export function garbageEmission(classFrame: Float32Array, offset: number, penalty: number): number {
+export function garbageEmission(
+  classFrame: Float32Array,
+  offset: number,
+  penalty: number,
+  numClasses = PHONE_CLASS_COUNT
+): number {
   let bestNb = NEG_INF;
-  for (let c = 1; c < PHONE_CLASS_COUNT; c++) {
+  for (let c = 1; c < numClasses; c++) {
     const v = classFrame[offset + c];
     if (v > bestNb) bestNb = v;
   }
@@ -233,7 +338,8 @@ export function garbageEmission(classFrame: Float32Array, offset: number, penalt
 
 /**
  * One Viterbi frame step restricted to states [sLo, sHi). States outside the range are treated
- * as -inf. Returns the max alpha (for normalization). Optionally records backpointers.
+ * as -inf. Returns the max alpha (for normalization). Optionally records backpointers and
+ * applies dynamic per-source reading-style entry biases (`styleBiases`: `[iast, phonetic, classical]`).
  */
 export function viterbiStep(
   g: RecitationGraph,
@@ -246,19 +352,36 @@ export function viterbiStep(
   sHi: number,
   backptr?: Int32Array,
   backOffset = 0,
-  midGarbage = garbage
+  midGarbage = garbage,
+  styleBiases?: Float32Array
 ): number {
   let frameMax = NEG_INF;
-  const { label, syl, numSyllables, inStart, inFrom, inCost, blankScale, loopCost } = g;
+  const { label, syl, numSyllables, inStart, inFrom, inCost, blankScale, loopCost, sourceMask } = g;
+  const b0 = styleBiases ? styleBiases[0] : 0;
+  const b1 = styleBiases ? styleBiases[1] : 0;
+  const b2 = styleBiases ? styleBiases[2] : 0;
+  const hasBias = styleBiases !== undefined && (b0 > 0 || b1 > 0 || b2 > 0);
+
   for (let s = sLo; s < sHi; s++) {
     let best = prev[s] - loopCost[s];
     let arg = s;
+    let entryBias = 0;
+    if (hasBias) {
+      const m = sourceMask[s];
+      if (m !== 0) {
+        let b = Infinity;
+        if ((m & 1) !== 0 && b0 < b) b = b0;
+        if ((m & 2) !== 0 && b1 < b) b = b1;
+        if ((m & 4) !== 0 && b2 < b) b = b2;
+        if (b < Infinity) entryBias = b;
+      }
+    }
     const a0 = inStart[s];
     const a1 = inStart[s + 1];
     for (let a = a0; a < a1; a++) {
       const from = inFrom[a];
       if (from < sLo || from >= sHi) continue;
-      const v = prev[from] - inCost[a];
+      const v = prev[from] - inCost[a] - entryBias;
       if (v > best) {
         best = v;
         arg = from;
@@ -291,8 +414,9 @@ export function stateCompletedCount(g: RecitationGraph, s: number): number {
   return g.syl[s];
 }
 
-/** Sub-syllable karaoke progress [0, 1) for token / intra-blank states (0 for junctions). */
+/** Sub-syllable karaoke progress [0, 1) for forward token / intra-blank states (0 for junctions & repeats). */
 export function stateSyllableFill(g: RecitationGraph, s: number): number {
+  if (g.isRepeat[s] === 1) return 0;
   const kd = g.kind[s];
   if (kd === STATE_KIND_JB || kd === STATE_KIND_JG) return 0;
   const n = Math.max(1, g.chainLen[s]);

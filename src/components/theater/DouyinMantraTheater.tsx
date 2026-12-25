@@ -246,13 +246,18 @@ import {
   type CompletedChantingRecording,
 } from '../../services/chanting/liveChantingController';
 import type { ChantingVideoFrameSnapshot } from '../../services/chanting/chantingVideoRecorder';
-import type { LineScore } from '../../core/chanting/phonetic/pronunciationScorer';
+import type { LineScore, SyllableScore } from '../../core/chanting/phonetic/pronunciationScorer';
+import {
+  readingStyleLabelZh,
+  type ReadingStyleSnapshot,
+} from '../../core/chanting/phonetic/readingStyleDetector';
 import {
   ensurePhoneRecognizer,
   getPhoneRecognizerStatus,
   retryPhoneRecognizer,
   subscribePhoneRecognizerStatus,
   type PhoneRecognizerStatus,
+  type PhoneticLiveDiagnostics,
 } from '../../services/chanting/phoneticChantingEngine';
 import {
   RECITATION_AUTO_ADVANCE_DELAY_MS,
@@ -692,6 +697,21 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     score: LineScore;
     unitLabels: string[];
   } | null>(null);
+  const [detectedChantStyle, setDetectedChantStyle] = useState<ReadingStyleSnapshot | null>(null);
+  const [activeChantIssue, setActiveChantIssue] = useState<{
+    segmentKey: string;
+    label: string;
+    syllable: SyllableScore;
+  } | null>(null);
+  const [chantDebugEnabled] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    try {
+      return new URLSearchParams(window.location.search).get('chantDebug') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [chantLiveDiag, setChantLiveDiag] = useState<PhoneticLiveDiagnostics | null>(null);
   const chantingTargetLabelsRef = useRef<Map<string, string[]>>(new Map());
   const [isFinalizingChantExport, setIsFinalizingChantExport] = useState<boolean>(false);
   const [completedChantRecording, setCompletedChantRecording] = useState<{
@@ -821,18 +841,23 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     });
   }, []);
 
-  // Local visibility overrides for the clean theater stage (default: Siddhaṃ + Phonetic + IAST + Classical Han)
+  // Local visibility overrides for the clean theater stage (default: Siddhaṃ + Phonetic + IAST; Classical Han OFF by default)
+  const hasExplicitClassicalLayerProp = Boolean(
+    initialStageLayers && 'showClassicalZh' in initialStageLayers
+  );
+  const [userToggledClassicalZh, setUserToggledClassicalZh] = useState<boolean>(false);
   const [stageLayers, setStageLayers] = useState<TheaterStageLayerFlags>({
     showSiddham: true,
     showModernPhoneticZh: true,
     showIast: true,
-    showClassicalZh: true,
+    showClassicalZh: false,
     showDevanagari: false,
     showMeaningZh: false,
     ...initialStageLayers,
   });
 
   const handleToggleStageLayer = useCallback((key: keyof TheaterStageLayerFlags) => {
+    if (key === 'showClassicalZh') setUserToggledClassicalZh(true);
     setStageLayers((prev) => ({ ...prev, [key]: !prev[key] }));
   }, []);
 
@@ -2913,11 +2938,40 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       if (!stageLayers[onlyKey]) {
         return { ...stageLayers, [onlyKey]: true };
       }
+    } else if (
+      !userToggledClassicalZh &&
+      !hasExplicitClassicalLayerProp &&
+      !stageLayers.showClassicalZh &&
+      parallelWindowPresence.classical
+    ) {
+      const anyEnabledVisible = visibleStackedLayerDefs.some((def) => stageLayers[def.key]);
+      if (!anyEnabledVisible) {
+        return { ...stageLayers, showClassicalZh: true };
+      }
     }
     return stageLayers;
-  }, [visibleStackedLayerDefs, stageLayers]);
+  }, [
+    visibleStackedLayerDefs,
+    stageLayers,
+    userToggledClassicalZh,
+    hasExplicitClassicalLayerProp,
+    parallelWindowPresence.classical,
+  ]);
 
   stageLayersRef.current = effectiveStageLayers;
+
+  useEffect(() => {
+    chantingControllerRef.current?.updateVisibleSources({
+      iast: Boolean(effectiveStageLayers.showIast || effectiveStageLayers.showSiddham),
+      phonetic: Boolean(effectiveStageLayers.showModernPhoneticZh),
+      classical: Boolean(effectiveStageLayers.showClassicalZh),
+    });
+  }, [
+    effectiveStageLayers.showIast,
+    effectiveStageLayers.showSiddham,
+    effectiveStageLayers.showModernPhoneticZh,
+    effectiveStageLayers.showClassicalZh,
+  ]);
 
   const parallelColumnsLayout = useMemo(
     () =>
@@ -3184,6 +3238,12 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       if (patch.pronunciationStandard) {
         chantingControllerRef.current?.updatePronunciationStandard(patch.pronunciationStandard);
       }
+      if (patch.practiceMode) {
+        chantingControllerRef.current?.updatePracticeMode(patch.practiceMode);
+      }
+      if (patch.noiseDefense) {
+        chantingControllerRef.current?.updateNoiseDefense(patch.noiseDefense);
+      }
       return next;
     });
   }, []);
@@ -3364,6 +3424,10 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       return null;
     });
 
+    setDetectedChantStyle(null);
+    setActiveChantIssue(null);
+    setChantLiveDiag(null);
+
     const ctrl = new LiveChantingController({
       onProgressUpdate: (progress) => {
         setChantingError((prev) => (prev ? null : prev));
@@ -3379,6 +3443,10 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
         const unitLabels = chantingTargetLabelsRef.current.get(segmentKey) ?? [];
         setLastChantingScore({ segmentKey, score, unitLabels });
       },
+      onStyleDetected: (snap) => {
+        setDetectedChantStyle(snap);
+      },
+      onDiagnostics: chantDebugEnabled ? (diag) => setChantLiveDiag(diag) : undefined,
       onTelemetry: (t) => {
         setChantingTelemetry(t);
       },
@@ -3389,6 +3457,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     chantingControllerRef.current = ctrl;
 
     const totalLines = Math.max(1, stageEntry.verses.length);
+    const curLayers = stageLayersRef.current;
     const res = await ctrl.start({
       target: activeChantingTarget,
       upcomingTargets: upcomingChantingTargets,
@@ -3397,6 +3466,13 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       engine: chantingSettings.engine,
       sensitivity: chantingSettings.sensitivity,
       pronunciationStandard: chantingSettings.pronunciationStandard,
+      practiceMode: chantingSettings.practiceMode ?? 'flow',
+      noiseDefense: chantingSettings.noiseDefense ?? 'auto',
+      visibleSources: {
+        iast: Boolean(curLayers.showIast || curLayers.showSiddham),
+        phonetic: Boolean(curLayers.showModernPhoneticZh),
+        classical: Boolean(curLayers.showClassicalZh),
+      },
       videoAspect: chantingSettings.videoAspect,
       initialVideoFrame: buildCurrentChantingVideoSnapshot(0),
     });
@@ -3410,6 +3486,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     }
   }, [
     chantingMode,
+    chantDebugEnabled,
     handleRetryPhoneModel,
     stopPlaybackManually,
     triggerChantingLineAutoAdvance,
@@ -3420,6 +3497,8 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     chantingSettings.engine,
     chantingSettings.sensitivity,
     chantingSettings.pronunciationStandard,
+    chantingSettings.practiceMode,
+    chantingSettings.noiseDefense,
     chantingSettings.videoAspect,
     buildCurrentChantingVideoSnapshot,
   ]);
@@ -4488,6 +4567,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     const scoreDisplay = activeLineScore
       ? {
           isCurrent: true,
+          segmentKey: activeChantingTarget?.segmentKey ?? '',
           score: activeLineScore,
           unitLabels:
             activeChantingTarget?.units.map(
@@ -4499,6 +4579,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       : lastChantingScore
         ? {
             isCurrent: false,
+            segmentKey: lastChantingScore.segmentKey,
             score: lastChantingScore.score,
             unitLabels: lastChantingScore.unitLabels,
           }
@@ -4580,6 +4661,24 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
           </span>
         )}
 
+        {chantingSettings.pronunciationStandard === 'auto' &&
+          (detectedChantStyle?.diagnosticCount || scoreDisplay?.score.detectedStyle) && (
+            <span
+              id="theater-chant-style-pill"
+              className={`chant-style-detected-pill ${detectedChantStyle?.locked ? 'is-locked' : ''}`}
+              title={
+                detectedChantStyle
+                  ? `智能识音已自动匹配「${readingStyleLabelZh(detectedChantStyle.style)}」（置信度 ${Math.round(detectedChantStyle.confidence * 100)}%）`
+                  : '智能识音自动匹配当前念诵音系'
+              }
+            >
+              识音·
+              {readingStyleLabelZh(
+                detectedChantStyle?.style ?? scoreDisplay?.score.detectedStyle ?? 'sanskrit'
+              )}
+            </span>
+          )}
+
         {scoreDisplay && (
           <span
             id="theater-chant-score-strip"
@@ -4621,21 +4720,134 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                               : s.status === 'poor'
                                 ? '偏音'
                                 : '略偏';
+                const label = scoreDisplay.unitLabels[s.index] ?? `#${s.index + 1}`;
                 const tip =
                   s.issues.map((i) => i.messageZh).join('；') ||
                   (s.heard ? `听作 /${s.heard}/` : shortLabel);
+                const isSelected =
+                  activeChantIssue?.segmentKey === scoreDisplay.segmentKey &&
+                  activeChantIssue?.syllable.index === s.index;
                 return (
-                  <span
+                  <button
                     key={s.index}
-                    className={`chant-score-issue-chip is-${s.status}`}
-                    title={tip}
+                    type="button"
+                    className={`chant-score-issue-chip is-clickable is-${s.status} ${isSelected ? 'is-selected' : ''}`}
+                    title={`${tip} · 点击对比我的发音与标准示范`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setActiveChantIssue((prev) =>
+                        prev &&
+                        prev.segmentKey === scoreDisplay.segmentKey &&
+                        prev.syllable.index === s.index
+                          ? null
+                          : { segmentKey: scoreDisplay.segmentKey, label, syllable: s }
+                      );
+                    }}
                   >
-                    {scoreDisplay.unitLabels[s.index] ?? `#${s.index + 1}`} · {shortLabel}
-                  </span>
+                    {label} · {shortLabel}
+                  </button>
                 );
               })
             )}
           </span>
+        )}
+
+        {activeChantIssue && (
+          <div
+            id="chant-issue-coach-popover"
+            className="chant-issue-coach-popover"
+            role="dialog"
+            aria-label="单字发音对照辅导"
+            onClick={(e) => e.stopPropagation()}
+            onPointerDown={(e) => e.stopPropagation()}
+          >
+            <div className="chant-issue-coach-head">
+              <strong>
+                「{activeChantIssue.label}」 · {Math.round(activeChantIssue.syllable.score)}分
+              </strong>
+              <button
+                type="button"
+                className="chant-issue-coach-close"
+                aria-label="关闭发音辅导"
+                onClick={() => setActiveChantIssue(null)}
+              >
+                ×
+              </button>
+            </div>
+            <div className="chant-issue-coach-diag">
+              {activeChantIssue.syllable.issues.length > 0
+                ? activeChantIssue.syllable.issues.map((iss, idx) => (
+                    <div key={idx} className="chant-issue-coach-line">
+                      <span>{iss.messageZh}</span>
+                      {iss.tipZh && <p className="chant-issue-coach-tip">{iss.tipZh}</p>}
+                    </div>
+                  ))
+                : activeChantIssue.syllable.heard && (
+                    <div className="chant-issue-coach-line">
+                      <span>识别听作 /{activeChantIssue.syllable.heard}/</span>
+                    </div>
+                  )}
+            </div>
+            <div className="chant-issue-coach-actions">
+              <button
+                type="button"
+                className="chant-issue-coach-btn"
+                disabled={
+                  !chantingControllerRef.current?.hasRecordedPcm() ||
+                  activeChantIssue.syllable.endFrame <= activeChantIssue.syllable.startFrame
+                }
+                onClick={() => {
+                  const s = activeChantIssue.syllable;
+                  void chantingControllerRef.current?.playRecordedSlice(
+                    s.startFrame * 20,
+                    s.endFrame * 20
+                  );
+                }}
+              >
+                ▶ 听我的发音
+              </button>
+              <button
+                type="button"
+                className="chant-issue-coach-btn is-ref"
+                onClick={() => {
+                  if (chantingPhaseRef.current === 'listening') {
+                    chantingControllerRef.current?.pause();
+                    setChantingPhase('paused');
+                  }
+                  if (isHanAudioCard) {
+                    const targetVerse = stageEntry.verses[effectiveDisplayVerseIdx];
+                    const clauseText = targetVerse?.classicalTranslitZh || '';
+                    if (clauseText) {
+                      hanSutraAudioEngine.unlockFromUserGesture();
+                      void hanSutraAudioEngine.playClauses({
+                        scriptureId: stageEntry.id,
+                        scriptureTitle: displayTitle.shortTitle,
+                        clauses: [
+                          {
+                            text: clauseText,
+                            kind: targetVerse?.hanClauseKind,
+                            paraIndex: effectiveDisplayVerseIdx,
+                          },
+                        ],
+                        startClauseIndex: 0,
+                        loopSingleClause: false,
+                      });
+                    }
+                    return;
+                  }
+                  sanskritAudioEngine.unlockFromUserGesture();
+                  void sanskritAudioEngine.playVerses(
+                    stageEntry.verses,
+                    effectiveDisplayVerseIdx,
+                    true,
+                    { entryId: stageEntry.id }
+                  );
+                }}
+              >
+                🔊 听标准示范
+              </button>
+            </div>
+          </div>
         )}
 
         {isListening && chantingTelemetry.recognizedSnippet && (
@@ -4670,6 +4882,37 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
             <span>{pal.pendingLabelZh}</span>
           </span>
         </span>
+
+        {chantDebugEnabled && chantLiveDiag && (
+          <div id="chant-debug-hud" className="chant-debug-hud" aria-label="实时声学诊断面板">
+            <span>
+              {(chantLiveDiag.worker?.backend ?? 'wasm').toUpperCase()} ·{' '}
+              {Math.round(chantLiveDiag.worker?.inferenceMs ?? 0)}ms ·{' '}
+              {(chantLiveDiag.worker?.windowSec ?? 1.28).toFixed(2)}s
+            </span>
+            <span>
+              AGC×{(chantLiveDiag.worker?.levelerGain ?? 1).toFixed(2)} · VAD{' '}
+              {(chantLiveDiag.worker?.vadMean ?? 0).toFixed(2)} · RMS{' '}
+              {chantLiveDiag.session.userRefRms.toFixed(3)}
+            </span>
+            <span>
+              CAM {chantLiveDiag.worker?.svEnrolled ? `${(chantLiveDiag.worker.svCosine).toFixed(2)}/${(chantLiveDiag.worker.svGain).toFixed(2)}(P${chantLiveDiag.worker.svPrototypes})` : 'idle'}
+            </span>
+            <span>
+              识音 {readingStyleLabelZh(chantLiveDiag.session.style.style)}(
+              {Math.round(chantLiveDiag.session.style.probs.iast * 100)}/
+              {Math.round(chantLiveDiag.session.style.probs.phonetic * 100)}/
+              {Math.round(chantLiveDiag.session.style.probs.classical * 100)})
+            </span>
+            <span>
+              游标 {chantLiveDiag.session.confirmedGlobal}/{chantLiveDiag.session.bestGlobal} · 杂音{' '}
+              {Math.round(chantLiveDiag.session.chatterFrames)}
+            </span>
+            {chantLiveDiag.session.recentIpa && (
+              <span className="chant-debug-ipa">/{chantLiveDiag.session.recentIpa}/</span>
+            )}
+          </div>
+        )}
       </div>
     );
   };
@@ -7350,7 +7593,10 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                   totalVerses={stageEntry.verses.length}
                   segmentIdx={clampedDisplaySegmentIdx}
                   segmentCount={focalSegmentCount}
-                  completedSyllables={effectiveChantingProgress.completedCount}
+                  completedSyllables={
+                    effectiveChantingProgress.confirmedCount ??
+                    effectiveChantingProgress.completedCount
+                  }
                   totalSyllables={activeChantingTarget?.units.length ?? 0}
                   elapsedSec={chantingTelemetry.elapsedSec}
                   hasRecordedAudio={

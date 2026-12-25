@@ -19,8 +19,8 @@ export const GATE_SAMPLE_RATE = 16000;
 export const GATE_HOP_SAMPLES = 320; // 20 ms @ 16 kHz (matches SAMPLES_PER_OUTPUT_FRAME)
 export const GATE_WIN_SAMPLES = 400; // 25 ms @ 16 kHz (matches Kaldi fbank window)
 export const GATE_NACF_MIN_LAG = 35; // ~457 Hz max F0
-export const GATE_NACF_MAX_LAG = 200; // 80 Hz min F0
-export const GATE_NACF_CORR_LEN = GATE_WIN_SAMPLES - GATE_NACF_MAX_LAG; // 200 samples (12.5 ms)
+export const GATE_NACF_MAX_LAG = 240; // ~66.7 Hz min F0 (covers deep male chanting)
+export const GATE_NACF_CORR_LEN = GATE_WIN_SAMPLES - GATE_NACF_MAX_LAG; // 160 samples (10 ms)
 
 export interface AcousticSpeechGateConfig {
   /** Minimum clamped ambient noise floor RMS (prevents div-by-zero in digital silence) */
@@ -37,7 +37,7 @@ export interface AcousticSpeechGateConfig {
   /** Absolute RMS ramp start / full (passes quiet chanting at RMS = 0.012 with margin) */
   rmsEdgeLow: number;
   rmsEdgeHigh: number;
-  /** NACF pitch periodicity ramp (80–450 Hz) */
+  /** NACF pitch periodicity ramp (67–457 Hz) */
   nacfEdgeLow: number;
   nacfEdgeHigh: number;
   /** Time-domain zero-crossing rate upper ramp */
@@ -62,6 +62,8 @@ export interface AcousticSpeechGateConfig {
   /** Optional fusion weights when Silero VAD v5 probability is provided */
   vadWeight: number;
   acousticWeight: number;
+  /** Skip internal HPF when upstream audio graph already applied a 65 Hz high-pass filter */
+  skipInputHpf?: boolean;
 }
 
 export const DEFAULT_ACOUSTIC_SPEECH_GATE_CONFIG: AcousticSpeechGateConfig = {
@@ -89,6 +91,7 @@ export const DEFAULT_ACOUSTIC_SPEECH_GATE_CONFIG: AcousticSpeechGateConfig = {
   onsetLookaheadFrames: 3,
   vadWeight: 0.55,
   acousticWeight: 0.45,
+  skipInputHpf: false,
 };
 
 export interface AcousticGateFrameFeatures {
@@ -98,7 +101,7 @@ export interface AcousticGateFrameFeatures {
   zcr: number;
   /** Spectral tilt proxy: rms(x[n] - x[n-1]) / rms(x) */
   hfImpulseRatio: number;
-  /** Peak Normalized Autocorrelation in lags 35..200 (80–450 Hz) */
+  /** Peak Normalized Autocorrelation in lags 35..240 (67–457 Hz) */
   nacfPeak: number;
   /** Lag corresponding to nacfPeak (samples) */
   nacfLag: number;
@@ -135,7 +138,8 @@ function smoothstep(edge0: number, edge1: number, x: number): number {
 /**
  * Fuses physical acoustic speech probability with optional neural Silero VAD v5 probability.
  * Uses an asymmetric acoustic veto so neither a mechanical click fooling VAD nor a cough
- * with brief broadband resonance can easily pass.
+ * with brief broadband resonance can easily pass, while protecting monotone periodic chanting
+ * vowels when Silero VAD dips.
  */
 export function fuseSpeechProbability(
   acousticProb: number,
@@ -153,6 +157,11 @@ export function fuseSpeechProbability(
   // (e.g. /u/ in "bu") and plosive bursts (b/d/p/t) on reverberant laptop mics pass cleanly.
   if (vp >= 0.75 && ac >= 0.06) {
     return clamp01(Math.max(blended, vp * 0.72));
+  }
+  // Protect sustained/monotone harmonic chanting vowels (e.g. prolonged "oṃ / āāā")
+  // when Silero VAD (trained on conversational speech) dips to 0.12..0.45.
+  if (ac >= 0.62 && vp >= 0.12) {
+    return clamp01(Math.max(blended, ac * 0.78));
   }
   const vetoFactor = Math.min(1, Math.max(ac, 0.15) / 0.35);
   return clamp01(blended * vetoFactor);
@@ -195,7 +204,7 @@ function makeButterworthLowpass(fc: number, fs: number): BiquadCoeffs {
   };
 }
 
-const HPF_85_COEFFS = makeButterworthHighpass(85, GATE_SAMPLE_RATE);
+const HPF_65_COEFFS = makeButterworthHighpass(65, GATE_SAMPLE_RATE);
 const LPF_1600_COEFFS = makeButterworthLowpass(1600, GATE_SAMPLE_RATE);
 
 const RING_SLOTS = 512; // ~10.24 s of 20 ms frames (power of 2)
@@ -275,21 +284,25 @@ export class AcousticSpeechGate {
       this.pcmStartSample = keepFrom;
     }
 
-    // Apply 85 Hz 2nd-order Butterworth HPF (Direct Form II Transposed) into pcmRing
-    const { b0, b1, b2, a1, a2 } = HPF_85_COEFFS;
-    let z1 = this.hpfZ1;
-    let z2 = this.hpfZ2;
     const dstOff = this.totalSamples - this.pcmStartSample;
     const dst = this.pcmRing;
-    for (let i = 0; i < chunk.length; i++) {
-      const x = chunk[i];
-      const y = b0 * x + z1;
-      z1 = b1 * x - a1 * y + z2;
-      z2 = b2 * x - a2 * y;
-      dst[dstOff + i] = y;
+    if (this.cfg.skipInputHpf) {
+      dst.set(chunk, dstOff);
+    } else {
+      // Apply 65 Hz 2nd-order Butterworth HPF (Direct Form II Transposed) into pcmRing
+      const { b0, b1, b2, a1, a2 } = HPF_65_COEFFS;
+      let z1 = this.hpfZ1;
+      let z2 = this.hpfZ2;
+      for (let i = 0; i < chunk.length; i++) {
+        const x = chunk[i];
+        const y = b0 * x + z1;
+        z1 = b1 * x - a1 * y + z2;
+        z2 = b2 * x - a2 * y;
+        dst[dstOff + i] = y;
+      }
+      this.hpfZ1 = z1;
+      this.hpfZ2 = z2;
     }
-    this.hpfZ1 = z1;
-    this.hpfZ2 = z2;
     this.totalSamples += chunk.length;
 
     // Evaluate every completed 20 ms frame [f * 320, f * 320 + 320)

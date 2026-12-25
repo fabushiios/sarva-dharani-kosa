@@ -20,6 +20,8 @@ import {
 import {
   CHANTING_COLOR_PALETTES,
   type ChantingColorThemeId,
+  type ChantingNoiseDefenseMode,
+  type ChantingPracticeMode,
   type ChantingPronunciationStandard,
   type ChantingSettings,
   type ChantingVideoAspect,
@@ -435,6 +437,28 @@ export const ChantingBottomControls: React.FC<ChantingBottomControlsProps> = ({
           </div>
         </div>
 
+        <div className="theater-mode-popover-section is-inline-row">
+          <div className="theater-popover-label">跟诵模式</div>
+          <button
+            id="chant-practice-mode-toggle-btn"
+            type="button"
+            className="chant-aspect-segmented-btn"
+            onClick={() => {
+              const nextMode: ChantingPracticeMode =
+                (settings.practiceMode ?? 'flow') === 'coach' ? 'flow' : 'coach';
+              onUpdateSettings({ practiceMode: nextMode });
+            }}
+            title="流畅持诵：容错顺滑，专注持诵节奏；梵音正音：更细颗粒度发音校验"
+          >
+            <span className={(settings.practiceMode ?? 'flow') === 'flow' ? 'is-active' : ''}>
+              流畅持诵
+            </span>
+            <span className={settings.practiceMode === 'coach' ? 'is-active' : ''}>
+              梵音正音
+            </span>
+          </button>
+        </div>
+
         <div className="theater-mode-popover-section">
           <div className="theater-popover-label">发音评判标准</div>
           <select
@@ -447,13 +471,36 @@ export const ChantingBottomControls: React.FC<ChantingBottomControlsProps> = ({
                 pronunciationStandard: e.target.value as ChantingPronunciationStandard,
               })
             }
-            title="选择发音评判标准：任意栏（梵音/拼读/古汉皆可）或严格梵音（检查送气、长短音、卷舌）"
+            title="智能识音：根据你实际念诵的声音自动识别梵音、拼读或古汉，并动态匹配评分"
           >
-            <option value="any-column">任意栏跟诵（梵音 / 拼读 / 古汉皆可）</option>
-            <option value="modern">拼读跟诵（现代汉字音读）</option>
+            <option value="auto">智能识音（自动匹配梵音 / 拼读 / 古汉）</option>
             <option value="sanskrit-strict">严格梵音（检查送气、长短音、卷舌）</option>
+            <option value="modern">拼读跟诵（现代汉字音读）</option>
             <option value="classical">古汉跟诵（传统汉译音读）</option>
+            <option value="any-column">任意栏宽松（不限定栏位）</option>
           </select>
+        </div>
+
+        <div className="theater-mode-popover-section is-inline-row">
+          <div className="theater-popover-label">收音环境</div>
+          <button
+            id="chant-noise-defense-toggle-btn"
+            type="button"
+            className="chant-aspect-segmented-btn"
+            onClick={() => {
+              const nextDefense: ChantingNoiseDefenseMode =
+                (settings.noiseDefense ?? 'auto') === 'quiet' ? 'auto' : 'quiet';
+              onUpdateSettings({ noiseDefense: nextDefense });
+            }}
+            title="抗干扰：过滤旁人交谈与远场杂音；纯净独诵：安静环境下取消声纹与音量门控，极轻声也可识别"
+          >
+            <span className={(settings.noiseDefense ?? 'auto') === 'auto' ? 'is-active' : ''}>
+              抗干扰
+            </span>
+            <span className={settings.noiseDefense === 'quiet' ? 'is-active' : ''}>
+              纯净独诵
+            </span>
+          </button>
         </div>
 
         <div className="theater-mode-popover-section">

@@ -35,7 +35,15 @@ import {
 
 export type ChantingEnginePreference = 'auto' | 'asr-zh' | 'asr-sa' | 'acoustic';
 export type ChantingSensitivity = 'gentle' | 'balanced' | 'sensitive';
-export type ChantingPronunciationStandard = 'any-column' | 'sanskrit-strict' | 'iast' | 'modern' | 'classical';
+export type ChantingPronunciationStandard =
+  | 'auto'
+  | 'any-column'
+  | 'sanskrit-strict'
+  | 'iast'
+  | 'modern'
+  | 'classical';
+export type ChantingPracticeMode = 'flow' | 'coach';
+export type ChantingNoiseDefenseMode = 'auto' | 'quiet';
 export type ChantingColorThemeId = 'vermilion-indigo' | 'jade-slate' | 'gold-cobalt';
 export type ChantingVideoAspect = '16:9' | '9:16';
 
@@ -43,6 +51,10 @@ export interface ChantingSettings {
   engine: ChantingEnginePreference;
   sensitivity: ChantingSensitivity;
   pronunciationStandard: ChantingPronunciationStandard;
+  /** 'flow' = forgiving smooth chanting; 'coach' = strict pronunciation coaching */
+  practiceMode?: ChantingPracticeMode;
+  /** 'auto' = CAM++ + near-field RMS defense; 'quiet' = solo quiet room (no speaker/RMS gating) */
+  noiseDefense?: ChantingNoiseDefenseMode;
   colorTheme: ChantingColorThemeId;
   videoAspect: ChantingVideoAspect;
   autoAdvance: boolean;
@@ -51,7 +63,9 @@ export interface ChantingSettings {
 export const DEFAULT_CHANTING_SETTINGS: ChantingSettings = {
   engine: 'auto',
   sensitivity: 'balanced',
-  pronunciationStandard: 'any-column',
+  pronunciationStandard: 'auto',
+  practiceMode: 'flow',
+  noiseDefense: 'auto',
   colorTheme: 'vermilion-indigo',
   videoAspect: '16:9',
   autoAdvance: true,
@@ -1084,8 +1098,10 @@ export function scoreSpokenTokenAgainstTarget(
 }
 
 export interface ChantingLineProgressState {
-  /** Number of target units completed so far (`0..target.units.length`) */
+  /** Highlight cursor count (`0..target.units.length`, includes currently voicing syllable) */
   completedCount: number;
+  /** Strictly confirmed syllable count (`0..target.units.length`, excludes unconfirmed voicing syllable) */
+  confirmedCount?: number;
   /** Highest 1-based syllable index already chanted (for IAST lines) */
   chantedUpToSylIndex: number;
   /** Active highlighted 1-based syllable index (`null` before first spoken syllable) */
@@ -1109,6 +1125,7 @@ export interface ChantingLineProgressState {
 export function createInitialLineProgress(): ChantingLineProgressState {
   return {
     completedCount: 0,
+    confirmedCount: 0,
     chantedUpToSylIndex: 0,
     activeSylIndex: null,
     chantedUpToCharIndex: 0,
@@ -1131,15 +1148,20 @@ export function buildProgressFromCount(
   extra?: Partial<
     Pick<
       ChantingLineProgressState,
-      'consumedChars' | 'confidence' | 'matchedSnippet' | 'activeSyllableFill'
+      'confirmedCount' | 'consumedChars' | 'confidence' | 'matchedSnippet' | 'activeSyllableFill'
     >
   >
 ): ChantingLineProgressState {
   const total = target.units.length;
   const clamped = Math.max(0, Math.min(total, Math.round(completedCount)));
+  const confirmed =
+    extra?.confirmedCount !== undefined
+      ? Math.max(0, Math.min(total, Math.round(extra.confirmedCount)))
+      : clamped;
   if (total === 0 || clamped === 0) {
     return {
       ...createInitialLineProgress(),
+      confirmedCount: confirmed,
       activeSyllableFill: extra?.activeSyllableFill ?? 0,
       consumedChars: extra?.consumedChars ?? 0,
       confidence: extra?.confidence ?? 0,
@@ -1160,6 +1182,7 @@ export function buildProgressFromCount(
   if (target.trackingMode === 'syllable') {
     return {
       completedCount: clamped,
+      confirmedCount: confirmed,
       chantedUpToSylIndex: lastDoneUnit.sylIndex,
       activeSylIndex: currentUnit.sylIndex,
       chantedUpToCharIndex: 0,
@@ -1174,6 +1197,7 @@ export function buildProgressFromCount(
 
   return {
     completedCount: clamped,
+    confirmedCount: confirmed,
     chantedUpToSylIndex: 0,
     activeSylIndex: null,
     chantedUpToCharIndex: lastDoneUnit.sylIndex,

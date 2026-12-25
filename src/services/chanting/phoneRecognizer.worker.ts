@@ -47,10 +47,25 @@ interface InitMsg {
   modelUrls: string[];
   cacheBucket: string;
   cacheKey: string;
+  evictCacheKeys?: string[];
   vadUrls?: string[];
   vadCacheKey?: string;
   svUrls?: string[];
   svCacheKey?: string;
+}
+
+export interface WorkerTelemetry {
+  backend: 'webgpu' | 'wasm';
+  vadReady: boolean;
+  svReady: boolean;
+  svEnrolled: boolean;
+  svPrototypes: number;
+  svCosine: number;
+  svGain: number;
+  inferenceMs: number;
+  windowSec: number;
+  levelerGain: number;
+  vadMean: number;
 }
 
 const ctx = self as unknown as {
@@ -62,6 +77,8 @@ const ctx = self as unknown as {
 let frontend: ZipaStreamingFrontend | null = null;
 let vad: SileroVadFrontend | null = null;
 let speakerVerifier: SpeakerVerifier | null = null;
+let noiseDefenseMode: 'auto' | 'quiet' = 'auto';
+let activeBackend: 'webgpu' | 'wasm' = 'wasm';
 let pendingEnrollSpans: Array<{ startFrame: number; endFrame: number; gen: number }> = [];
 let pumping = false;
 let flushRequested = false;
@@ -142,7 +159,14 @@ async function readWithProgress(resp: Response): Promise<Uint8Array> {
   return out;
 }
 
-async function loadModelBytes(urls: string[], bucket: string, cacheKey: string, minBytes = MIN_MODEL_BYTES, reportProgress = true): Promise<Uint8Array> {
+async function loadModelBytes(
+  urls: string[],
+  bucket: string,
+  cacheKey: string,
+  minBytes = MIN_MODEL_BYTES,
+  reportProgress = true,
+  evictCacheKeys?: string[]
+): Promise<Uint8Array> {
   let cache: Cache | null = null;
   if (typeof caches !== 'undefined') {
     try {
@@ -172,6 +196,13 @@ async function loadModelBytes(urls: string[], bucket: string, cacheKey: string, 
             cacheKey,
             new Response(bytes, { headers: { 'content-type': 'application/octet-stream' } })
           );
+          if (evictCacheKeys && evictCacheKeys.length > 0) {
+            for (const oldKey of evictCacheKeys) {
+              if (oldKey !== cacheKey) {
+                await cache.delete(oldKey).catch(() => false);
+              }
+            }
+          }
         } catch {
           // quota exceeded etc. — still usable this session
         }
@@ -267,6 +298,7 @@ async function initSpeakerVerifier(ort: OrtLike, svBytes: Uint8Array | null): Pr
       }
     };
     const sv = new SpeakerVerifier(svRunner);
+    sv.setEnabled(noiseDefenseMode !== 'quiet');
     // Warm up CAM++ WASM arena on 60 frames (~0.6 s)
     await svRunner(new Float32Array(60 * 80), 60);
     return sv;
@@ -274,6 +306,37 @@ async function initSpeakerVerifier(ort: OrtLike, svBytes: Uint8Array | null): Pr
     return null;
   }
 }
+
+async function createZipaSession(ort: OrtLike, bytes: Uint8Array): Promise<{ session: any; backend: 'webgpu' | 'wasm' }> {
+  const hasWebGpu = typeof navigator !== 'undefined' && 'gpu' in navigator && Boolean((navigator as any).gpu);
+  if (hasWebGpu) {
+    try {
+      const adapter = await (navigator as any).gpu.requestAdapter();
+      if (adapter) {
+        const session = await ort.InferenceSession.create(bytes, {
+          executionProviders: ['webgpu', 'wasm'],
+          graphOptimizationLevel: 'all',
+          enableMemPattern: true,
+        });
+        return { session, backend: 'webgpu' };
+      }
+    } catch {
+      // Fall back transparently to WASM SIMD
+    }
+  }
+  const session = await ort.InferenceSession.create(bytes, {
+    executionProviders: ['wasm'],
+    graphOptimizationLevel: 'all',
+    enableMemPattern: true,
+    enableCpuMemArena: true,
+    executionMode: 'sequential',
+  });
+  return { session, backend: 'wasm' };
+}
+
+const PROD_WINDOW_SEC = 1.28;
+const PROD_COMPACT_WINDOW_SEC = 0.96;
+const PROD_LEFT_MARGIN_SEC = 0.28;
 
 async function init(msg: InitMsg): Promise<void> {
   const t0 = performance.now();
@@ -285,16 +348,13 @@ async function init(msg: InitMsg): Promise<void> {
       : Promise.resolve(null);
   const [ort, bytes, vadBytes] = await Promise.all([
     loadOrt(msg.ortUrls),
-    loadModelBytes(msg.modelUrls, msg.cacheBucket, msg.cacheKey),
+    loadModelBytes(msg.modelUrls, msg.cacheBucket, msg.cacheKey, MIN_MODEL_BYTES, true, msg.evictCacheKeys),
     vadBytesPromise,
   ]);
-  const session = await ort.InferenceSession.create(bytes, {
-    executionProviders: ['wasm'],
-    graphOptimizationLevel: 'all',
-    enableMemPattern: true,
-    enableCpuMemArena: true,
-    executionMode: 'sequential',
-  });
+  const created = await createZipaSession(ort, bytes);
+  const session = created.session;
+  activeBackend = created.backend;
+
   const lenScratch = new BigInt64Array(1);
   const runner: ZipaRunner = async (feats, numFeatFrames) => {
     if (numFeatFrames < ZIPA_HARD_MIN_FEAT_FRAMES) {
@@ -323,10 +383,13 @@ async function init(msg: InitMsg): Promise<void> {
     }
   };
   const loadMs = performance.now() - t0;
-  // Warm up both the startup min-window shape (0.16 s + right-pad -> [1, 24, 80]) and the
-  // steady-state window shape (0.96 s + right-pad -> [1, 104, 80]) so WASM SIMD kernels & arena are hot.
+  // Warm up both the startup min-window shape and steady-state 1.28 s window shape
   const t1 = performance.now();
-  const warm = new ZipaStreamingFrontend(runner);
+  const warm = new ZipaStreamingFrontend(runner, {
+    windowSec: PROD_WINDOW_SEC,
+    compactWindowSec: PROD_COMPACT_WINDOW_SEC,
+    leftMarginSec: PROD_LEFT_MARGIN_SEC,
+  });
   const steadySamples = Math.round(warm.opts.windowSec * 16000);
   const noise = new Float32Array(Math.max(steadySamples, 2560));
   for (let i = 0; i < noise.length; i++) noise[i] = (Math.random() - 0.5) * 0.02;
@@ -336,11 +399,22 @@ async function init(msg: InitMsg): Promise<void> {
   await warm.step(true);
   vad = await initSileroVad(ort, vadBytes);
   frontend = new ZipaStreamingFrontend(runner, {
+    windowSec: PROD_WINDOW_SEC,
+    compactWindowSec: PROD_COMPACT_WINDOW_SEC,
+    leftMarginSec: PROD_LEFT_MARGIN_SEC,
     enableSpeechGate: true,
+    enableSoftLeveler: true,
+    speechGateConfig: { skipInputHpf: true },
     vadProbProvider: (startFrame, numFrames) => vad?.sampleFrameProbs(startFrame, numFrames),
     speakerGainProvider: (startFrame, numFrames) => speakerVerifier?.sampleSpeakerGains(startFrame, numFrames),
   });
-  ctx.postMessage({ type: 'ready', loadMs, warmupMs: performance.now() - t1, vadReady: vad !== null });
+  ctx.postMessage({
+    type: 'ready',
+    loadMs,
+    warmupMs: performance.now() - t1,
+    vadReady: vad !== null,
+    backend: activeBackend,
+  });
 
   // Load CAM++ speaker verification ONNX in the background so chanting starts with zero added delay.
   if (msg.svUrls && msg.svUrls.length > 0 && msg.svCacheKey) {
@@ -360,10 +434,23 @@ async function init(msg: InitMsg): Promise<void> {
 }
 
 function postChunk(chunk: FrontendChunk, gen: number): void {
+  const telemetry: WorkerTelemetry = {
+    backend: activeBackend,
+    vadReady: vad !== null,
+    svReady: speakerVerifier !== null,
+    svEnrolled: speakerVerifier?.isEnrolled ?? false,
+    svPrototypes: speakerVerifier?.prototypeCount ?? 0,
+    svCosine: speakerVerifier?.latestCosine ?? 1.0,
+    svGain: speakerVerifier?.latestGain ?? 1.0,
+    inferenceMs: chunk.inferenceMs,
+    windowSec: frontend?.activeWindowSec ?? PROD_WINDOW_SEC,
+    levelerGain: chunk.levelerGain ?? 1.0,
+    vadMean: chunk.vadMean ?? 1.0,
+  };
   const transfer: Transferable[] = [chunk.tokenLogProbs.buffer];
   if (chunk.speechProbs) transfer.push(chunk.speechProbs.buffer);
   if (chunk.frameRms) transfer.push(chunk.frameRms.buffer);
-  ctx.postMessage({ type: 'chunk', chunk, gen }, transfer);
+  ctx.postMessage({ type: 'chunk', chunk, gen, telemetry }, transfer);
 }
 
 async function pump(): Promise<void> {
@@ -379,24 +466,8 @@ async function pump(): Promise<void> {
         vad = null;
       }
     }
-    if (speakerVerifier) {
-      try {
-        while (pendingEnrollSpans.length > 0) {
-          const span = pendingEnrollSpans.shift()!;
-          if (span.gen === currentSessionGen) {
-            await speakerVerifier.enrollFromFrameRange(span.startFrame, span.endFrame);
-          }
-        }
-        if (speakerVerifier.isEnrolled) {
-          const endFrame = Math.floor(frontend.receivedSamples / 320);
-          await speakerVerifier.verifyUpToFrame(endFrame);
-        }
-      } catch {
-        // Non-fatal: keep chanting uninterrupted
-      }
-    } else if (pendingEnrollSpans.length > 0) {
-      pendingEnrollSpans = [];
-    }
+    // Run ZIPA streaming inference & emit highlight chunks FIRST so CAM++ verification
+    // never adds blocking latency to live karaoke cursor updates.
     while (frontend.hasPendingHop()) {
       const gen = currentSessionGen;
       const seqBeforeStep = receivedPcmSeq;
@@ -413,6 +484,25 @@ async function pump(): Promise<void> {
     if (receivedPcmSeq > ackedPcmSeq) {
       ackedPcmSeq = receivedPcmSeq;
       ctx.postMessage({ type: 'ack', gen: currentSessionGen });
+    }
+    // Run CAM++ enrollment & periodic speaker verification AFTER posting ZIPA chunks
+    if (speakerVerifier && noiseDefenseMode !== 'quiet') {
+      try {
+        while (pendingEnrollSpans.length > 0) {
+          const span = pendingEnrollSpans.shift()!;
+          if (span.gen === currentSessionGen) {
+            await speakerVerifier.enrollFromFrameRange(span.startFrame, span.endFrame);
+          }
+        }
+        if (speakerVerifier.isEnrolled && frontend) {
+          const endFrame = Math.floor(frontend.receivedSamples / 320);
+          await speakerVerifier.verifyUpToFrame(endFrame);
+        }
+      } catch {
+        // Non-fatal: keep chanting uninterrupted
+      }
+    } else if (pendingEnrollSpans.length > 0) {
+      pendingEnrollSpans = [];
     }
     if (flushRequested) {
       flushRequested = false;
@@ -446,6 +536,7 @@ type WorkerMsg =
   | InitMsg
   | { type: 'pcm'; samples?: Float32Array; gen?: number }
   | { type: 'enrollSpeaker'; startFrame: number; endFrame: number; gen?: number }
+  | { type: 'setNoiseDefense'; mode: 'auto' | 'quiet' }
   | { type: 'boundary'; gen?: number }
   | { type: 'flush'; gen?: number }
   | { type: 'reset'; gen?: number; keepSpeakerEnrollment?: boolean };
@@ -495,6 +586,10 @@ ctx.onmessage = (ev: MessageEvent) => {
         if (pendingEnrollSpans.length > 8) pendingEnrollSpans.shift();
         void pump();
       }
+      break;
+    case 'setNoiseDefense':
+      noiseDefenseMode = msg.mode === 'quiet' ? 'quiet' : 'auto';
+      speakerVerifier?.setEnabled(noiseDefenseMode !== 'quiet');
       break;
     case 'boundary':
       if (msg.gen === undefined || msg.gen === currentSessionGen) {

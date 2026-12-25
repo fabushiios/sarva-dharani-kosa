@@ -81,6 +81,12 @@ export interface StreamingFrontendOptions {
   vadProbProvider?: (startFrame: number, numFrames: number) => Float32Array | undefined;
   /** Optional provider returning CAM++ target-speaker gains [0.08, 1.0] for [startFrame, startFrame + numFrames). */
   speakerGainProvider?: (startFrame: number, numFrames: number) => Float32Array | undefined;
+  /**
+   * Enables a slow-attack/slow-release Soft RMS Leveler applied ONLY to the PCM copy fed into
+   * ZIPA fbank extraction (target voiced RMS 0.08, gain [0.5, 4.0]). Raw PCM for VAD/AcousticGate/
+   * frameRms/CAM++ is untouched.
+   */
+  enableSoftLeveler?: boolean;
 }
 
 export const DEFAULT_FRONTEND_OPTIONS: StreamingFrontendOptions = {
@@ -116,6 +122,10 @@ export interface FrontendChunk {
    * for near-field primary-speaker energy gating.
    */
   frameRms?: Float32Array;
+  /** Optional Soft RMS Leveler gain applied to ZIPA fbank input (for diagnostics) */
+  levelerGain?: number;
+  /** Optional mean Silero VAD prob on this chunk (for diagnostics) */
+  vadMean?: number;
 }
 
 const FBANK_RING_SLOTS = 256; // power of 2 (>= 2.56 s of 10 ms fbank frames)
@@ -155,6 +165,9 @@ export class ZipaStreamingFrontend {
   private readonly fbankRingData = new Float32Array(FBANK_RING_SLOTS * FBANK_NUM_BINS);
   private readonly fbankRingTag = new Int32Array(FBANK_RING_SLOTS).fill(-1);
   private featScratch: Float32Array;
+  private levelerScratch: Float32Array = new Float32Array(0);
+  private levelerRmsEma = 0;
+  private cachedLevelerGain = 1.0;
 
   constructor(runner: ZipaRunner, opts: Partial<StreamingFrontendOptions> = {}) {
     this.runner = runner;
@@ -171,6 +184,7 @@ export class ZipaStreamingFrontend {
       compactWindowSec: defaultCompact,
       enableSpeechGate: restOpts.enableSpeechGate ?? false,
       speechGateThreshold: restOpts.speechGateThreshold ?? 0.25,
+      enableSoftLeveler: restOpts.enableSoftLeveler ?? false,
       ...restOpts,
     };
     this.speechGate = this.opts.enableSpeechGate ? new AcousticSpeechGate(speechGateConfig) : null;
@@ -230,6 +244,8 @@ export class ZipaStreamingFrontend {
     this.total = 0;
     this.processedEnd = 0;
     this.lastVoicedSample = -Infinity;
+    this.levelerRmsEma = 0;
+    this.cachedLevelerGain = 1.0;
     this.fbankRingTag.fill(-1);
     this.speechGate?.reset();
   }
@@ -332,6 +348,35 @@ export class ZipaStreamingFrontend {
     return { data: out, numFrames: totalFrames };
   }
 
+  private prepareFbankPcm(pcm: Float32Array, hasSpeechEvidence: boolean): Float32Array {
+    if (!this.opts.enableSoftLeveler) return pcm;
+    if (hasSpeechEvidence && pcm.length > 0) {
+      let sumSq = 0;
+      for (let i = 0; i < pcm.length; i++) sumSq += pcm[i] * pcm[i];
+      const winRms = Math.sqrt(sumSq / pcm.length);
+      if (winRms >= 0.004) {
+        this.levelerRmsEma =
+          this.levelerRmsEma === 0 ? winRms : this.levelerRmsEma * 0.86 + winRms * 0.14;
+        const targetGain = Math.max(0.5, Math.min(4.0, 0.08 / this.levelerRmsEma));
+        if (Math.abs(targetGain - this.cachedLevelerGain) / Math.max(this.cachedLevelerGain, 0.1) > 0.04) {
+          this.cachedLevelerGain = targetGain;
+          this.fbankRingTag.fill(-1);
+        }
+      }
+    }
+    const g = this.cachedLevelerGain;
+    if (Math.abs(g - 1.0) < 0.02) return pcm;
+    if (this.levelerScratch.length < pcm.length) {
+      this.levelerScratch = new Float32Array(pcm.length);
+    }
+    const out = this.levelerScratch.subarray(0, pcm.length);
+    for (let i = 0; i < pcm.length; i++) {
+      const s = pcm[i] * g;
+      out[i] = s > 1 ? 1 : s < -1 ? -1 : s;
+    }
+    return out;
+  }
+
   /**
    * Runs ONE window on the newest audio (skipping intermediate hops if inference fell behind).
    * When `final` is set, processes whatever remains (end of session).
@@ -380,7 +425,11 @@ export class ZipaStreamingFrontend {
           let maxSp = 0;
           for (let i = 0; i < fusedNew.length; i++) {
             const g = spkNew && i < spkNew.length ? spkNew[i] : 1.0;
-            const v = fusedNew[i] * g;
+            // Firmly rejected background speaker (g <= 0.22) is multiplied directly;
+            // uncertain vocal-register transition (0.22 < g < 1) uses sqrt(g) to prevent
+            // VAD * CAM++ multiplicative avalanche from blanking out the real chanter.
+            const effG = g <= 0.22 ? g : Math.sqrt(g);
+            const v = fusedNew[i] * effG;
             if (v > maxSp) maxSp = v;
           }
           hasSpeechEvidence = maxSp >= this.speechGateThreshold;
@@ -404,7 +453,8 @@ export class ZipaStreamingFrontend {
         logProbs = new Float32Array(numOut * ZIPA_VOCAB_SIZE).fill(-30);
         for (let f = 0; f < numOut; f++) logProbs[f * ZIPA_VOCAB_SIZE] = 0;
       } else {
-        const { data, numFrames } = this.extractWindowFbank(pcm, ws);
+        const leveledPcm = this.prepareFbankPcm(pcm, hasSpeechEvidence);
+        const { data, numFrames } = this.extractWindowFbank(leveledPcm, ws);
         const out = await this.runner(data, numFrames);
         if (gen !== this.generation) return null;
         logProbs = out.logProbs;
@@ -437,8 +487,14 @@ export class ZipaStreamingFrontend {
 
       const outStartFrame = wsFrame + writeFrom;
       let speechProbs: Float32Array | undefined;
+      let vadMean: number | undefined;
       if (rows > 0 && (this.speechGate || this.vadProbProvider || this.speakerGainProvider)) {
         const vadSlice = this.vadProbProvider?.(outStartFrame, rows);
+        if (vadSlice && vadSlice.length > 0) {
+          let sum = 0;
+          for (let i = 0; i < vadSlice.length; i++) sum += vadSlice[i];
+          vadMean = sum / vadSlice.length;
+        }
         const baseSp = this.speechGate
           ? this.speechGate.sampleSpeechProbs(outStartFrame, rows, vadSlice)
           : vadSlice
@@ -447,7 +503,9 @@ export class ZipaStreamingFrontend {
         const spkSlice = this.speakerGainProvider?.(outStartFrame, rows);
         if (spkSlice) {
           for (let i = 0; i < baseSp.length && i < spkSlice.length; i++) {
-            baseSp[i] *= spkSlice[i];
+            const g = spkSlice[i];
+            const effG = g <= 0.22 ? g : Math.sqrt(g);
+            baseSp[i] *= effG;
           }
         }
         speechProbs = baseSp;
@@ -466,6 +524,8 @@ export class ZipaStreamingFrontend {
         audioEndFrame: we / SAMPLES_PER_OUTPUT_FRAME,
         speechProbs,
         frameRms,
+        levelerGain: this.opts.enableSoftLeveler ? this.cachedLevelerGain : 1.0,
+        vadMean,
       };
     } finally {
       this.busy = false;

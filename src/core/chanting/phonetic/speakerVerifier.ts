@@ -70,16 +70,19 @@ export interface SpeakerVerifierConfig {
 export const DEFAULT_SPEAKER_VERIFIER_CONFIG: SpeakerVerifierConfig = {
   minEnrollSec: 0.85,
   verifyWindowSec: 1.0,
-  verifyHopFrames: 16, // 320 ms hop (~3 runs/sec when voiced -> < 6% WASM CPU)
-  cosLow: 0.26,
-  cosHigh: 0.46,
+  verifyHopFrames: 24, // 480 ms hop (~2 runs/sec when voiced -> < 4% WASM CPU)
+  cosLow: 0.24,
+  cosHigh: 0.44,
   rejectGain: 0.08,
-  emaMinCos: 0.65,
-  emaAlpha: 0.04,
+  emaMinCos: 0.60,
+  emaAlpha: 0.08,
 };
 
 const ACTIVE_SPEECH_RMS_FLOOR = 0.008;
 const MIN_VERIFY_ACTIVE_SAMPLES = Math.round(0.48 * CAMPPLUS_SAMPLE_RATE); // >= 480 ms active speech
+const MIN_ADAPT_ACTIVE_SAMPLES = Math.round(0.85 * CAMPPLUS_SAMPLE_RATE); // >= 850 ms accumulated confirmed speech
+const MAX_SPEAKER_PROTOTYPES = 3;
+const NEW_REGISTER_MIN_COS = 0.36;
 
 /**
  * Extracts only active voiced 20 ms frames (`rms >= rmsFloor`) so room silence, pauses between
@@ -207,9 +210,9 @@ export function cosineSimilarity(a: Float32Array, b: Float32Array): number {
 
 /**
  * Maps speaker cosine similarity to a smooth speech-probability multiplier in [rejectGain, 1.0].
- *   - cos >= cosHigh (0.52): 1.0 (confident target chanter)
+ *   - cos >= cosHigh (0.44): 1.0 (confident target chanter)
  *   - cosLow..cosHigh: smooth S-curve ramp
- *   - cos <= cosLow (0.32): rejectGain (0.08 -> crushes speechProb well below 0.25)
+ *   - cos <= cosLow (0.24): rejectGain (0.08 -> crushes speechProb well below 0.25)
  */
 export function speakerGainFromCosine(
   cos: number,
@@ -230,9 +233,11 @@ export class SpeakerVerifier {
   private pcmStartSample = 0;
   private totalSamples = 0;
 
-  // Accumulated confirmed chanting PCM for initial enrollment
+  // Accumulated confirmed chanting PCM for initial enrollment and continuous multi-register adaptation
   private enrollBuf = new Float32Array(0);
-  private centroid: Float32Array | null = null;
+  private adaptBuf = new Float32Array(0);
+  private prototypes: Float32Array[] = [];
+  private enabled = true;
   private lastVerifiedFrame = -1;
   private lastCosine = 1.0;
   private lastGain = 1.0;
@@ -248,7 +253,22 @@ export class SpeakerVerifier {
   }
 
   get isEnrolled(): boolean {
-    return this.centroid !== null;
+    return this.prototypes.length > 0;
+  }
+
+  get prototypeCount(): number {
+    return this.prototypes.length;
+  }
+
+  get isEnabled(): boolean {
+    return this.enabled;
+  }
+
+  setEnabled(enabled: boolean): void {
+    this.enabled = enabled;
+    if (!enabled) {
+      this.lastGain = 1.0;
+    }
   }
 
   get latestCosine(): number {
@@ -256,7 +276,7 @@ export class SpeakerVerifier {
   }
 
   get latestGain(): number {
-    return this.lastGain;
+    return this.enabled ? this.lastGain : 1.0;
   }
 
   /**
@@ -271,9 +291,10 @@ export class SpeakerVerifier {
     this.lastVerifiedFrame = -1;
     this.tagRing.fill(-1);
     this.gainRing.fill(1.0);
+    this.adaptBuf = new Float32Array(0);
     if (!keepEnrollment) {
       this.enrollBuf = new Float32Array(0);
-      this.centroid = null;
+      this.prototypes = [];
       this.lastCosine = 1.0;
       this.lastGain = 1.0;
     }
@@ -324,10 +345,39 @@ export class SpeakerVerifier {
     return this.pcmBuf.subarray(s0 - this.pcmStartSample, s1 - this.pcmStartSample);
   }
 
+  private appendCapped(existing: Float32Array, seg: Float32Array, cap: number): Float32Array {
+    const totalLen = existing.length + seg.length;
+    const combined = new Float32Array(Math.min(cap, totalLen));
+    if (totalLen <= cap) {
+      combined.set(existing, 0);
+      combined.set(seg, existing.length);
+    } else {
+      const takeOld = Math.max(0, cap - seg.length);
+      combined.set(existing.subarray(existing.length - takeOld), 0);
+      combined.set(seg.subarray(seg.length - (cap - takeOld)), takeOld);
+    }
+    return combined;
+  }
+
+  private bestPrototypeMatch(emb: Float32Array): { index: number; cosine: number } {
+    let bestIdx = 0;
+    let bestCos = -1;
+    for (let i = 0; i < this.prototypes.length; i++) {
+      const c = cosineSimilarity(this.prototypes[i], emb);
+      if (c > bestCos) {
+        bestCos = c;
+        bestIdx = i;
+      }
+    }
+    return { index: bestIdx, cosine: bestCos };
+  }
+
   /**
-   * Enrolls (or safely EMA-updates) the target speaker centroid using confirmed chanting
-   * audio spanning global 20 ms frames `[startFrame, endFrame)`.
-   * Returns true if the centroid is now enrolled.
+   * Enrolls (or continuously adapts) the target speaker multi-prototype bank using confirmed
+   * chanting audio spanning global 20 ms frames `[startFrame, endFrame)`.
+   * Accumulates short syllable spans (0.2–0.5 s) in `adaptBuf` until >= 0.85 s active speech
+   * is gathered, fixing voiceprint freeze during continuous chanting and capturing vocal-register
+   * shifts (speaking -> deep chest chanting -> soft chanting).
    */
   async enrollFromFrameRange(startFrame: number, endFrame: number): Promise<boolean> {
     const rawSeg = this.slicePcmBySamples(
@@ -338,62 +388,69 @@ export class SpeakerVerifier {
     const seg = extractActiveSpeechPcm(rawSeg);
     if (seg.length < 1600) return this.isEnrolled;
 
+    // Self-healing recovery: confirmed chanting proves the chanter is active even if a register shift dipped gain
+    if (this.lastGain < 0.7) {
+      this.lastGain = 1.0;
+    }
+
     const gen = this.generation;
     const minSamples = Math.round(this.cfg.minEnrollSec * CAMPPLUS_SAMPLE_RATE);
 
-    if (!this.centroid) {
+    if (this.prototypes.length === 0) {
       // Accumulate confirmed active chanting audio until we have >= minEnrollSec (default 0.85 s)
-      const cap = CAMPPLUS_SAMPLE_RATE * 3;
-      const combined = new Float32Array(Math.min(cap, this.enrollBuf.length + seg.length));
-      if (this.enrollBuf.length + seg.length <= cap) {
-        combined.set(this.enrollBuf, 0);
-        combined.set(seg, this.enrollBuf.length);
-      } else {
-        const takeOld = Math.max(0, cap - seg.length);
-        combined.set(this.enrollBuf.subarray(this.enrollBuf.length - takeOld), 0);
-        combined.set(seg.subarray(seg.length - (cap - takeOld)), takeOld);
-      }
-      this.enrollBuf = combined;
-
+      this.enrollBuf = this.appendCapped(this.enrollBuf, seg, CAMPPLUS_SAMPLE_RATE * 3);
       if (this.enrollBuf.length < minSamples) return false;
       const { data, numFrames } = extractCampplusFbankCmn(this.enrollBuf);
       if (numFrames < 50) return false;
       const rawEmb = await this.runner(data, numFrames);
       if (gen !== this.generation || rawEmb.length === 0) return false;
-      this.centroid = l2Normalize(rawEmb);
+      this.prototypes = [l2Normalize(rawEmb)];
       this.lastCosine = 1.0;
       this.lastGain = 1.0;
       this.lastVerifiedFrame = Math.max(this.lastVerifiedFrame, endFrame);
       return true;
     }
 
-    // Already enrolled: only perform safe EMA adaptation if segment >= 0.7 s and high-confidence match
-    if (seg.length < Math.round(0.7 * CAMPPLUS_SAMPLE_RATE)) return true;
-    const { data, numFrames } = extractCampplusFbankCmn(seg);
+    // Already enrolled: accumulate confirmed chanting segments across syllables until >= 0.85 s
+    this.adaptBuf = this.appendCapped(this.adaptBuf, seg, CAMPPLUS_SAMPLE_RATE * 2);
+    if (this.adaptBuf.length < MIN_ADAPT_ACTIVE_SAMPLES) return true;
+    const adaptChunk = this.adaptBuf;
+    this.adaptBuf = new Float32Array(0);
+
+    const { data, numFrames } = extractCampplusFbankCmn(adaptChunk);
     if (numFrames < 50) return true;
     const rawEmb = await this.runner(data, numFrames);
-    if (gen !== this.generation || !this.centroid || rawEmb.length !== this.centroid.length) {
+    if (
+      gen !== this.generation ||
+      this.prototypes.length === 0 ||
+      rawEmb.length !== this.prototypes[0].length
+    ) {
       return this.isEnrolled;
     }
     const emb = l2Normalize(rawEmb);
-    const cos = cosineSimilarity(this.centroid, emb);
-    if (cos >= this.cfg.emaMinCos) {
+    const { index, cosine } = this.bestPrototypeMatch(emb);
+    if (cosine >= this.cfg.emaMinCos) {
       const a = this.cfg.emaAlpha;
-      const updated = new Float32Array(this.centroid.length);
+      const proto = this.prototypes[index];
+      const updated = new Float32Array(proto.length);
       for (let i = 0; i < updated.length; i++) {
-        updated[i] = (1 - a) * this.centroid[i] + a * emb[i];
+        updated[i] = (1 - a) * proto[i] + a * emb[i];
       }
-      this.centroid = l2Normalize(updated);
+      this.prototypes[index] = l2Normalize(updated);
+    } else if (cosine >= NEW_REGISTER_MIN_COS && this.prototypes.length < MAX_SPEAKER_PROTOTYPES) {
+      // Confirmed chanting in a shifted vocal register (e.g. deep monotone vs initial read-aloud):
+      // store as an additional prototype so future verification matches either register cleanly.
+      this.prototypes.push(emb);
     }
     return true;
   }
 
   /**
    * Runs sliding-window speaker verification up to global frame `endFrame` whenever
-   * enrolled and at least `verifyHopFrames` have elapsed since the last check.
+   * enabled, enrolled, and at least `verifyHopFrames` have elapsed since the last check.
    */
   async verifyUpToFrame(endFrame: number): Promise<number | null> {
-    if (!this.centroid) return null;
+    if (!this.enabled || this.prototypes.length === 0) return null;
     if (this.lastVerifiedFrame >= 0 && endFrame - this.lastVerifiedFrame < this.cfg.verifyHopFrames) {
       return this.lastCosine;
     }
@@ -433,11 +490,15 @@ export class SpeakerVerifier {
     }
 
     const rawEmb = await this.runner(data, numFrames);
-    if (gen !== this.generation || !this.centroid || rawEmb.length !== this.centroid.length) {
+    if (
+      gen !== this.generation ||
+      this.prototypes.length === 0 ||
+      rawEmb.length !== this.prototypes[0].length
+    ) {
       return null;
     }
     const emb = l2Normalize(rawEmb);
-    const cos = cosineSimilarity(this.centroid, emb);
+    const { cosine: cos } = this.bestPrototypeMatch(emb);
     const gain = speakerGainFromCosine(cos, this.cfg);
     this.lastCosine = cos;
     this.lastGain = gain;
@@ -447,10 +508,10 @@ export class SpeakerVerifier {
 
   /**
    * Returns per-frame speaker gains in [rejectGain, 1.0] for `[startFrame, startFrame + numFrames)`.
-   * Returns `undefined` when not yet enrolled (cold-start 100% pass-through).
+   * Returns `undefined` when disabled or not yet enrolled (cold-start 100% pass-through).
    */
   sampleSpeakerGains(startFrame: number, numFrames: number): Float32Array | undefined {
-    if (!this.centroid || numFrames <= 0) return undefined;
+    if (!this.enabled || this.prototypes.length === 0 || numFrames <= 0) return undefined;
     const out = new Float32Array(numFrames);
     for (let i = 0; i < numFrames; i++) {
       const f = startFrame + i;

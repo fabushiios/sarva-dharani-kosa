@@ -1572,7 +1572,8 @@ describe('Douyin Immersive Mantra Theater', () => {
     }
     expect(desktopHtml).toContain('data-ghost-layout="parallel"');
     expect(desktopHtml).toContain('theater-parallel-ghost-cell is-layer-siddham');
-    expect(desktopHtml).toContain('theater-parallel-ghost-cell is-layer-classical');
+    expect(desktopHtml).toContain('theater-parallel-ghost-cell is-layer-phonetic');
+    expect(desktopHtml).not.toContain('theater-parallel-ghost-cell is-layer-classical');
     expect(desktopHtml).not.toContain('theater-parallel-ghost-cell is-layer-devanagari');
     expect(desktopHtml).toContain('theater-parallel-focal-grid');
 
