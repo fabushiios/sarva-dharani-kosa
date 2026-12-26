@@ -45,6 +45,7 @@ import {
   buildPreferredCandidatePool,
   isIpv4Address,
   normalizeTargetHost,
+  resolveHybridConfigFromEnv,
 } from './lib/cf-preferred-domains.mjs';
 
 export const GLOBALPING_API_BASE = 'https://api.globalping.io/v1';
@@ -79,16 +80,22 @@ export const CARRIER_PROBE_GROUPS = [
   {
     carrier: 'CU',
     locations: [
-      { country: 'CN', asn: 4837, limit: 3 },
-      { country: 'CN', asn: 9929, limit: 2 },
+      { country: 'CN', asn: 4837, limit: 4 },
+      { country: 'CN', asn: 9929, limit: 1 },
+      { country: 'CN', asn: 17621, limit: 2 },
+      { country: 'CN', asn: 17623, limit: 2 },
+      { country: 'CN', asn: 17816, limit: 1 },
     ],
   },
   {
     carrier: 'CMCC',
     locations: [
+      { country: 'CN', asn: 9808, limit: 3 },
       { country: 'CN', asn: 56040, limit: 2 },
       { country: 'CN', asn: 56041, limit: 2 },
+      { country: 'CN', asn: 56046, limit: 1 },
       { country: 'CN', asn: 56048, limit: 1 },
+      { country: 'CN', asn: 24400, limit: 1 },
       { country: 'CN', asn: 24445, limit: 2 },
     ],
   },
@@ -103,6 +110,17 @@ export const CARRIER_PROBE_GROUPS = [
 ];
 
 export const DEFAULT_PROBE_LOCATIONS = CARRIER_PROBE_GROUPS.flatMap((g) => g.locations);
+
+export function shouldProbeOriginForCarrier(originDesc, carrierId) {
+  if (!originDesc) return false;
+  if (originDesc.role === 'edge' && carrierId === 'OVERSEAS') {
+    return false;
+  }
+  if (originDesc.carrierAffinity && originDesc.carrierAffinity !== carrierId) {
+    return false;
+  }
+  return true;
+}
 
 export function classifyChinaCarrier(asn, networkName = '', country = 'CN') {
   const cc = String(country || '').trim().toUpperCase();
@@ -125,15 +143,19 @@ export function classifyChinaCarrier(asn, networkName = '', country = 'CN') {
 export function classifyEdgeResponseHeaders(headers = {}, providerHint = '') {
   const h = headers && typeof headers === 'object' ? headers : {};
   const cfCache = String(h['cf-cache-status'] || '').trim();
+  const xCache = String(h['x-cache'] || h['x-edge-cache'] || '').trim();
   const cfRay = String(h['cf-ray'] || '').trim();
   const edgeMode = String(h['x-sarva-edge-mode'] || '').trim();
   const hasCf = Boolean(cfRay || cfCache);
-  const upperCache = cfCache.toUpperCase();
-  const cacheHit = upperCache === 'HIT' || upperCache === 'REVALIDATED';
+  const cacheStatus = cfCache || xCache;
+  const upperCache = cacheStatus.toUpperCase();
+  const cacheHit = upperCache.includes('HIT') || upperCache === 'REVALIDATED';
   const pop = cfRay.includes('-') ? cfRay.split('-').pop() : '';
 
   let providerDetected = providerHint || 'unknown';
-  if (hasCf) {
+  if (providerHint === 'axisnow-edge') {
+    providerDetected = 'axisnow-edge';
+  } else if (hasCf) {
     providerDetected = edgeMode === 'cf-saas-preferred' ? 'cloudflare-saas' : 'cloudflare';
   }
 
@@ -142,9 +164,9 @@ export function classifyEdgeResponseHeaders(headers = {}, providerHint = '') {
     hasCfRay: Boolean(cfRay),
     cfRay,
     edgeMode,
-    cacheStatus: cfCache,
+    cacheStatus,
     cacheHit,
-    pop,
+    pop: pop || (providerDetected === 'axisnow-edge' ? 'AXISNOW' : ''),
   };
 }
 
@@ -155,7 +177,10 @@ export function evaluateGlobalpingSample(originDesc, reqPath, resultObj = {}) {
   const statusCode = typeof r.statusCode === 'number' ? r.statusCode : null;
   const location = h.location ? String(h.location).trim() : '';
   const contentType = String(h['content-type'] || '').trim();
-  const requireCfRay = originDesc?.requireCloudflareRay !== false;
+  const requireCfRay =
+    typeof originDesc?.requireCloudflareRay === 'boolean'
+      ? originDesc.requireCloudflareRay
+      : originDesc?.provider !== 'axisnow-edge';
 
   let ok = false;
   let error = '';
@@ -230,6 +255,7 @@ export function computeCarrierMetrics(samples) {
   const tcps = [];
   const tlss = [];
   const ttfbs = [];
+  const ipStats = new Map();
 
   for (const s of list) {
     if (s.ok) {
@@ -239,6 +265,12 @@ export function computeCarrierMetrics(samples) {
       if (typeof s.tlsMs === 'number' && Number.isFinite(s.tlsMs)) tlss.push(s.tlsMs);
       if (typeof s.ttfbMs === 'number' && Number.isFinite(s.ttfbMs)) ttfbs.push(s.ttfbMs);
       if (s.cacheHit) cacheHitCount += 1;
+      if (s.resolvedIp && isIpv4Address(s.resolvedIp)) {
+        const entry = ipStats.get(s.resolvedIp) || { count: 0, latencies: [] };
+        entry.count += 1;
+        if (typeof s.totalMs === 'number' && Number.isFinite(s.totalMs)) entry.latencies.push(s.totalMs);
+        ipStats.set(s.resolvedIp, entry);
+      }
     } else {
       const err = String(s.error || '').toLowerCase();
       if (err.includes('reset') || err.includes('econnreset')) resetCount += 1;
@@ -257,6 +289,15 @@ export function computeCarrierMetrics(samples) {
   const p50TlsMs = percentile(tlss, 50);
   const p50TtfbMs = percentile(ttfbs, 50);
   const cacheHitRate = successCount > 0 ? Number((cacheHitCount / successCount).toFixed(4)) : 0;
+
+  const healthyIps = Array.from(ipStats.entries())
+    .sort((a, b) => {
+      if (b[1].count !== a[1].count) return b[1].count - a[1].count;
+      const latA = percentile(a[1].latencies, 50) ?? Number.POSITIVE_INFINITY;
+      const latB = percentile(b[1].latencies, 50) ?? Number.POSITIVE_INFINITY;
+      return latA - latB;
+    })
+    .map(([ip]) => ip);
 
   let compositeScore = Number.POSITIVE_INFINITY;
   if (successCount > 0 && p50TotalMs !== null) {
@@ -281,6 +322,7 @@ export function computeCarrierMetrics(samples) {
     p50TtfbMs,
     cacheHitRate,
     compositeScore,
+    healthyIps,
   };
 }
 
@@ -363,16 +405,16 @@ export function decideCarrierWinner(carrierId, metricsByOrigin, opts = {}) {
 
 /**
  * Evaluate Globalping measurement coverage with resilience against individual
- * dead third-party preferred domains:
- * - Required origins (role !== 'preferred', such as `cf_fallback` or live observation entries)
- *   MUST have >= 1 sample in every carrier group; missing coverage fails closed.
- * - Optional preferred candidates (role === 'preferred') may have 0 samples (e.g. NXDOMAIN
- *   or dead community domain) without failing the entire run, provided every carrier still
- *   has baseline coverage — allowing the DNS scheduler to actively route away from dead domains.
+ * dead third-party preferred domains or AxisNow Edge EIPs:
+ * - Required origins (role !== 'preferred' && role !== 'edge', such as `cf_fallback` or live
+ *   observation entries) MUST have >= 1 sample in every applicable carrier group; missing coverage fails closed.
+ * - Optional preferred / AxisNow Edge candidates may have 0 samples (e.g. NXDOMAIN or dead EIP)
+ *   without failing the entire run, provided every carrier still has baseline coverage — allowing
+ *   the DNS scheduler to actively fail over to healthy AxisNow EIPs or Cloudflare preferred IPs.
  */
 export function evaluateProbeCoverage(groups, origins, rawRows) {
-  const requiredOrigins = origins.filter((o) => o.role !== 'preferred');
-  const preferredOrigins = origins.filter((o) => o.role === 'preferred');
+  const requiredOrigins = origins.filter((o) => o.role !== 'preferred' && o.role !== 'edge');
+  const optionalOrigins = origins.filter((o) => o.role === 'preferred' || o.role === 'edge');
 
   const missingRequiredCoverage = [];
   const degradedPreferredCandidates = [];
@@ -384,11 +426,13 @@ export function evaluateProbeCoverage(groups, origins, rawRows) {
       continue;
     }
     for (const o of requiredOrigins) {
+      if (!shouldProbeOriginForCarrier(o, group.carrier)) continue;
       if (!carrierRows.some((r) => r.originId === o.id)) {
         missingRequiredCoverage.push(`${group.carrier}/${o.id}`);
       }
     }
-    for (const o of preferredOrigins) {
+    for (const o of optionalOrigins) {
+      if (!shouldProbeOriginForCarrier(o, group.carrier)) continue;
       if (!carrierRows.some((r) => r.originId === o.id)) {
         degradedPreferredCandidates.push(`${group.carrier}/${o.id}`);
       }
@@ -410,6 +454,7 @@ export function buildRoutingManifest(
 ) {
   const base = existingManifest && typeof existingManifest === 'object' ? existingManifest : {};
   const fallbackOrigin = origins.find((o) => o.role === 'fallback') || origins[0];
+  const hasAxisnowEdge = origins.some((o) => o.provider === 'axisnow-edge' || o.role === 'edge');
   const carriersOut = {};
 
   for (const carrierId of ['CT', 'CU', 'CMCC', 'OVERSEAS']) {
@@ -423,6 +468,7 @@ export function buildRoutingManifest(
         p90Ms: m.p90TotalMs,
         sampleCount: m.sampleCount,
         compositeScore: Number.isFinite(m.compositeScore) ? m.compositeScore : null,
+        healthyIps: Array.isArray(m.healthyIps) ? m.healthyIps : [],
       };
     }
     carriersOut[carrierId] = {
@@ -435,12 +481,18 @@ export function buildRoutingManifest(
     };
   }
 
+  const requestHost = fallbackOrigin?.requestHost || DEFAULT_CN_HOST;
+  const strategy =
+    hasAxisnowEdge || requestHost === 'sarvakosa.com'
+      ? 'apex-hybrid-axisnow-cf'
+      : 'cloudflare-saas-preferred-domains';
+
   return {
     version: 2,
-    strategy: 'cloudflare-saas-preferred-domains',
+    strategy,
     generatedAt,
     source: 'globalping-three-carrier-live-probe',
-    requestHost: fallbackOrigin?.requestHost || DEFAULT_CN_HOST,
+    requestHost,
     fallbackOriginId: fallbackOrigin?.id || FALLBACK_CANDIDATE_ID,
     cacheTtlMs: base.cacheTtlMs || 600000,
     origins: origins.map((o) => ({
@@ -453,6 +505,11 @@ export function buildRoutingManifest(
       recordType: o.recordType || (isIpv4Address(o.target || o.connectHost || o.host) ? 'A' : 'CNAME'),
       provider: o.provider,
       role: o.role || 'live',
+      carrierAffinity: o.carrierAffinity || null,
+      requireCloudflareRay:
+        typeof o.requireCloudflareRay === 'boolean'
+          ? o.requireCloudflareRay
+          : o.provider !== 'axisnow-edge',
       labelZh: o.labelZh,
       shortLabel: o.shortLabel,
       enabled: o.enabled !== false,
@@ -466,7 +523,7 @@ export function buildRoutingManifest(
 /**
  * Parse `--origins` entries supporting both:
  *   - `id=https://host` (direct live hostname)
- *   - `id=connectHost@requestHost` (Cloudflare SaaS / preferred domain with Host/SNI override)
+ *   - `id=connectHost@requestHost` (Cloudflare SaaS / AxisNow Edge / preferred domain with Host/SNI override)
  */
 export function parseOriginsFlag(raw, defaultRequestHost = '') {
   if (!raw) return [];
@@ -503,12 +560,24 @@ export function parseOriginsFlag(raw, defaultRequestHost = '') {
         throw new Error(`Invalid origin host specification: ${part}`);
       }
 
+      const isAxisnow = /^(?:axisnow|ax_)/i.test(id);
       const role =
         id === FALLBACK_CANDIDATE_ID
           ? 'fallback'
-          : connectHost !== requestHost
-            ? 'preferred'
-            : 'live';
+          : isAxisnow
+            ? 'edge'
+            : connectHost !== requestHost
+              ? 'preferred'
+              : 'live';
+
+      const provider =
+        role === 'fallback'
+          ? 'cloudflare-saas-fallback'
+          : role === 'edge'
+            ? 'axisnow-edge'
+            : role === 'preferred'
+              ? 'cloudflare-preferred'
+              : 'cloudflare';
 
       return {
         id,
@@ -518,23 +587,21 @@ export function parseOriginsFlag(raw, defaultRequestHost = '') {
         connectHost,
         target: connectHost,
         recordType: isIpv4Address(connectHost) ? 'A' : 'CNAME',
-        provider:
-          role === 'fallback'
-            ? 'cloudflare-saas-fallback'
-            : role === 'preferred'
-              ? 'cloudflare-preferred'
-              : 'cloudflare',
+        provider,
         role,
+        carrierAffinity: null,
         labelZh:
           role === 'fallback'
             ? `Cloudflare 官方回退源 (${connectHost})`
-            : role === 'preferred'
-              ? `优选域名 ${connectHost}`
-              : `Cloudflare 入口 (${connectHost})`,
+            : role === 'edge'
+              ? `AxisNow 边缘 (${connectHost})`
+              : role === 'preferred'
+                ? `优选域名 ${connectHost}`
+                : `入口 (${connectHost})`,
         shortLabel: id.toUpperCase(),
         enabled: true,
         tlsVerified: true,
-        requireCloudflareRay: true,
+        requireCloudflareRay: !isAxisnow && !(role === 'live' && requestHost === 'sarvakosa.com'),
         priority: idx + 1,
       };
     });
@@ -655,12 +722,14 @@ function formatMarkdownReport(generatedAt, origins, paths, carrierResults, rawRo
 }
 
 export function parseCliArgs(argv, env = process.env) {
+  const hybrid = resolveHybridConfigFromEnv(env);
   const args = {
     paths: ['/'],
     usePreferredPool: false,
-    preferredRaw: env.CF_PREFERRED_DOMAINS || '',
-    fallbackTarget: env.CF_FALLBACK_TARGET || DEFAULT_FALLBACK_TARGET,
-    requestHost: env.CF_CN_HOST || DEFAULT_CN_HOST,
+    preferredRaw: hybrid.preferredEnv,
+    axisnowRaw: hybrid.axisnowEnv,
+    fallbackTarget: hybrid.fallbackTarget,
+    requestHost: hybrid.requestHost,
     originsFlag: '',
     writeManifest: '',
     csvOut: '',
@@ -682,6 +751,9 @@ export function parseCliArgs(argv, env = process.env) {
     } else if (a === '--preferred' && argv[i + 1]) {
       args.usePreferredPool = true;
       args.preferredRaw = argv[++i];
+    } else if (a === '--axisnow' && argv[i + 1]) {
+      args.usePreferredPool = true;
+      args.axisnowRaw = argv[++i];
     } else if (a === '--fallback-target' && argv[i + 1]) {
       args.fallbackTarget = argv[++i];
     } else if (a === '--request-host' && argv[i + 1]) {
@@ -704,12 +776,10 @@ export function parseCliArgs(argv, env = process.env) {
     origins = buildPreferredCandidatePool({
       preferredEnv: args.preferredRaw,
       fallbackTarget: args.fallbackTarget,
-      cnHost: args.requestHost,
-      carrierOverrides: {
-        CT: env.CT_PREFERRED_DOMAIN || '',
-        CU: env.CU_PREFERRED_DOMAIN || '',
-        CMCC: env.CM_PREFERRED_DOMAIN || '',
-      },
+      requestHost: args.requestHost,
+      axisnowEnv: args.axisnowRaw,
+      axisnowCarrierOverrides: hybrid.axisnowCarrierOverrides,
+      carrierOverrides: hybrid.carrierOverrides,
       includeDefaultsWhenUnset: true,
     });
     if (args.originsFlag) {
@@ -745,6 +815,9 @@ async function main() {
   for (const reqPath of args.paths) {
     for (const originDesc of args.origins) {
       for (const group of CARRIER_PROBE_GROUPS) {
+        if (!shouldProbeOriginForCarrier(originDesc, group.carrier)) {
+          continue;
+        }
         const targetLabel =
           originDesc.connectHost !== originDesc.requestHost
             ? `${originDesc.connectHost} (Host: ${originDesc.requestHost}${reqPath})`

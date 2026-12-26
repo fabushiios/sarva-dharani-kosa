@@ -93,6 +93,7 @@ jobs:
           NODE_OPTIONS: '--max-old-space-size=6144'
           VITE_HF_MODEL_BASE_URL: https://huggingface.co/bhrum108/sarva-dharani-kosa-tts/resolve/main
           VITE_HF_TTS_API_URL: https://bhrum108-sarva-dharani-kosa-tts-api.hf.space
+          VITE_CF_WEB_ANALYTICS_TOKEN: ${{ vars.CF_WEB_ANALYTICS_TOKEN }}
         run: |
           npx tsx scripts/build_cloud_corpus_shards.ts
           if [ -f "scripts/build_merits_shards.ts" ]; then

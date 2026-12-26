@@ -20,11 +20,31 @@ CF_PROJECT_NAME="${CF_PAGES_PROJECT:-sarva-dharani-kosa}"
 HF_USER="${HF_USER:-bhrum108}"
 TTS_API_SPACE_NAME="${HF_TTS_API_SPACE_NAME:-sarva-dharani-kosa-tts-api}"
 MODEL_REPO_NAME="${HF_MODEL_REPO_NAME:-sarva-dharani-kosa-tts}"
+BUILD_ONLY=0
+SYNC_PARENT_WORKER_ASSETS="${SYNC_PARENT_WORKER_ASSETS:-auto}"
+
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --build-only)
+      BUILD_ONLY=1
+      shift
+      ;;
+    --skip-parent-assets)
+      SYNC_PARENT_WORKER_ASSETS="false"
+      shift
+      ;;
+    *)
+      echo "❌ 未知参数: $1（支持: --build-only | --skip-parent-assets）" >&2
+      exit 2
+      ;;
+  esac
+done
 
 HF_TTS_API_URL="https://$(echo "${HF_USER}-${TTS_API_SPACE_NAME}" | tr '[:upper:]' '[:lower:]' | tr '_' '-').hf.space"
 HF_MODEL_CDN="https://huggingface.co/${HF_USER}/${MODEL_REPO_NAME}/resolve/main"
+WEB_ANALYTICS_TOKEN="${VITE_CF_WEB_ANALYTICS_TOKEN:-${CF_WEB_ANALYTICS_TOKEN:-}}"
 
-if [ -z "${CLOUDFLARE_API_TOKEN:-}" ]; then
+if [ "${BUILD_ONLY}" = "0" ] && [ -z "${CLOUDFLARE_API_TOKEN:-}" ]; then
   echo "❌ 未检测到 CLOUDFLARE_API_TOKEN 环境变量。"
   echo "请在 Cloudflare 控制台 (My Profile -> API Tokens) 创建具备 'Cloudflare Pages: Edit' 权限的 Token，然后执行："
   echo "  export CLOUDFLARE_API_TOKEN='你的_Token'"
@@ -32,7 +52,7 @@ if [ -z "${CLOUDFLARE_API_TOKEN:-}" ]; then
   exit 1
 fi
 
-echo "=== [1/3] 生成云端语料分片、功德 64 路分桶与检索索引 ==="
+echo "=== [1/4] 生成云端语料分片、功德 64 路分桶与检索索引 ==="
 if [ ! -d "node_modules" ]; then
   npm ci
 fi
@@ -45,9 +65,10 @@ if [ -f "scripts/build_seo_geo_assets.ts" ]; then
   npx tsx scripts/build_seo_geo_assets.ts
 fi
 
-echo "=== [2/3] 构建 Cloudflare Pages 正式版前端包 (dist/) ==="
+echo "=== [2/4] 构建 Cloudflare Pages / Workers Static Assets 正式版前端包 (dist/, webAnalytics=$([ -n "${WEB_ANALYTICS_TOKEN}" ] && echo on || echo off)) ==="
 VITE_HF_MODEL_BASE_URL="${HF_MODEL_CDN}" \
 VITE_HF_TTS_API_URL="${HF_TTS_API_URL}" \
+VITE_CF_WEB_ANALYTICS_TOKEN="${WEB_ANALYTICS_TOKEN}" \
 npm run build
 
 # Prune ONLY unreferenced build/test-only files in dist/data/ while strictly preserving
@@ -111,19 +132,38 @@ for f in dist/corpus/*.json; do
   fi
 done
 if find dist/assets -type f -size +24M | grep -q .; then
-  echo "❌ dist/assets/ 中存在超过 24 MiB 的 JS/CSS 资源，超过 Cloudflare Pages 25 MiB 单文件上限！"
+  echo "❌ dist/assets/ 中存在超过 24 MiB 的 JS/CSS 资源，超过 Cloudflare Pages/Workers 25 MiB 单文件上限！"
   find dist/assets -type f -size +24M -ls
   exit 1
 fi
 if find dist -type f -size +24M | grep -q .; then
-  echo "❌ dist/ 中存在超过 24 MiB 的文件，超过 Cloudflare Pages 25 MiB 单文件上限！"
+  echo "❌ dist/ 中存在超过 24 MiB 的文件，超过 Cloudflare Pages/Workers 25 MiB 单文件上限！"
   find dist -type f -size +24M -ls
   exit 1
 fi
 
-echo "=== [3/3] 推送正式版至 Cloudflare Pages (${CF_PROJECT_NAME}) ==="
+if [ "${BUILD_ONLY}" = "1" ]; then
+  echo "✅ --build-only 完成：dist/ 已构建、裁剪并校验通过，未执行任何云端部署。"
+  exit 0
+fi
+
+echo "=== [3/4] 推送正式版至 Cloudflare Pages (${CF_PROJECT_NAME}) ==="
 npx --yes wrangler pages project create "${CF_PROJECT_NAME}" --production-branch=production 2>/dev/null || true
 npx --yes wrangler pages deploy dist --project-name="${CF_PROJECT_NAME}" --branch=production --commit-dirty=true
+
+echo "=== [4/4] 同步 dist/ 至父账号 Cloudflare Worker Static Assets（静态 0 Worker 额度消耗） ==="
+SYNC_LOWER="$(printf '%s' "${SYNC_PARENT_WORKER_ASSETS}" | tr '[:upper:]' '[:lower:]')"
+if [ "${SYNC_LOWER}" = "false" ] || [ "${SYNC_LOWER}" = "0" ] || [ "${SYNC_LOWER}" = "no" ]; then
+  echo "⏭️ 已通过 SYNC_PARENT_WORKER_ASSETS=${SYNC_PARENT_WORKER_ASSETS} 跳过父账号静态资产同步。"
+elif [ -n "${CF_SAAS_ACCOUNT_ID:-}" ] && [ -n "${CF_SAAS_API_TOKEN:-}" ] && [ -n "${CF_SAAS_ZONE_NAME:-}" ]; then
+  bash scripts/sync-parent-worker-assets.sh \
+    --apply \
+    --assets-dir dist \
+    --zone-name "${CF_SAAS_ZONE_NAME}" \
+    --web-analytics-token "${WEB_ANALYTICS_TOKEN}"
+else
+  echo "ℹ️ 未同时提供 CF_SAAS_ACCOUNT_ID / CF_SAAS_API_TOKEN / CF_SAAS_ZONE_NAME，跳过父账号 Workers Static Assets 同步。"
+fi
 
 echo "🎉 正式版 (Production) 已成功发布至 Cloudflare Pages！"
 echo "  • 正式版主域名: https://sarvakosa.com"

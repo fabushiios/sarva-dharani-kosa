@@ -1001,6 +1001,21 @@ export default defineConfig({
   plugins: [
     react(),
     {
+      name: 'sarva-cf-web-analytics',
+      transformIndexHtml(html: string): string {
+        if (process.env.VITEST) return html;
+        const token = String(
+          process.env.VITE_CF_WEB_ANALYTICS_TOKEN || process.env.CF_WEB_ANALYTICS_TOKEN || ''
+        ).trim();
+        if (!/^[a-zA-Z0-9_-]{16,64}$/.test(token)) return html;
+        if (/cloudflareinsights\.com\/beacon\.min\.js/i.test(html)) return html;
+        const snippet = `<script defer type="module" src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='${JSON.stringify({ token })}'></script>`;
+        return /<\/body>/i.test(html)
+          ? html.replace(/<\/body>/i, `    ${snippet}\n  </body>`)
+          : `${html}\n${snippet}`;
+      },
+    },
+    {
       name: 'sanskrit-48khz-vits-api-and-gzip',
       configureServer(server) {
         attachApiMiddleware(server.middlewares, {

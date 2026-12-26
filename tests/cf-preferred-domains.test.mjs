@@ -4,19 +4,28 @@ import {
   DEFAULT_FALLBACK_TARGET,
   DEFAULT_PREFERRED_DOMAINS,
   FALLBACK_CANDIDATE_ID,
+  ROUTING_MODES,
   buildPreferredCandidatePool,
+  parseAxisnowEdgeList,
   parsePreferredDomainList,
+  resolveHybridConfigFromEnv,
+  resolveRoutingMode,
 } from '../scripts/lib/cf-preferred-domains.mjs';
 import {
   classifyNameservers,
+  evaluateChinaProbeSamples,
   evaluateTlsCertificate,
   parseVerifyArgs,
   summarizeVerificationChecks,
 } from '../scripts/verify-cf-preferred-domains.mjs';
 import {
+  buildCanonicalRedirectUrl,
+  buildWebAnalyticsSnippet,
   handleRequest,
+  injectWebAnalyticsBeacon,
   isDcvPath,
   rewriteRedirectLocation,
+  sanitizeWebAnalyticsToken,
   shouldEdgeCachePath,
 } from '../workers/cn-saas-proxy/src/index.js';
 
@@ -45,7 +54,53 @@ test('buildPreferredCandidatePool places official fallback first and merges cust
   assert.throws(() => parsePreferredDomainList('not a valid domain!!'));
 });
 
-test('verify-cf-preferred-domains classifies NS, TLS validity, CLI args, and blockers cleanly', () => {
+test('apex-hybrid config resolver and AxisNow Edge candidate pool enforce unified apex invariants', () => {
+  assert.equal(resolveRoutingMode(''), ROUTING_MODES.CN_SUBDOMAIN);
+  assert.equal(resolveRoutingMode('apex-hybrid'), ROUTING_MODES.APEX_HYBRID);
+
+  const defaultCfg = resolveHybridConfigFromEnv({});
+  assert.equal(defaultCfg.mode, ROUTING_MODES.CN_SUBDOMAIN);
+  assert.equal(defaultCfg.domain, 'cn.sarvakosa.com');
+  assert.equal(defaultCfg.apexAOnly, false);
+
+  const hybridCfg = resolveHybridConfigFromEnv({
+    ROUTING_MODE: 'apex-hybrid',
+    CF_SAAS_ZONE_NAME: 'sarva-edge.xyz',
+    AXISNOW_CN_IPS: '203.0.113.10, 203.0.113.11',
+    AXISNOW_CM_IP: '203.0.113.12',
+    RETIRE_CN_REDIRECT: 'true',
+  });
+  assert.equal(hybridCfg.isApexHybrid, true);
+  assert.equal(hybridCfg.domain, 'sarvakosa.com');
+  assert.equal(hybridCfg.requestHost, 'sarvakosa.com');
+  assert.equal(hybridCfg.fallbackTarget, 'fallback.sarva-edge.xyz');
+  assert.equal(hybridCfg.apexAOnly, true);
+  assert.equal(hybridCfg.maxARecords, 2);
+  assert.equal(hybridCfg.retireCnRedirect, true);
+
+  const parsedEdges = parseAxisnowEdgeList('hk1=203.0.113.10, 203.0.113.11');
+  assert.equal(parsedEdges.length, 2);
+  assert.equal(parsedEdges[0].id, 'hk1');
+  assert.equal(parsedEdges[0].provider, 'axisnow-edge');
+  assert.equal(parsedEdges[0].requireCloudflareRay, false);
+
+  const pool = buildPreferredCandidatePool({
+    requestHost: hybridCfg.requestHost,
+    fallbackTarget: hybridCfg.fallbackTarget,
+    axisnowEnv: hybridCfg.axisnowEnv,
+    axisnowCarrierOverrides: hybridCfg.axisnowCarrierOverrides,
+  });
+  assert.equal(pool[0].id, FALLBACK_CANDIDATE_ID);
+  assert.equal(pool[0].target, 'fallback.sarva-edge.xyz');
+  assert.equal(pool[0].requireCloudflareRay, true);
+  const edgeNodes = pool.filter((c) => c.role === 'edge');
+  assert.equal(edgeNodes.length, 3);
+  assert.ok(edgeNodes.every((e) => e.provider === 'axisnow-edge' && e.recordType === 'A' && e.requireCloudflareRay === false));
+  const cmNode = edgeNodes.find((e) => e.target === '203.0.113.12');
+  assert.equal(cmNode.carrierAffinity, 'CMCC');
+});
+
+test('verify-cf-preferred-domains classifies NS, TLS validity, CLI args, apex-hybrid options, and China probes cleanly', () => {
   const cf = classifyNameservers(['armando.ns.cloudflare.com', 'may.ns.cloudflare.com']);
   assert.equal(cf.isCloudflare, true);
   assert.equal(cf.provider, 'cloudflare');
@@ -76,9 +131,53 @@ test('verify-cf-preferred-domains classifies NS, TLS validity, CLI args, and blo
     '--require-preferred',
   ]);
   assert.equal(parsed.mode, 'post-cutover');
+  assert.equal(parsed.architecture, ROUTING_MODES.CN_SUBDOMAIN);
+  assert.equal(parsed.targetHost, 'cn.sarvakosa.com');
   assert.equal(parsed.checkChina, true);
   assert.equal(parsed.requirePreferredPass, true);
   assert.throws(() => parseVerifyArgs(['--mode', 'bad']));
+  assert.throws(() => parseVerifyArgs(['--architecture', 'unknown']));
+
+  const parsedHybrid = parseVerifyArgs([
+    '--architecture',
+    'apex-hybrid',
+    '--saas-zone',
+    'sarva-edge.xyz',
+    '--axisnow',
+    '203.0.113.10',
+    '--mode',
+    'preflight',
+  ]);
+  assert.equal(parsedHybrid.architecture, ROUTING_MODES.APEX_HYBRID);
+  assert.equal(parsedHybrid.targetHost, 'sarvakosa.com');
+  assert.equal(parsedHybrid.saasZone, 'sarva-edge.xyz');
+  assert.equal(parsedHybrid.fallbackTarget, 'fallback.sarva-edge.xyz');
+  assert.equal(parsedHybrid.axisnowRaw, '203.0.113.10');
+
+  const chinaHybridOk = evaluateChinaProbeSamples(
+    [
+      { country: 'CN', ok: true, cfRay: null, isLegacyEo: false, location: null },
+      { country: 'CN', ok: true, cfRay: null, isLegacyEo: false, location: null },
+      { country: 'CN', ok: true, cfRay: '123-HKG', isLegacyEo: false, location: null },
+      { country: 'US', ok: true, cfRay: '456-SJC', isLegacyEo: false, location: null },
+    ],
+    { allowNonCloudflareEdge: true }
+  );
+  assert.equal(chinaHybridOk.ok, true);
+  assert.equal(chinaHybridOk.edgeCount, 2);
+  assert.equal(chinaHybridOk.cfCount, 1);
+
+  const chinaCnRedirectFail = evaluateChinaProbeSamples(
+    [
+      { country: 'CN', ok: true, cfRay: null, isLegacyEo: false, location: null },
+      { country: 'CN', ok: true, cfRay: null, isLegacyEo: false, location: null },
+      { country: 'CN', ok: true, cfRay: null, isLegacyEo: false, location: null },
+      { country: 'CN', ok: false, cfRay: '123-HKG', isLegacyEo: false, location: 'https://cn.sarvakosa.com/' },
+    ],
+    { allowNonCloudflareEdge: true }
+  );
+  assert.equal(chinaCnRedirectFail.ok, false);
+  assert.equal(chinaCnRedirectFail.hasCnRedirect, true);
 
   const sumOk = summarizeVerificationChecks(
     [
@@ -97,7 +196,7 @@ test('verify-cf-preferred-domains classifies NS, TLS validity, CLI args, and blo
   assert.equal(sumFail.ready, false);
 });
 
-test('cn-saas-proxy Worker handles DCV passthrough, fallback 301, HTTP->HTTPS 301, Pages proxy, and Location rewrite', async () => {
+test('cn-saas-proxy Worker handles DCV passthrough, fallback/www/cn 301, HTTP->HTTPS 301, Pages proxy, and Location rewrite', async () => {
   assert.equal(isDcvPath('/.well-known/acme-challenge/token123'), true);
   assert.equal(isDcvPath('/.well-known/pki-validation/file.txt'), true);
   assert.equal(isDcvPath('/dharani'), false);
@@ -106,6 +205,15 @@ test('cn-saas-proxy Worker handles DCV passthrough, fallback 301, HTTP->HTTPS 30
   assert.equal(shouldEdgeCachePath('/dharani', 'GET'), true);
   assert.equal(shouldEdgeCachePath('/api/tts', 'GET'), false);
   assert.equal(shouldEdgeCachePath('/qa-api/ask', 'POST'), false);
+
+  assert.equal(
+    buildCanonicalRedirectUrl(new URL('https://www.sarvakosa.com/dharani/?q=om'), 'sarvakosa.com'),
+    'https://sarvakosa.com/dharani?q=om'
+  );
+  assert.equal(
+    buildCanonicalRedirectUrl(new URL('https://www.sarvakosa.com/'), 'https://sarvakosa.com'),
+    'https://sarvakosa.com/'
+  );
 
   assert.equal(
     rewriteRedirectLocation('https://sarva-dharani-kosa.pages.dev/canon?tab=1', 'sarva-dharani-kosa.pages.dev', 'cn.sarvakosa.com'),
@@ -137,10 +245,23 @@ test('cn-saas-proxy Worker handles DCV passthrough, fallback 301, HTTP->HTTPS 30
   assert.equal(healthJson.ok, true);
   assert.equal(healthJson.origin, 'sarva-dharani-kosa.pages.dev');
 
-  // 3. Direct fallback.sarvakosa.com redirects 301 -> https://sarvakosa.com/...
+  // 3. Direct fallback.* redirects 301 -> https://sarvakosa.com/...
   const fbRes = await handleRequest(new Request('https://fallback.sarvakosa.com/dharani?q=om'));
   assert.equal(fbRes.status, 301);
   assert.equal(fbRes.headers.get('location'), 'https://sarvakosa.com/dharani?q=om');
+
+  // 3b. www.sarvakosa.com redirects 301 -> https://sarvakosa.com (stripping non-root trailing slash)
+  const wwwRes = await handleRequest(new Request('https://www.sarvakosa.com/dharani/?lang=zh'));
+  assert.equal(wwwRes.status, 301);
+  assert.equal(wwwRes.headers.get('location'), 'https://sarvakosa.com/dharani?lang=zh');
+
+  // 3c. Optional cn.sarvakosa.com retirement 301 when RETIRE/REDIRECT_CN_TO_CANONICAL=true
+  const cnRetireRes = await handleRequest(
+    new Request('https://cn.sarvakosa.com/sutra/?p=2'),
+    { REDIRECT_CN_TO_CANONICAL: 'true' }
+  );
+  assert.equal(cnRetireRes.status, 301);
+  assert.equal(cnRetireRes.headers.get('location'), 'https://sarvakosa.com/sutra?p=2');
 
   // 4. Plain HTTP on cn.sarvakosa.com redirects 301 -> HTTPS
   const httpRes = await handleRequest(new Request('http://cn.sarvakosa.com/sutra'));
@@ -191,7 +312,7 @@ test('cn-saas-proxy Worker handles DCV passthrough, fallback 301, HTTP->HTTPS 30
   assert.equal(redirectRes.headers.get('location'), 'https://cn.sarvakosa.com/api/v2/health');
 });
 
-test('sync-saas-dcv-dnspod builds ownership TXT and Delegated DCV CNAME scoped strictly to child zone', async () => {
+test('sync-saas-dcv-dnspod builds ownership TXT and Delegated DCV CNAME for both child zone and multi-hostname apex-hybrid root zone', async () => {
   const { toChildSubdomain, buildSaasVerificationRecords } = await import(
     '../scripts/sync-saas-dcv-dnspod.mjs'
   );
@@ -221,4 +342,158 @@ test('sync-saas-dcv-dnspod builds ownership TXT and Delegated DCV CNAME scoped s
       ['_acme-challenge', 'CNAME', 'cn.sarvakosa.com.abc123.dcv.cloudflare.com'],
     ]
   );
+
+  const apexRecords = buildSaasVerificationRecords(
+    {
+      dcv_delegation_uuid: 'u999',
+      dcv_delegation_targets: {
+        'sarvakosa.com': 'sarvakosa.com.u999.dcv.cloudflare.com',
+        'www.sarvakosa.com': 'www.sarvakosa.com.u999.dcv.cloudflare.com',
+      },
+      custom_hostnames: [
+        {
+          hostname: 'sarvakosa.com',
+          ownership_verification: {
+            type: 'txt',
+            name: '_cf-custom-hostname.sarvakosa.com',
+            value: 'tok-apex',
+          },
+        },
+        {
+          hostname: 'www.sarvakosa.com',
+          ownership_verification: {
+            type: 'txt',
+            name: '_cf-custom-hostname.www.sarvakosa.com',
+            value: 'tok-www',
+          },
+        },
+      ],
+    },
+    'sarvakosa.com'
+  );
+  assert.deepEqual(
+    apexRecords.map((r) => [r.subDomain, r.recordType, r.value]),
+    [
+      ['_cf-custom-hostname', 'TXT', 'tok-apex'],
+      ['_acme-challenge', 'CNAME', 'sarvakosa.com.u999.dcv.cloudflare.com'],
+      ['_cf-custom-hostname.www', 'TXT', 'tok-www'],
+      ['_acme-challenge.www', 'CNAME', 'www.sarvakosa.com.u999.dcv.cloudflare.com'],
+    ]
+  );
+
+  const apexWithWwwCname = buildSaasVerificationRecords(
+    {
+      architecture: 'apex-hybrid',
+      fallback_host: 'fallback.371080.xyz',
+      dcv_delegation_uuid: 'u999',
+      custom_hostnames: [
+        {
+          hostname: 'sarvakosa.com',
+          ownership_verification: {
+            type: 'txt',
+            name: '_cf-custom-hostname.sarvakosa.com',
+            value: 'tok-apex',
+          },
+        },
+        {
+          hostname: 'www.sarvakosa.com',
+          ownership_verification: {
+            type: 'txt',
+            name: '_cf-custom-hostname.www.sarvakosa.com',
+            value: 'tok-www',
+          },
+        },
+      ],
+    },
+    'sarvakosa.com'
+  );
+  assert.deepEqual(
+    apexWithWwwCname.map((r) => [r.subDomain, r.recordType, r.value]),
+    [
+      ['_cf-custom-hostname', 'TXT', 'tok-apex'],
+      ['_acme-challenge', 'CNAME', 'sarvakosa.com.u999.dcv.cloudflare.com'],
+      ['_cf-custom-hostname.www', 'TXT', 'tok-www'],
+      ['_acme-challenge.www', 'CNAME', 'www.sarvakosa.com.u999.dcv.cloudflare.com'],
+      ['www', 'CNAME', 'fallback.371080.xyz'],
+    ]
+  );
+});
+
+test('Cloudflare Web Analytics injection sanitizes tokens, deduplicates HTML, skips non-HTML, and integrates with Pure Option D verifier', async () => {
+  const validToken = 'a1b2c3d4e5f60718293a4b5c6d7e8f90';
+  assert.equal(sanitizeWebAnalyticsToken(`  ${validToken}  `), validToken);
+  assert.equal(sanitizeWebAnalyticsToken('short'), '');
+  assert.equal(sanitizeWebAnalyticsToken('"><script>alert(1)</script>'), '');
+
+  const snippet = buildWebAnalyticsSnippet(validToken);
+  assert.match(snippet, /https:\/\/static\.cloudflareinsights\.com\/beacon\.min\.js/);
+  assert.match(snippet, /type="module"/);
+  assert.ok(snippet.includes(validToken));
+
+  // Health endpoint exposes boolean only, never leaks token value
+  const healthWithAnalytics = await handleRequest(
+    new Request('https://sarvakosa.com/_cf-saas-health'),
+    { CF_WEB_ANALYTICS_TOKEN: validToken }
+  );
+  const healthText = await healthWithAnalytics.text();
+  assert.equal(healthText.includes(validToken), false);
+  assert.equal(JSON.parse(healthText).webAnalyticsEnabled, true);
+
+  // Proxied GET 200 HTML injects beacon once before </body> and strips stale content-length
+  const injectedRes = await handleRequest(
+    new Request('https://sarvakosa.com/dharani'),
+    { CF_WEB_ANALYTICS_TOKEN: validToken },
+    async () =>
+      new Response('<html><body><h1>梵音宝典</h1></body></html>', {
+        status: 200,
+        headers: { 'content-type': 'text/html; charset=utf-8', 'content-length': '44' },
+      })
+  );
+  assert.equal(injectedRes.headers.get('content-length'), null);
+  const injectedHtml = await injectedRes.text();
+  assert.equal((injectedHtml.match(/cloudflareinsights\.com\/beacon\.min\.js/g) || []).length, 1);
+  assert.ok(injectedHtml.endsWith(`${snippet}</body></html>`));
+
+  // Deduplication: if Vite already embedded the beacon, Worker must not inject a second copy
+  const alreadyEmbeddedRes = await injectWebAnalyticsBeacon(
+    new Response(`<html><body><main>ok</main>${snippet}</body></html>`, {
+      status: 200,
+      headers: { 'content-type': 'text/html; charset=utf-8' },
+    }),
+    validToken
+  );
+  const dedupHtml = await alreadyEmbeddedRes.text();
+  assert.equal((dedupHtml.match(/cloudflareinsights\.com\/beacon\.min\.js/g) || []).length, 1);
+
+  // Non-HTML responses are untouched
+  const jsonRes = await handleRequest(
+    new Request('https://sarvakosa.com/api/geo/stats'),
+    { CF_WEB_ANALYTICS_TOKEN: validToken },
+    async () =>
+      new Response('{"ok":true}', {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })
+  );
+  assert.equal(await jsonRes.text(), '{"ok":true}');
+
+  // Pure Option D verifier detects CF_WEB_ANALYTICS_TOKEN and enforces zero cn redirects even when cf-ray is required
+  const parsedWithToken = parseVerifyArgs(
+    ['--architecture', 'apex-hybrid', '--saas-zone', '2026088.xyz'],
+    { CF_WEB_ANALYTICS_TOKEN: validToken }
+  );
+  assert.equal(parsedWithToken.expectWebAnalytics, true);
+  assert.equal(parsedWithToken.fallbackTarget, 'fallback.2026088.xyz');
+
+  const pureOptionDCnRedirectFail = evaluateChinaProbeSamples(
+    [
+      { country: 'CN', ok: true, cfRay: '111-HKG', isLegacyEo: false, location: null },
+      { country: 'CN', ok: true, cfRay: '222-SIN', isLegacyEo: false, location: null },
+      { country: 'CN', ok: true, cfRay: '333-NRT', isLegacyEo: false, location: null },
+      { country: 'CN', ok: false, cfRay: '444-HKG', isLegacyEo: false, location: 'https://cn.sarvakosa.com/' },
+    ],
+    { allowNonCloudflareEdge: false, rejectCnRedirect: true }
+  );
+  assert.equal(pureOptionDCnRedirectFail.ok, false);
+  assert.equal(pureOptionDCnRedirectFail.hasCnRedirect, true);
 });

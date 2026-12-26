@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { resolveHybridConfigFromEnv } from './lib/cf-preferred-domains.mjs';
 
 export const EXPECTED_TITLE_RE = /梵音宝典|Sarva-Dhāraṇī-Kośa/;
 
@@ -10,6 +11,26 @@ export const DEFAULT_ENTRIES = [
   { host: 'www.sarvakosa.com', mode: 'canonical-redirect', expectedLocation: 'https://sarvakosa.com/' },
   { host: 'sarva-dharani-kosa.pages.dev', mode: 'html-200' },
 ];
+
+export function buildDefaultEntries(env = process.env) {
+  const hybrid = resolveHybridConfigFromEnv(env);
+  if (!hybrid.isApexHybrid) {
+    return DEFAULT_ENTRIES;
+  }
+  const entries = [
+    { host: 'sarvakosa.com', mode: 'html-200' },
+    { host: 'www.sarvakosa.com', mode: 'canonical-redirect', expectedLocation: 'https://sarvakosa.com/' },
+    { host: 'sarva-dharani-kosa.pages.dev', mode: 'html-200' },
+  ];
+  if (hybrid.retireCnRedirect) {
+    entries.push({
+      host: 'cn.sarvakosa.com',
+      mode: 'canonical-redirect',
+      expectedLocation: 'https://sarvakosa.com/',
+    });
+  }
+  return entries;
+}
 
 function normalizeRedirectUrl(raw, baseHost) {
   if (!raw) return '';
@@ -52,7 +73,7 @@ export function evaluateEntryResponse(entry, { status, contentType = '', locatio
   };
 }
 
-export async function checkEdgeEntries(entries = DEFAULT_ENTRIES, fetchImpl = globalThis.fetch, timeoutMs = 20000) {
+export async function checkEdgeEntries(entries = buildDefaultEntries(), fetchImpl = globalThis.fetch, timeoutMs = 20000) {
   const results = await Promise.all(
     entries.map(async (entry) => {
       try {
@@ -74,7 +95,7 @@ export async function checkEdgeEntries(entries = DEFAULT_ENTRIES, fetchImpl = gl
           status: response.status,
           cacheControl: response.headers.get('cache-control'),
           cdnCacheControl: response.headers.get('cdn-cache-control'),
-          cfCache: response.headers.get('cf-cache-status'),
+          cfCache: response.headers.get('cf-cache-status') || response.headers.get('x-cache'),
           cfRay,
           cfPop: cfRay && cfRay.includes('-') ? cfRay.split('-').pop() : null,
           edgeMode: response.headers.get('x-sarva-edge-mode'),
@@ -94,7 +115,7 @@ export async function checkEdgeEntries(entries = DEFAULT_ENTRIES, fetchImpl = gl
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
-  const report = await checkEdgeEntries();
+  const report = await checkEdgeEntries(buildDefaultEntries(process.env));
   console.log(JSON.stringify(report, null, 2));
   if (report.results.some((result) => !result.ok)) process.exitCode = 1;
 }

@@ -1,13 +1,21 @@
-name: Layer 1 carrier DNS scheduling (Cloudflare Preferred Domains)
+name: Layer 1 carrier DNS scheduling (Cloudflare SaaS Preferred IPv4s)
 on:
   schedule:
-    - cron: '15 */6 * * *'
+    - cron: '15 */3 * * *'
   workflow_dispatch:
     inputs:
       apply_dns:
         type: boolean
         default: false
-        description: Apply measured carrier preferred-domain DNS updates to domestic DNSPod
+        description: Apply measured carrier routing updates to domestic DNSPod
+      routing_mode_override:
+        type: choice
+        default: auto
+        description: Routing architecture (auto uses vars.ROUTING_MODE, or apex-hybrid when CF_SAAS_ZONE_NAME is set)
+        options:
+          - auto
+          - cn-subdomain
+          - apex-hybrid
 permissions:
   contents: read
 concurrency:
@@ -22,22 +30,83 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Test DNS controller, preferred domain pool, and entry checks
-        run: node --test tests/dns-controller.test.mjs tests/probe-coverage.test.mjs tests/edge-entries.test.mjs tests/cf-preferred-domains.test.mjs
-      - name: Verify restricted child-zone access
+
+      - name: Resolve routing architecture
+        id: mode
         env:
-          TENCENTCLOUD_SECRET_ID: ${{ secrets.CN_DNS_TENCENTCLOUD_SECRET_ID }}
-          TENCENTCLOUD_SECRET_KEY: ${{ secrets.CN_DNS_TENCENTCLOUD_SECRET_KEY }}
+          INPUT_OVERRIDE: ${{ inputs.routing_mode_override }}
+          VAR_ROUTING_MODE: ${{ vars.ROUTING_MODE }}
+          VAR_SAAS_ZONE: ${{ vars.CF_SAAS_ZONE_NAME }}
+          VAR_FALLBACK: ${{ vars.CF_FALLBACK_TARGET }}
+        run: |
+          MODE="${INPUT_OVERRIDE}"
+          if [ -z "${MODE}" ] || [ "${MODE}" = "auto" ]; then
+            if [ -n "${VAR_ROUTING_MODE}" ]; then
+              MODE="${VAR_ROUTING_MODE}"
+            elif [ -n "${VAR_SAAS_ZONE}" ] && [ "${VAR_SAAS_ZONE}" != "sarvakosa.com" ]; then
+              MODE="apex-hybrid"
+            else
+              MODE="cn-subdomain"
+            fi
+          fi
+          if [ "${MODE}" = "apex-hybrid" ]; then
+            DNS_DOMAIN="sarvakosa.com"
+            REQUEST_HOST="sarvakosa.com"
+            APEX_A_ONLY="true"
+            if [ -n "${VAR_FALLBACK}" ] && [ "${VAR_FALLBACK}" != "fallback.sarvakosa.com" ]; then
+              FALLBACK_TARGET="${VAR_FALLBACK}"
+            elif [ -n "${VAR_SAAS_ZONE}" ] && [ "${VAR_SAAS_ZONE}" != "sarvakosa.com" ]; then
+              FALLBACK_TARGET="fallback.${VAR_SAAS_ZONE}"
+            else
+              FALLBACK_TARGET="fallback.sarvakosa.com"
+            fi
+          else
+            MODE="cn-subdomain"
+            DNS_DOMAIN="cn.sarvakosa.com"
+            REQUEST_HOST="cn.sarvakosa.com"
+            APEX_A_ONLY="false"
+            FALLBACK_TARGET="${VAR_FALLBACK:-fallback.sarvakosa.com}"
+          fi
+          {
+            echo "routing_mode=${MODE}"
+            echo "dns_domain=${DNS_DOMAIN}"
+            echo "request_host=${REQUEST_HOST}"
+            echo "fallback_target=${FALLBACK_TARGET}"
+            echo "apex_a_only=${APEX_A_ONLY}"
+          } >> "$GITHUB_OUTPUT"
+          echo "Resolved mode=${MODE} domain=${DNS_DOMAIN} host=${REQUEST_HOST} fallback=${FALLBACK_TARGET} apexAOnly=${APEX_A_ONLY}"
+
+      - name: Test DNS controller, setup guards, preferred domain pool, and entry checks
+        run: node --test tests/dns-controller.test.mjs tests/probe-coverage.test.mjs tests/edge-entries.test.mjs tests/cf-preferred-domains.test.mjs tests/cf-setup-saas-preferred.test.mjs
+
+      - name: Verify domestic DNSPod access and zone guardrails
+        env:
+          ROUTING_MODE: ${{ steps.mode.outputs.routing_mode }}
+          DNS_DOMAIN: ${{ steps.mode.outputs.dns_domain }}
+          TENCENTCLOUD_SECRET_ID: ${{ steps.mode.outputs.routing_mode == 'apex-hybrid' && (secrets.ROOT_DNS_TENCENTCLOUD_SECRET_ID || secrets.CN_DNS_TENCENTCLOUD_SECRET_ID) || secrets.CN_DNS_TENCENTCLOUD_SECRET_ID }}
+          TENCENTCLOUD_SECRET_KEY: ${{ steps.mode.outputs.routing_mode == 'apex-hybrid' && (secrets.ROOT_DNS_TENCENTCLOUD_SECRET_KEY || secrets.CN_DNS_TENCENTCLOUD_SECRET_KEY) || secrets.CN_DNS_TENCENTCLOUD_SECRET_KEY }}
           DNSPOD_API_REGION: domestic
         run: |
           mkdir -p outputs
           node scripts/check-child-dns-access.mjs > outputs/dns-access.json
+
       - name: Verify public website entries
-        run: node scripts/check-edge-entries.mjs > outputs/entries.json
-      - name: Probe Cloudflare preferred domain pool across China three carriers
         env:
-          CF_CN_HOST: cn.sarvakosa.com
-          CF_FALLBACK_TARGET: ${{ vars.CF_FALLBACK_TARGET || 'fallback.sarvakosa.com' }}
+          ROUTING_MODE: ${{ steps.mode.outputs.routing_mode }}
+          RETIRE_CN_REDIRECT: ${{ vars.RETIRE_CN_REDIRECT }}
+        run: node scripts/check-edge-entries.mjs > outputs/entries.json
+
+      - name: Probe Cloudflare preferred pool (and optional edge EIPs) across China three carriers
+        env:
+          ROUTING_MODE: ${{ steps.mode.outputs.routing_mode }}
+          CF_SAAS_ZONE_NAME: ${{ vars.CF_SAAS_ZONE_NAME }}
+          CF_FALLBACK_TARGET: ${{ steps.mode.outputs.fallback_target }}
+          CF_FALLBACK_IPS: ${{ vars.CF_FALLBACK_IPS }}
+          REQUEST_HOST: ${{ steps.mode.outputs.request_host }}
+          AXISNOW_CN_IPS: ${{ vars.AXISNOW_CN_IPS }}
+          AXISNOW_CT_IP: ${{ vars.AXISNOW_CT_IP }}
+          AXISNOW_CU_IP: ${{ vars.AXISNOW_CU_IP }}
+          AXISNOW_CM_IP: ${{ vars.AXISNOW_CM_IP }}
           CF_PREFERRED_DOMAINS: ${{ vars.CF_PREFERRED_DOMAINS }}
           CT_PREFERRED_DOMAIN: ${{ vars.CT_PREFERRED_DOMAIN }}
           CU_PREFERRED_DOMAIN: ${{ vars.CU_PREFERRED_DOMAIN }}
@@ -47,35 +116,64 @@ jobs:
           mkdir -p outputs
           node scripts/probe-china-carriers.mjs \
             --preferred-pool \
-            --request-host "${CF_CN_HOST}" \
+            --request-host "${REQUEST_HOST}" \
             --fallback-target "${CF_FALLBACK_TARGET}" \
             --paths / \
             --write-manifest outputs/routing.json \
             --csv outputs/probes.csv \
             --markdown outputs/probes.md \
             --json outputs/probes.json
-      - name: Sync domestic DNSPod carrier CNAME records
+
+      - name: Sync domestic DNSPod carrier records
         env:
-          TENCENTCLOUD_SECRET_ID: ${{ secrets.CN_DNS_TENCENTCLOUD_SECRET_ID }}
-          TENCENTCLOUD_SECRET_KEY: ${{ secrets.CN_DNS_TENCENTCLOUD_SECRET_KEY }}
+          ROUTING_MODE: ${{ steps.mode.outputs.routing_mode }}
+          DNS_DOMAIN: ${{ steps.mode.outputs.dns_domain }}
+          REQUEST_HOST: ${{ steps.mode.outputs.request_host }}
+          APEX_A_ONLY: ${{ steps.mode.outputs.apex_a_only }}
+          MAX_A_RECORDS_PER_LINE: ${{ vars.MAX_A_RECORDS_PER_LINE }}
+          TENCENTCLOUD_SECRET_ID: ${{ steps.mode.outputs.routing_mode == 'apex-hybrid' && (secrets.ROOT_DNS_TENCENTCLOUD_SECRET_ID || secrets.CN_DNS_TENCENTCLOUD_SECRET_ID) || secrets.CN_DNS_TENCENTCLOUD_SECRET_ID }}
+          TENCENTCLOUD_SECRET_KEY: ${{ steps.mode.outputs.routing_mode == 'apex-hybrid' && (secrets.ROOT_DNS_TENCENTCLOUD_SECRET_KEY || secrets.CN_DNS_TENCENTCLOUD_SECRET_KEY) || secrets.CN_DNS_TENCENTCLOUD_SECRET_KEY }}
           DNSPOD_API_REGION: domestic
-          CF_CN_HOST: cn.sarvakosa.com
-          CF_FALLBACK_TARGET: ${{ vars.CF_FALLBACK_TARGET || 'fallback.sarvakosa.com' }}
+          CF_SAAS_ZONE_NAME: ${{ vars.CF_SAAS_ZONE_NAME }}
+          CF_FALLBACK_TARGET: ${{ steps.mode.outputs.fallback_target }}
+          CF_FALLBACK_IPS: ${{ vars.CF_FALLBACK_IPS }}
+          AXISNOW_CN_IPS: ${{ vars.AXISNOW_CN_IPS }}
+          AXISNOW_CT_IP: ${{ vars.AXISNOW_CT_IP }}
+          AXISNOW_CU_IP: ${{ vars.AXISNOW_CU_IP }}
+          AXISNOW_CM_IP: ${{ vars.AXISNOW_CM_IP }}
           CF_PREFERRED_DOMAINS: ${{ vars.CF_PREFERRED_DOMAINS }}
           CT_PREFERRED_DOMAIN: ${{ vars.CT_PREFERRED_DOMAIN }}
           CU_PREFERRED_DOMAIN: ${{ vars.CU_PREFERRED_DOMAIN }}
           CM_PREFERRED_DOMAIN: ${{ vars.CM_PREFERRED_DOMAIN }}
           APPLY: ${{ github.event_name == 'schedule' || inputs.apply_dns }}
         run: |
-          MODE=--dry-run
-          if [ "$APPLY" = true ]; then MODE=--apply; fi
-          node scripts/sync-china-carrier-dns.mjs --input outputs/routing.json --domain cn.sarvakosa.com --subdomain @ "$MODE"
+          ARGS=(--input outputs/routing.json --domain "${DNS_DOMAIN}" --subdomain @)
+          if [ "${APEX_A_ONLY}" = "true" ]; then
+            ARGS+=(--apex-a-only)
+          fi
+          if [ "${APPLY}" = "true" ]; then
+            ARGS+=(--apply)
+          else
+            ARGS+=(--dry-run)
+          fi
+          node scripts/sync-china-carrier-dns.mjs "${ARGS[@]}"
+
       - name: Publish scheduling status
         if: always()
+        env:
+          ROUTING_MODE: ${{ steps.mode.outputs.routing_mode }}
+          DNS_DOMAIN: ${{ steps.mode.outputs.dns_domain }}
+          FALLBACK_TARGET: ${{ steps.mode.outputs.fallback_target }}
         run: |
-          echo '## cn.sarvakosa.com Cloudflare Preferred-Domain Carrier Scheduling' >> "$GITHUB_STEP_SUMMARY"
-          echo 'DNS updates require fresh Globalping measurements, >=3 healthy samples (>=95% success) per carrier, trusted TLS for exact `cn.sarvakosa.com` SNI, Cloudflare `cf-ray` header (anti-hijack), and HTTP 200 HTML title verification. The `默认` line stays pinned to the official Cloudflare SaaS fallback origin (`fallback.sarvakosa.com`). If any check fails, existing records are preserved.' >> "$GITHUB_STEP_SUMMARY"
+          echo "## ${DNS_DOMAIN} Carrier Scheduling (mode=\`${ROUTING_MODE}\`)" >> "$GITHUB_STEP_SUMMARY"
+          if [ "${ROUTING_MODE}" = "apex-hybrid" ]; then
+            echo "Unified apex \`sarvakosa.com\` Pure Option D scheduling (DNSPod \`@\` A-records only, MX/TXT preserved): Mainland China CT/CU/CMCC select fastest verified Cloudflare Preferred IPv4s (or optional configured edge EIPs); Overseas (\`默认\`) stays pinned to Parent-Zone Cloudflare SaaS (\`${FALLBACK_TARGET}\`)." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Legacy \`cn.sarvakosa.com\` Cloudflare Preferred-Domain scheduling: \`默认\` stays pinned to \`${FALLBACK_TARGET}\`; mainland lines pick fastest verified Cloudflare preferred CNAME." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          echo 'DNS updates require fresh Globalping measurements, >=3 healthy samples (>=95% success) per carrier, strict TLS SNI validation, HTTP 200 HTML title verification, and `cf-ray` on Cloudflare candidates. If any check fails, existing records are preserved.' >> "$GITHUB_STEP_SUMMARY"
           if [ -f outputs/probes.md ]; then cat outputs/probes.md >> "$GITHUB_STEP_SUMMARY"; fi
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -1,4 +1,4 @@
-name: Cloudflare SaaS & Preferred Domain Setup / Verification
+name: Cloudflare SaaS & Pure Option D Setup / Verification
 on:
   workflow_dispatch:
     inputs:
@@ -12,18 +12,68 @@ on:
           - verify-post-cutover
           - provision-saas-dry-run
           - provision-saas-apply
+          - prepare-old-zone-cutover-dry-run
+          - prepare-old-zone-cutover-apply
+      architecture:
+        description: Target routing architecture (apex-hybrid = Pure Option D Parent-Zone CF SaaS on sarvakosa.com)
+        required: true
+        default: apex-hybrid
+        type: choice
+        options:
+          - apex-hybrid
+          - cn-subdomain
+      saas_zone_name:
+        description: Cloudflare Parent Zone domain for apex-hybrid (defaults to vars.CF_SAAS_ZONE_NAME; ignored in cn-subdomain)
+        required: false
+        default: ''
+        type: string
+      custom_hostnames:
+        description: Optional comma-separated Custom Hostnames override (default sarvakosa.com,www.sarvakosa.com in apex-hybrid)
+        required: false
+        default: ''
+        type: string
       deploy_worker:
-        description: Deploy workers/cn-saas-proxy via Wrangler (used with provision-saas-apply)
+        description: Deploy workers/cn-saas-proxy & bind routes (in dry-run, plans Worker routes without deploying or mutating Cloudflare)
         required: false
         default: false
         type: boolean
+      deploy_static_assets:
+        description: Bundle dist/ as Workers Static Assets (0 Worker quota for static files; in dry-run plans without building/deploying)
+        required: false
+        default: true
+        type: boolean
+      sync_redirect_rules:
+        description: Sync 2 host-scoped Parent Zone Single Redirect Rules (www/fallback/http->https 301, 0 Worker quota, preserves parent site rules)
+        required: false
+        default: true
+        type: boolean
+      exclude_parent_site:
+        description: Keep parent domain's own website bypassing the SaaS Worker (default true; safe for reusing active parent sites like 371080.xyz)
+        required: false
+        default: true
+        type: boolean
+      modify_zone_settings:
+        description: Allow PATCHing parent zone-wide settings (HTTP/3, min TLS, ECH, 0-RTT). MUST stay false when reusing an active parent site!
+        required: false
+        default: false
+        type: boolean
+      web_analytics_token:
+        description: Optional Cloudflare Web Analytics token override (defaults to vars.CF_WEB_ANALYTICS_TOKEN)
+        required: false
+        default: ''
+        type: string
       sync_dcv_dnspod:
-        description: Automatically sync SaaS ownership TXT & Delegated DCV CNAME to domestic DNSPod cn.sarvakosa.com (used with provision-saas-apply)
+        description: Automatically sync SaaS ownership TXT, Delegated DCV CNAME & www CNAME to domestic DNSPod (used with provision-saas-apply)
         required: false
         default: true
         type: boolean
       preferred_domains:
-        description: Optional comma-separated preferred domains override (defaults to CF_PREFERRED_DOMAINS var or built-in pool)
+        description: Optional comma-separated Cloudflare preferred domains override (defaults to vars.CF_PREFERRED_DOMAINS)
+        required: false
+        default: ''
+        type: string
+      axisnow_ips:
+        description: Optional external edge EIPs (leave empty for Pure Option D / Cloudflare-only)
         required: false
         default: ''
         type: string
@@ -40,15 +90,60 @@ concurrency:
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
 
-      - name: Run routing and Worker unit tests
-        run: node --test tests/cf-preferred-domains.test.mjs tests/dns-controller.test.mjs tests/edge-entries.test.mjs tests/probe-coverage.test.mjs
+      - name: Resolve setup parameters
+        id: cfg
+        env:
+          ARCH: ${{ inputs.architecture }}
+          INPUT_SAAS_ZONE: ${{ inputs.saas_zone_name }}
+          VAR_SAAS_ZONE: ${{ vars.CF_SAAS_ZONE_NAME }}
+          VAR_FALLBACK: ${{ vars.CF_FALLBACK_TARGET }}
+          INPUT_CUSTOM_HOSTNAMES: ${{ inputs.custom_hostnames }}
+        run: |
+          if [ "${ARCH}" = "apex-hybrid" ]; then
+            SAAS_ZONE="${INPUT_SAAS_ZONE:-${VAR_SAAS_ZONE}}"
+            DNS_DOMAIN="sarvakosa.com"
+            if [ -n "${VAR_FALLBACK}" ] && [ "${VAR_FALLBACK}" != "fallback.sarvakosa.com" ]; then
+              FALLBACK_TARGET="${VAR_FALLBACK}"
+            elif [ -n "${SAAS_ZONE}" ]; then
+              FALLBACK_TARGET="fallback.${SAAS_ZONE}"
+            else
+              FALLBACK_TARGET=""
+            fi
+            CUSTOM_HOSTNAMES="${INPUT_CUSTOM_HOSTNAMES:-sarvakosa.com,www.sarvakosa.com}"
+          else
+            SAAS_ZONE="sarvakosa.com"
+            DNS_DOMAIN="cn.sarvakosa.com"
+            FALLBACK_TARGET="${VAR_FALLBACK:-fallback.sarvakosa.com}"
+            CUSTOM_HOSTNAMES="${INPUT_CUSTOM_HOSTNAMES:-cn.sarvakosa.com}"
+          fi
+          {
+            echo "arch=${ARCH}"
+            echo "saas_zone=${SAAS_ZONE}"
+            echo "dns_domain=${DNS_DOMAIN}"
+            echo "fallback_target=${FALLBACK_TARGET}"
+            echo "custom_hostnames=${CUSTOM_HOSTNAMES}"
+          } >> "$GITHUB_OUTPUT"
+          echo "arch=${ARCH} saas_zone=${SAAS_ZONE} dns_domain=${DNS_DOMAIN} fallback=${FALLBACK_TARGET} hostnames=${CUSTOM_HOSTNAMES}"
+
+      - name: Run routing, setup script, and Worker unit tests
+        run: node --test tests/cf-preferred-domains.test.mjs tests/cf-setup-saas-preferred.test.mjs tests/dns-controller.test.mjs tests/edge-entries.test.mjs tests/probe-coverage.test.mjs
+
+      - name: Build production dist/ for Parent-Zone Workers Static Assets
+        if: inputs.action == 'provision-saas-apply' && inputs.architecture == 'apex-hybrid' && inputs.deploy_worker && inputs.deploy_static_assets
+        env:
+          CF_WEB_ANALYTICS_TOKEN: ${{ inputs.web_analytics_token || vars.CF_WEB_ANALYTICS_TOKEN }}
+          NODE_OPTIONS: '--max-old-space-size=6144'
+        run: |
+          set -euo pipefail
+          npm ci
+          bash scripts/deploy-cf-prod.sh --build-only
 
       - name: Provision Cloudflare for SaaS & Proxy Worker
         if: inputs.action == 'provision-saas-dry-run' || inputs.action == 'provision-saas-apply'
@@ -56,16 +151,38 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_ZONE_API_TOKEN: ${{ secrets.CLOUDFLARE_ZONE_API_TOKEN }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ZONE_ID: ${{ secrets.CLOUDFLARE_ZONE_ID }}
-          CF_ZONE_NAME: sarvakosa.com
-          CF_CN_HOST: cn.sarvakosa.com
-          CF_FALLBACK_TARGET: ${{ vars.CF_FALLBACK_TARGET || 'fallback.sarvakosa.com' }}
+          PARENT_CF_ACCOUNT_ID: ${{ secrets.CF_SAAS_ACCOUNT_ID }}
+          PARENT_CF_API_TOKEN: ${{ secrets.CF_SAAS_API_TOKEN }}
+          CLOUDFLARE_ZONE_ID: ${{ steps.cfg.outputs.arch == 'cn-subdomain' && secrets.CLOUDFLARE_ZONE_ID || '' }}
+          CLOUDFLARE_SAAS_ZONE_ID: ${{ steps.cfg.outputs.arch == 'apex-hybrid' && (secrets.CLOUDFLARE_SAAS_ZONE_ID || vars.CF_SAAS_ZONE_ID) || '' }}
+          CF_WEB_ANALYTICS_TOKEN: ${{ inputs.web_analytics_token || vars.CF_WEB_ANALYTICS_TOKEN }}
+          RETIRE_CN_REDIRECT: ${{ vars.RETIRE_CN_REDIRECT || 'true' }}
+          EXCLUDE_PARENT_SITE: ${{ inputs.exclude_parent_site }}
+          MODIFY_ZONE_SETTINGS: ${{ inputs.modify_zone_settings }}
+          DEPLOY_STATIC_ASSETS: ${{ inputs.deploy_static_assets }}
+          SYNC_REDIRECT_RULES: ${{ inputs.sync_redirect_rules }}
+          ARCH: ${{ steps.cfg.outputs.arch }}
+          SAAS_ZONE: ${{ steps.cfg.outputs.saas_zone }}
+          FALLBACK_TARGET: ${{ steps.cfg.outputs.fallback_target }}
+          CUSTOM_HOSTNAMES: ${{ steps.cfg.outputs.custom_hostnames }}
           ACTION_MODE: ${{ inputs.action }}
           DEPLOY_WORKER: ${{ inputs.deploy_worker }}
         run: |
           set -euo pipefail
+          if [ "$ARCH" = "apex-hybrid" ]; then
+            [ -n "$PARENT_CF_ACCOUNT_ID" ] && [ -n "$PARENT_CF_API_TOKEN" ] || { echo "::error::CF_SAAS_ACCOUNT_ID and CF_SAAS_API_TOKEN required"; exit 1; }
+            export CLOUDFLARE_ACCOUNT_ID="$PARENT_CF_ACCOUNT_ID" CLOUDFLARE_ZONE_API_TOKEN="$PARENT_CF_API_TOKEN" CLOUDFLARE_API_TOKEN="$PARENT_CF_API_TOKEN"
+          fi
           mkdir -p outputs
-          ARGS=(--json-out outputs/saas-setup.json)
+          ARGS=(
+            --architecture "${ARCH}"
+            --zone-name "${SAAS_ZONE}"
+            --custom-hostnames "${CUSTOM_HOSTNAMES}"
+            --json-out outputs/saas-setup.json
+          )
+          if [ -n "${FALLBACK_TARGET}" ]; then
+            ARGS+=(--fallback-host "${FALLBACK_TARGET}")
+          fi
           if [ "${ACTION_MODE}" = "provision-saas-apply" ]; then
             ARGS+=(--apply)
           else
@@ -74,24 +191,83 @@ jobs:
           if [ "${DEPLOY_WORKER}" = "true" ]; then
             ARGS+=(--deploy-worker)
           fi
+          if [ "${ARCH}" = "apex-hybrid" ] && [ "${DEPLOY_STATIC_ASSETS}" = "true" ]; then
+            ARGS+=(--with-static-assets --assets-dir dist)
+          else
+            ARGS+=(--no-static-assets)
+          fi
+          if [ "${ARCH}" = "apex-hybrid" ] && [ "${SYNC_REDIRECT_RULES}" = "true" ]; then
+            ARGS+=(--sync-redirect-rules)
+          else
+            ARGS+=(--no-sync-redirect-rules)
+          fi
+          if [ "${EXCLUDE_PARENT_SITE}" = "true" ]; then
+            ARGS+=(--exclude-parent-site)
+          else
+            ARGS+=(--no-exclude-parent-site)
+          fi
+          if [ "${MODIFY_ZONE_SETTINGS}" = "true" ]; then
+            ARGS+=(--modify-zone-settings)
+          else
+            ARGS+=(--preserve-zone-settings)
+          fi
           bash scripts/cf-setup-saas-preferred.sh "${ARGS[@]}" | tee outputs/saas-setup.txt
 
-      - name: Sync Cloudflare SaaS ownership TXT & Delegated DCV CNAME to domestic DNSPod
+      - name: Sync Cloudflare SaaS ownership TXT, Delegated DCV CNAME & www CNAME to domestic DNSPod
         if: inputs.action == 'provision-saas-apply' && inputs.sync_dcv_dnspod
         env:
-          TENCENTCLOUD_SECRET_ID: ${{ secrets.CN_DNS_TENCENTCLOUD_SECRET_ID }}
-          TENCENTCLOUD_SECRET_KEY: ${{ secrets.CN_DNS_TENCENTCLOUD_SECRET_KEY }}
+          DNS_DOMAIN: ${{ steps.cfg.outputs.dns_domain }}
+          TENCENTCLOUD_SECRET_ID: ${{ steps.cfg.outputs.arch == 'apex-hybrid' && (secrets.ROOT_DNS_TENCENTCLOUD_SECRET_ID || secrets.CN_DNS_TENCENTCLOUD_SECRET_ID) || secrets.CN_DNS_TENCENTCLOUD_SECRET_ID }}
+          TENCENTCLOUD_SECRET_KEY: ${{ steps.cfg.outputs.arch == 'apex-hybrid' && (secrets.ROOT_DNS_TENCENTCLOUD_SECRET_KEY || secrets.CN_DNS_TENCENTCLOUD_SECRET_KEY) || secrets.CN_DNS_TENCENTCLOUD_SECRET_KEY }}
           DNSPOD_API_REGION: domestic
         run: |
           set -euo pipefail
-          node scripts/sync-saas-dcv-dnspod.mjs --input outputs/saas-setup.json --domain cn.sarvakosa.com --apply | tee outputs/dcv-sync.txt
+          node scripts/sync-saas-dcv-dnspod.mjs --input outputs/saas-setup.json --domain "${DNS_DOMAIN}" --apply | tee outputs/dcv-sync.txt
 
-      - name: Verify Cloudflare SaaS & Preferred Domains
+      - name: Prepare Old Cloudflare Zone Cutover (Release Pages Custom Domains & Grey-Cloud Transition)
+        if: inputs.action == 'prepare-old-zone-cutover-dry-run' || inputs.action == 'prepare-old-zone-cutover-apply'
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          OLD_CLOUDFLARE_ZONE_ID: ${{ secrets.CLOUDFLARE_ZONE_ID }}
+          CLOUDFLARE_ZONE_API_TOKEN: ${{ secrets.CLOUDFLARE_ZONE_API_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_EMAIL: ${{ secrets.CLOUDFLARE_EMAIL }}
+          CLOUDFLARE_GLOBAL_API_KEY: ${{ secrets.CLOUDFLARE_GLOBAL_API_KEY }}
+          PARENT_CF_API_TOKEN: ${{ secrets.CF_SAAS_API_TOKEN }}
+          CLOUDFLARE_SAAS_ZONE_ID: ${{ secrets.CLOUDFLARE_SAAS_ZONE_ID || vars.CF_SAAS_ZONE_ID }}
+          SAAS_ZONE: ${{ steps.cfg.outputs.saas_zone }}
+          FALLBACK_TARGET: ${{ steps.cfg.outputs.fallback_target }}
+          ACTION_MODE: ${{ inputs.action }}
+        run: |
+          set -euo pipefail
+          mkdir -p outputs
+          MODE_FLAG="--dry-run"
+          if [ "${ACTION_MODE}" = "prepare-old-zone-cutover-apply" ]; then
+            MODE_FLAG="--apply"
+          fi
+          bash scripts/cf-prepare-old-zone-cutover.sh \
+            "${MODE_FLAG}" \
+            --old-zone sarvakosa.com \
+            --parent-zone "${SAAS_ZONE}" \
+            --fallback-host "${FALLBACK_TARGET}" \
+            --json-out outputs/old-zone-cutover.json | tee outputs/old-zone-cutover.txt
+
+      - name: Verify Cloudflare SaaS, Preferred Domains & Web Analytics
         if: inputs.action == 'verify-preflight' || inputs.action == 'verify-post-cutover'
         env:
           GLOBALPING_API_TOKEN: ${{ secrets.GLOBALPING_API_TOKEN }}
+          TENCENTCLOUD_SECRET_ID: ${{ steps.cfg.outputs.arch == 'apex-hybrid' && (secrets.ROOT_DNS_TENCENTCLOUD_SECRET_ID || secrets.CN_DNS_TENCENTCLOUD_SECRET_ID) || secrets.CN_DNS_TENCENTCLOUD_SECRET_ID }}
+          TENCENTCLOUD_SECRET_KEY: ${{ steps.cfg.outputs.arch == 'apex-hybrid' && (secrets.ROOT_DNS_TENCENTCLOUD_SECRET_KEY || secrets.CN_DNS_TENCENTCLOUD_SECRET_KEY) || secrets.CN_DNS_TENCENTCLOUD_SECRET_KEY }}
+          DNSPOD_API_REGION: domestic
+          ROUTING_MODE: ${{ steps.cfg.outputs.arch }}
+          CF_SAAS_ZONE_NAME: ${{ steps.cfg.outputs.saas_zone }}
           CF_CN_HOST: cn.sarvakosa.com
-          CF_FALLBACK_TARGET: ${{ vars.CF_FALLBACK_TARGET || 'fallback.sarvakosa.com' }}
+          CF_FALLBACK_TARGET: ${{ steps.cfg.outputs.fallback_target }}
+          CF_WEB_ANALYTICS_TOKEN: ${{ inputs.web_analytics_token || vars.CF_WEB_ANALYTICS_TOKEN }}
+          AXISNOW_CN_IPS: ${{ inputs.axisnow_ips || vars.AXISNOW_CN_IPS }}
+          AXISNOW_CT_IP: ${{ vars.AXISNOW_CT_IP }}
+          AXISNOW_CU_IP: ${{ vars.AXISNOW_CU_IP }}
+          AXISNOW_CM_IP: ${{ vars.AXISNOW_CM_IP }}
           CF_PREFERRED_DOMAINS: ${{ inputs.preferred_domains || vars.CF_PREFERRED_DOMAINS }}
           ACTION_MODE: ${{ inputs.action }}
           CHECK_CHINA: ${{ inputs.check_china }}
@@ -102,7 +278,17 @@ jobs:
           if [ "${ACTION_MODE}" = "verify-post-cutover" ]; then
             MODE=post-cutover
           fi
-          ARGS=(--mode "${MODE}" --json outputs/cf-preferred-verify.json)
+          ARGS=(
+            --architecture "${ROUTING_MODE}"
+            --mode "${MODE}"
+            --json outputs/cf-preferred-verify.json
+          )
+          if [ -n "${CF_SAAS_ZONE_NAME}" ]; then
+            ARGS+=(--saas-zone "${CF_SAAS_ZONE_NAME}")
+          fi
+          if [ -n "${CF_FALLBACK_TARGET}" ]; then
+            ARGS+=(--fallback-target "${CF_FALLBACK_TARGET}")
+          fi
           if [ "${CHECK_CHINA}" = "true" ] && [ "${MODE}" = "post-cutover" ]; then
             ARGS+=(--check-china)
           fi
@@ -111,16 +297,17 @@ jobs:
       - name: Publish summary
         if: always()
         run: |
-          echo "## Cloudflare SaaS & Preferred Domain (${{ inputs.action }})" >> "$GITHUB_STEP_SUMMARY"
+          echo "## Cloudflare SaaS Setup (${{ inputs.action }}, arch=\`${{ inputs.architecture }}\`)" >> "$GITHUB_STEP_SUMMARY"
           echo '```' >> "$GITHUB_STEP_SUMMARY"
           if [ -f outputs/saas-setup.txt ]; then cat outputs/saas-setup.txt >> "$GITHUB_STEP_SUMMARY"; fi
           if [ -f outputs/dcv-sync.txt ]; then cat outputs/dcv-sync.txt >> "$GITHUB_STEP_SUMMARY"; fi
+          if [ -f outputs/old-zone-cutover.txt ]; then cat outputs/old-zone-cutover.txt >> "$GITHUB_STEP_SUMMARY"; fi
           if [ -f outputs/cf-preferred-summary.txt ]; then cat outputs/cf-preferred-summary.txt >> "$GITHUB_STEP_SUMMARY"; fi
           echo '```' >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: cf-preferred-domain-${{ inputs.action }}-${{ github.run_id }}
+          name: cf-preferred-domain-${{ inputs.action }}-${{ inputs.architecture }}-${{ github.run_id }}
           path: outputs/
           retention-days: 30
