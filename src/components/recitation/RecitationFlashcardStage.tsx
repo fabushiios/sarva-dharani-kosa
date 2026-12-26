@@ -1,3 +1,4 @@
+import '../../styles/mobileProgressBar.css';
 import '../../styles/recitation.css';
 import React, {
   useCallback,
@@ -1135,6 +1136,39 @@ export const RecitationFlashcardStage: React.FC<RecitationFlashcardStageProps> =
         role="region"
         aria-label="背诵控制与参数设置"
       >
+        <div
+          id="recite-dock-progress-bar"
+          className="recite-dock-progress-track"
+          role="progressbar"
+          aria-label="背诵总进度"
+          aria-valuemin={0}
+          aria-valuemax={Math.max(1, cards.length)}
+          aria-valuenow={Math.min(cards.length, session.activeLineIndex + 1)}
+        >
+          <span
+            className="recite-dock-progress-fill"
+            style={{
+              width: `${
+                cards.length > 0
+                  ? Math.min(
+                      100,
+                      Math.max(
+                        6,
+                        Math.round(
+                          ((session.activeLineIndex +
+                            (session.phase === 'correct' || session.phase === 'completed'
+                              ? 1
+                              : 0.25)) /
+                            cards.length) *
+                            100
+                        )
+                      )
+                    )
+                  : 0
+              }%`,
+            }}
+          />
+        </div>
         <div className="recite-dock-primary">
           <button
             id="recite-start-stop-btn"
