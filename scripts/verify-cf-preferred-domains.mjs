@@ -37,7 +37,7 @@ import https from 'node:https';
 import path from 'node:path';
 import tls from 'node:tls';
 import { pathToFileURL } from 'node:url';
-import { certMatchesHostname } from './sync-china-carrier-dns.mjs';
+import { callDnspodApi, certMatchesHostname } from './sync-china-carrier-dns.mjs';
 import {
   DEFAULT_CN_HOST,
   DEFAULT_FALLBACK_TARGET,
@@ -480,51 +480,123 @@ async function verifyApexHybrid(args, addCheck) {
     { saasZone: args.saasZone, parentNsInfo }
   );
 
-  // 2. DNS readiness: pre-cutover queries DNSPod directly; post-cutover checks live public DNS
+  // 2. DNS readiness: pre-cutover queries DNSPod API (when credentials provided) or UDP NS; post-cutover checks live public DNS
   if (args.mode === 'preflight') {
-    const nsIpsRes = await resolveSafe(dnsPromises, args.dnspodNs, 'A');
-    const dnspodIp = nsIpsRes.records?.[0] || '';
-    if (!dnspodIp) {
-      addCheck(
-        'dnspod-precutover-records',
-        'blocker',
-        false,
-        `Could not resolve DNSPod authoritative NS ${args.dnspodNs} to inspect pre-cutover records`,
-        { dnspodNs: args.dnspodNs, nsIpsRes }
-      );
+    const dpSecretId = String(process.env.TENCENTCLOUD_SECRET_ID || '').trim();
+    const dpSecretKey = String(process.env.TENCENTCLOUD_SECRET_KEY || '').trim();
+    if (dpSecretId && dpSecretKey) {
+      try {
+        const creds = { secretId: dpSecretId, secretKey: dpSecretKey };
+        let assignedNs = [];
+        try {
+          const domInfo = await callDnspodApi('DescribeDomain', { Domain: args.domain }, creds);
+          if (Array.isArray(domInfo?.DomainInfo?.EffectiveDNS)) {
+            assignedNs = domInfo.DomainInfo.EffectiveDNS.map((s) => String(s).trim().replace(/\.$/, ''));
+          }
+        } catch {
+          // Optional DescribeDomain call; fall back to @ NS records below.
+        }
+        const listResp = await callDnspodApi('DescribeRecordList', { Domain: args.domain, Limit: 3000 }, creds);
+        const recList = Array.isArray(listResp?.RecordList) ? listResp.RecordList : [];
+        if (assignedNs.length === 0) {
+          assignedNs = recList
+            .filter((r) => r.Name === '@' && r.Type === 'NS' && r.Status === 'ENABLE')
+            .map((r) => String(r.Value || '').trim().replace(/\.$/, ''))
+            .filter(Boolean);
+        }
+        const enabledApexA = recList.filter((r) => r.Name === '@' && r.Type === 'A' && r.Status === 'ENABLE');
+        const enabledApexCname = recList.filter((r) => r.Name === '@' && r.Type === 'CNAME' && r.Status === 'ENABLE');
+        const enabledApexTxt = recList.filter((r) => r.Name === '@' && r.Type === 'TXT' && r.Status === 'ENABLE');
+        const enabledApexMx = recList.filter((r) => r.Name === '@' && r.Type === 'MX' && r.Status === 'ENABLE');
+        const enabledWww = recList.filter(
+          (r) => r.Name === 'www' && (r.Type === 'CNAME' || r.Type === 'A') && r.Status === 'ENABLE'
+        );
+        const hasGscTxt = enabledApexTxt.some((r) => String(r.Value || '').includes(EXPECTED_GSC_TXT_PREFIX));
+        const aLines = [...new Set(enabledApexA.map((r) => r.Line))];
+        const dpOk =
+          hasGscTxt &&
+          enabledApexA.length > 0 &&
+          enabledApexCname.length === 0 &&
+          enabledWww.length > 0;
+        addCheck(
+          'dnspod-precutover-records',
+          'blocker',
+          dpOk,
+          dpOk
+            ? `DNSPod API pre-cutover check passed for ${args.domain}: ${enabledApexA.length} @ A record(s) across [${aLines.join(', ')}], www=${enabledWww.map((r) => `${r.Type}:${r.Value}`).join(', ')}, 0 @ CNAME conflicts, GSC TXT present, assigned NS=[${assignedNs.join(', ') || 'check console'}]`
+            : `DNSPod API pre-cutover incomplete for ${args.domain}: @A=${enabledApexA.length} (lines: ${aLines.join(',') || 'none'}), www=${enabledWww.length}, @CNAME=${enabledApexCname.length}, GSC TXT=${hasGscTxt ? 'present' : 'MISSING'}`,
+          {
+            source: 'dnspod-api',
+            assignedNs,
+            aRecords: enabledApexA.map((r) => ({ line: r.Line, value: r.Value, ttl: r.TTL })),
+            wwwRecords: enabledWww.map((r) => ({ type: r.Type, line: r.Line, value: r.Value })),
+            cnameConflicts: enabledApexCname.map((r) => ({ line: r.Line, value: r.Value })),
+            hasGscTxt,
+          }
+        );
+        addCheck(
+          'dnspod-precutover-mx',
+          'warning',
+          enabledApexMx.length > 0,
+          enabledApexMx.length > 0
+            ? `DNSPod has ${enabledApexMx.length} enabled MX record(s) configured for ${args.domain} (${enabledApexMx.map((r) => r.Value).join(', ')})`
+            : `DNSPod has 0 enabled MX records for ${args.domain}`,
+          { mxRecords: enabledApexMx.map((r) => ({ value: r.Value, mx: r.MX })) }
+        );
+      } catch (err) {
+        addCheck(
+          'dnspod-precutover-records',
+          'blocker',
+          false,
+          `DNSPod API pre-cutover query failed for ${args.domain}: ${err instanceof Error ? err.message : String(err)}`,
+          { source: 'dnspod-api' }
+        );
+      }
     } else {
-      const dpResolver = new dnsPromises.Resolver();
-      dpResolver.setServers([dnspodIp]);
-      const [dpTxtRes, dpARes, dpCnameRes, dpMxRes] = await Promise.all([
-        resolveSafe(dpResolver, args.domain, 'TXT'),
-        resolveSafe(dpResolver, args.domain, 'A'),
-        resolveSafe(dpResolver, args.domain, 'CNAME'),
-        resolveSafe(dpResolver, args.domain, 'MX'),
-      ]);
-      const flatTxt = flattenTxtRecords(dpTxtRes.records);
-      const hasGscTxt = flatTxt.some((v) => v.includes(EXPECTED_GSC_TXT_PREFIX));
-      const aRecords = dpARes.records || [];
-      const cnameRecords = dpCnameRes.records || [];
-      const mxRecords = dpMxRes.records || [];
-      const dpOk = hasGscTxt && aRecords.length > 0 && cnameRecords.length === 0;
-      addCheck(
-        'dnspod-precutover-records',
-        'blocker',
-        dpOk,
-        dpOk
-          ? `DNSPod (${args.dnspodNs}) pre-cutover check passed for ${args.domain}: ${aRecords.length} A record(s) [${aRecords.join(', ')}], 0 CNAME conflicts, GSC TXT present`
-          : `DNSPod (${args.dnspodNs}) pre-cutover incomplete for ${args.domain}: A=${aRecords.length}, CNAME=${cnameRecords.length}, GSC TXT=${hasGscTxt ? 'present' : 'MISSING'}`,
-        { dnspodNs: args.dnspodNs, dnspodIp, aRecords, cnameRecords, hasGscTxt }
-      );
-      addCheck(
-        'dnspod-precutover-mx',
-        'warning',
-        mxRecords.length > 0,
-        mxRecords.length > 0
-          ? `DNSPod has ${mxRecords.length} MX record(s) configured for ${args.domain}`
-          : `DNSPod has 0 MX records for ${args.domain} (confirm whether @${args.domain} email / Cloudflare Email Routing needs migration before switching registrar NS)`,
-        { mxRecords }
-      );
+      const nsIpsRes = await resolveSafe(dnsPromises, args.dnspodNs, 'A');
+      const dnspodIp = nsIpsRes.records?.[0] || '';
+      if (!dnspodIp) {
+        addCheck(
+          'dnspod-precutover-records',
+          'blocker',
+          false,
+          `Could not resolve DNSPod authoritative NS ${args.dnspodNs} to inspect pre-cutover records`,
+          { dnspodNs: args.dnspodNs, nsIpsRes }
+        );
+      } else {
+        const dpResolver = new dnsPromises.Resolver();
+        dpResolver.setServers([dnspodIp]);
+        const [dpTxtRes, dpARes, dpCnameRes, dpMxRes] = await Promise.all([
+          resolveSafe(dpResolver, args.domain, 'TXT'),
+          resolveSafe(dpResolver, args.domain, 'A'),
+          resolveSafe(dpResolver, args.domain, 'CNAME'),
+          resolveSafe(dpResolver, args.domain, 'MX'),
+        ]);
+        const flatTxt = flattenTxtRecords(dpTxtRes.records);
+        const hasGscTxt = flatTxt.some((v) => v.includes(EXPECTED_GSC_TXT_PREFIX));
+        const aRecords = dpARes.records || [];
+        const cnameRecords = dpCnameRes.records || [];
+        const mxRecords = dpMxRes.records || [];
+        const dpOk = hasGscTxt && aRecords.length > 0 && cnameRecords.length === 0;
+        addCheck(
+          'dnspod-precutover-records',
+          'blocker',
+          dpOk,
+          dpOk
+            ? `DNSPod (${args.dnspodNs}) pre-cutover check passed for ${args.domain}: ${aRecords.length} A record(s) [${aRecords.join(', ')}], 0 CNAME conflicts, GSC TXT present`
+            : `DNSPod (${args.dnspodNs}) pre-cutover incomplete for ${args.domain}: A=${aRecords.length}, CNAME=${cnameRecords.length}, GSC TXT=${hasGscTxt ? 'present' : 'MISSING'}`,
+          { dnspodNs: args.dnspodNs, dnspodIp, aRecords, cnameRecords, hasGscTxt }
+        );
+        addCheck(
+          'dnspod-precutover-mx',
+          'warning',
+          mxRecords.length > 0,
+          mxRecords.length > 0
+            ? `DNSPod has ${mxRecords.length} MX record(s) configured for ${args.domain}`
+            : `DNSPod has 0 MX records for ${args.domain} (confirm whether @${args.domain} email / Cloudflare Email Routing needs migration before switching registrar NS)`,
+          { mxRecords }
+        );
+      }
     }
   } else {
     const [rootNsRes, rootTxtRes, rootARes, rootCnameRes, wwwARes] = await Promise.all([

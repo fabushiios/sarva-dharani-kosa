@@ -11,7 +11,7 @@ on:
       routing_mode_override:
         type: choice
         default: auto
-        description: Routing architecture (auto uses vars.ROUTING_MODE, defaulting to cn-subdomain)
+        description: Routing architecture (auto uses vars.ROUTING_MODE, or apex-hybrid when CF_SAAS_ZONE_NAME is set)
         options:
           - auto
           - cn-subdomain
@@ -41,13 +41,19 @@ jobs:
         run: |
           MODE="${INPUT_OVERRIDE}"
           if [ -z "${MODE}" ] || [ "${MODE}" = "auto" ]; then
-            MODE="${VAR_ROUTING_MODE:-cn-subdomain}"
+            if [ -n "${VAR_ROUTING_MODE}" ]; then
+              MODE="${VAR_ROUTING_MODE}"
+            elif [ -n "${VAR_SAAS_ZONE}" ] && [ "${VAR_SAAS_ZONE}" != "sarvakosa.com" ]; then
+              MODE="apex-hybrid"
+            else
+              MODE="cn-subdomain"
+            fi
           fi
           if [ "${MODE}" = "apex-hybrid" ]; then
             DNS_DOMAIN="sarvakosa.com"
             REQUEST_HOST="sarvakosa.com"
             APEX_A_ONLY="true"
-            if [ -n "${VAR_FALLBACK}" ]; then
+            if [ -n "${VAR_FALLBACK}" ] && [ "${VAR_FALLBACK}" != "fallback.sarvakosa.com" ]; then
               FALLBACK_TARGET="${VAR_FALLBACK}"
             elif [ -n "${VAR_SAAS_ZONE}" ] && [ "${VAR_SAAS_ZONE}" != "sarvakosa.com" ]; then
               FALLBACK_TARGET="fallback.${VAR_SAAS_ZONE}"

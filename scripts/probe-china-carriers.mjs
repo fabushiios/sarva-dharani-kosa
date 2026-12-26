@@ -80,16 +80,22 @@ export const CARRIER_PROBE_GROUPS = [
   {
     carrier: 'CU',
     locations: [
-      { country: 'CN', asn: 4837, limit: 3 },
-      { country: 'CN', asn: 9929, limit: 2 },
+      { country: 'CN', asn: 4837, limit: 4 },
+      { country: 'CN', asn: 9929, limit: 1 },
+      { country: 'CN', asn: 17621, limit: 2 },
+      { country: 'CN', asn: 17623, limit: 2 },
+      { country: 'CN', asn: 17816, limit: 1 },
     ],
   },
   {
     carrier: 'CMCC',
     locations: [
+      { country: 'CN', asn: 9808, limit: 3 },
       { country: 'CN', asn: 56040, limit: 2 },
       { country: 'CN', asn: 56041, limit: 2 },
+      { country: 'CN', asn: 56046, limit: 1 },
       { country: 'CN', asn: 56048, limit: 1 },
+      { country: 'CN', asn: 24400, limit: 1 },
       { country: 'CN', asn: 24445, limit: 2 },
     ],
   },

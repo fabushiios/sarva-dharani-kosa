@@ -707,6 +707,22 @@ async function main() {
     `=== 三网分线路动态 DNS 调度计划 (${plan.fullHostname}, TTL=${plan.ttl}s, apexAOnly=${plan.apexAOnly}, maxA=${plan.maxARecords}, mode=${args.apply ? 'APPLY' : 'DRY-RUN'}) ===`
   );
 
+  let preloadedExisting = null;
+  if (args.apply) {
+    const secretId = process.env.TENCENTCLOUD_SECRET_ID || '';
+    const secretKey = process.env.TENCENTCLOUD_SECRET_KEY || '';
+    if (!secretId || !secretKey) {
+      console.error('❌ Missing TENCENTCLOUD_SECRET_ID / TENCENTCLOUD_SECRET_KEY for --apply mode.');
+      process.exit(1);
+    }
+    const listResp = await callDnspodApi(
+      'DescribeRecordList',
+      { Domain: plan.domain, Subdomain: plan.subdomain, Limit: 3000 },
+      { secretId, secretKey }
+    );
+    preloadedExisting = Array.isArray(listResp.RecordList) ? listResp.RecordList : [];
+  }
+
   const verificationCache = new Map();
   const activeRecords = [];
   let blockedCount = 0;
@@ -719,6 +735,26 @@ async function main() {
         minSamples: 3,
         minSuccessRate: 0.95,
       });
+      if (candidatesToCheck.length === 0 && Array.isArray(preloadedExisting)) {
+        const lineHasEnabled = preloadedExisting.some(
+          (e) =>
+            e.Name === plan.subdomain &&
+            e.Line === rec.recordLine &&
+            e.Status === 'ENABLE' &&
+            (plan.apexAOnly ? e.Type === 'A' : e.Type === 'A' || e.Type === 'CNAME')
+        );
+        if (!lineHasEnabled) {
+          candidatesToCheck = selectHealthyMeasuredCandidates(carrierDecision, rec.candidateChain, {
+            minSamples: 1,
+            minSuccessRate: 0.95,
+          });
+          if (candidatesToCheck.length > 0) {
+            console.log(
+              `  🚀 BOOTSTRAP [${rec.recordLine}] (${rec.carrierId}): line has 0 existing records; bootstrapping with >=1 healthy sample + direct TLS/HTML verification`
+            );
+          }
+        }
+      }
       if (candidatesToCheck.length === 0) {
         console.log(
           `  ⏸️ HOLD [${rec.recordLine}] (${rec.carrierId}): no measured candidate with >=3 samples & >=95% success; preserving existing DNS`
@@ -868,12 +904,16 @@ async function main() {
     );
   }
 
-  const listResp = await callDnspodApi(
-    'DescribeRecordList',
-    { Domain: plan.domain, Subdomain: plan.subdomain, Limit: 3000 },
-    creds
-  );
-  const existing = Array.isArray(listResp.RecordList) ? listResp.RecordList : [];
+  const existing =
+    preloadedExisting ||
+    (
+      await callDnspodApi(
+        'DescribeRecordList',
+        { Domain: plan.domain, Subdomain: plan.subdomain, Limit: 3000 },
+        creds
+      )
+    ).RecordList ||
+    [];
 
   for (const rec of activeRecords) {
     const mutations = planDnspodLineMutations(existing, rec.desiredRecords, {

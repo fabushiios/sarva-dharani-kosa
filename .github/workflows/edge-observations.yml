@@ -17,18 +17,32 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Resolve routing mode
+        id: mode
+        env:
+          VAR_ROUTING_MODE: ${{ vars.ROUTING_MODE }}
+          VAR_SAAS_ZONE: ${{ vars.CF_SAAS_ZONE_NAME }}
+        run: |
+          if [ -n "${VAR_ROUTING_MODE}" ]; then
+            MODE="${VAR_ROUTING_MODE}"
+          elif [ -n "${VAR_SAAS_ZONE}" ] && [ "${VAR_SAAS_ZONE}" != "sarvakosa.com" ]; then
+            MODE="apex-hybrid"
+          else
+            MODE="cn-subdomain"
+          fi
+          echo "routing_mode=${MODE}" >> "$GITHUB_OUTPUT"
       - name: Test edge checks, preferred-domain pool, and prober
         run: node --test tests/edge-entries.test.mjs tests/probe-coverage.test.mjs tests/cf-preferred-domains.test.mjs
       - name: Check public entry correctness
         env:
-          ROUTING_MODE: ${{ vars.ROUTING_MODE || 'cn-subdomain' }}
+          ROUTING_MODE: ${{ steps.mode.outputs.routing_mode }}
           RETIRE_CN_REDIRECT: ${{ vars.RETIRE_CN_REDIRECT }}
         run: |
           mkdir -p outputs
           node scripts/check-edge-entries.mjs > outputs/entry-correctness.json
       - name: Measure mainland carriers and overseas
         env:
-          ROUTING_MODE: ${{ vars.ROUTING_MODE || 'cn-subdomain' }}
+          ROUTING_MODE: ${{ steps.mode.outputs.routing_mode }}
           CF_SAAS_ZONE_NAME: ${{ vars.CF_SAAS_ZONE_NAME }}
           CF_FALLBACK_TARGET: ${{ vars.CF_FALLBACK_TARGET }}
           AXISNOW_CN_IPS: ${{ vars.AXISNOW_CN_IPS }}
@@ -39,7 +53,7 @@ jobs:
         run: |
           if [ "${ROUTING_MODE}" = "apex-hybrid" ]; then
             FALLBACK="${CF_FALLBACK_TARGET}"
-            if [ -z "${FALLBACK}" ] && [ -n "${CF_SAAS_ZONE_NAME}" ] && [ "${CF_SAAS_ZONE_NAME}" != "sarvakosa.com" ]; then
+            if { [ -z "${FALLBACK}" ] || [ "${FALLBACK}" = "fallback.sarvakosa.com" ]; } && [ -n "${CF_SAAS_ZONE_NAME}" ] && [ "${CF_SAAS_ZONE_NAME}" != "sarvakosa.com" ]; then
               FALLBACK="fallback.${CF_SAAS_ZONE_NAME}"
             fi
             FALLBACK="${FALLBACK:-fallback.sarvakosa.com}"
@@ -65,7 +79,7 @@ jobs:
       - name: Publish observations
         if: always()
         env:
-          ROUTING_MODE: ${{ vars.ROUTING_MODE || 'cn-subdomain' }}
+          ROUTING_MODE: ${{ steps.mode.outputs.routing_mode }}
         run: |
           echo "## Observations only: no DNS changes (mode=\`${ROUTING_MODE}\`)" >> "$GITHUB_STEP_SUMMARY"
           if [ "${ROUTING_MODE}" = "apex-hybrid" ]; then

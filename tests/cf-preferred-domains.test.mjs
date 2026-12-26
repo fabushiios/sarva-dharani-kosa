@@ -380,6 +380,43 @@ test('sync-saas-dcv-dnspod builds ownership TXT and Delegated DCV CNAME for both
       ['_acme-challenge.www', 'CNAME', 'www.sarvakosa.com.u999.dcv.cloudflare.com'],
     ]
   );
+
+  const apexWithWwwCname = buildSaasVerificationRecords(
+    {
+      architecture: 'apex-hybrid',
+      fallback_host: 'fallback.371080.xyz',
+      dcv_delegation_uuid: 'u999',
+      custom_hostnames: [
+        {
+          hostname: 'sarvakosa.com',
+          ownership_verification: {
+            type: 'txt',
+            name: '_cf-custom-hostname.sarvakosa.com',
+            value: 'tok-apex',
+          },
+        },
+        {
+          hostname: 'www.sarvakosa.com',
+          ownership_verification: {
+            type: 'txt',
+            name: '_cf-custom-hostname.www.sarvakosa.com',
+            value: 'tok-www',
+          },
+        },
+      ],
+    },
+    'sarvakosa.com'
+  );
+  assert.deepEqual(
+    apexWithWwwCname.map((r) => [r.subDomain, r.recordType, r.value]),
+    [
+      ['_cf-custom-hostname', 'TXT', 'tok-apex'],
+      ['_acme-challenge', 'CNAME', 'sarvakosa.com.u999.dcv.cloudflare.com'],
+      ['_cf-custom-hostname.www', 'TXT', 'tok-www'],
+      ['_acme-challenge.www', 'CNAME', 'www.sarvakosa.com.u999.dcv.cloudflare.com'],
+      ['www', 'CNAME', 'fallback.371080.xyz'],
+    ]
+  );
 });
 
 test('Cloudflare Web Analytics injection sanitizes tokens, deduplicates HTML, skips non-HTML, and integrates with Pure Option D verifier', async () => {

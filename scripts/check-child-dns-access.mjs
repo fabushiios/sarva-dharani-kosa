@@ -71,14 +71,18 @@ if (hybrid.isApexHybrid && domain === DEFAULT_ROOT_DOMAIN) {
     if (/AuthFailure.UnauthorizedOperation/.test(e.message)) rootDenied = true;
     else throw e;
   }
-  if (!rootDenied) throw new Error('Credential scope unexpectedly includes root zone');
+  if (!rootDenied) {
+    console.error(
+      `⚠️ Warning: DNSPod credential scope includes root zone ${DEFAULT_ROOT_DOMAIN} (expected during/after apex-hybrid migration).`
+    );
+  }
   console.log(
     JSON.stringify(
       {
         mode: 'cn-subdomain',
         domain,
         carrierLinesVerified: true,
-        rootZoneAccessDenied: true,
+        rootZoneAccessDenied: rootDenied,
         records: business.map((r) => ({ line: r.Line, type: r.Type, value: r.Value, ttl: r.TTL })),
       },
       null,
