@@ -1,0 +1,35 @@
+name = "sarvakosa-apex-saas-proxy"
+main = "src/index.js"
+compatibility_date = "2025-12-01"
+workers_dev = false
+
+# Parent-Zone Workers Static Assets configuration for `apex-hybrid` (Pure Option D).
+#
+# Billing & Routing Guarantees (Cloudflare Workers Free):
+# - Static files in `../../dist` (`/`, `/index.html`, `/assets/*`, `/fonts/*`, `/corpus/*.gz`,
+#   `/data/tier*/*.json`, `/seo/*`, `/sitemap*.xml`, `/robots.txt`, `/llms*.txt`, `/sw.js`, icons)
+#   are served directly by Cloudflare's static asset edge layer (`run_worker_first = false`)
+#   with ZERO Worker invocations (free & unlimited, matching Cloudflare Pages static behavior).
+# - Non-static dynamic routes (`/dharani/*`, `/sutra/*`, `/topic/*`, `/glossary/*`, `/merits/*`,
+#   `/canon/*`, `/databases/*`, `/about`, `/ai`, `/faq`, `/phonetics`, `/api/*`, `/qa-api/*`,
+#   `/hf-cdn/*`, `/ort-cdn/*`, `/source-proxy/*`, `/_cf-saas-health`, `/.well-known/acme-challenge/*`)
+#   fall through (`not_found_handling = "none"`) to `src/index.js`, which proxies them to
+#   `sarva-dharani-kosa.pages.dev`.
+# - Host-level 301 redirects (`www.sarvakosa.com`, `fallback.<parent>`, `http://sarvakosa.com`)
+#   run BEFORE static assets via host-scoped Parent Zone Single Redirect Rules (0 Worker requests,
+#   zero impact on the reused parent site).
+
+[assets]
+directory = "../../dist"
+binding = "ASSETS"
+html_handling = "auto-trailing-slash"
+not_found_handling = "none"
+run_worker_first = false
+
+[vars]
+PAGES_ORIGIN = "sarva-dharani-kosa.pages.dev"
+CANONICAL_HOST = "sarvakosa.com"
+CN_HOST = "cn.sarvakosa.com"
+REDIRECT_WWW_TO_CANONICAL = "true"
+REDIRECT_CN_TO_CANONICAL = "true"
+STATIC_ASSETS_MODE = "true"
