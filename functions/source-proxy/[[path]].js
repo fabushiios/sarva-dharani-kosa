@@ -149,6 +149,7 @@ export async function onRequest(context) {
         ...CORS_HEADERS,
         'Content-Type': 'application/json; charset=utf-8',
         'X-Content-Type-Options': 'nosniff',
+        'X-Robots-Tag': 'noindex, nofollow',
       },
     });
   }

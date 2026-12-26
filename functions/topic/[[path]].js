@@ -370,7 +370,8 @@ export async function onRequest(context) {
     });
 
     return buildHtmlResponse(html, { canonicalUrl, markdownUrl, method: route.method });
-  } catch {
+  } catch (err) {
+    console.error('[SSR 500]', 'functions/topic/[[path]].js', context?.request?.url || '', err?.stack || String(err));
     const safeCanonical = `${CANONICAL_ORIGIN}/topic`;
     return buildHtmlResponse(
       renderNotFoundHtml({

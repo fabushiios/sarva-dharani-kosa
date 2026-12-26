@@ -221,6 +221,7 @@ export async function onRequest(context) {
       headers: {
         ...CORS_HEADERS,
         'X-Content-Type-Options': 'nosniff',
+        'X-Robots-Tag': 'noindex, nofollow',
       },
     });
   }
