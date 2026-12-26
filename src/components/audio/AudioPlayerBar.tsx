@@ -1,3 +1,4 @@
+import '../../styles/mobileProgressBar.css';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Play,
@@ -126,10 +127,13 @@ const AudioBarProgressTrack: React.FC<{
   isPlaying: boolean;
   isExporting: boolean;
   fallbackProgress: number;
+  pausedProgress?: number;
   exportPercent: number;
-}> = React.memo(({ isPlaying, isExporting, fallbackProgress, exportPercent }) => {
+}> = React.memo(({ isPlaying, isExporting, fallbackProgress, pausedProgress = 0, exportPercent }) => {
   const fillRef = useRef<HTMLDivElement | null>(null);
-  const idleFraction = isExporting ? Math.min(1, Math.max(0.04, exportPercent / 100)) : 0;
+  const idleFraction = isExporting
+    ? Math.min(1, Math.max(0.04, exportPercent / 100))
+    : Math.min(1, Math.max(0, pausedProgress));
 
   usePlaybackProgressBar(fillRef, {
     active: isPlaying,
@@ -226,7 +230,12 @@ const AudioPlayerBarInner: React.FC<AudioPlayerBarProps> = ({
         <AudioBarProgressTrack
           isPlaying={playbackState.isPlaying}
           isExporting={isExporting}
-          fallbackProgress={playbackState.verseProgress}
+          fallbackProgress={playbackState.verseProgress ?? 0}
+          pausedProgress={
+            playbackState.currentVerseIndex !== null && verses.length > 0
+              ? Math.min(1, Math.max(0.04, playbackState.currentVerseIndex / verses.length))
+              : 0
+          }
           exportPercent={exportProgress?.percent ?? 5}
         />
 

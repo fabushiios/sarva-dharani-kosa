@@ -1,3 +1,4 @@
+import '../../styles/mobileProgressBar.css';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { DharaniVerse } from '../../types/kosaTypes';
 import {
@@ -14,12 +15,22 @@ import {
   subscribePlaybackProgressSafe,
 } from '../audio/usePlaybackSelector';
 
+export type TheaterBottomScrubberPracticeMode = 'listen' | 'chant' | 'recite';
+
 export interface TheaterBottomRainbowScrubberProps {
   verses: readonly DharaniVerse[];
   totalVerses: number;
   focusVerseIdx: number;
   isPlaying: boolean;
   theme: 'light' | 'dark';
+  /** Active practice mode ('listen' = 持诵, 'chant' = 念诵, 'recite' = 背诵) */
+  practiceMode?: TheaterBottomScrubberPracticeMode;
+  /**
+   * Optional normalized intra-verse completion fraction (0..1) used when audio playback
+   * is not driving the active segment fill (e.g. Chanting syllable/sub-line progress,
+   * Recitation memorization/recall progress, or multi-segment paused reading).
+   */
+  intraVerseProgress?: number | null;
   /** Shared rainbow slot plan (exact 1-to-1 parity with TheaterLeftRainbowVerseRail) */
   rainbowPlan?: RainbowRailPlan;
   /** Optional external hovered slot index (e.g. from hovering TheaterLeftRainbowVerseRail) */
@@ -38,13 +49,14 @@ export interface TheaterBottomRainbowScrubberProps {
 
 /**
  * Duration-weighted multi-colored horizontal rainbow progress scrubber.
+ * - Rendered across all Theater practice modes (持诵 / 念诵 / 背诵) so mobile & desktop
+ *   always have a responsive bottom progress bar.
  * - Each colored horizontal bar segment represents the chanting duration and content of its
  *   corresponding sentence (or sampled sentence range), matched 1-to-1 with the left rainbow rail.
- * - While playing, the active segment smoothly fills left-to-right on the GPU compositor with
- *   zero React re-renders.
- * - Hovering any segment selects the matching left rainbow dot (morphing it into a horizontal bar)
- *   and displays the sentence preview card on the left rail without duplicating a bottom tooltip.
- * - Clicking or dragging across segments live-switches the stage content and seeks on release.
+ * - While playing audio, the active segment smoothly fills left-to-right on the GPU compositor
+ *   with zero React re-renders; during 念诵 / 背诵, it smoothly tracks intra-verse syllable &
+ *   sub-line progress.
+ * - Clicking or dragging across segments switches stage content and seeks on release.
  */
 const TheaterBottomRainbowScrubberInner: React.FC<TheaterBottomRainbowScrubberProps> = ({
   verses,
@@ -52,6 +64,8 @@ const TheaterBottomRainbowScrubberInner: React.FC<TheaterBottomRainbowScrubberPr
   focusVerseIdx,
   isPlaying,
   theme,
+  practiceMode,
+  intraVerseProgress,
   rainbowPlan,
   externalHoveredSlotIndex = null,
   overrideHoveredSlotIndex,
@@ -112,13 +126,33 @@ const TheaterBottomRainbowScrubberInner: React.FC<TheaterBottomRainbowScrubberPr
 
   const liveProgressActive = isPlaying && draggingSlotIdx === null;
 
+  const staticIntraFraction = useMemo<number | null>(() => {
+    if (
+      draggingSlotIdx !== null ||
+      intraVerseProgress === null ||
+      intraVerseProgress === undefined ||
+      !Number.isFinite(intraVerseProgress)
+    ) {
+      return null;
+    }
+    const vp = Math.min(1, Math.max(0, intraVerseProgress));
+    const intraFill = vp >= 0.999 ? 1 : 0.14 + 0.86 * vp;
+    return Math.min(
+      1,
+      Math.max(0.14, activeSpan.baseFraction + activeSpan.verseSpanFraction * intraFill)
+    );
+  }, [draggingSlotIdx, intraVerseProgress, activeSpan.baseFraction, activeSpan.verseSpanFraction]);
+
   // Bind GPU compositor scaleX animation directly to the active horizontal bar during playback
   useEffect(() => {
     const el = activeFillRef.current;
     if (!el) return;
 
     if (!liveProgressActive) {
-      el.style.transform = 'scaleX(1)';
+      el.style.transform =
+        staticIntraFraction !== null
+          ? `scaleX(${staticIntraFraction.toFixed(4)})`
+          : 'scaleX(1)';
       return;
     }
 
@@ -144,6 +178,7 @@ const TheaterBottomRainbowScrubberInner: React.FC<TheaterBottomRainbowScrubberPr
     effectiveActiveSlotIdx,
     activeSpan.baseFraction,
     activeSpan.verseSpanFraction,
+    staticIntraFraction,
   ]);
 
   const computeSlotIdxFromEvent = useCallback(
@@ -334,12 +369,13 @@ const TheaterBottomRainbowScrubberInner: React.FC<TheaterBottomRainbowScrubberPr
     <div
       ref={wrapRef}
       id="theater-video-scrubber"
-      className={`theater-scrubber-wrap is-rainbow-scrubber is-segmented-bars is-density-${plan.density} ${draggingSlotIdx !== null ? 'is-dragging' : ''} ${effectiveHoveredSlotIdx !== null ? 'has-hover' : ''} ${liveProgressActive ? 'is-playing' : ''}`}
+      className={`theater-scrubber-wrap is-rainbow-scrubber is-segmented-bars is-density-${plan.density} ${practiceMode ? `is-mode-${practiceMode}` : ''} ${draggingSlotIdx !== null ? 'is-dragging' : ''} ${effectiveHoveredSlotIdx !== null ? 'has-hover' : ''} ${liveProgressActive ? 'is-playing' : ''}`}
       role="slider"
       aria-label="咒句彩虹分段进度条（每段横条对应单句时长与内容，悬停左侧展开预览，点击或拖动切换）"
       aria-valuemin={1}
       aria-valuemax={safeTotal}
       aria-valuenow={effectiveVerseIdx + 1}
+      data-practice-mode={practiceMode}
       data-total-verses={totalVerses}
       data-slot-count={segments.length}
       data-sampled={plan.isSampled ? 'true' : 'false'}
@@ -365,6 +401,8 @@ const TheaterBottomRainbowScrubberInner: React.FC<TheaterBottomRainbowScrubberPr
           const isNeighbor =
             effectiveHoveredSlotIdx !== null &&
             Math.abs(effectiveHoveredSlotIdx - slot.slotIndex) === 1;
+          const showStaticIntraFill =
+            isActive && !liveProgressActive && !isHovered && staticIntraFraction !== null;
 
           return (
             <span
@@ -388,6 +426,14 @@ const TheaterBottomRainbowScrubberInner: React.FC<TheaterBottomRainbowScrubberPr
                 <span
                   ref={isActive ? activeFillRef : undefined}
                   className={`theater-scrubber-segment-fill ${isActive && liveProgressActive ? 'is-live-fill' : ''}`}
+                  data-intra-fill={
+                    showStaticIntraFill ? staticIntraFraction.toFixed(3) : undefined
+                  }
+                  style={
+                    showStaticIntraFill
+                      ? { transform: `scaleX(${staticIntraFraction.toFixed(4)})` }
+                      : undefined
+                  }
                 />
               </span>
             </span>
