@@ -475,7 +475,10 @@ describe('Chanting Mode (念诵模式): Voice Tracking, Dual-Color Highlight & E
     expect(chantingHtml).toContain('is-chant-done');
     expect(chantingHtml).toContain('is-chant-current');
     expect(chantingHtml).toContain('is-chant-pending');
-    // Native bottom chanting dock controls present (single unified 跟诵 mode + pronunciation standard)
+    // Native bottom chanting dock controls + mobile/desktop bottom rainbow progress bar present
+    expect(chantingHtml).toContain('id="theater-video-scrubber"');
+    expect(chantingHtml).toContain('data-practice-mode="chant"');
+    expect(chantingHtml).toContain('data-intra-fill="0.656"');
     expect(chantingHtml).toContain('id="chant-bottom-dock"');
     expect(chantingHtml).toContain('id="chant-start-pause-btn"');
     expect(chantingHtml).toContain('id="chant-model-status"');
