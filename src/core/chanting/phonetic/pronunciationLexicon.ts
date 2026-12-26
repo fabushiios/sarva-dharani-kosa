@@ -11,13 +11,15 @@
  * stays a simple set of linear CTC chains.
  */
 
-import { PhoneClass, tokenId } from './phoneInventory';
+import { PhoneClass, TOKEN_TRACK_PHONE, TrackPhone, isTrackVowel, tokenId } from './phoneInventory';
 
 export type PronSource = 'iast' | 'phonetic' | 'classical';
 
 export interface PhoneSpec {
-  /** Coarse tracking class */
+  /** Coarse tracking class (0..16, legacy/backward-compatible) */
   cls: number;
+  /** Fine articulatory tracking class (0..36, preserves voicing/retroflex/r-l/sibilants) */
+  track: number;
   /** Human-readable label: IAST phoneme (`kh`, `ā`, `ṭ`) or pinyin part (`zh`, `ang`) */
   label: string;
   /** Accepted fine ZIPA token ids for this phone (scoring) */
@@ -42,6 +44,8 @@ export interface PronVariant {
 
 export interface SyllablePronunciation {
   variants: PronVariant[];
+  /** Per-source fine-articulatory variants (preserves Sanskrit vs 拼读 vs 古汉 contrasts cleanly) */
+  variantsBySource?: Record<PronSource, PronVariant[]>;
 }
 
 /** Minimal shape of a chanting syllable target needed by the lexicon (subset of ChantingSyllableTarget). */
@@ -72,12 +76,12 @@ export interface LexiconOptions {
 
 export const DEFAULT_LEXICON_OPTIONS: LexiconOptions = {
   costScale: 1,
-  maxPinyinAlts: 4,
-  pinyinRankCost: 0.35,
-  maxVariants: 24,
+  maxPinyinAlts: 2,
+  pinyinRankCost: 0.45,
+  maxVariants: 18,
 };
 
-const MAX_VARIANTS_PER_SOURCE = 16;
+const MAX_VARIANTS_PER_SOURCE = 12;
 
 // ---------------------------------------------------------------------------------------------
 // Slot expansion helpers
@@ -126,8 +130,35 @@ function mergeAdjacentSameClass(phones: PhoneSpec[]): PhoneSpec[] {
 
 const ids = (chars: string): number[] => Array.from(chars).map((c) => tokenId(c));
 
+function deriveTrackPhone(cls: number, fineIds: number[]): number {
+  for (let i = 0; i < fineIds.length; i++) {
+    const tp = TOKEN_TRACK_PHONE[fineIds[i]];
+    if (tp > 0) return tp;
+  }
+  switch (cls) {
+    case PhoneClass.A: return TrackPhone.A;
+    case PhoneClass.E: return TrackPhone.E;
+    case PhoneClass.I: return TrackPhone.I;
+    case PhoneClass.O: return TrackPhone.O;
+    case PhoneClass.U: return TrackPhone.U;
+    case PhoneClass.P: return TrackPhone.P;
+    case PhoneClass.T: return TrackPhone.T;
+    case PhoneClass.K: return TrackPhone.K;
+    case PhoneClass.C: return TrackPhone.C;
+    case PhoneClass.S: return TrackPhone.S;
+    case PhoneClass.H: return TrackPhone.H;
+    case PhoneClass.F: return TrackPhone.F;
+    case PhoneClass.V: return TrackPhone.V;
+    case PhoneClass.M: return TrackPhone.M;
+    case PhoneClass.N: return TrackPhone.N;
+    case PhoneClass.L: return TrackPhone.L;
+    default: return TrackPhone.Blank;
+  }
+}
+
 function ph(cls: number, label: string, fine: string, flags: Partial<PhoneSpec> = {}): PhoneSpec {
-  return { cls, label, fine: ids(fine), ...flags };
+  const fineIds = ids(fine);
+  return { cls, track: flags.track ?? deriveTrackPhone(cls, fineIds), label, fine: fineIds, ...flags };
 }
 
 const one = (...alts: [PhoneSpec[], number][]): Slot => ({
@@ -177,7 +208,7 @@ function sanskritPhoneSlot(p: string): Slot | null {
     case 'ā':
       return one([[ph(A, 'ā', 'aɑ', { long: true })], 0]);
     case 'i':
-      return one([[ph(I, 'i', 'iɪ')], 0], [[ph(E, 'i', 'eɪ')], 1.1]);
+      return one([[ph(I, 'i', 'iɪ')], 0]);
     case 'ī':
       return one([[ph(I, 'ī', 'i', { long: true })], 0]);
     case 'u':
@@ -291,7 +322,7 @@ function sanskritPhoneSlot(p: string): Slot | null {
       return one(
         [[ph(PhoneClass.V, 'v', 'ʋvβ')], 0],
         [[ph(U, 'v', 'wu')], 0.2],
-        [[ph(PhoneClass.P, 'v', 'b')], 1.8]
+        [[ph(PhoneClass.P, 'v', 'b')], 2.2]
       );
     case 'ś':
       return one([[ph(PhoneClass.S, 'ś', 'ʃɕ')], 0]);
@@ -340,11 +371,17 @@ export function compileIastSyllable(iastRaw: string, prevIastCoda?: string | nul
   }
   phonemes.forEach((p, idx) => {
     if (p === 'ṃ') {
-      // Avoid creating a bare single-vowel variant for `oṃ` (matches any vowel in unrelated speech)
-      const dropCost = phonemes.length <= 2 ? 1.8 : 0.7;
-      slots.push(
-        one([[ph(PhoneClass.M, 'ṃ', 'mŋn')], 0], [[ph(PhoneClass.N, 'ṃ', 'ŋnm')], 0], [[], dropCost])
-      );
+      // Never emit a bare single-vowel variant for zero-onset anusvāra syllables (`oṃ`, `aṃ`, `uṃ`):
+      // a bare `[o]` / `[a]` / `[u]` matches trailing vowels/exhales of the preceding line and skips `oṃ`.
+      if (nucleusIdx === 0 && phonemes.length <= 2) {
+        slots.push(
+          one([[ph(PhoneClass.M, 'ṃ', 'mŋn')], 0], [[ph(PhoneClass.N, 'ṃ', 'ŋnm')], 0])
+        );
+      } else {
+        slots.push(
+          one([[ph(PhoneClass.M, 'ṃ', 'mŋn')], 0], [[ph(PhoneClass.N, 'ṃ', 'ŋnm')], 0], [[], 0.7])
+        );
+      }
       return;
     }
     if (p === 'ḥ') {
@@ -412,13 +449,23 @@ function mandarinInitialSlot(ini: string): Slot | null {
     case 'q':
       return affricate('q', 't', 'ɕʃ');
     case 'x':
-      return one([[ph(PhoneClass.S, 'x', 'ɕʃsç')], 0]);
+      return one([[ph(PhoneClass.S, 'x', 'ɕʃsç')], 0], [[ph(PhoneClass.S, 'x', 's')], 0.35]);
     case 'zh':
-      return affricate('zh', 'ʈt', 'ʂʃ');
+      return one(
+        [[ph(PhoneClass.T, 'zh', 'ʈt'), ph(PhoneClass.S, 'zh', 'ʂʃ')], 0],
+        [[ph(PhoneClass.T, 'zh', 't'), ph(PhoneClass.S, 'zh', 's')], 0.25],
+        [[ph(PhoneClass.C, 'zh', 'cɟ')], 0],
+        [[ph(PhoneClass.S, 'zh', 'ʂʃs')], 1.2]
+      );
     case 'ch':
-      return affricate('ch', 'ʈt', 'ʂʃ');
+      return one(
+        [[ph(PhoneClass.T, 'ch', 'ʈt'), ph(PhoneClass.S, 'ch', 'ʂʃ')], 0],
+        [[ph(PhoneClass.T, 'ch', 't'), ph(PhoneClass.S, 'ch', 's')], 0.25],
+        [[ph(PhoneClass.C, 'ch', 'cɟ')], 0],
+        [[ph(PhoneClass.S, 'ch', 'ʂʃs')], 1.2]
+      );
     case 'sh':
-      return one([[ph(PhoneClass.S, 'sh', 'ʂʃs')], 0]);
+      return one([[ph(PhoneClass.S, 'sh', 'ʂʃs')], 0], [[ph(PhoneClass.S, 'sh', 's')], 0.3]);
     case 'r':
       return one([[ph(PhoneClass.S, 'r', 'ʐʒ')], 0], [[ph(PhoneClass.L, 'r', 'ɻɹrl')], 0]);
     case 'z':
@@ -433,41 +480,45 @@ function mandarinInitialSlot(ini: string): Slot | null {
 }
 
 const V_A = (l: string) => ph(A, l, 'aɑɐ');
-const V_E = (l: string) => ph(E, l, 'ɤəɛe');
+const V_E_SCHWA = (l: string) => ph(E, l, 'ɤəɛe'); // TrackPhone.SCHWA (e, en, eng, er)
+const V_E_FRONT = (l: string) => ph(E, l, 'eɛəɤ'); // TrackPhone.E (ei, ie, ue, uei, ian)
 const V_I = (l: string) => ph(I, l, 'ijɪy');
 const V_O = (l: string) => ph(O, l, 'oɔ');
 const V_U = (l: string) => ph(U, l, 'uwʊ');
+const G_W = (l: string) => ph(U, l, 'wuʊ'); // TrackPhone.W (zero-onset w-)
+const G_Y = (l: string) => ph(I, l, 'jiɪ'); // TrackPhone.J_GLIDE (zero-onset y-)
 const V_Y = (l: string) => ph(I, l, 'yɥi');
-const V_W_LABIODENTAL = (l: string) => ph(PhoneClass.V, l, 'ʋv');
-const C_N = (l: string) => ph(PhoneClass.N, l, 'nŋ');
+const C_N = (l: string) => ph(PhoneClass.N, l, l === 'ng' ? 'ŋn' : 'nŋ');
 
-/** Optional final nasal (`-n` / `-ng`). Expensive when there is no onset (prevents `an -> a`). */
-const nasalCoda = (l: string, zeroOnset = false): Slot => one([[C_N(l)], 0], [[], zeroOnset ? 2.2 : 0.8]);
+/**
+ * Optional final nasal (`-n` / `-ng`).
+ * - Zero-onset finals without a medial (`ong`, `an`, `en`, `ang`, `eng`, `in`, `ing`, `vn`) MUST keep
+ *   their nasal coda so they never degenerate into a bare single vowel (`[u]`, `[o]`, `[a]`) that
+ *   falsely triggers 1-syllable lines like `oṃ` / `唵` on a trailing vowel from the preceding line.
+ * - Zero-onset finals with a medial (`weng` = `ueng`) penalize nasal drop heavily (`2.2`).
+ */
+const nasalCoda = (l: string, zeroOnset = false, hasMedial = false): Slot =>
+  zeroOnset && !hasMedial
+    ? one([[C_N(l)], 0])
+    : one([[C_N(l)], 0], [[], zeroOnset ? 2.2 : 0.8]);
 /** Medial glide that fast chanting often drops (`duo` -> `do`), except when it is the syllable's only onset (`ya`, `wa`). */
 const medial = (p: PhoneSpec, zeroOnset = false): Slot => (zeroOnset ? one([[p], 0]) : one([[p], 0], [[], 0.8]));
-/**
- * Labiovelar glide for Mandarin `u`/`w`: when `zeroOnset` (`w-` initials such as 瓦 `wa`, 威 `wei`,
- * 沃 `wo`, 万 `wan`, 文 `wen`, 王 `wang`), standard/Northern Mandarin frequently realizes `w-` as the
- * labiodental approximant `[ʋ]` (PhoneClass.V) alongside `[w]` (PhoneClass.U).
- */
-const medialU = (l: string, zeroOnset = false): Slot =>
-  zeroOnset
-    ? one([[V_U(l)], 0], [[V_W_LABIODENTAL(l)], 0.1])
-    : one([[V_U(l)], 0], [[], 0.8]);
 
 function mandarinFinalSlots(final: string, initial: string): Slot[] | null {
   const apicalInitial = ['z', 'c', 's', 'zh', 'ch', 'sh', 'r'].includes(initial);
   const labialInitial = ['b', 'p', 'm', 'f'].includes(initial);
   const zeroOnset = initial === '';
+  const medialI = () => medial(zeroOnset ? G_Y('i') : V_I('i'), zeroOnset);
+  const medialU = () => medial(zeroOnset ? G_W('u') : V_U('u'), zeroOnset);
   switch (final) {
     case 'a':
       return [one([[V_A('a')], 0])];
     case 'o':
       return labialInitial
-        ? [one([[V_O('o')], 0], [[V_U('o'), V_O('o')], 0], [[V_E('o')], 1.1])]
-        : [one([[V_O('o')], 0], [[V_E('o')], 1.1])];
+        ? [one([[V_O('o')], 0], [[V_U('o'), V_O('o')], 0], [[V_E_SCHWA('o')], 1.1])]
+        : [one([[V_O('o')], 0], [[V_E_SCHWA('o')], 1.1])];
     case 'e':
-      return [one([[V_E('e')], 0], [[V_O('e')], 1.0])];
+      return [one([[V_E_SCHWA('e')], 0], [[V_O('e')], 1.0])];
     case 'i':
       if (apicalInitial) {
         return [one([[], 0.3], [[ph(I, 'i', 'ɨiɪ')], 0], [[ph(E, 'i', 'əɘ')], 0.2], [[ph(PhoneClass.L, 'i', 'ɹɻ')], 0.2])];
@@ -480,71 +531,79 @@ function mandarinFinalSlots(final: string, initial: string): Slot[] | null {
     case 'er':
       return [
         one(
-          [[V_E('er'), ph(PhoneClass.L, 'er', 'ɻɹr')], 0],
+          [[V_E_SCHWA('er'), ph(PhoneClass.L, 'er', 'ɻɹr')], 0],
           [[V_A('er'), ph(PhoneClass.L, 'er', 'ɻɹr')], 0.4],
-          [[V_E('er')], 0.8]
+          [[V_E_SCHWA('er')], 0.8]
         ),
       ];
     case 'ai':
       return [one([[V_A('ai'), V_I('ai')], 0], [[ph(E, 'ai', 'ɛe')], 0.8])];
     case 'ei':
-      return [one([[V_E('ei'), V_I('ei')], 0], [[V_E('ei')], 0.5])];
+      return [
+        one(
+          [[V_E_FRONT('ei'), V_I('ei')], 0],
+          [[V_E_FRONT('ei')], 0.35],
+          [[V_A('ei'), V_I('ei')], 0.45]
+        ),
+      ];
     case 'ao':
       return [one([[V_A('ao'), V_U('ao')], 0], [[V_A('ao'), V_O('ao')], 0], [[V_A('ao')], 0.9])];
     case 'ou':
-      return [one([[V_O('ou'), V_U('ou')], 0], [[V_O('ou')], 0.5], [[V_E('ou'), V_U('ou')], 0.5])];
+      return [one([[V_O('ou'), V_U('ou')], 0], [[V_O('ou')], 0.5], [[V_E_SCHWA('ou'), V_U('ou')], 0.5])];
     case 'an':
       return [one([[V_A('an')], 0]), nasalCoda('n', zeroOnset)];
     case 'en':
-      return [one([[V_E('en')], 0], [[V_A('en')], 1.0]), nasalCoda('n', zeroOnset)];
+      return [one([[V_E_SCHWA('en')], 0], [[V_A('en')], 1.0]), nasalCoda('n', zeroOnset)];
     case 'ang':
       return [one([[V_A('ang')], 0]), nasalCoda('ng', zeroOnset)];
     case 'eng':
-      return [one([[V_E('eng')], 0], [[V_O('eng')], 1.0]), nasalCoda('ng', zeroOnset)];
+      return [one([[V_E_SCHWA('eng')], 0], [[V_O('eng')], 1.0]), nasalCoda('ng', zeroOnset)];
     case 'ong':
       return [one([[V_U('ong')], 0], [[V_O('ong')], 0]), nasalCoda('ng', zeroOnset)];
     case 'ia':
-      return [medial(V_I('i'), zeroOnset), one([[V_A('a')], 0])];
+      return [medialI(), one([[V_A('a')], 0])];
     case 'ie':
-      return [medial(V_I('i'), zeroOnset), one([[V_E('e')], 0])];
+      return [medialI(), one([[V_E_FRONT('e')], 0])];
     case 'iao':
-      return [medial(V_I('i'), zeroOnset), one([[V_A('ao'), V_U('ao')], 0], [[V_A('ao'), V_O('ao')], 0], [[V_A('ao')], 0.9])];
+      return [medialI(), one([[V_A('ao'), V_U('ao')], 0], [[V_A('ao'), V_O('ao')], 0], [[V_A('ao')], 0.9])];
     case 'iu':
     case 'iou':
-      return [medial(V_I('i'), zeroOnset), one([[V_O('ou'), V_U('ou')], 0], [[V_U('u')], 0.3], [[V_O('o')], 0.6])];
+      return [medialI(), one([[V_O('ou'), V_U('ou')], 0], [[V_U('u')], 0.3], [[V_O('o')], 0.6])];
     case 'ian':
-      return [medial(V_I('i'), zeroOnset), one([[V_E('a')], 0], [[V_A('a')], 0]), nasalCoda('n')];
+      return [medialI(), one([[V_E_FRONT('a')], 0], [[V_A('a')], 0]), nasalCoda('n', zeroOnset, true)];
     case 'in':
       return [one([[V_I('in')], 0]), nasalCoda('n', zeroOnset)];
     case 'iang':
-      return [medial(V_I('i'), zeroOnset), one([[V_A('ang')], 0]), nasalCoda('ng')];
+      return [medialI(), one([[V_A('ang')], 0]), nasalCoda('ng', zeroOnset, true)];
     case 'ing':
       return [one([[V_I('ing')], 0]), nasalCoda('ng', zeroOnset)];
     case 'iong':
-      return [medial(V_I('i'), zeroOnset), one([[V_U('ong')], 0], [[V_O('ong')], 0]), nasalCoda('ng')];
+      return [medialI(), one([[V_U('ong')], 0], [[V_O('ong')], 0]), nasalCoda('ng', zeroOnset, true)];
     case 'ua':
-      return [medialU('u', zeroOnset), one([[V_A('a')], 0])];
+      return zeroOnset
+        ? [one([[G_W('u'), V_A('a')], 0], [[G_W('u'), V_O('a')], 0.55])]
+        : [medialU(), one([[V_A('a')], 0])];
     case 'uo':
-      return [medialU('u', zeroOnset), one([[V_O('o')], 0], [[V_E('o')], 1.1])];
+      return [medialU(), one([[V_O('o')], 0], [[V_E_SCHWA('o')], 1.1])];
     case 'uai':
-      return [medialU('u', zeroOnset), one([[V_A('ai'), V_I('ai')], 0])];
+      return [medialU(), one([[V_A('ai'), V_I('ai')], 0])];
     case 'ui':
     case 'uei':
-      return [medialU('u', zeroOnset), one([[V_E('ei'), V_I('ei')], 0], [[V_I('i')], 0.3])];
+      return [medialU(), one([[V_E_FRONT('ei'), V_I('ei')], 0], [[V_E_FRONT('ei')], 0.3], [[V_I('i')], 0.3])];
     case 'uan':
-      return [medialU('u', zeroOnset), one([[V_A('an')], 0]), nasalCoda('n')];
+      return [medialU(), one([[V_A('an')], 0]), nasalCoda('n', zeroOnset, true)];
     case 'un':
     case 'uen':
-      return [medialU('u', zeroOnset), one([[V_E('en')], 0], [[], 0.4]), nasalCoda('n')];
+      return [medialU(), one([[V_E_SCHWA('en')], 0], [[], 0.4]), nasalCoda('n', zeroOnset, true)];
     case 'uang':
-      return [medialU('u', zeroOnset), one([[V_A('ang')], 0]), nasalCoda('ng')];
+      return [medialU(), one([[V_A('ang')], 0]), nasalCoda('ng', zeroOnset, true)];
     case 'ueng':
-      return [medialU('u', zeroOnset), one([[V_E('eng')], 0]), nasalCoda('ng')];
+      return [medialU(), one([[V_E_SCHWA('eng')], 0]), nasalCoda('ng', zeroOnset, true)];
     case 've':
     case 'ue':
-      return [medial(V_Y('ü'), zeroOnset), one([[V_E('e')], 0])];
+      return [medial(V_Y('ü'), zeroOnset), one([[V_E_FRONT('e')], 0])];
     case 'van':
-      return [medial(V_Y('ü'), zeroOnset), one([[V_E('a')], 0], [[V_A('a')], 0]), nasalCoda('n')];
+      return [medial(V_Y('ü'), zeroOnset), one([[V_E_FRONT('a')], 0], [[V_A('a')], 0]), nasalCoda('n', zeroOnset, true)];
     case 'vn':
       return [one([[V_Y('ün')], 0]), nasalCoda('n', zeroOnset)];
     default:
@@ -640,34 +699,24 @@ function compileCharSequence(
   items: CharItem[],
   lookup: PinyinLookup,
   source: PronSource,
-  opts: LexiconOptions,
-  rejectPartialCore = false
+  opts: LexiconOptions
 ): PronVariant[] {
   const slots: Slot[] = [];
   const textParts: string[] = [];
-  let coreCount = 0;
   let missingCore = 0;
   for (const { ch, sub } of items) {
     if (!sub) {
-      coreCount++;
       const pys = lookup(ch).slice(0, opts.maxPinyinAlts);
-      const bestBySig = new Map<string, { seq: PhoneSpec[]; cost: number }>();
+      const alts: { seq: PhoneSpec[]; cost: number }[] = [];
       pys.forEach((py, rank) => {
         const s = pinyinToSlots(py);
         if (!s) return;
         for (const v of expandSlots(s, 6).slice(0, 6)) {
-          const merged = mergeAdjacentSameClass(v.phones);
-          const sig = merged.map((p) => p.cls).join(',');
-          const cost = v.cost * opts.costScale + opts.pinyinRankCost * rank;
-          const prev = bestBySig.get(sig);
-          if (!prev || cost < prev.cost) {
-            bestBySig.set(sig, { seq: merged, cost });
-          }
+          alts.push({ seq: v.phones, cost: v.cost * opts.costScale + opts.pinyinRankCost * rank });
         }
       });
-      const alts = Array.from(bestBySig.values()).sort((a, b) => a.cost - b.cost);
       if (alts.length === 0) {
-        missingCore++;
+        missingCore += 1;
         continue;
       }
       textParts.push(pys[0]);
@@ -703,10 +752,15 @@ function compileCharSequence(
     }
   }
   if (slots.length === 0) return [];
-  if (rejectPartialCore && coreCount > 1 && missingCore > 0) return [];
+  // Unrecognized classical characters (e.g. CJK Ext-B `秫` in `秫嚕`) must never silently
+  // truncate into a zero-cost partial reading (`[L U]`) that matches wrong syllables.
+  if (source === 'classical' && missingCore > 0 && missingCore >= slots.length) {
+    return [];
+  }
+  const missingPen = missingCore * 1.6;
   return expandSlots(slots, MAX_VARIANTS_PER_SOURCE).map((v) => ({
     phones: mergeAdjacentSameClass(v.phones),
-    cost: v.cost,
+    cost: v.cost + missingPen,
     source,
     text: textParts.join(' '),
   }));
@@ -716,14 +770,88 @@ function compileCharSequence(
 // Public entry
 // ---------------------------------------------------------------------------------------------
 
+export const PRON_SOURCE_BIT: Record<PronSource, number> = {
+  iast: 1,
+  phonetic: 2,
+  classical: 4,
+};
+
 function variantSignature(v: PronVariant): string {
   return v.phones.map((p) => p.cls).join(',');
 }
 
+function variantTrackSignature(v: PronVariant): string {
+  return v.phones.map((p) => p.track).join(',');
+}
+
+function dedupeByTrack(vars: PronVariant[], limit: number): PronVariant[] {
+  const sorted = vars.filter((v) => v.phones.length > 0).sort((a, b) => a.cost - b.cost);
+  const seen = new Set<string>();
+  const out: PronVariant[] = [];
+  for (const v of sorted) {
+    const sig = variantTrackSignature(v);
+    if (seen.has(sig)) continue;
+    seen.add(sig);
+    out.push(v);
+    if (out.length >= limit) break;
+  }
+  return out;
+}
+
+export interface TrackGraphVariant {
+  classes: number[];
+  cost: number;
+  /** Bitmask of PRON_SOURCE_BIT (`1 = iast, 2 = phonetic, 4 = classical`) */
+  sourceMask: number;
+}
+
+/**
+ * Collects fine 37-phone variants across all columns with source bitmasks preserved so
+ * online reading-style biases can weight Sanskrit vs 拼读 vs 古汉 dynamically without rebuilding the graph.
+ */
+export function collectTrackVariants(
+  pron: SyllablePronunciation,
+  maxVariants = 22
+): TrackGraphVariant[] {
+  const all: PronVariant[] = pron.variantsBySource
+    ? [
+        ...pron.variantsBySource.iast,
+        ...pron.variantsBySource.phonetic,
+        ...pron.variantsBySource.classical,
+      ]
+    : pron.variants;
+  const sourceRank: Record<PronSource, number> = { iast: 0, phonetic: 1, classical: 2 };
+  const sorted = all
+    .filter((v) => v.phones.length > 0)
+    .sort((a, b) => a.cost - b.cost || sourceRank[a.source] - sourceRank[b.source]);
+
+  const bySig = new Map<string, TrackGraphVariant>();
+  const out: TrackGraphVariant[] = [];
+  for (const v of sorted) {
+    const sig = variantTrackSignature(v);
+    const bit = PRON_SOURCE_BIT[v.source];
+    const existing = bySig.get(sig);
+    if (existing) {
+      existing.sourceMask |= bit;
+      if (v.cost < existing.cost) existing.cost = v.cost;
+      continue;
+    }
+    if (out.length >= maxVariants) continue;
+    const entry: TrackGraphVariant = {
+      classes: v.phones.map((p) => p.track),
+      cost: v.cost,
+      sourceMask: bit,
+    };
+    bySig.set(sig, entry);
+    out.push(entry);
+  }
+  return out;
+}
+
 /**
  * Compiles the union of all column readings for one chanting syllable.
- * Variants with identical coarse-class signatures are deduplicated (keeping the cheapest,
- * preferring the IAST reading for scoring diagnostics on ties).
+ * - `variants`: coarse-class deduplicated union (backward compatible with 17-class graph & tests).
+ * - `variantsBySource`: per-source fine-track deduplicated lists (preserves Sanskrit vs 拼读 vs 古汉).
  */
 export function compileSyllablePronunciation(
   syl: LexiconSyllableInput,
@@ -737,24 +865,41 @@ export function compileSyllablePronunciation(
         ...syl.modernCoreChars.map((ch) => ({ ch, sub: false })),
         ...syl.modernSubChars.map((ch) => ({ ch, sub: true })),
       ];
-  const iastVars = compileIastSyllable(syl.iastRaw, syl.prevIastCoda)
+  const iastRawVars = compileIastSyllable(syl.iastRaw, syl.prevIastCoda)
     .slice(0, MAX_VARIANTS_PER_SOURCE)
     .map((v) => (opts.costScale === 1 ? v : { ...v, cost: v.cost * opts.costScale }));
-  const modernVars = compileCharSequence(modernItems, lookup, 'phonetic', opts).slice(
+  const phoneticRawVars = compileCharSequence(modernItems, lookup, 'phonetic', opts).slice(
     0,
     MAX_VARIANTS_PER_SOURCE
   );
-  const hasOtherColumn = iastVars.length > 0 || modernVars.length > 0;
-  const classicalVars = compileCharSequence(
+  const classicalRawUnfiltered = compileCharSequence(
     syl.classicalChars.map((ch) => ({ ch, sub: false })),
     lookup,
     'classical',
-    opts,
-    hasOtherColumn
+    opts
   ).slice(0, MAX_VARIANTS_PER_SOURCE);
-  const pool: PronVariant[] = [...iastVars, ...modernVars, ...classicalVars].filter(
-    (v) => v.phones.length > 0
-  );
+
+  const primaryPool = [...iastRawVars, ...phoneticRawVars];
+  const primaryIsMultiPhoneOnly =
+    primaryPool.some((v) => v.phones.length >= 2) &&
+    !primaryPool.some((v) => v.phones.length === 1 && isTrackVowel(v.phones[0].track));
+  const classicalRawVars = primaryIsMultiPhoneOnly
+    ? classicalRawUnfiltered.filter(
+        (v) => !(v.phones.length === 1 && isTrackVowel(v.phones[0].track))
+      )
+    : classicalRawUnfiltered;
+
+  const variantsBySource: Record<PronSource, PronVariant[]> = {
+    iast: dedupeByTrack(iastRawVars, MAX_VARIANTS_PER_SOURCE),
+    phonetic: dedupeByTrack(phoneticRawVars, MAX_VARIANTS_PER_SOURCE),
+    classical: dedupeByTrack(classicalRawVars, MAX_VARIANTS_PER_SOURCE),
+  };
+
+  const pool: PronVariant[] = [
+    ...iastRawVars,
+    ...phoneticRawVars,
+    ...classicalRawVars,
+  ].filter((v) => v.phones.length > 0);
 
   const sourceRank: Record<PronSource, number> = { iast: 0, phonetic: 1, classical: 2 };
   pool.sort((a, b) => a.cost - b.cost || sourceRank[a.source] - sourceRank[b.source]);
@@ -771,5 +916,5 @@ export function compileSyllablePronunciation(
     bySig.set(sig, v);
     variants.push(v);
   }
-  return { variants };
+  return { variants, variantsBySource };
 }

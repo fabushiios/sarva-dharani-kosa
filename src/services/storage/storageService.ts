@@ -335,7 +335,9 @@ const CHANTING_SETTINGS_KEY = 'sarva_chanting_settings_v1';
 export interface StoredChantingSettings {
   engine: 'auto' | 'asr-zh' | 'asr-sa' | 'acoustic';
   sensitivity: 'gentle' | 'balanced' | 'sensitive';
-  pronunciationStandard: 'any-column' | 'sanskrit-strict';
+  pronunciationStandard: 'auto' | 'any-column' | 'sanskrit-strict' | 'iast' | 'modern' | 'classical';
+  practiceMode?: 'flow' | 'coach';
+  noiseDefense?: 'auto' | 'quiet';
   colorTheme: 'vermilion-indigo' | 'jade-slate' | 'gold-cobalt';
   videoAspect: '16:9' | '9:16';
   autoAdvance: boolean;
@@ -344,7 +346,9 @@ export interface StoredChantingSettings {
 const DEFAULT_STORED_CHANTING_SETTINGS: StoredChantingSettings = {
   engine: 'auto',
   sensitivity: 'balanced',
-  pronunciationStandard: 'any-column',
+  pronunciationStandard: 'auto',
+  practiceMode: 'flow',
+  noiseDefense: 'auto',
   colorTheme: 'vermilion-indigo',
   videoAspect: '16:9',
   autoAdvance: true,
@@ -368,10 +372,22 @@ export function loadChantingSettings(): StoredChantingSettings {
         ? rec.sensitivity
         : DEFAULT_STORED_CHANTING_SETTINGS.sensitivity;
     const pronunciationStandard =
+      rec.pronunciationStandard === 'auto' ||
       rec.pronunciationStandard === 'any-column' ||
-      rec.pronunciationStandard === 'sanskrit-strict'
+      rec.pronunciationStandard === 'sanskrit-strict' ||
+      rec.pronunciationStandard === 'iast' ||
+      rec.pronunciationStandard === 'modern' ||
+      rec.pronunciationStandard === 'classical'
         ? rec.pronunciationStandard
         : DEFAULT_STORED_CHANTING_SETTINGS.pronunciationStandard;
+    const practiceMode: StoredChantingSettings['practiceMode'] =
+      rec.practiceMode === 'coach' || rec.practiceMode === 'flow'
+        ? rec.practiceMode
+        : DEFAULT_STORED_CHANTING_SETTINGS.practiceMode;
+    const noiseDefense: StoredChantingSettings['noiseDefense'] =
+      rec.noiseDefense === 'quiet' || rec.noiseDefense === 'auto'
+        ? rec.noiseDefense
+        : DEFAULT_STORED_CHANTING_SETTINGS.noiseDefense;
     const colorTheme =
       rec.colorTheme === 'vermilion-indigo' ||
       rec.colorTheme === 'jade-slate' ||
@@ -386,7 +402,16 @@ export function loadChantingSettings(): StoredChantingSettings {
       typeof rec.autoAdvance === 'boolean'
         ? rec.autoAdvance
         : DEFAULT_STORED_CHANTING_SETTINGS.autoAdvance;
-    return { engine, sensitivity, pronunciationStandard, colorTheme, videoAspect, autoAdvance };
+    return {
+      engine,
+      sensitivity,
+      pronunciationStandard,
+      practiceMode,
+      noiseDefense,
+      colorTheme,
+      videoAspect,
+      autoAdvance,
+    };
   } catch {
     return { ...DEFAULT_STORED_CHANTING_SETTINGS };
   }
@@ -399,6 +424,31 @@ export function saveChantingSettings(settings: StoredChantingSettings): void {
     // ignore storage errors
   }
 }
+
+const THEATER_PARALLEL_COLS_KEY = 'sarva_theater_parallel_cols_v1';
+
+/**
+ * Persisted toggle for desktop multi-column parallel display (`多列显示`).
+ * Defaults to `false` so both mobile and desktop open in unified multi-line Siddhaṃ
+ * display with IAST ruby above and small aligned annotations below.
+ */
+export function loadTheaterParallelColumns(): boolean {
+  try {
+    const raw = getLocalStorageSafe()?.getItem(THEATER_PARALLEL_COLS_KEY);
+    return raw === 'true' || raw === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function saveTheaterParallelColumns(enabled: boolean): void {
+  try {
+    getLocalStorageSafe()?.setItem(THEATER_PARALLEL_COLS_KEY, enabled ? 'true' : 'false');
+  } catch {
+    // ignore storage errors
+  }
+}
+
 
 
 

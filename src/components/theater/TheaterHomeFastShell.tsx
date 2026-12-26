@@ -49,11 +49,13 @@ import {
 export interface FastHomeHandoffRequest {
   viewMode: 'fullscreen' | 'search';
   entry?: DharaniEntry;
+  feedIds?: string[];
   searchQuery?: string;
   chantingMode?: boolean;
   recitationMode?: boolean;
   channel?: TheaterFeedChannel;
   category?: DiscoveryCategoryId;
+  smartTagId?: string | null;
 }
 
 export interface TheaterHomeFastShellProps {
@@ -81,7 +83,9 @@ export const TheaterHomeFastShell: React.FC<TheaterHomeFastShellProps> = ({
 }) => {
   const [channel, setChannel] = useState<TheaterFeedChannel>('recommend');
   const [discoveryCategory, setDiscoveryCategory] = useState<DiscoveryCategoryId>('all');
+  const [discoverySmartTagId, setDiscoverySmartTagId] = useState<string | null>(null);
   const [searchDraft, setSearchDraft] = useState<string>('');
+  const filteredFeedRef = React.useRef<DharaniEntry[]>([]);
 
   const classicIdSet = useMemo(() => {
     const picks = resolveCuratedClassicPicks(allEntries);
@@ -107,12 +111,20 @@ export const TheaterHomeFastShell: React.FC<TheaterHomeFastShellProps> = ({
 
   const primaryEntry = channelPlaylist[0] || activeEntry;
 
-  const handleOpenFullscreen = (entry?: DharaniEntry) => {
+  const handleOpenFullscreen = (entry?: DharaniEntry, feed?: DharaniEntry[]) => {
+    const effectiveFeed =
+      feed && feed.length > 0
+        ? feed
+        : filteredFeedRef.current.length > 0
+          ? filteredFeedRef.current
+          : channelPlaylist;
     onHandoffToFullTheater({
       viewMode: 'fullscreen',
-      entry: entry || primaryEntry,
+      entry: entry || effectiveFeed[0] || primaryEntry,
+      feedIds: effectiveFeed.length > 0 ? effectiveFeed.map((e) => e.id) : undefined,
       channel,
       category: discoveryCategory,
+      smartTagId: discoverySmartTagId,
     });
   };
 
@@ -124,6 +136,7 @@ export const TheaterHomeFastShell: React.FC<TheaterHomeFastShellProps> = ({
       searchQuery: trimmed,
       channel,
       category: discoveryCategory,
+      smartTagId: discoverySmartTagId,
     });
   };
 
@@ -131,6 +144,7 @@ export const TheaterHomeFastShell: React.FC<TheaterHomeFastShellProps> = ({
     setChannel(nextCh);
     if (nextCh !== 'recommend') {
       setDiscoveryCategory('all');
+      setDiscoverySmartTagId(null);
     }
   };
 
@@ -373,51 +387,51 @@ export const TheaterHomeFastShell: React.FC<TheaterHomeFastShellProps> = ({
               {theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
             </button>
 
-            <button
-              id="theater-home-chant-btn"
-              type="button"
-              role="switch"
-              aria-checked={false}
-              className="theater-chant-top-switch"
-              onClick={() =>
-                onHandoffToFullTheater({
-                  viewMode: 'fullscreen',
-                  entry: primaryEntry,
-                  chantingMode: true,
-                  channel,
-                  category: discoveryCategory,
-                })
-              }
-              title="开启语音识别念诵模式：念到哪字高亮哪字、自动切句并导出视频/音频"
-            >
-              <span className="chant-switch-track" aria-hidden="true">
-                <span className="chant-switch-knob" />
-              </span>
-              <span>念诵</span>
-            </button>
+            <div className="theater-home-practice-group" role="group" aria-label="练习模式入口">
+              <button
+                id="theater-home-chant-btn"
+                type="button"
+                role="switch"
+                aria-checked={false}
+                className="theater-chant-top-switch theater-home-practice-btn"
+                onClick={() =>
+                  onHandoffToFullTheater({
+                    viewMode: 'fullscreen',
+                    entry: primaryEntry,
+                    chantingMode: true,
+                    channel,
+                    category: discoveryCategory,
+                  })
+                }
+                title="开启语音识别念诵模式：念到哪字高亮哪字、自动切句并导出视频/音频"
+              >
+                <Mic size={13} aria-hidden="true" />
+                <span>念诵</span>
+              </button>
 
-            <button
-              id="theater-home-recite-btn"
-              type="button"
-              role="switch"
-              aria-checked={false}
-              className="theater-recite-top-switch"
-              onClick={() =>
-                onHandoffToFullTheater({
-                  viewMode: 'fullscreen',
-                  entry: primaryEntry,
-                  recitationMode: true,
-                  channel,
-                  category: discoveryCategory,
-                })
-              }
-              title="开启闪卡背诵模式：逐行倒计时记忆与拖字拼背"
-            >
-              <span className="recite-switch-track" aria-hidden="true">
-                <span className="recite-switch-knob" />
-              </span>
-              <span>背诵</span>
-            </button>
+              <span className="theater-home-practice-sep" aria-hidden="true" />
+
+              <button
+                id="theater-home-recite-btn"
+                type="button"
+                role="switch"
+                aria-checked={false}
+                className="theater-recite-top-switch theater-home-practice-btn"
+                onClick={() =>
+                  onHandoffToFullTheater({
+                    viewMode: 'fullscreen',
+                    entry: primaryEntry,
+                    recitationMode: true,
+                    channel,
+                    category: discoveryCategory,
+                  })
+                }
+                title="开启闪卡背诵模式：逐行倒计时记忆与拖字拼背"
+              >
+                <Sparkles size={13} aria-hidden="true" />
+                <span>背诵</span>
+              </button>
+            </div>
 
             <button
               id="btn-enter-fullscreen-feed"
@@ -513,18 +527,26 @@ export const TheaterHomeFastShell: React.FC<TheaterHomeFastShellProps> = ({
           category={discoveryCategory}
           onCategoryChange={(cat) => {
             setDiscoveryCategory(cat);
+            setDiscoverySmartTagId(null);
             if (channel !== 'recommend') {
               setChannel('recommend');
             }
           }}
+          activeSmartTagId={discoverySmartTagId}
+          onSmartTagChange={setDiscoverySmartTagId}
+          onClickSmartTag={(tag) => handleRunSearch(tag.searchQuery)}
+          onFilteredFeedChange={(feed) => {
+            filteredFeedRef.current = feed;
+          }}
           bookmarkedIds={bookmarkedIds}
           onToggleBookmark={onToggleBookmark}
-          onOpenCardFullscreen={(entry) => handleOpenFullscreen(entry)}
+          onOpenCardFullscreen={(entry, feed) => handleOpenFullscreen(entry, feed)}
           activeEntryId={primaryEntry?.id || activeEntryId}
           emptyKind={channel === 'bookmarks' ? 'bookmarks' : 'default'}
           onResetToAll={() => {
             setChannel('recommend');
             setDiscoveryCategory('all');
+            setDiscoverySmartTagId(null);
           }}
         />
       </div>

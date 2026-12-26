@@ -29,8 +29,10 @@ import {
 } from './recitationEngine';
 import type { MultiColumnRecitationCard } from './recitationStageWindow';
 
+export type RecitationColumnKey = TheaterScriptLayerId | 'unified';
+
 export interface ColumnRecallState {
-  layerId: TheaterScriptLayerId;
+  layerId: RecitationColumnKey;
   slots: Array<RecitationBankTile | null>;
   bankTiles: RecitationBankTile[];
   isComplete: boolean;
@@ -44,7 +46,7 @@ export interface MultiColumnRecitationState {
   pausedFrom: 'memorizing' | 'recalling' | null;
   remainingMs: number;
   totalDurationMs: number;
-  columns: Partial<Record<TheaterScriptLayerId, ColumnRecallState>>;
+  columns: Partial<Record<RecitationColumnKey, ColumnRecallState>>;
   wrongAttemptCount: number;
   completedLineCount: number;
 }
@@ -65,25 +67,25 @@ export type MultiColumnRecitationAction =
     }
   | {
       type: 'PLACE_TILE_IN_SLOT';
-      layerId: TheaterScriptLayerId;
+      layerId: RecitationColumnKey;
       tileId: string;
       slotIndex: number;
       card: MultiColumnRecitationCard | null;
     }
   | {
       type: 'PLACE_TILE_IN_NEXT_EMPTY';
-      layerId: TheaterScriptLayerId;
+      layerId: RecitationColumnKey;
       tileId: string;
       card: MultiColumnRecitationCard | null;
     }
   | {
       type: 'REMOVE_FROM_SLOT';
-      layerId: TheaterScriptLayerId;
+      layerId: RecitationColumnKey;
       slotIndex: number;
     }
   | {
       type: 'CLEAR_SLOTS';
-      layerId?: TheaterScriptLayerId;
+      layerId?: RecitationColumnKey;
     }
   | { type: 'REMEMORIZE_LINE' }
   | { type: 'SET_DURATION'; countdownSeconds: number }
@@ -126,15 +128,29 @@ export function isMultiColumnRecallBoardVisible(state: MultiColumnRecitationStat
   );
 }
 
+export function getExpectedTokensForColumnKey(
+  card: MultiColumnRecitationCard | null,
+  colKey: RecitationColumnKey
+): RecitationToken[] {
+  if (!card) return [];
+  if (colKey === 'unified') {
+    return card.unifiedExpectedTokens ?? [];
+  }
+  return card.tokensByLayer[colKey] ?? [];
+}
+
 export function getRequiredRecallLayers(
   card: MultiColumnRecitationCard | null
-): TheaterScriptLayerId[] {
+): RecitationColumnKey[] {
   if (!card) return [];
+  if (card.layoutMode === 'unified') {
+    return (card.unifiedExpectedTokens?.length ?? 0) > 0 ? ['unified'] : [];
+  }
   return card.activeLayers.filter((layerId) => (card.tokensByLayer[layerId]?.length ?? 0) > 0);
 }
 
 export function createColumnRecallState(
-  layerId: TheaterScriptLayerId,
+  layerId: RecitationColumnKey,
   tokens: readonly RecitationToken[],
   rng: () => number = Math.random
 ): ColumnRecallState {
@@ -152,20 +168,21 @@ export function createColumnRecallState(
 export function buildAllColumnsRecallState(
   card: MultiColumnRecitationCard | null,
   rng: () => number = Math.random
-): Partial<Record<TheaterScriptLayerId, ColumnRecallState>> {
-  const columns: Partial<Record<TheaterScriptLayerId, ColumnRecallState>> = {};
+): Partial<Record<RecitationColumnKey, ColumnRecallState>> {
+  const columns: Partial<Record<RecitationColumnKey, ColumnRecallState>> = {};
   if (!card) return columns;
-  for (const layerId of card.activeLayers) {
-    const tokens = card.tokensByLayer[layerId] ?? [];
+  const required = getRequiredRecallLayers(card);
+  for (const colKey of required) {
+    const tokens = getExpectedTokensForColumnKey(card, colKey);
     if (tokens.length > 0) {
-      columns[layerId] = createColumnRecallState(layerId, tokens, rng);
+      columns[colKey] = createColumnRecallState(colKey, tokens, rng);
     }
   }
   return columns;
 }
 
 export function areAllActiveColumnsCorrect(
-  columns: Partial<Record<TheaterScriptLayerId, ColumnRecallState>>,
+  columns: Partial<Record<RecitationColumnKey, ColumnRecallState>>,
   card: MultiColumnRecitationCard | null
 ): boolean {
   const required = getRequiredRecallLayers(card);
@@ -175,13 +192,13 @@ export function areAllActiveColumnsCorrect(
 
 function evaluateAndCommitColumnSlots(
   state: MultiColumnRecitationState,
-  layerId: TheaterScriptLayerId,
+  layerId: RecitationColumnKey,
   nextSlots: Array<RecitationBankTile | null>,
   card: MultiColumnRecitationCard | null
 ): MultiColumnRecitationState {
   const col = state.columns[layerId];
-  const expectedTokens = card?.tokensByLayer[layerId];
-  if (!col || !expectedTokens || expectedTokens.length === 0) return state;
+  const expectedTokens = getExpectedTokensForColumnKey(card, layerId);
+  if (!col || expectedTokens.length === 0) return state;
 
   const evalRes = evaluateRecitationAnswer(nextSlots, expectedTokens);
   const hadError = evalRes.isComplete && !evalRes.isAllCorrect;
@@ -195,7 +212,7 @@ function evaluateAndCommitColumnSlots(
     lastCheckHadError: hadError,
   };
 
-  const nextColumns: Partial<Record<TheaterScriptLayerId, ColumnRecallState>> = {
+  const nextColumns: Partial<Record<RecitationColumnKey, ColumnRecallState>> = {
     ...state.columns,
     [layerId]: updatedCol,
   };
@@ -318,15 +335,44 @@ export function multiColumnRecitationReducer(
       if (required.length === 0) return state;
 
       let changed = false;
-      const nextColumns: Partial<Record<TheaterScriptLayerId, ColumnRecallState>> = {
+      const nextColumns: Partial<Record<RecitationColumnKey, ColumnRecallState>> = {
         ...state.columns,
       };
-      for (const layerId of required) {
-        const expected = action.card.tokensByLayer[layerId] ?? [];
-        const existing = nextColumns[layerId];
+      for (const colKey of required) {
+        const expected = getExpectedTokensForColumnKey(action.card, colKey);
+        const existing = nextColumns[colKey];
         if (!existing || existing.slots.length !== expected.length) {
-          nextColumns[layerId] = createColumnRecallState(layerId, expected, action.rng);
+          nextColumns[colKey] = createColumnRecallState(colKey, expected, action.rng);
           changed = true;
+        } else if (colKey === 'unified') {
+          // Refresh composite matchKey/text live without wiping placed slots when toggling layers mid-recall
+          let tileMetadataChanged = false;
+          const refreshedBank = existing.bankTiles.map((tile) => {
+            const target = expected[tile.originIndex];
+            if (!target) return tile;
+            if (tile.text !== target.text || tile.matchKey !== target.matchKey) {
+              tileMetadataChanged = true;
+              return { ...tile, text: target.text, matchKey: target.matchKey };
+            }
+            return tile;
+          });
+          if (tileMetadataChanged) {
+            const tileById = new Map(refreshedBank.map((t) => [t.tileId, t]));
+            const refreshedSlots = existing.slots.map((s) =>
+              s ? tileById.get(s.tileId) ?? s : null
+            );
+            const evalRes = evaluateRecitationAnswer(refreshedSlots, expected);
+            nextColumns[colKey] = {
+              ...existing,
+              bankTiles: refreshedBank,
+              slots: refreshedSlots,
+              isComplete: evalRes.isComplete,
+              isCorrect: evalRes.isComplete && evalRes.isAllCorrect,
+              wrongIndices: evalRes.isComplete ? evalRes.wrongIndices : [],
+              lastCheckHadError: evalRes.isComplete && !evalRes.isAllCorrect,
+            };
+            changed = true;
+          }
         }
       }
 
@@ -435,10 +481,10 @@ export function multiColumnRecitationReducer(
           },
         };
       }
-      const cleared: Partial<Record<TheaterScriptLayerId, ColumnRecallState>> = {};
+      const cleared: Partial<Record<RecitationColumnKey, ColumnRecallState>> = {};
       for (const [k, col] of Object.entries(state.columns)) {
         if (!col) continue;
-        cleared[k as TheaterScriptLayerId] = {
+        cleared[k as RecitationColumnKey] = {
           ...col,
           slots: new Array<RecitationBankTile | null>(col.slots.length).fill(null),
           isComplete: false,

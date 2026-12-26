@@ -1,14 +1,18 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookOpen,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
   FileText,
   Heart,
   Image as ImageIcon,
   Play,
+  Search,
   Sparkles,
   Volume2,
+  X,
 } from 'lucide-react';
 import type { DharaniEntry } from '../../types/kosaTypes';
 import type { CanonCatalogItem } from '../../core/canon/canonLibraryTypes';
@@ -19,6 +23,7 @@ import {
 } from '../../core/databases/databaseCatalog';
 import { getCatalogStubHint } from '../../core/corpus/catalogIndexTypes';
 import { extractReaderDisplayTitle } from '../../core/reader/readingPresentation';
+import type { SmartFacetKind } from '../../core/catalog/smartDirectoryFacets';
 import {
   extractCardOriginalExcerpt,
   hasAssociatedImageFolios,
@@ -26,6 +31,79 @@ import {
   resolveTheaterCardMeta,
 } from '../../core/theater/theaterCardKind';
 import { buildCanonTheaterEntries } from '../../core/theater/theaterFeedPlaylist';
+import type * as TheaterSmartFacetsNS from '../../core/theater/theaterSmartFacets';
+import type {
+  CbetaCollectionCode,
+  TheaterClickableSmartTag,
+} from '../../core/theater/theaterSmartFacets';
+
+export type TheaterSmartFacetsModule = typeof TheaterSmartFacetsNS;
+
+let cachedTheaterSmartFacetsMod: TheaterSmartFacetsModule | null = null;
+let theaterSmartFacetsPromise: Promise<TheaterSmartFacetsModule> | null = null;
+
+function loadTheaterSmartFacetsModule(): Promise<TheaterSmartFacetsModule> {
+  if (cachedTheaterSmartFacetsMod) return Promise.resolve(cachedTheaterSmartFacetsMod);
+  if (!theaterSmartFacetsPromise) {
+    theaterSmartFacetsPromise = import('../../core/theater/theaterSmartFacets').then((mod) => {
+      cachedTheaterSmartFacetsMod = mod;
+      return mod;
+    });
+  }
+  return theaterSmartFacetsPromise;
+}
+
+const LOCAL_CBETA_COLLECTION_PILLS: ReadonlyArray<{
+  id: CbetaCollectionCode;
+  labelZh: string;
+}> = [
+  { id: 'all', labelZh: '全藏' },
+  { id: 'T', labelZh: '大正藏 T' },
+  { id: 'X', labelZh: '续藏 X' },
+  { id: 'F', labelZh: '房山 F' },
+  { id: 'J', labelZh: '嘉兴 J' },
+] as const;
+
+const LOCAL_FACET_KIND_LABELS: Record<SmartFacetKind, string> = {
+  sutra: '经典',
+  family: '法系',
+  collection: '子集',
+};
+
+function formatLocalPillLabel(tag: { labelZh: string; shortLabelZh: string }): string {
+  return Array.from(tag.labelZh).length <= 10 ? tag.labelZh : tag.shortLabelZh;
+}
+
+function buildFastFallbackSmartTags(entry: DharaniEntry): TheaterClickableSmartTag[] {
+  const dbId = resolveEntryDatabaseId(entry);
+  const dbMeta = getDatabaseMeta(dbId);
+  const cleanDb =
+    dbMeta.shortLabelZh.replace(/^DB\d+\s*[·・]?\s*/i, '').trim() || dbMeta.shortLabelZh;
+  const sutraRaw = (entry.sutraSourceZh || '')
+    .replace(/^[《〈「『]|[\s》〉」』].*$/g, '')
+    .trim();
+  const out: TheaterClickableSmartTag[] = [];
+  if (sutraRaw.length >= 2 && sutraRaw.length <= 18) {
+    const shortSutra = Array.from(sutraRaw).length <= 10 ? sutraRaw : `${Array.from(sutraRaw).slice(0, 9).join('')}…`;
+    out.push({
+      id: `fallback:sutra:${sutraRaw}`,
+      labelZh: sutraRaw,
+      shortLabelZh: shortSutra,
+      kind: 'sutra',
+      searchQuery: sutraRaw,
+    });
+  }
+  if (out.length === 0) {
+    out.push({
+      id: `fallback:db:${dbId}`,
+      labelZh: cleanDb,
+      shortLabelZh: cleanDb,
+      kind: 'collection',
+      searchQuery: cleanDb,
+    });
+  }
+  return out;
+}
 import {
   getCachedCardFolioPreview,
   resolveCardFolioPreview,
@@ -38,11 +116,7 @@ export type DiscoveryCategoryId =
   | 'kind_han_sutra'
   | 'kind_image_folio'
   | 'kind_source_text'
-  | DatabaseGroupId
-  | 'merit_protect'
-  | 'merit_purify'
-  | 'merit_wisdom'
-  | 'merit_pureland';
+  | DatabaseGroupId;
 
 export interface DiscoveryCategoryItem {
   id: DiscoveryCategoryId;
@@ -86,22 +160,7 @@ export const DISCOVERY_CATEGORIES: readonly DiscoveryCategoryItem[] = [
   { id: 'db20_sanskrit_lexicons', labelZh: '梵文词库' },
   { id: 'db22_sanskritdocuments', labelZh: 'SktDocs 梵本' },
   { id: 'db29_turfan_silkroad', labelZh: '吐鲁番残片' },
-  { id: 'merit_protect', labelZh: '息灾护身' },
-  { id: 'merit_purify', labelZh: '消业灭罪' },
-  { id: 'merit_wisdom', labelZh: '开智增慧' },
-  { id: 'merit_pureland', labelZh: '往生净土' },
 ] as const;
-
-const MERIT_KEYWORD_MATCHERS: Record<string, RegExp> = {
-  merit_protect:
-    /护|護|伞盖|傘蓋|楞严|楞嚴|孔雀|降魔|息灾|息災|除障|金刚|金剛|不动|不動|摩利支|护国|護國|救护|救護|tārā|rakṣā|vajra|sitātapatr/i,
-  merit_purify:
-    /灭罪|滅罪|尊胜|尊勝|大悲|忏|懺|净业|淨業|宝箧|寶篋|随求|隨求|百字|消业|消業|拔济|拔濟|灭恶趣|滅惡趣|uṣṇīṣa|vijaya|pratisarā|avalokiteśvara/i,
-  merit_wisdom:
-    /心经|心經|般若|文殊|虚空藏|虛空藏|智慧|辨才|妙音|大智|总持|總持|prajñā|mañjuśrī|sarasvatī|dhāraṇī/i,
-  merit_pureland:
-    /往生|阿弥陀|阿彌陀|无量寿|無量壽|药师|藥師|观音|觀音|观自在|觀自在|极乐|極樂|净土|淨土|莲华|蓮華|六字|amitābha|amitāyus|bhaiṣajya|sukhāvatī|padma/i,
-};
 
 function hashCardPalette(id: string): number {
   let h = 2166136261;
@@ -110,52 +169,6 @@ function hashCardPalette(id: string): number {
     h = Math.imul(h, 16777619);
   }
   return Math.abs(h) % 6;
-}
-
-function matchesRegexAcrossEntryFields(re: RegExp, entry: DharaniEntry): boolean {
-  return (
-    re.test(entry.titleZh) ||
-    (Boolean(entry.meritsAndSummaryZh) && re.test(entry.meritsAndSummaryZh)) ||
-    (Boolean(entry.deityZh) && re.test(entry.deityZh)) ||
-    (Boolean(entry.sutraSourceZh) && re.test(entry.sutraSourceZh)) ||
-    (Boolean(entry.titleSanskritIast) && re.test(entry.titleSanskritIast)) ||
-    (Boolean(entry.provenance?.rawSnippet) && re.test(entry.provenance!.rawSnippet!))
-  );
-}
-
-const CARD_HASHTAGS_CACHE = new WeakMap<DharaniEntry, string[]>();
-
-function deriveCardHashtags(entry: DharaniEntry): string[] {
-  const cached = CARD_HASHTAGS_CACHE.get(entry);
-  if (cached) return cached;
-  const tags: string[] = [];
-  const kindMeta = resolveTheaterCardMeta(entry);
-  if (kindMeta.kind === 'han-sutra') {
-    tags.push('古汉正音');
-  } else if (kindMeta.kind === 'image-folio') {
-    tags.push('高清图卷');
-  } else if (kindMeta.kind === 'source-text') {
-    tags.push(kindMeta.shortTagZh);
-  }
-  if (tags.length < 2 && matchesRegexAcrossEntryFields(MERIT_KEYWORD_MATCHERS.merit_protect, entry)) {
-    tags.push('息灾护身');
-  }
-  if (tags.length < 2 && matchesRegexAcrossEntryFields(MERIT_KEYWORD_MATCHERS.merit_purify, entry)) {
-    tags.push('消业灭罪');
-  }
-  if (tags.length < 2 && matchesRegexAcrossEntryFields(MERIT_KEYWORD_MATCHERS.merit_wisdom, entry)) {
-    tags.push('开智证悟');
-  }
-  if (tags.length < 2 && matchesRegexAcrossEntryFields(MERIT_KEYWORD_MATCHERS.merit_pureland, entry)) {
-    tags.push('净土安乐');
-  }
-  if (tags.length === 0) {
-    const db = getDatabaseMeta(resolveEntryDatabaseId(entry));
-    tags.push(db.shortLabelZh.replace(/^DB\d+\s*/i, '') || '权威原典');
-  }
-  const res = tags.slice(0, 2);
-  CARD_HASHTAGS_CACHE.set(entry, res);
-  return res;
 }
 
 /**
@@ -308,28 +321,6 @@ export function filterDiscoveryEntries(params: {
     return ranked;
   }
 
-  if (category.startsWith('merit_')) {
-    const re = MERIT_KEYWORD_MATCHERS[category];
-    if (!re) return entries;
-    const matched: DharaniEntry[] = [];
-    for (let i = 0; i < fullPool.length; i++) {
-      const e = fullPool[i];
-      if (matchesRegexAcrossEntryFields(re, e)) {
-        matched.push(e);
-      }
-    }
-    // Also surface matching flagship CBETA scriptures in merit categories
-    const canonCards = buildCanonTheaterEntries(canonCatalog);
-    for (let i = 0; i < Math.min(canonCards.length, 60); i++) {
-      if (matchesRegexAcrossEntryFields(re, canonCards[i])) {
-        matched.push(canonCards[i]);
-      }
-    }
-    const ranked = rankDiscoveryEntries(matched, classicIds);
-    cache.rankedByCategory.set(category, ranked);
-    return ranked;
-  }
-
   // Single O(N) pass builds ALL database buckets once per pool hydration -> O(1) category switches!
   if (!cache.dbBuckets) {
     const buckets = new Map<DatabaseGroupId, DharaniEntry[]>();
@@ -360,6 +351,12 @@ export interface TheaterDiscoveryHomeProps {
   classicIds: ReadonlySet<string>;
   category: DiscoveryCategoryId;
   onCategoryChange: (cat: DiscoveryCategoryId) => void;
+  activeSmartTagId?: string | null;
+  onSmartTagChange?: (tagId: string | null) => void;
+  onClickSmartTag?: (tag: TheaterClickableSmartTag) => void;
+  onFilteredFeedChange?: (feed: DharaniEntry[]) => void;
+  /** Optional preloaded theaterSmartFacets module (passed synchronously by DouyinMantraTheater) */
+  smartFacetsMod?: TheaterSmartFacetsModule | null;
   bookmarkedIds: ReadonlySet<string>;
   onToggleBookmark: (entryId: string) => void;
   onOpenCardFullscreen: (entry: DharaniEntry, categoryFeed: DharaniEntry[]) => void;
@@ -369,21 +366,33 @@ export interface TheaterDiscoveryHomeProps {
 }
 
 const PAGE_SIZE = 16;
+const SUBCAT_EXPANDED_STEP = 60;
 
 const DiscoveryMantraCard: React.FC<{
   entry: DharaniEntry;
+  smartTags: readonly TheaterClickableSmartTag[];
   isBookmarked: boolean;
   isActive: boolean;
   preferImageCover?: boolean;
   onToggleBookmark: (id: string) => void;
   onOpenEntry: (entry: DharaniEntry) => void;
-}> = React.memo(({ entry, isBookmarked, isActive, preferImageCover = false, onToggleBookmark, onOpenEntry }) => {
-  const dbMeta = useMemo(() => getDatabaseMeta(resolveEntryDatabaseId(entry)), [entry]);
-  const titleInfo = useMemo(() => extractReaderDisplayTitle(entry.titleZh), [entry.titleZh]);
-  const paletteIdx = useMemo(() => hashCardPalette(entry.id), [entry.id]);
-  const tags = useMemo(() => deriveCardHashtags(entry), [entry]);
-  const cardMeta = useMemo(() => resolveTheaterCardMeta(entry), [entry]);
-  const excerpt = useMemo(() => extractCardOriginalExcerpt(entry, 76), [entry]);
+  onClickSmartTag?: (tag: TheaterClickableSmartTag) => void;
+}> = React.memo(
+  ({
+    entry,
+    smartTags,
+    isBookmarked,
+    isActive,
+    preferImageCover = false,
+    onToggleBookmark,
+    onOpenEntry,
+    onClickSmartTag,
+  }) => {
+    const dbMeta = useMemo(() => getDatabaseMeta(resolveEntryDatabaseId(entry)), [entry]);
+    const titleInfo = useMemo(() => extractReaderDisplayTitle(entry.titleZh), [entry.titleZh]);
+    const paletteIdx = useMemo(() => hashCardPalette(entry.id), [entry.id]);
+    const cardMeta = useMemo(() => resolveTheaterCardMeta(entry), [entry]);
+    const excerpt = useMemo(() => extractCardOriginalExcerpt(entry, 76), [entry]);
 
   const effectiveVisualKind =
     preferImageCover && cardMeta.hasImageFolios ? 'image-folio' : cardMeta.kind;
@@ -498,7 +507,9 @@ const DiscoveryMantraCard: React.FC<{
         {/* Center Visual Stage: Tailored per database content type! */}
         {effectiveVisualKind === 'mantra' ? (
           <div className="th-card-wheel-stage">
-            <MantraWheelSvg entry={entry} variant="card" className="th-card-wheel-svg" />
+            <div className="th-card-wheel-frame">
+              <MantraWheelSvg entry={entry} variant="card" className="th-card-wheel-svg" />
+            </div>
           </div>
         ) : effectiveVisualKind === 'image-folio' ? (
           <div className="th-card-folio-stage">
@@ -583,10 +594,20 @@ const DiscoveryMantraCard: React.FC<{
       <div className="th-card-meta" onClick={handleOpen}>
         <h3 className="th-card-title" title={titleInfo.fullClassicalTitle || titleInfo.shortTitle}>
           <span>{titleInfo.shortTitle}</span>
-          {tags.map((t) => (
-            <span key={t} className="th-card-inline-tag">
-              #{t}
-            </span>
+          {smartTags.map((tag) => (
+            <button
+              key={tag.id}
+              type="button"
+              className="th-card-inline-tag is-clickable"
+              data-smart-tag-id={tag.id}
+              title={`点击搜索「${tag.labelZh}」相关内容`}
+              onClick={(e) => {
+                e.stopPropagation();
+                onClickSmartTag?.(tag);
+              }}
+            >
+              #{tag.shortLabelZh}
+            </button>
           ))}
         </h3>
         <div className="th-card-author-line">
@@ -621,6 +642,11 @@ export const TheaterDiscoveryHome: React.FC<TheaterDiscoveryHomeProps> = React.m
     classicIds,
     category,
     onCategoryChange,
+    activeSmartTagId: controlledSmartTagId,
+    onSmartTagChange,
+    onClickSmartTag,
+    onFilteredFeedChange,
+    smartFacetsMod: externalSmartFacetsMod = null,
     bookmarkedIds,
     onToggleBookmark,
     onOpenCardFullscreen,
@@ -628,11 +654,79 @@ export const TheaterDiscoveryHome: React.FC<TheaterDiscoveryHomeProps> = React.m
     emptyKind = 'default',
     onResetToAll,
   }) => {
+    const [lazySmartMod, setLazySmartMod] = useState<TheaterSmartFacetsModule | null>(
+      () => externalSmartFacetsMod ?? cachedTheaterSmartFacetsMod
+    );
+    const effectiveSmartMod = externalSmartFacetsMod ?? lazySmartMod;
+
+    // Load smart facets engine lazily after First Paint (or immediately when picking a category)
+    useEffect(() => {
+      if (effectiveSmartMod || typeof window === 'undefined') return;
+      let cancelled = false;
+      const triggerLoad = () => {
+        void loadTheaterSmartFacetsModule()
+          .then((mod) => {
+            if (!cancelled) setLazySmartMod(mod);
+          })
+          .catch(() => {});
+      };
+      if (category !== 'all') {
+        triggerLoad();
+        return () => {
+          cancelled = true;
+        };
+      }
+      const timer = window.setTimeout(triggerLoad, 180);
+      return () => {
+        cancelled = true;
+        window.clearTimeout(timer);
+      };
+    }, [effectiveSmartMod, category]);
+
     const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+    const [internalSmartTagId, setInternalSmartTagId] = useState<string | null>(null);
+    const [selectedFacetKind, setSelectedFacetKind] = useState<SmartFacetKind | null>(null);
+    const [cbetaCollection, setCbetaCollection] = useState<CbetaCollectionCode>('all');
+    const [subcatExpanded, setSubcatExpanded] = useState<boolean>(false);
+    const [subcatSearchQuery, setSubcatSearchQuery] = useState<string>('');
+    const [expandedTagLimit, setExpandedTagLimit] = useState<number>(SUBCAT_EXPANDED_STEP);
+    const deferredSubcatQuery = useDeferredValue(subcatSearchQuery);
+
     const catStripRef = useRef<HTMLDivElement | null>(null);
+    const subcatStripRef = useRef<HTMLDivElement | null>(null);
     const loadMoreRef = useRef<HTMLDivElement | null>(null);
 
-    const filteredEntries = useMemo(
+    const resolvedSmartTagId =
+      controlledSmartTagId !== undefined ? controlledSmartTagId : internalSmartTagId;
+
+    const setSmartTagId = React.useCallback(
+      (nextTagId: string | null) => {
+        if (onSmartTagChange) {
+          onSmartTagChange(nextTagId);
+        } else {
+          setInternalSmartTagId(nextTagId);
+        }
+      },
+      [onSmartTagChange]
+    );
+
+    // Reset Level-2 sub-filters whenever Level-1 category switches
+    const prevCategoryRef = useRef<DiscoveryCategoryId>(category);
+    useEffect(() => {
+      if (prevCategoryRef.current !== category) {
+        prevCategoryRef.current = category;
+        setCbetaCollection('all');
+        setSelectedFacetKind(null);
+        setSubcatExpanded(false);
+        setSubcatSearchQuery('');
+        setExpandedTagLimit(SUBCAT_EXPANDED_STEP);
+        if (onSmartTagChange) onSmartTagChange(null);
+        else setInternalSmartTagId(null);
+      }
+    }, [category, onSmartTagChange]);
+
+    // Step 1: Category-level pool
+    const categoryEntries = useMemo(
       () =>
         filterDiscoveryEntries({
           entries: basePlaylist,
@@ -644,8 +738,84 @@ export const TheaterDiscoveryHome: React.FC<TheaterDiscoveryHomeProps> = React.m
       [basePlaylist, allEntries, canonCatalog, category, classicIds]
     );
 
+    // Step 2: Smart facets for the selected Level-1 category (same engine as Scriptorium 精读!)
+    const smartFacetsInfo = useMemo(() => {
+      if (!effectiveSmartMod || category === 'all') {
+        return {
+          facets: {
+            tags: [],
+            tagById: new Map(),
+            entryIdsByTag: new Map(),
+            primaryTagByEntryId: new Map(),
+            tagsByEntryId: new Map(),
+            kindCounts: { sutra: 0, family: 0, collection: 0 },
+          },
+          availableKinds: [] as SmartFacetKind[],
+          defaultKind: 'sutra' as SmartFacetKind,
+        };
+      }
+      return effectiveSmartMod.resolveTheaterCategorySmartFacets({
+        category,
+        categoryEntries,
+        allEntries,
+        canonCatalog,
+        cbetaCollection,
+      });
+    }, [effectiveSmartMod, category, categoryEntries, allEntries, canonCatalog, cbetaCollection]);
+
+    const activeFacetKind: SmartFacetKind = useMemo(() => {
+      if (selectedFacetKind && smartFacetsInfo.availableKinds.includes(selectedFacetKind)) {
+        return selectedFacetKind;
+      }
+      if (resolvedSmartTagId) {
+        const activeTag = smartFacetsInfo.facets.tagById.get(resolvedSmartTagId);
+        if (activeTag) return activeTag.kind;
+      }
+      return smartFacetsInfo.defaultKind;
+    }, [selectedFacetKind, smartFacetsInfo, resolvedSmartTagId]);
+
+    const tagsForActiveKind = useMemo(
+      () => smartFacetsInfo.facets.tags.filter((t) => t.kind === activeFacetKind),
+      [smartFacetsInfo.facets.tags, activeFacetKind]
+    );
+
+    const displayedSubcatTags = useMemo(() => {
+      const q = deferredSubcatQuery.trim();
+      if (q && effectiveSmartMod) {
+        return effectiveSmartMod.filterSmartFacetTags(smartFacetsInfo.facets.tags, q);
+      }
+      return tagsForActiveKind;
+    }, [deferredSubcatQuery, effectiveSmartMod, smartFacetsInfo.facets.tags, tagsForActiveKind]);
+
+    const activeSmartTag = useMemo(
+      () => (resolvedSmartTagId ? smartFacetsInfo.facets.tagById.get(resolvedSmartTagId) ?? null : null),
+      [resolvedSmartTagId, smartFacetsInfo.facets.tagById]
+    );
+
+    // Step 3: Final filtered playlist (feeds BOTH card grid AND Fullscreen swipe playback!)
+    const filteredEntries = useMemo(() => {
+      if (!effectiveSmartMod) {
+        if (category === 'cbeta_canon' && cbetaCollection !== 'all') {
+          const prefix = `canon-scripture-${cbetaCollection}`.toUpperCase();
+          return categoryEntries.filter((e) => e.id.toUpperCase().startsWith(prefix));
+        }
+        return categoryEntries;
+      }
+      return effectiveSmartMod.filterDiscoveryEntriesBySmartFacet({
+        entries: categoryEntries,
+        category,
+        facets: smartFacetsInfo.facets,
+        activeSmartTagId: activeSmartTag ? activeSmartTag.id : null,
+        cbetaCollection,
+      });
+    }, [effectiveSmartMod, categoryEntries, category, smartFacetsInfo.facets, activeSmartTag, cbetaCollection]);
+
     const filteredEntriesRef = useRef(filteredEntries);
     filteredEntriesRef.current = filteredEntries;
+
+    useEffect(() => {
+      onFilteredFeedChange?.(filteredEntries);
+    }, [filteredEntries, onFilteredFeedChange]);
 
     const handleOpenCardStable = React.useCallback(
       (entry: DharaniEntry) => {
@@ -656,7 +826,18 @@ export const TheaterDiscoveryHome: React.FC<TheaterDiscoveryHomeProps> = React.m
 
     useEffect(() => {
       setVisibleCount(PAGE_SIZE);
-    }, [category, basePlaylist.length, allEntries.length, canonCatalog?.length]);
+    }, [
+      category,
+      resolvedSmartTagId,
+      cbetaCollection,
+      basePlaylist.length,
+      allEntries.length,
+      canonCatalog?.length,
+    ]);
+
+    useEffect(() => {
+      setExpandedTagLimit(SUBCAT_EXPANDED_STEP);
+    }, [subcatExpanded, deferredSubcatQuery, activeFacetKind, category]);
 
     // Smooth auto-load more on scroll near bottom
     useEffect(() => {
@@ -679,6 +860,26 @@ export const TheaterDiscoveryHome: React.FC<TheaterDiscoveryHomeProps> = React.m
       () => filteredEntries.slice(0, visibleCount),
       [filteredEntries, visibleCount]
     );
+
+    // Precompute clickable smart tags for visible cards (WeakMap-backed O(1) lookup)
+    const visibleCardSmartTags = useMemo(() => {
+      const map = new Map<string, TheaterClickableSmartTag[]>();
+      for (let i = 0; i < visibleEntries.length; i++) {
+        const e = visibleEntries[i];
+        map.set(
+          e.id,
+          effectiveSmartMod
+            ? effectiveSmartMod.getEntryClickableSmartTags({
+                entry: e,
+                allEntries,
+                canonCatalog,
+                maxTags: 2,
+              })
+            : buildFastFallbackSmartTags(e)
+        );
+      }
+      return map;
+    }, [effectiveSmartMod, visibleEntries, allEntries, canonCatalog]);
 
     // Gently hydrate ONLY visible unhydrated cards so Mantra Wheels & original snippets populate cleanly
     const visibleStubKey = useMemo(() => {
@@ -747,9 +948,30 @@ export const TheaterDiscoveryHome: React.FC<TheaterDiscoveryHomeProps> = React.m
       category === 'db7_cudl_hidas' ||
       category === 'db27_otdo_dunhuang';
 
+    const showSubcatBar =
+      category !== 'all' &&
+      (smartFacetsInfo.facets.tags.length > 0 || category === 'cbeta_canon');
+    const canExpandSubcat =
+      smartFacetsInfo.facets.tags.length > 6 || smartFacetsInfo.availableKinds.length > 1;
+    const hasSubFilterActive = Boolean(activeSmartTag) || cbetaCollection !== 'all';
+
+    // Keep the active tag pinned near the front when collapsed so user always sees selection
+    const collapsedSubcatTags = useMemo(() => {
+      const base = tagsForActiveKind.slice(0, 18);
+      if (activeSmartTag && !base.some((t) => t.id === activeSmartTag.id)) {
+        return [activeSmartTag, ...base];
+      }
+      return base;
+    }, [tagsForActiveKind, activeSmartTag]);
+
+    const visibleExpandedTags = useMemo(
+      () => displayedSubcatTags.slice(0, expandedTagLimit),
+      [displayedSubcatTags, expandedTagLimit]
+    );
+
     return (
       <div id="theater-discovery-home" className="th-home-shell">
-        {/* Horizontal Douyin-Jingxuan Category Ribbon (All 32 Databases + Media Modes + Merits) */}
+        {/* Level-1 Horizontal Douyin-Jingxuan Category Ribbon (All 32 Databases + Media Modes) */}
         <div className="th-cat-bar">
           <div
             ref={catStripRef}
@@ -792,6 +1014,207 @@ export const TheaterDiscoveryHome: React.FC<TheaterDiscoveryHomeProps> = React.m
           </div>
         </div>
 
+        {/* Level-2 Douyin-Style Smart Sutra/Family Sub-Filter Bar (Single-Row + Multi-Row Expand) */}
+        {showSubcatBar && (
+          <div
+            id="theater-subcat-bar"
+            className={`th-subcat-bar ${subcatExpanded ? 'is-expanded' : ''}`}
+            role="region"
+            aria-label="二级智能经典与法系筛选"
+          >
+            {/* Optional Expanded Controls Header (Kind Tabs + Inline Search + Collapse) */}
+            {subcatExpanded && (
+              <div className="th-subcat-expanded-head">
+                {smartFacetsInfo.availableKinds.length > 1 && (
+                  <div className="th-subcat-kind-tabs" role="tablist" aria-label="筛选维度切换">
+                    {smartFacetsInfo.availableKinds.map((kind) => {
+                      const isKindActive = activeFacetKind === kind && !deferredSubcatQuery.trim();
+                      return (
+                        <button
+                          key={kind}
+                          type="button"
+                          role="tab"
+                          aria-selected={isKindActive}
+                          className={`th-subcat-kind-btn ${isKindActive ? 'active' : ''}`}
+                          onClick={() => {
+                            setSelectedFacetKind(kind);
+                            setSubcatSearchQuery('');
+                          }}
+                        >
+                          <span>{LOCAL_FACET_KIND_LABELS[kind]}</span>
+                          <span className="th-subcat-kind-count">
+                            {smartFacetsInfo.facets.kindCounts[kind]}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                <div className="th-subcat-search-box">
+                  <Search size={12} className="th-subcat-search-icon" aria-hidden="true" />
+                  <input
+                    id="th-subcat-search-input"
+                    type="search"
+                    className="th-subcat-search-input"
+                    placeholder="筛经典、本尊或梵文，如「不空」「大白伞盖」…"
+                    value={subcatSearchQuery}
+                    onChange={(e) => setSubcatSearchQuery(e.target.value)}
+                  />
+                  {subcatSearchQuery && (
+                    <button
+                      type="button"
+                      className="th-subcat-search-clear"
+                      onClick={() => setSubcatSearchQuery('')}
+                      aria-label="清空标签搜索"
+                    >
+                      <X size={12} />
+                    </button>
+                  )}
+                </div>
+
+                {hasSubFilterActive && filteredEntries.length > 0 && (
+                  <button
+                    id="th-subcat-play-filtered-btn"
+                    type="button"
+                    className="th-subcat-play-cta"
+                    onClick={() => onOpenCardFullscreen(filteredEntries[0], filteredEntries)}
+                    title={`以当前筛选结果（${filteredEntries.length} 条）进入全屏连播`}
+                  >
+                    <Play size={11} fill="currentColor" aria-hidden="true" />
+                    <span>连播 {filteredEntries.length} 条</span>
+                  </button>
+                )}
+
+                <button
+                  id="th-subcat-expand-toggle"
+                  type="button"
+                  className="th-subcat-expand-btn is-open"
+                  aria-expanded={true}
+                  onClick={() => {
+                    setSubcatExpanded(false);
+                    setSubcatSearchQuery('');
+                  }}
+                >
+                  <span>收起</span>
+                  <ChevronUp size={13} aria-hidden="true" />
+                </button>
+              </div>
+            )}
+
+            <div className="th-subcat-row-main">
+              <div
+                ref={subcatStripRef}
+                className={`th-subcat-strip ${subcatExpanded ? 'is-multiline' : ''}`}
+                role="group"
+                aria-label="智能子分类筛选标签"
+              >
+                {/* CBETA 藏别微切换 (仅在 CBETA 大藏经分类下显示) */}
+                {category === 'cbeta_canon' && (
+                  <div className="th-subcat-cbeta-group" role="group" aria-label="CBETA 藏别">
+                    {LOCAL_CBETA_COLLECTION_PILLS.map((col) => (
+                      <button
+                        key={col.id}
+                        type="button"
+                        className={`th-subcat-pill is-cbeta-col ${cbetaCollection === col.id ? 'active' : ''}`}
+                        onClick={() => {
+                          setCbetaCollection(col.id);
+                          setSmartTagId(null);
+                        }}
+                      >
+                        {col.labelZh}
+                      </button>
+                    ))}
+                    <span className="th-subcat-sep" aria-hidden="true" />
+                  </div>
+                )}
+
+                {/* 全部 reset pill (exact Douyin Screenshot 1 red highlight) */}
+                <button
+                  id="th-subcat-pill-all"
+                  type="button"
+                  aria-pressed={!activeSmartTag}
+                  className={`th-subcat-pill is-reset ${!activeSmartTag ? 'active' : ''}`}
+                  onClick={() => setSmartTagId(null)}
+                >
+                  <span>全部</span>
+                </button>
+
+                {(subcatExpanded ? visibleExpandedTags : collapsedSubcatTags).map((tag) => {
+                  const isActive = activeSmartTag?.id === tag.id;
+                  return (
+                    <button
+                      key={tag.id}
+                      id={`th-subcat-pill-${tag.id.replace(/[^a-zA-Z0-9_-]/g, '_')}`}
+                      type="button"
+                      aria-pressed={isActive}
+                      className={`th-subcat-pill ${isActive ? 'active' : ''}`}
+                      title={
+                        tag.subLabel
+                          ? `${tag.labelZh}（${tag.subLabel}）· ${tag.count} 条`
+                          : `${tag.labelZh} · ${tag.count} 条`
+                      }
+                      onClick={() => setSmartTagId(isActive ? null : tag.id)}
+                    >
+                      <span>{formatLocalPillLabel(tag)}</span>
+                      <span className="th-subcat-pill-count">{tag.count}</span>
+                    </button>
+                  );
+                })}
+
+                {subcatExpanded && visibleExpandedTags.length < displayedSubcatTags.length && (
+                  <button
+                    type="button"
+                    className="th-subcat-pill is-more"
+                    onClick={() => setExpandedTagLimit((n) => n + SUBCAT_EXPANDED_STEP)}
+                  >
+                    <span>
+                      展开更多 ({displayedSubcatTags.length - visibleExpandedTags.length})
+                    </span>
+                  </button>
+                )}
+
+                {subcatExpanded && displayedSubcatTags.length === 0 && (
+                  <span className="th-subcat-empty-hint">
+                    未找到包含「{subcatSearchQuery.trim()}」的经典或法系
+                  </span>
+                )}
+              </div>
+
+              {!subcatExpanded && (
+                <div className="th-subcat-right-actions">
+                  {hasSubFilterActive && filteredEntries.length > 0 && (
+                    <button
+                      id="th-subcat-play-filtered-btn"
+                      type="button"
+                      className="th-subcat-play-cta"
+                      onClick={() => onOpenCardFullscreen(filteredEntries[0], filteredEntries)}
+                      title={`以当前筛选结果（${filteredEntries.length} 条）进入全屏连播`}
+                    >
+                      <Play size={11} fill="currentColor" aria-hidden="true" />
+                      <span>连播 {filteredEntries.length}</span>
+                    </button>
+                  )}
+
+                  {canExpandSubcat && (
+                    <button
+                      id="th-subcat-expand-toggle"
+                      type="button"
+                      className="th-subcat-expand-btn"
+                      aria-expanded={false}
+                      onClick={() => setSubcatExpanded(true)}
+                      title="展开多行查看本库全部经典与法系筛选"
+                    >
+                      <span>展开全部 ({smartFacetsInfo.facets.tags.length})</span>
+                      <ChevronDown size={13} aria-hidden="true" />
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
         {/* 3-Column Douyin Jingxuan Card Grid */}
         <div className="th-home-scroll-area">
           {visibleEntries.length === 0 ? (
@@ -800,21 +1223,34 @@ export const TheaterDiscoveryHome: React.FC<TheaterDiscoveryHomeProps> = React.m
               <h3>
                 {emptyKind === 'bookmarks'
                   ? '还没有收藏的经典或图卷'
-                  : '当前分类暂无已加载的内容'}
+                  : '当前筛选条件下暂无已加载的内容'}
               </h3>
               <p>
                 {emptyKind === 'bookmarks'
                   ? '点击任意卡片左下角 ❤️ 或进入全屏双击画面即可收藏常诵经咒、古汉原典与图卷'
-                  : '可切换「全部」或其它权威经库分类浏览全集'}
+                  : '可切换「全部」子分类或其它权威经库分类浏览全集'}
               </p>
-              {onResetToAll && (
+              {hasSubFilterActive ? (
                 <button
                   type="button"
                   className="btn-scholarly primary is-pill-cta"
-                  onClick={onResetToAll}
+                  onClick={() => {
+                    setSmartTagId(null);
+                    setCbetaCollection('all');
+                  }}
                 >
-                  查看全部精选内容
+                  显示本库全部内容
                 </button>
+              ) : (
+                onResetToAll && (
+                  <button
+                    type="button"
+                    className="btn-scholarly primary is-pill-cta"
+                    onClick={onResetToAll}
+                  >
+                    查看全部精选内容
+                  </button>
+                )
               )}
             </div>
           ) : (
@@ -824,11 +1260,13 @@ export const TheaterDiscoveryHome: React.FC<TheaterDiscoveryHomeProps> = React.m
                   <DiscoveryMantraCard
                     key={entry.id}
                     entry={entry}
+                    smartTags={visibleCardSmartTags.get(entry.id) || []}
                     isBookmarked={bookmarkedIds.has(entry.id)}
                     isActive={entry.id === activeEntryId}
                     preferImageCover={preferImageCover}
                     onToggleBookmark={onToggleBookmark}
                     onOpenEntry={handleOpenCardStable}
+                    onClickSmartTag={onClickSmartTag}
                   />
                 ))}
               </div>

@@ -35,7 +35,15 @@ import {
 
 export type ChantingEnginePreference = 'auto' | 'asr-zh' | 'asr-sa' | 'acoustic';
 export type ChantingSensitivity = 'gentle' | 'balanced' | 'sensitive';
-export type ChantingPronunciationStandard = 'any-column' | 'sanskrit-strict';
+export type ChantingPronunciationStandard =
+  | 'auto'
+  | 'any-column'
+  | 'sanskrit-strict'
+  | 'iast'
+  | 'modern'
+  | 'classical';
+export type ChantingPracticeMode = 'flow' | 'coach';
+export type ChantingNoiseDefenseMode = 'auto' | 'quiet';
 export type ChantingColorThemeId = 'vermilion-indigo' | 'jade-slate' | 'gold-cobalt';
 export type ChantingVideoAspect = '16:9' | '9:16';
 
@@ -43,6 +51,10 @@ export interface ChantingSettings {
   engine: ChantingEnginePreference;
   sensitivity: ChantingSensitivity;
   pronunciationStandard: ChantingPronunciationStandard;
+  /** 'flow' = forgiving smooth chanting; 'coach' = strict pronunciation coaching */
+  practiceMode?: ChantingPracticeMode;
+  /** 'auto' = CAM++ + near-field RMS defense; 'quiet' = solo quiet room (no speaker/RMS gating) */
+  noiseDefense?: ChantingNoiseDefenseMode;
   colorTheme: ChantingColorThemeId;
   videoAspect: ChantingVideoAspect;
   autoAdvance: boolean;
@@ -51,7 +63,9 @@ export interface ChantingSettings {
 export const DEFAULT_CHANTING_SETTINGS: ChantingSettings = {
   engine: 'auto',
   sensitivity: 'balanced',
-  pronunciationStandard: 'any-column',
+  pronunciationStandard: 'auto',
+  practiceMode: 'flow',
+  noiseDefense: 'auto',
   colorTheme: 'vermilion-indigo',
   videoAspect: '16:9',
   autoAdvance: true,
@@ -181,7 +195,7 @@ const BUDDHIST_EXTRA_PINYINS: Record<string, readonly string[]> = {
   陀: ['tuo', 'duo', 'da'],
   怛: ['da', 'dan', 'ta'],
   吒: ['zha', 'ta', 'cha'],
-  唵: ['ong', 'an', 'om', 'weng'],
+  唵: ['ong', 'weng', 'om', 'an'],
   嗡: ['weng', 'ong', 'om'],
   吽: ['hong', 'hou', 'hum'],
   揭: ['jie', 'ge', 'ga'],
@@ -233,7 +247,7 @@ const BUDDHIST_EXTRA_PINYINS: Record<string, readonly string[]> = {
   嘎: ['ga', 'ka', 'ge'],
   叠: ['die', 'de', 'te'],
   巴: ['ba', 'pa'],
-  啦: ['la', 'ra'],
+  啦: ['la'],
   博: ['bo', 'bu'],
   瓦: ['wa', 'va'],
   哈: ['ha', 'he'],
@@ -266,13 +280,7 @@ const BUDDHIST_EXTRA_PINYINS: Record<string, readonly string[]> = {
   冒: ['mao', 'bo'],
   吠: ['fei', 'vai', 'wei'],
   吡: ['bi', 'pi'],
-  跢: ['da', 'ta', 'tuo'],
-  '𦴭': ['miao', 'mo'],
-  '𤚥': ['mang', 'man', 'ma'],
-  '𫬠': ['lang', 'lan', 'la'],
-  '𭋸': ['lei', 'li', 're'],
-  '𡃤': ['lai', 'lei'],
-  '𢈔': ['you', 'yu'],
+  藥叉: ['yao'],
 };
 
 // Lazy BMP + astral CJK character -> Mandarin pinyin string index built from CJK_PHONETIC_GROUPS
@@ -354,16 +362,13 @@ export function getMandarinPinyinsForChar(ch: string): string[] {
     if (py && !out.includes(py)) out.push(py);
   };
 
-  // Canonicalize CJK Compatibility Ideographs (e.g. 你 -> 你, 秫 -> 秫, 嬾 -> 嬾)
-  const nfc = ch.normalize('NFC');
-  const folded = foldCjkVariant(nfc);
-
-  const extraDirect = BUDDHIST_EXTRA_PINYINS[ch] ?? (nfc !== ch ? BUDDHIST_EXTRA_PINYINS[nfc] : undefined);
+  const extraDirect = BUDDHIST_EXTRA_PINYINS[ch];
   if (extraDirect) {
     for (const p of extraDirect) pushUnique(p);
   }
 
-  if (folded !== ch && folded !== nfc) {
+  const folded = foldCjkVariant(ch);
+  if (folded !== ch) {
     const extraFolded = BUDDHIST_EXTRA_PINYINS[folded];
     if (extraFolded) {
       for (const p of extraFolded) pushUnique(p);
@@ -381,8 +386,7 @@ export function getMandarinPinyinsForChar(ch: string): string[] {
   };
 
   pushUnique(lookupBase(ch));
-  if (nfc !== ch) pushUnique(lookupBase(nfc));
-  if (folded !== ch && folded !== nfc) pushUnique(lookupBase(folded));
+  if (folded !== ch) pushUnique(lookupBase(folded));
 
   return out;
 }
@@ -1094,8 +1098,10 @@ export function scoreSpokenTokenAgainstTarget(
 }
 
 export interface ChantingLineProgressState {
-  /** Number of target units completed so far (`0..target.units.length`) */
+  /** Highlight cursor count (`0..target.units.length`, includes currently voicing syllable) */
   completedCount: number;
+  /** Strictly confirmed syllable count (`0..target.units.length`, excludes unconfirmed voicing syllable) */
+  confirmedCount?: number;
   /** Highest 1-based syllable index already chanted (for IAST lines) */
   chantedUpToSylIndex: number;
   /** Active highlighted 1-based syllable index (`null` before first spoken syllable) */
@@ -1119,6 +1125,7 @@ export interface ChantingLineProgressState {
 export function createInitialLineProgress(): ChantingLineProgressState {
   return {
     completedCount: 0,
+    confirmedCount: 0,
     chantedUpToSylIndex: 0,
     activeSylIndex: null,
     chantedUpToCharIndex: 0,
@@ -1141,15 +1148,20 @@ export function buildProgressFromCount(
   extra?: Partial<
     Pick<
       ChantingLineProgressState,
-      'consumedChars' | 'confidence' | 'matchedSnippet' | 'activeSyllableFill'
+      'confirmedCount' | 'consumedChars' | 'confidence' | 'matchedSnippet' | 'activeSyllableFill'
     >
   >
 ): ChantingLineProgressState {
   const total = target.units.length;
   const clamped = Math.max(0, Math.min(total, Math.round(completedCount)));
+  const confirmed =
+    extra?.confirmedCount !== undefined
+      ? Math.max(0, Math.min(total, Math.round(extra.confirmedCount)))
+      : clamped;
   if (total === 0 || clamped === 0) {
     return {
       ...createInitialLineProgress(),
+      confirmedCount: confirmed,
       activeSyllableFill: extra?.activeSyllableFill ?? 0,
       consumedChars: extra?.consumedChars ?? 0,
       confidence: extra?.confidence ?? 0,
@@ -1170,6 +1182,7 @@ export function buildProgressFromCount(
   if (target.trackingMode === 'syllable') {
     return {
       completedCount: clamped,
+      confirmedCount: confirmed,
       chantedUpToSylIndex: lastDoneUnit.sylIndex,
       activeSylIndex: currentUnit.sylIndex,
       chantedUpToCharIndex: 0,
@@ -1184,6 +1197,7 @@ export function buildProgressFromCount(
 
   return {
     completedCount: clamped,
+    confirmedCount: confirmed,
     chantedUpToSylIndex: 0,
     activeSylIndex: null,
     chantedUpToCharIndex: lastDoneUnit.sylIndex,

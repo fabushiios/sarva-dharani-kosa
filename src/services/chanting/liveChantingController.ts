@@ -13,6 +13,8 @@ import {
   type ChantingEnginePreference,
   type ChantingLineProgressState,
   type ChantingLineTarget,
+  type ChantingNoiseDefenseMode,
+  type ChantingPracticeMode,
   type ChantingSensitivity,
   type ChantingVideoAspect,
 } from '../../core/chanting/chantingAlignmentEngine';
@@ -30,11 +32,16 @@ import {
   type RecordedChantingVideo,
 } from './chantingVideoRecorder';
 import type { LineScore, PronunciationStandard } from '../../core/chanting/phonetic/pronunciationScorer';
+import type {
+  ReadingStyleSnapshot,
+  VisibleStyleSources,
+} from '../../core/chanting/phonetic/readingStyleDetector';
 import {
   PhoneticChantingEngine,
   ensurePhoneRecognizer,
   getPhoneRecognizerStatus,
   type PhoneRecognizerStatus,
+  type PhoneticLiveDiagnostics,
 } from './phoneticChantingEngine';
 import {
   analyzeChantingKeepSegments,
@@ -109,6 +116,10 @@ export interface LiveChantingCallbacks {
   ) => void;
   /** Emitted once a completed line's audio is final and per-syllable GOP scoring finishes. */
   onLineScored?: (segmentKey: string, score: LineScore) => void;
+  /** Emitted whenever online reading-style detection updates (梵音 / 拼读 / 古汉). */
+  onStyleDetected?: (snap: ReadingStyleSnapshot) => void;
+  /** Emitted on each chunk when live acoustic diagnostics (?chantDebug=1) are enabled. */
+  onDiagnostics?: (diag: PhoneticLiveDiagnostics) => void;
   onTelemetry: (telemetry: {
     meterLevel: number;
     waveformBars: number[];
@@ -293,6 +304,7 @@ export class LiveChantingController {
   private callbacks: LiveChantingCallbacks;
   private micStream: MediaStream | null = null;
   private audioCtx: AudioContext | null = null;
+  private highPassFilter: BiquadFilterNode | null = null;
   private analyser: AnalyserNode | null = null;
   private pcmWorkletNode: AudioWorkletNode | null = null;
   private pcmScriptNode: ScriptProcessorNode | null = null;
@@ -342,7 +354,14 @@ export class LiveChantingController {
   private dharaniTitle = '';
 
   private phoneticEngine: PhoneticChantingEngine | null = null;
-  private pronunciationStandard: PronunciationStandard = 'any-column';
+  private pronunciationStandard: PronunciationStandard = 'auto';
+  private practiceMode: ChantingPracticeMode = 'flow';
+  private noiseDefense: ChantingNoiseDefenseMode = 'auto';
+  private visibleSources: VisibleStyleSources = { iast: true, phonetic: true, classical: false };
+  private voicedStallMs = 0;
+  private lastProgressWallMs = 0;
+  private replayCtx: AudioContext | null = null;
+  private replaySource: AudioBufferSourceNode | null = null;
 
   constructor(callbacks: LiveChantingCallbacks) {
     this.callbacks = callbacks;
@@ -365,69 +384,74 @@ export class LiveChantingController {
       {
         onProgress: (p) => {
           if (this.state !== 'listening' || !this.currentTarget || this.lineAdvanceLocked) return;
-          if (p.lineTag !== this.currentTarget.segmentKey) {
-            const aheadIdx = this.upcomingTargets.findIndex((t) => t.segmentKey === p.lineTag);
-            if (aheadIdx > 0) {
-              this.completeCurrentLine(this.currentProgress, aheadIdx, true);
-            }
-            if (!this.currentTarget || p.lineTag !== this.currentTarget.segmentKey || this.lineAdvanceLocked) {
-              return;
-            }
-          }
+          if (p.lineTag !== this.currentTarget.segmentKey) return;
           const total = this.currentTarget.units.length;
           if (total === 0) return;
-          const hasActive = p.activeFill > 0.05 && p.completedInLine < total;
-          const rawCount = Math.min(total, p.completedInLine + (hasActive ? 1 : 0));
-          const count = Math.max(this.currentProgress.completedCount, rawCount);
-          const fill =
-            count === rawCount
-              ? hasActive
-                ? Math.max(0.18, p.activeFill)
-                : p.completedInLine > 0
-                  ? 1
-                  : 0
-              : this.lastEmittedFill;
+          const confirmedCount = Math.max(
+            this.currentProgress.confirmedCount ?? 0,
+            Math.min(total, p.completedInLine)
+          );
+          const hasActive = p.activeFill > 0.05 && confirmedCount < total;
+          const count = hasActive ? Math.min(total, confirmedCount + 1) : confirmedCount;
+          const fill = hasActive
+            ? Math.max(0.18, p.activeFill)
+            : confirmedCount > 0
+              ? 1
+              : 0;
           if (
             count === this.currentProgress.completedCount &&
+            confirmedCount === (this.currentProgress.confirmedCount ?? 0) &&
             Math.abs(fill - this.lastEmittedFill) < 0.02
           ) {
             return;
           }
           const nextProgress: ChantingLineProgressState = {
             ...buildProgressFromCount(this.currentTarget, count, {
+              confirmedCount,
               activeSyllableFill: fill,
               matchedSnippet: this.recognizedSnippet,
             }),
             lineCompleted: false,
           };
           const prevCount = this.currentProgress.completedCount;
+          const prevConfirmed = this.currentProgress.confirmedCount ?? 0;
           this.currentProgress = nextProgress;
           this.lastEmittedFill = fill;
-          if (count > prevCount) {
+          if (count > prevCount || confirmedCount > prevConfirmed) {
+            this.voicedStallMs = 0;
+            this.lastProgressWallMs = performance.now();
+            this.notice = null;
             this.recordTimelinePoint(nextProgress, 'phonetic');
           }
           this.callbacks.onProgressUpdate(nextProgress);
         },
         onLineCompleted: (e) => {
           if (this.state !== 'listening' || !this.currentTarget || this.lineAdvanceLocked) return;
-          if (e.lineTag !== this.currentTarget.segmentKey) {
-            const aheadIdx = this.upcomingTargets.findIndex((t) => t.segmentKey === e.lineTag);
-            if (aheadIdx > 0) {
-              this.completeCurrentLine(this.currentProgress, aheadIdx + e.advanceSteps, true);
-            }
-            return;
-          }
+          if (e.lineTag !== this.currentTarget.segmentKey) return;
+          this.voicedStallMs = 0;
+          this.lastProgressWallMs = performance.now();
+          this.notice = null;
           this.completeCurrentLine(this.currentProgress, e.advanceSteps, true);
         },
         onLineScored: (e) => {
           this.callbacks.onLineScored?.(e.lineTag, e.score);
         },
+        onStyleDetected: (snap) => {
+          this.callbacks.onStyleDetected?.(snap);
+        },
+        onDiagnostics: this.callbacks.onDiagnostics
+          ? (diag) => this.callbacks.onDiagnostics?.(diag)
+          : undefined,
         onError: (message) => {
           this.callbacks.onError(`端侧发音识别异常：${message}`);
         },
       },
-      this.pronunciationStandard,
-      this.sensitivity
+      {
+        standard: this.pronunciationStandard,
+        practiceMode: this.practiceMode,
+        noiseDefense: this.noiseDefense,
+        visibleSources: this.visibleSources,
+      }
     );
     if (!engine.start(this.upcomingTargets, this.sampleRate)) {
       engine.dispose();
@@ -447,13 +471,21 @@ export class LiveChantingController {
     engine?: ChantingEnginePreference;
     sensitivity: ChantingSensitivity;
     pronunciationStandard?: PronunciationStandard;
+    practiceMode?: ChantingPracticeMode;
+    noiseDefense?: ChantingNoiseDefenseMode;
+    visibleSources?: VisibleStyleSources;
     videoAspect: ChantingVideoAspect;
     initialVideoFrame: ChantingVideoFrameSnapshot;
   }): Promise<{ ok: boolean; activeEngine: ActiveRecognitionEngine; error?: string }> {
     this.dispose();
 
     this.sensitivity = opts.sensitivity;
-    this.pronunciationStandard = opts.pronunciationStandard ?? 'any-column';
+    this.pronunciationStandard = opts.pronunciationStandard ?? 'auto';
+    this.practiceMode = opts.practiceMode ?? 'flow';
+    this.noiseDefense = opts.noiseDefense ?? 'auto';
+    this.visibleSources = opts.visibleSources ?? { iast: true, phonetic: true, classical: false };
+    this.voicedStallMs = 0;
+    this.lastProgressWallMs = performance.now();
     ensurePhoneRecognizer();
 
     // Strictly require the on-device phonetic model to finish downloading & initializing.
@@ -467,7 +499,7 @@ export class LiveChantingController {
     this.currentTarget = opts.target;
     this.upcomingTargets =
       opts.upcomingTargets && opts.upcomingTargets.length > 0
-        ? opts.upcomingTargets.slice(0, 8)
+        ? opts.upcomingTargets.slice(0, 12)
         : opts.target
           ? [opts.target]
           : [];
@@ -500,12 +532,13 @@ export class LiveChantingController {
     try {
       this.micStream = await navigator.mediaDevices.getUserMedia({
         audio: {
-          echoCancellation: true,
-          noiseSuppression: true,
-          // Keep AGC off so distant room noise / TV audio is NOT boosted +25 dB into full-level
-          // speech when the practitioner is silent, preserving near-field loudness separation.
+          // Demo audio is paused before mic capture starts; disabling browser EC avoids
+          // OS VoiceProcessingIO ducking sustained monotone chanting vowels.
+          echoCancellation: false,
+          noiseSuppression: false,
           autoGainControl: false,
           channelCount: 1,
+          sampleRate: 48000,
         },
         video: false,
       });
@@ -537,15 +570,17 @@ export class LiveChantingController {
 
       const source = ctx.createMediaStreamSource(this.micStream);
 
-      // High-pass filter at 85 Hz strips TV bass/subwoofer boom & room rumble without touching voice
+      // 0. Single 65 Hz 2nd-order Butterworth high-pass filter (removes DC offset & 50/60 Hz hum
+      //    while preserving deep male chanting fundamentals down to 67 Hz; worker skips duplicate HPF)
       let captureSource: AudioNode = source;
       if (typeof ctx.createBiquadFilter === 'function') {
-        const hp = ctx.createBiquadFilter();
-        hp.type = 'highpass';
-        hp.frequency.value = 85;
-        hp.Q.value = 0.707;
-        source.connect(hp);
-        captureSource = hp;
+        const hpf = ctx.createBiquadFilter();
+        hpf.type = 'highpass';
+        hpf.frequency.value = 65;
+        hpf.Q.value = Math.SQRT1_2;
+        source.connect(hpf);
+        this.highPassFilter = hpf;
+        captureSource = hpf;
       }
 
       // 1. Lightweight 1024-pt Analyser for live mic level meter & waveform bars
@@ -816,6 +851,24 @@ export class LiveChantingController {
     const nextBar = Math.max(0.06, Math.min(1, acousticStep.meterLevel));
     this.meterLevel = acousticStep.meterLevel;
     this.waveformBars = [...this.waveformBars.slice(1), nextBar];
+
+    // Gentle non-intrusive stall guidance: if continuous voice energy is detected for > 2.4 s
+    // without cursor advancement, offer a calm hint (clears instantly on next syllable or pause).
+    if (acousticStep.isVoiced && !this.lineAdvanceLocked && nowMs - this.lastProgressWallMs >= 1200) {
+      this.voicedStallMs = Math.min(8000, this.voicedStallMs + 80);
+      if (this.voicedStallMs >= 2400 && !this.notice) {
+        this.notice =
+          this.noiseDefense === 'auto'
+            ? '检测到声音但进度未推进，可点选音节定位或切换「纯净独诵」'
+            : '检测到声音但进度未推进，可轻点当前音节手动对齐';
+      }
+    } else if (!acousticStep.isVoiced) {
+      this.voicedStallMs = Math.max(0, this.voicedStallMs - 160);
+      if (this.voicedStallMs === 0 && this.notice?.startsWith('检测到声音')) {
+        this.notice = null;
+      }
+    }
+
     this.videoRecorder?.updateTelemetry(
       this.waveformBars,
       this.meterLevel,
@@ -863,6 +916,10 @@ export class LiveChantingController {
     return this.activeElapsedMs / 1000;
   }
 
+  public getCurrentTargetKey(): string | null {
+    return this.currentTarget?.segmentKey ?? null;
+  }
+
   /**
    * Transitions tracking onto a new line/segment (or refreshes the lookahead window if
    * the controller already pre-rotated synchronously to `target` with 0ms deadtime!).
@@ -874,7 +931,7 @@ export class LiveChantingController {
     forceRestart = false
   ): void {
     const queue =
-      upcomingTargets.length > 0 ? upcomingTargets.slice(0, 8) : target ? [target] : [];
+      upcomingTargets.length > 0 ? upcomingTargets.slice(0, 12) : target ? [target] : [];
 
     // Zero-deadtime fast path: controller ALREADY pre-rotated to this exact line!
     if (
@@ -886,7 +943,9 @@ export class LiveChantingController {
     ) {
       this.upcomingTargets = queue;
       this.phoneticEngine?.setQueue(queue, false);
-      this.callbacks.onProgressUpdate(this.currentProgress);
+      if (this.currentTarget?.segmentKey === target.segmentKey) {
+        this.callbacks.onProgressUpdate(this.currentProgress);
+      }
       return;
     }
 
@@ -896,10 +955,15 @@ export class LiveChantingController {
     this.lineAdvanceLocked = false;
     this.lastEmittedFill = 0;
     this.recognizedSnippet = '';
+    this.voicedStallMs = 0;
+    this.lastProgressWallMs = performance.now();
+    this.notice = null;
     resetAcousticLineTracking(this.acousticState);
 
     this.phoneticEngine?.setQueue(queue, true);
-    this.callbacks.onProgressUpdate(this.currentProgress);
+    if (this.currentTarget?.segmentKey === (target?.segmentKey ?? null)) {
+      this.callbacks.onProgressUpdate(this.currentProgress);
+    }
   }
 
   /**
@@ -908,11 +972,15 @@ export class LiveChantingController {
   public syncToSyllableCount(completedCount: number): void {
     if (!this.currentTarget) return;
     const nextProgress = buildProgressFromCount(this.currentTarget, completedCount, {
+      confirmedCount: completedCount,
       matchedSnippet: this.recognizedSnippet,
       activeSyllableFill: 1,
     });
     this.currentProgress = nextProgress;
     this.lastEmittedFill = 1;
+    this.voicedStallMs = 0;
+    this.lastProgressWallMs = performance.now();
+    this.notice = null;
     this.recordTimelinePoint(nextProgress, 'manual');
     this.callbacks.onProgressUpdate(nextProgress);
 
@@ -928,7 +996,6 @@ export class LiveChantingController {
 
   public updateSensitivity(sensitivity: ChantingSensitivity): void {
     this.sensitivity = sensitivity;
-    this.phoneticEngine?.setSensitivity(sensitivity);
   }
 
   public updatePronunciationStandard(standard: PronunciationStandard): void {
@@ -936,8 +1003,107 @@ export class LiveChantingController {
     this.phoneticEngine?.setStandard(standard);
   }
 
+  public updatePracticeMode(mode: ChantingPracticeMode): void {
+    this.practiceMode = mode;
+    this.phoneticEngine?.setPracticeMode(mode);
+  }
+
+  public updateNoiseDefense(mode: ChantingNoiseDefenseMode): void {
+    this.noiseDefense = mode;
+    this.phoneticEngine?.setNoiseDefense(mode);
+  }
+
+  public updateVisibleSources(sources: VisibleStyleSources): void {
+    this.visibleSources = { ...sources };
+    this.phoneticEngine?.setVisibleSources(sources);
+  }
+
   public updateEnginePreference(_engine: ChantingEnginePreference): void {
     // Exclusively uses the on-device phonetic engine (no basic fallback mode).
+  }
+
+  /**
+   * Plays back a short slice of the user's recorded chanting audio (`[startMs, endMs]`,
+   * padded ±160 ms with smooth cosine fades) for instant A/B self-comparison on scored issues.
+   */
+  public async playRecordedSlice(startMs: number, endMs: number): Promise<boolean> {
+    if (this.pcmChunks.length === 0 || this.pcmSampleCount <= 0) return false;
+    const sr = Math.max(8000, this.sampleRate || 48000);
+    const padBefore = Math.round(0.16 * sr);
+    const padAfter = Math.round(0.18 * sr);
+    const s0 = Math.max(0, Math.floor((startMs / 1000) * sr) - padBefore);
+    const s1 = Math.min(this.pcmSampleCount, Math.ceil((Math.max(endMs, startMs + 120) / 1000) * sr) + padAfter);
+    const len = s1 - s0;
+    if (len < Math.round(0.05 * sr)) return false;
+
+    const slice = new Float32Array(len);
+    let cursor = 0;
+    let outIdx = 0;
+    for (let i = 0; i < this.pcmChunks.length && outIdx < len; i++) {
+      const c = this.pcmChunks[i];
+      const cEnd = cursor + c.length;
+      if (cEnd > s0 && cursor < s1) {
+        const from = Math.max(0, s0 - cursor);
+        const to = Math.min(c.length, s1 - cursor);
+        for (let j = from; j < to && outIdx < len; j++) {
+          slice[outIdx++] = c[j] / 32768;
+        }
+      }
+      cursor = cEnd;
+    }
+
+    // Apply 15 ms cosine fade-in/out to prevent clicks
+    const fade = Math.min(Math.floor(len / 4), Math.round(0.015 * sr));
+    for (let i = 0; i < fade; i++) {
+      const g = 0.5 - 0.5 * Math.cos((Math.PI * i) / Math.max(1, fade));
+      slice[i] *= g;
+      slice[len - 1 - i] *= g;
+    }
+
+    try {
+      this.stopRecordedReplay();
+      const AudioCtxCtor =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (!AudioCtxCtor) return false;
+      const ctx = this.audioCtx && this.audioCtx.state !== 'closed'
+        ? this.audioCtx
+        : (this.replayCtx && this.replayCtx.state !== 'closed'
+            ? this.replayCtx
+            : (this.replayCtx = new AudioCtxCtor({ sampleRate: sr })));
+      if (ctx.state === 'suspended') {
+        await ctx.resume();
+      }
+      const buffer = ctx.createBuffer(1, len, sr);
+      buffer.copyToChannel(slice, 0);
+      const src = ctx.createBufferSource();
+      src.buffer = buffer;
+      src.connect(ctx.destination);
+      src.onended = () => {
+        if (this.replaySource === src) this.replaySource = null;
+      };
+      this.replaySource = src;
+      src.start();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  public stopRecordedReplay(): void {
+    if (this.replaySource) {
+      try {
+        this.replaySource.stop();
+        this.replaySource.disconnect();
+      } catch {
+        // ignore
+      }
+      this.replaySource = null;
+    }
+  }
+
+  public hasRecordedPcm(): boolean {
+    return this.pcmSampleCount > 0;
   }
 
   public updateVideoFrame(snapshot: ChantingVideoFrameSnapshot): void {
@@ -959,8 +1125,8 @@ export class LiveChantingController {
     if (this.state !== 'listening') return;
     this.activeElapsedMs += performance.now() - this.lastResumeWallMs;
     this.state = 'paused';
-    this.phoneticEngine?.setPaused(true);
     this.stopAnalysisLoop();
+    this.phoneticEngine?.markAudioBoundary();
     this.videoRecorder?.pause();
   }
 
@@ -971,15 +1137,8 @@ export class LiveChantingController {
     }
     this.state = 'listening';
     this.lastResumeWallMs = performance.now();
-    if (
-      this.phoneticEngine?.isActive &&
-      this.currentTarget &&
-      this.phoneticEngine.currentTag !== this.currentTarget.segmentKey &&
-      this.upcomingTargets.length > 0
-    ) {
-      this.phoneticEngine.setQueue(this.upcomingTargets, true);
-    }
-    this.phoneticEngine?.setPaused(false);
+    this.lastProgressWallMs = this.lastResumeWallMs;
+    this.voicedStallMs = 0;
     this.videoRecorder?.resume();
     this.startAnalysisLoop();
   }
@@ -992,6 +1151,7 @@ export class LiveChantingController {
     const durationSec = Math.max(0.2, this.activeElapsedMs / 1000);
 
     this.stopAnalysisLoop();
+    this.stopRecordedReplay();
 
     if (this.phoneticEngine?.isActive) {
       try {
@@ -1055,6 +1215,12 @@ export class LiveChantingController {
   }
 
   private releaseAudioHardware(): void {
+    this.stopRecordedReplay();
+    if (this.replayCtx) {
+      const rCtx = this.replayCtx;
+      this.replayCtx = null;
+      void rCtx.close().catch(() => {});
+    }
     if (this.pcmWorkletNode) {
       try {
         this.pcmWorkletNode.disconnect();
@@ -1070,6 +1236,14 @@ export class LiveChantingController {
         // ignore
       }
       this.pcmScriptNode = null;
+    }
+    if (this.highPassFilter) {
+      try {
+        this.highPassFilter.disconnect();
+      } catch {
+        // ignore
+      }
+      this.highPassFilter = null;
     }
     if (this.workletBlobUrl) {
       try {

@@ -22,6 +22,7 @@ import {
   computeKaldiFbankSingleFrame,
   fbankFrameCount,
 } from './kaldiFbank';
+import { AcousticSpeechGate, type AcousticSpeechGateConfig } from './acousticSpeechGate';
 import { ZIPA_VOCAB_SIZE } from './phoneInventory';
 
 export const SAMPLES_PER_OUTPUT_FRAME = 320; // 20 ms @ 16 kHz
@@ -45,52 +46,6 @@ export type ZipaRunner = (
   numFeatFrames: number
 ) => Promise<{ logProbs: Float32Array; numOutFrames: number }>;
 
-export type FrontendNoiseSensitivity = 'gentle' | 'balanced' | 'sensitive';
-
-export interface FrontendNoiseProfile {
-  /** Peak-amplitude gate below which a hop is treated as silence */
-  silenceGate: number;
-  /** Minimum RMS energy required for a hop to count as near-field voice */
-  minRmsGate: number;
-  /** Multiplier above tracked steady ambient noise floor (0 disables adaptive floor) */
-  noiseFloorSnr: number;
-  /** Upper cap on the adaptive RMS gate so loud rooms never block close-up chanting */
-  maxAdaptiveRmsGate: number;
-}
-
-/**
- * Near-field acoustic gating presets mapped from the UI's anti-interference / sensitivity mode:
- * - `gentle`:   strong noise rejection (noisy rooms / nearby TV — close-up voice only)
- * - `balanced`: default balanced rejection (filters distant TV & room ambiance, keeps soft chanting)
- * - `sensitive`: quiet-room / whisper mode (minimal RMS floor)
- */
-export function getFrontendNoiseProfile(sensitivity: FrontendNoiseSensitivity = 'balanced'): FrontendNoiseProfile {
-  switch (sensitivity) {
-    case 'gentle':
-      return {
-        silenceGate: 0.024,
-        minRmsGate: 0.018,
-        noiseFloorSnr: 2.4,
-        maxAdaptiveRmsGate: 0.055,
-      };
-    case 'sensitive':
-      return {
-        silenceGate: 0.004,
-        minRmsGate: 0.0035,
-        noiseFloorSnr: 1.5,
-        maxAdaptiveRmsGate: 0.02,
-      };
-    case 'balanced':
-    default:
-      return {
-        silenceGate: 0.0085,
-        minRmsGate: 0.0055,
-        noiseFloorSnr: 2.0,
-        maxAdaptiveRmsGate: 0.032,
-      };
-  }
-}
-
 export interface StreamingFrontendOptions {
   windowSec: number;
   hopSec: number;
@@ -98,12 +53,6 @@ export interface StreamingFrontendOptions {
   leftMarginSec: number;
   /** Peak-amplitude gate below which a hop is treated as silence (model skipped after hangover) */
   silenceGate: number;
-  /** Minimum hop RMS energy required to count as near-field voice (filters faint room/TV bleed) */
-  minRmsGate?: number;
-  /** Adaptive ambient noise-floor multiplier (0 disables adaptive floor tracking) */
-  noiseFloorSnr?: number;
-  /** Maximum RMS threshold the adaptive ambient noise floor may raise the gate to */
-  maxAdaptiveRmsGate?: number;
   /** Trailing inference duration (sec) after the last voiced sample so final phones get full right-context */
   silentHangoverSec?: number;
   /** Minimum audio duration (sec) before the first streaming inference runs (>= 0.10 s for ZIPA Conv2dSubsampling) */
@@ -119,18 +68,32 @@ export interface StreamingFrontendOptions {
    * Set <= 0 or equal to `windowSec` to disable adaptive shrinking.
    */
   compactWindowSec?: number;
+  /**
+   * Enables Layer 3 physical acoustic speech gate (anti-click, anti-cough, adaptive ambient floor).
+   * Enabled by default in production; can be disabled in raw-PCM synthetic tests.
+   */
+  enableSpeechGate?: boolean;
+  /** Minimum fused speech probability in [0, 1] required to trigger ZIPA inference (default 0.35). */
+  speechGateThreshold?: number;
+  /** Optional overrides for AcousticSpeechGateConfig. */
+  speechGateConfig?: Partial<AcousticSpeechGateConfig>;
+  /** Optional provider returning Silero VAD v5 probabilities for [startFrame, startFrame + numFrames). */
+  vadProbProvider?: (startFrame: number, numFrames: number) => Float32Array | undefined;
+  /** Optional provider returning CAM++ target-speaker gains [0.08, 1.0] for [startFrame, startFrame + numFrames). */
+  speakerGainProvider?: (startFrame: number, numFrames: number) => Float32Array | undefined;
+  /**
+   * Enables a slow-attack/slow-release Soft RMS Leveler applied ONLY to the PCM copy fed into
+   * ZIPA fbank extraction (target voiced RMS 0.08, gain [0.5, 4.0]). Raw PCM for VAD/AcousticGate/
+   * frameRms/CAM++ is untouched.
+   */
+  enableSoftLeveler?: boolean;
 }
-
-const DEFAULT_NOISE_PROFILE = getFrontendNoiseProfile('balanced');
 
 export const DEFAULT_FRONTEND_OPTIONS: StreamingFrontendOptions = {
   windowSec: 0.96,
   hopSec: 0.04,
   leftMarginSec: 0.24,
-  silenceGate: DEFAULT_NOISE_PROFILE.silenceGate,
-  minRmsGate: DEFAULT_NOISE_PROFILE.minRmsGate,
-  noiseFloorSnr: DEFAULT_NOISE_PROFILE.noiseFloorSnr,
-  maxAdaptiveRmsGate: DEFAULT_NOISE_PROFILE.maxAdaptiveRmsGate,
+  silenceGate: 0.0035,
   silentHangoverSec: 0.24,
   minWindowSec: 0.16,
   rightPadFrames: ZIPA_DEFAULT_RIGHT_PAD_FRAMES,
@@ -149,6 +112,20 @@ export interface FrontendChunk {
   inferenceMs: number;
   /** End of the processed audio, in global output frames */
   audioEndFrame: number;
+  /**
+   * Optional per-frame fused speech probability [0, 1] (AcousticSpeechGate + Silero VAD v5)
+   * aligned to [startFrame, startFrame + numFrames) on the global 20 ms frame grid.
+   */
+  speechProbs?: Float32Array;
+  /**
+   * Optional per-frame post-HPF RMS energy aligned to [startFrame, startFrame + numFrames)
+   * for near-field primary-speaker energy gating.
+   */
+  frameRms?: Float32Array;
+  /** Optional Soft RMS Leveler gain applied to ZIPA fbank input (for diagnostics) */
+  levelerGain?: number;
+  /** Optional mean Silero VAD prob on this chunk (for diagnostics) */
+  vadMean?: number;
 }
 
 const FBANK_RING_SLOTS = 256; // power of 2 (>= 2.56 s of 10 ms fbank frames)
@@ -156,12 +133,14 @@ const FBANK_RING_MASK = FBANK_RING_SLOTS - 1;
 const ADAPTIVE_DOWNSHIFT_MS = 130;
 const ADAPTIVE_UPSHIFT_MS = 105;
 const ADAPTIVE_MAX_COMPACT_MS = 320;
-const MIN_STAT_RING_LEN = 12; // ~0.5-1.2 s rolling minimum-statistics window for steady ambient estimation
-const RMS_SUBWIN_SAMPLES = 640; // 40 ms sub-window so coalesced chunks never dilute brief consonant bursts
 
 export class ZipaStreamingFrontend {
   private readonly runner: ZipaRunner;
-  readonly opts: Required<StreamingFrontendOptions>;
+  readonly opts: Required<Omit<StreamingFrontendOptions, 'speechGateConfig' | 'vadProbProvider' | 'speakerGainProvider'>>;
+  private readonly speechGate: AcousticSpeechGate | null;
+  private readonly speechGateThreshold: number;
+  private readonly vadProbProvider?: (startFrame: number, numFrames: number) => Float32Array | undefined;
+  private readonly speakerGainProvider?: (startFrame: number, numFrames: number) => Float32Array | undefined;
   private readonly windowSamples: number;
   private readonly compactWindowSamples: number;
   private readonly hopSamples: number;
@@ -173,22 +152,22 @@ export class ZipaStreamingFrontend {
   private activeWindowSamples: number;
   private activeLeftMarginFrames: number;
   private emaInferenceMs = 0;
-  private ambientFloorRms = 0;
-  private readonly minStatRing = new Float32Array(MIN_STAT_RING_LEN);
-  private minStatCount = 0;
-  private minStatIdx = 0;
   private buf: Float32Array;
   private bufStart = 0; // global sample index of buf[0]
+  private boundarySample = 0; // frame-aligned discontinuity boundary (pause/resume/seek)
   private total = 0; // global samples received
   private processedEnd = 0; // global sample index up to which windows were run
   private lastVoicedSample = -Infinity; // global sample index of newest voiced hop
-  private generation = 0; // increments on reset() so stale in-flight inference is safely dropped
+  private generation = 0; // increments on reset()/markBoundary() so stale in-flight inference is safely dropped
   private busy = false;
 
   // O(1) bit-identical incremental cache for interior Kaldi fbank frames
   private readonly fbankRingData = new Float32Array(FBANK_RING_SLOTS * FBANK_NUM_BINS);
   private readonly fbankRingTag = new Int32Array(FBANK_RING_SLOTS).fill(-1);
   private featScratch: Float32Array;
+  private levelerScratch: Float32Array = new Float32Array(0);
+  private levelerRmsEma = 0;
+  private cachedLevelerGain = 1.0;
 
   constructor(runner: ZipaRunner, opts: Partial<StreamingFrontendOptions> = {}) {
     this.runner = runner;
@@ -196,18 +175,22 @@ export class ZipaStreamingFrontend {
       opts.windowSec !== undefined && opts.compactWindowSec === undefined
         ? opts.windowSec
         : (DEFAULT_FRONTEND_OPTIONS.compactWindowSec ?? 0.72);
+    const { speechGateConfig, vadProbProvider, speakerGainProvider, ...restOpts } = opts;
     this.opts = {
       ...DEFAULT_FRONTEND_OPTIONS,
-      minRmsGate: DEFAULT_FRONTEND_OPTIONS.minRmsGate ?? DEFAULT_NOISE_PROFILE.minRmsGate,
-      noiseFloorSnr: DEFAULT_FRONTEND_OPTIONS.noiseFloorSnr ?? DEFAULT_NOISE_PROFILE.noiseFloorSnr,
-      maxAdaptiveRmsGate:
-        DEFAULT_FRONTEND_OPTIONS.maxAdaptiveRmsGate ?? DEFAULT_NOISE_PROFILE.maxAdaptiveRmsGate,
       silentHangoverSec: DEFAULT_FRONTEND_OPTIONS.silentHangoverSec ?? 0.24,
       minWindowSec: DEFAULT_FRONTEND_OPTIONS.minWindowSec ?? 0.16,
       rightPadFrames: DEFAULT_FRONTEND_OPTIONS.rightPadFrames ?? ZIPA_DEFAULT_RIGHT_PAD_FRAMES,
       compactWindowSec: defaultCompact,
-      ...opts,
+      enableSpeechGate: restOpts.enableSpeechGate ?? false,
+      speechGateThreshold: restOpts.speechGateThreshold ?? 0.25,
+      enableSoftLeveler: restOpts.enableSoftLeveler ?? false,
+      ...restOpts,
     };
+    this.speechGate = this.opts.enableSpeechGate ? new AcousticSpeechGate(speechGateConfig) : null;
+    this.speechGateThreshold = this.opts.speechGateThreshold;
+    this.vadProbProvider = vadProbProvider;
+    this.speakerGainProvider = speakerGainProvider;
     const toFrames = (sec: number) => Math.max(1, Math.round((sec * 16000) / SAMPLES_PER_OUTPUT_FRAME));
     this.windowSamples = Math.max(ZIPA_HARD_MIN_SAMPLES, toFrames(this.opts.windowSec) * SAMPLES_PER_OUTPUT_FRAME);
     this.compactWindowSamples =
@@ -254,30 +237,33 @@ export class ZipaStreamingFrontend {
     return this.activeWindowSamples / 16000;
   }
 
-  /** Current tracked ambient room noise RMS floor (for diagnostics/tests). */
-  get trackedAmbientRms(): number {
-    return this.ambientFloorRms;
-  }
-
-  /** Dynamically updates near-field noise gating parameters (e.g. when user toggles anti-noise level). */
-  updateNoiseProfile(profile: Partial<FrontendNoiseProfile>): void {
-    if (profile.silenceGate !== undefined) this.opts.silenceGate = Math.max(0, profile.silenceGate);
-    if (profile.minRmsGate !== undefined) this.opts.minRmsGate = Math.max(0, profile.minRmsGate);
-    if (profile.noiseFloorSnr !== undefined) this.opts.noiseFloorSnr = Math.max(0, profile.noiseFloorSnr);
-    if (profile.maxAdaptiveRmsGate !== undefined) {
-      this.opts.maxAdaptiveRmsGate = Math.max(0, profile.maxAdaptiveRmsGate);
-    }
-  }
-
   reset(): void {
     this.generation += 1;
     this.bufStart = 0;
+    this.boundarySample = 0;
     this.total = 0;
     this.processedEnd = 0;
     this.lastVoicedSample = -Infinity;
-    this.ambientFloorRms = 0;
-    this.minStatCount = 0;
-    this.minStatIdx = 0;
+    this.levelerRmsEma = 0;
+    this.cachedLevelerGain = 1.0;
+    this.fbankRingTag.fill(-1);
+    this.speechGate?.reset();
+  }
+
+  /**
+   * Marks an audio discontinuity (pause/resume or manual seek) WITHOUT resetting the global
+   * sample/frame clock: drops any in-flight window spanning pre-boundary audio and prevents
+   * future Conformer windows from attending to pre-boundary PCM.
+   */
+  markBoundary(): void {
+    this.generation += 1;
+    const aligned = Math.floor(this.total / SAMPLES_PER_OUTPUT_FRAME) * SAMPLES_PER_OUTPUT_FRAME;
+    if (this.total > aligned && aligned >= this.bufStart) {
+      this.buf.fill(0, aligned - this.bufStart, this.total - this.bufStart);
+    }
+    this.boundarySample = aligned;
+    this.processedEnd = Math.max(this.processedEnd, aligned);
+    this.lastVoicedSample = -Infinity;
     this.fbankRingTag.fill(-1);
   }
 
@@ -295,12 +281,13 @@ export class ZipaStreamingFrontend {
     }
     this.buf.set(chunk, this.total - this.bufStart);
     this.total += chunk.length;
+    this.speechGate?.pushPcm(chunk);
   }
 
   /** True when at least one valid window + hop of new audio is waiting. */
   hasPendingHop(): boolean {
     const alignedEnd = Math.floor(this.total / SAMPLES_PER_OUTPUT_FRAME) * SAMPLES_PER_OUTPUT_FRAME;
-    if (alignedEnd < this.minWindowSamples) return false;
+    if (alignedEnd - this.boundarySample < this.minWindowSamples) return false;
     return alignedEnd - this.processedEnd >= this.hopSamples;
   }
 
@@ -361,6 +348,35 @@ export class ZipaStreamingFrontend {
     return { data: out, numFrames: totalFrames };
   }
 
+  private prepareFbankPcm(pcm: Float32Array, hasSpeechEvidence: boolean): Float32Array {
+    if (!this.opts.enableSoftLeveler) return pcm;
+    if (hasSpeechEvidence && pcm.length > 0) {
+      let sumSq = 0;
+      for (let i = 0; i < pcm.length; i++) sumSq += pcm[i] * pcm[i];
+      const winRms = Math.sqrt(sumSq / pcm.length);
+      if (winRms >= 0.004) {
+        this.levelerRmsEma =
+          this.levelerRmsEma === 0 ? winRms : this.levelerRmsEma * 0.86 + winRms * 0.14;
+        const targetGain = Math.max(0.5, Math.min(4.0, 0.08 / this.levelerRmsEma));
+        if (Math.abs(targetGain - this.cachedLevelerGain) / Math.max(this.cachedLevelerGain, 0.1) > 0.04) {
+          this.cachedLevelerGain = targetGain;
+          this.fbankRingTag.fill(-1);
+        }
+      }
+    }
+    const g = this.cachedLevelerGain;
+    if (Math.abs(g - 1.0) < 0.02) return pcm;
+    if (this.levelerScratch.length < pcm.length) {
+      this.levelerScratch = new Float32Array(pcm.length);
+    }
+    const out = this.levelerScratch.subarray(0, pcm.length);
+    for (let i = 0; i < pcm.length; i++) {
+      const s = pcm[i] * g;
+      out[i] = s > 1 ? 1 : s < -1 ? -1 : s;
+    }
+    return out;
+  }
+
   /**
    * Runs ONE window on the newest audio (skipping intermediate hops if inference fell behind).
    * When `final` is set, processes whatever remains (end of session).
@@ -368,7 +384,10 @@ export class ZipaStreamingFrontend {
   async step(final = false): Promise<FrontendChunk | null> {
     if (this.busy) return null;
     const alignedEnd = Math.floor(this.total / SAMPLES_PER_OUTPUT_FRAME) * SAMPLES_PER_OUTPUT_FRAME;
-    if (!final && (alignedEnd < this.minWindowSamples || alignedEnd - this.processedEnd < this.hopSamples)) {
+    if (
+      !final &&
+      (alignedEnd - this.boundarySample < this.minWindowSamples || alignedEnd - this.processedEnd < this.hopSamples)
+    ) {
       return null;
     }
     if (alignedEnd <= this.processedEnd) return null;
@@ -378,62 +397,45 @@ export class ZipaStreamingFrontend {
       const curWinSamples = this.activeWindowSamples;
       const curLeftMargin = this.activeLeftMarginFrames;
       const we = alignedEnd;
-      const ws = Math.max(0, we - curWinSamples);
+      const ws = Math.max(this.boundarySample, we - curWinSamples);
       const wsFrame = ws / SAMPLES_PER_OUTPUT_FRAME;
       const pcm = this.buf.subarray(ws - this.bufStart, we - this.bufStart);
       const maxRealOut = Math.floor(pcm.length / SAMPLES_PER_OUTPUT_FRAME);
 
       let peak = 0;
-      let maxSubRms = 0;
-      let minSubRms = Infinity;
       const newFrom = Math.max(ws, this.processedEnd) - ws;
-      const newLen = Math.max(1, pcm.length - newFrom);
-      for (let subStart = newFrom; subStart < pcm.length; subStart += RMS_SUBWIN_SAMPLES) {
-        const subEnd = Math.min(pcm.length, subStart + RMS_SUBWIN_SAMPLES);
-        let subSumSq = 0;
-        for (let i = subStart; i < subEnd; i++) {
-          const s = pcm[i];
-          const a = Math.abs(s);
-          if (a > peak) peak = a;
-          subSumSq += s * s;
-        }
-        const subRms = Math.sqrt(subSumSq / Math.max(1, subEnd - subStart));
-        if (subRms > maxSubRms) maxSubRms = subRms;
-        if (subRms < minSubRms) minSubRms = subRms;
+      for (let i = newFrom; i < pcm.length; i++) {
+        const a = Math.abs(pcm[i]);
+        if (a > peak) peak = a;
       }
-      if (!Number.isFinite(minSubRms)) {
-        minSubRms = maxSubRms;
-      }
-      const rms = newLen > 0 ? maxSubRms : 0;
 
-      // Minimum-statistics adaptive ambient noise-floor estimator:
-      // - Drops fast whenever a quiet sub-window arrives so chanting never latches a stale high gate.
-      // - Rises slowly ONLY toward the rolling ~0.5-1.2 s minimum RMS (steady ambient bed / TV hum),
-      //   so rhythmic human chanting with natural inter-syllable dips NEVER self-gates soft syllables.
-      this.minStatRing[this.minStatIdx] = minSubRms;
-      this.minStatIdx = (this.minStatIdx + 1) % MIN_STAT_RING_LEN;
-      if (this.minStatCount < MIN_STAT_RING_LEN) this.minStatCount += 1;
-      let recentMinRms = minSubRms;
-      for (let k = 0; k < this.minStatCount; k++) {
-        if (this.minStatRing[k] < recentMinRms) recentMinRms = this.minStatRing[k];
-      }
-      if (this.opts.noiseFloorSnr > 0) {
-        if (minSubRms < this.ambientFloorRms) {
-          this.ambientFloorRms = this.ambientFloorRms * 0.78 + minSubRms * 0.22;
-        } else if (
-          this.minStatCount >= Math.min(8, MIN_STAT_RING_LEN) &&
-          recentMinRms <= this.opts.maxAdaptiveRmsGate
-        ) {
-          this.ambientFloorRms = this.ambientFloorRms * 0.985 + recentMinRms * 0.015;
+      // Evaluate Layer 2 (Silero VAD) + Layer 3 (AcousticSpeechGate) on newly arrived frames
+      const prevEndFrameForGate = Math.floor(this.processedEnd / SAMPLES_PER_OUTPUT_FRAME);
+      const weFrame = we / SAMPLES_PER_OUTPUT_FRAME;
+      const newFrameStart = Math.max(wsFrame, prevEndFrameForGate);
+      const newFrameCount = Math.max(0, weFrame - newFrameStart);
+      let hasSpeechEvidence = peak >= this.opts.silenceGate;
+      if (hasSpeechEvidence && (this.speechGate || this.vadProbProvider) && newFrameCount > 0) {
+        const vadNew = this.vadProbProvider?.(newFrameStart, newFrameCount);
+        const fusedNew = this.speechGate
+          ? this.speechGate.sampleSpeechProbs(newFrameStart, newFrameCount, vadNew)
+          : vadNew;
+        if (fusedNew && fusedNew.length > 0) {
+          const spkNew = this.speakerGainProvider?.(newFrameStart, newFrameCount);
+          let maxSp = 0;
+          for (let i = 0; i < fusedNew.length; i++) {
+            const g = spkNew && i < spkNew.length ? spkNew[i] : 1.0;
+            // Firmly rejected background speaker (g <= 0.22) is multiplied directly;
+            // uncertain vocal-register transition (0.22 < g < 1) uses sqrt(g) to prevent
+            // VAD * CAM++ multiplicative avalanche from blanking out the real chanter.
+            const effG = g <= 0.22 ? g : Math.sqrt(g);
+            const v = fusedNew[i] * effG;
+            if (v > maxSp) maxSp = v;
+          }
+          hasSpeechEvidence = maxSp >= this.speechGateThreshold;
         }
       }
-      const adaptiveRmsGate =
-        this.opts.noiseFloorSnr > 0
-          ? Math.min(this.opts.maxAdaptiveRmsGate, this.ambientFloorRms * this.opts.noiseFloorSnr)
-          : 0;
-      const effectiveRmsGate = Math.max(this.opts.minRmsGate, adaptiveRmsGate);
-      const isVoicedHop = peak >= this.opts.silenceGate && rms >= effectiveRmsGate;
-      if (isVoicedHop) {
+      if (hasSpeechEvidence) {
         this.lastVoicedSample = we;
       }
 
@@ -443,15 +445,16 @@ export class ZipaStreamingFrontend {
       let silent = false;
       const tooShortForModel = pcm.length < ZIPA_HARD_MIN_SAMPLES;
       const inHangover = we - this.lastVoicedSample <= this.hangoverSamples;
-      if (tooShortForModel || (!isVoicedHop && !inHangover)) {
-        // Either micro-flush below ZIPA Conv2dSubsampling floor (< 100 ms) or silence / sub-gate
-        // far-field room/TV noise past right-context hangover: synthesize "certain blank" at 0% CPU.
+      if (tooShortForModel || (!hasSpeechEvidence && !inHangover && this.processedEnd > this.boundarySample)) {
+        // Either micro-flush below ZIPA Conv2dSubsampling floor (< 100 ms) or true silence
+        // past right-context hangover: synthesize "certain blank" rows at 0% CPU.
         silent = true;
         numOut = maxRealOut;
         logProbs = new Float32Array(numOut * ZIPA_VOCAB_SIZE).fill(-30);
         for (let f = 0; f < numOut; f++) logProbs[f * ZIPA_VOCAB_SIZE] = 0;
       } else {
-        const { data, numFrames } = this.extractWindowFbank(pcm, ws);
+        const leveledPcm = this.prepareFbankPcm(pcm, hasSpeechEvidence);
+        const { data, numFrames } = this.extractWindowFbank(leveledPcm, ws);
         const out = await this.runner(data, numFrames);
         if (gen !== this.generation) return null;
         logProbs = out.logProbs;
@@ -463,9 +466,9 @@ export class ZipaStreamingFrontend {
         this.updateAdaptiveWindow(inferenceMs);
       }
 
-      // Rows to write: skip the untrusted left margin unless this is the very first window.
+      // Rows to write: skip the untrusted left margin unless this is the very first window after start/boundary.
       // Silent windows only fill the newly received region (older rows hold real speech).
-      const firstTrusted = ws === 0 ? 0 : curLeftMargin;
+      const firstTrusted = ws === this.boundarySample ? 0 : curLeftMargin;
       const prevEndFrame = this.processedEnd / SAMPLES_PER_OUTPUT_FRAME;
       // never leave a gap: if the trusted region starts after what we already have, start earlier
       const writeFrom = silent
@@ -475,20 +478,54 @@ export class ZipaStreamingFrontend {
       const tokenLogProbs = logProbs.slice(writeFrom * ZIPA_VOCAB_SIZE, numOut * ZIPA_VOCAB_SIZE);
 
       this.processedEnd = we;
-      const nextWs = Math.max(0, we + this.hopSamples - this.activeWindowSamples);
+      const nextWs = Math.max(this.boundarySample, we + this.hopSamples - this.activeWindowSamples);
       const commitBefore = final
         ? wsFrame + numOut
-        : nextWs > 0
+        : nextWs > this.boundarySample
           ? nextWs / SAMPLES_PER_OUTPUT_FRAME + this.activeLeftMarginFrames
-          : 0;
+          : this.boundarySample / SAMPLES_PER_OUTPUT_FRAME;
+
+      const outStartFrame = wsFrame + writeFrom;
+      let speechProbs: Float32Array | undefined;
+      let vadMean: number | undefined;
+      if (rows > 0 && (this.speechGate || this.vadProbProvider || this.speakerGainProvider)) {
+        const vadSlice = this.vadProbProvider?.(outStartFrame, rows);
+        if (vadSlice && vadSlice.length > 0) {
+          let sum = 0;
+          for (let i = 0; i < vadSlice.length; i++) sum += vadSlice[i];
+          vadMean = sum / vadSlice.length;
+        }
+        const baseSp = this.speechGate
+          ? this.speechGate.sampleSpeechProbs(outStartFrame, rows, vadSlice)
+          : vadSlice
+            ? vadSlice.slice()
+            : new Float32Array(rows).fill(1.0);
+        const spkSlice = this.speakerGainProvider?.(outStartFrame, rows);
+        if (spkSlice) {
+          for (let i = 0; i < baseSp.length && i < spkSlice.length; i++) {
+            const g = spkSlice[i];
+            const effG = g <= 0.22 ? g : Math.sqrt(g);
+            baseSp[i] *= effG;
+          }
+        }
+        speechProbs = baseSp;
+      }
+      const frameRms =
+        rows > 0 && this.speechGate
+          ? this.speechGate.sampleFrameRms(outStartFrame, rows)
+          : undefined;
 
       return {
-        startFrame: wsFrame + writeFrom,
+        startFrame: outStartFrame,
         numFrames: rows,
         tokenLogProbs,
         commitBefore,
         inferenceMs,
         audioEndFrame: we / SAMPLES_PER_OUTPUT_FRAME,
+        speechProbs,
+        frameRms,
+        levelerGain: this.opts.enableSoftLeveler ? this.cachedLevelerGain : 1.0,
+        vadMean,
       };
     } finally {
       this.busy = false;

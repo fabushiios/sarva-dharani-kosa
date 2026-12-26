@@ -18,6 +18,12 @@ import {
   type TheaterStageLayoutMode,
   type TheaterVerseSegment,
 } from '../../core/theater/theaterInterlinear';
+import {
+  buildUnifiedGlyphLineModel,
+  isAlreadyParenthesized,
+  shouldParenthesizePhoneticSub,
+  type UnifiedGlyphAtom,
+} from '../../core/theater/unifiedGlyphBlocks';
 import { usePlaybackSyllable } from '../audio/usePlaybackSelector';
 import { PhoneticText } from '../common/PhoneticText';
 import { SiddhamAksharaRuby, SiddhamStringRuby } from '../common/SiddhamIastRubyText';
@@ -167,12 +173,14 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
     !isChantingFollow && isPlaying && overrideActiveSylIndex === undefined
   );
   const [hoveredTarget, setHoveredTarget] = useState<TheaterHoverRange | null>(null);
+  const [plainPhraseHovered, setPlainPhraseHovered] = useState<boolean>(false);
   const lastPointerDownRef = useRef<{ x: number; y: number; type: string } | null>(null);
   const parallelGridRef = useRef<HTMLDivElement | null>(null);
   const stackedFlowRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     setHoveredTarget(null);
+    setPlainPhraseHovered(false);
   }, [verse.id, segment?.key]);
 
   const hasLiveSpotlight =
@@ -189,6 +197,11 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
   const plan = useMemo(
     () => (segment ? segment.plan : buildTheaterInterlinearPlan(verse, rawDisplay, layers)),
     [segment, verse, rawDisplay, layers]
+  );
+
+  const unifiedModel = useMemo(
+    () => buildUnifiedGlyphLineModel({ verse, display, plan, layers }),
+    [verse, display, plan, layers]
   );
 
   // For pure Classical Chinese clauses (no Sanskrit IAST), compute per-character Buddhist G2P
@@ -275,6 +288,35 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
       useLiveModernZh ? live.currentSyllableModernZh : undefined
     );
   }, [calloutSyl, hasHoverSpotlight, activeSylIndex, live.currentSyllableModernZh]);
+
+  const hoveredMeaningInfo = useMemo(() => {
+    if (!hasHoverSpotlight || !layers.showMeaningZh || !effectiveHoverRange) return null;
+    if (unifiedModel.hasSyllableAlignment && unifiedModel.atoms.length > 0) {
+      const matchedAtom = unifiedModel.atoms.find(
+        (a) =>
+          effectiveHoverRange.firstSylIndex <= a.lastSylIndex &&
+          effectiveHoverRange.lastSylIndex >= a.firstSylIndex
+      );
+      if (matchedAtom?.meaningGloss) {
+        return {
+          gloss: matchedAtom.meaningGloss,
+          wordIast: matchedAtom.meaningWordIast,
+          grammar: matchedAtom.meaningGrammar,
+          range: matchedAtom.meaningRange,
+        };
+      }
+    }
+    const fallback = (display.meaningZh || '').trim();
+    return fallback ? { gloss: fallback } : null;
+  }, [hasHoverSpotlight, layers.showMeaningZh, effectiveHoverRange, unifiedModel, display.meaningZh]);
+
+  const firstCalloutUnifiedAtomIdx = useMemo(() => {
+    if (!callout || calloutSylIndex === null || !unifiedModel.hasSyllableAlignment) return -1;
+    const exact = unifiedModel.atoms.findIndex(
+      (a) => calloutSylIndex >= a.firstSylIndex && calloutSylIndex <= a.lastSylIndex
+    );
+    return exact;
+  }, [callout, calloutSylIndex, unifiedModel]);
 
   // In wide parallel mode, anchor hover callout directly on the hovered non-meaning token so
   // eyes never jump across columns; otherwise anchor on the topmost/leftmost visible aligned layer.
@@ -562,37 +604,53 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
       isChantingFollow && calloutSyl
         ? (chantingProgress?.syllableFeedback?.[calloutSyl.index] ?? null)
         : null;
+    const showHoverMeaning = Boolean(hoveredMeaningInfo?.gloss);
     return (
       <span
         className="theater-syl-callout"
+        data-meaning-hover={showHoverMeaning ? 'true' : undefined}
         role="status"
         aria-live="off"
         onClick={(e) => e.stopPropagation()}
       >
-        <span
-          className="theater-callout-meter"
-          data-weight={callout.meterSymbol === '—' ? 'guru' : 'laghu'}
-        >
-          {callout.meterSymbol} {callout.meterLabelZh}
-        </span>
-        <span className="theater-callout-sep" aria-hidden="true">
-          ·
-        </span>
-        <span className="theater-callout-iast">{callout.iast}</span>
-        {callout.ipa && (
-          <>
-            <span className="theater-callout-sep" aria-hidden="true">
-              ·
+        <span className="theater-callout-phonetics-row">
+          <span
+            className="theater-callout-meter"
+            data-weight={callout.meterSymbol === '—' ? 'guru' : 'laghu'}
+          >
+            {callout.meterSymbol} {callout.meterLabelZh}
+          </span>
+          <span className="theater-callout-sep" aria-hidden="true">
+            ·
+          </span>
+          <span className="theater-callout-iast">{callout.iast}</span>
+          {callout.ipa && (
+            <>
+              <span className="theater-callout-sep" aria-hidden="true">
+                ·
+              </span>
+              <span className="theater-callout-ipa">{callout.ipa}</span>
+            </>
+          )}
+          {callout.featureLabelZh && (
+            <span className="theater-callout-feat">{callout.featureLabelZh}</span>
+          )}
+          {evalFb && (
+            <span className={`chant-callout-eval is-${evalFb.status}`}>
+              {Math.round(evalFb.score)}分 · {evalFb.messageZh}
             </span>
-            <span className="theater-callout-ipa">{callout.ipa}</span>
-          </>
-        )}
-        {callout.featureLabelZh && (
-          <span className="theater-callout-feat">{callout.featureLabelZh}</span>
-        )}
-        {evalFb && (
-          <span className={`chant-callout-eval is-${evalFb.status}`}>
-            {Math.round(evalFb.score)}分 · {evalFb.messageZh}
+          )}
+        </span>
+        {showHoverMeaning && hoveredMeaningInfo && (
+          <span className="theater-callout-meaning-row" data-meaning-gloss="true">
+            <span className="theater-callout-meaning-tag">释义</span>
+            {hoveredMeaningInfo.wordIast && (
+              <span className="theater-callout-meaning-word">{hoveredMeaningInfo.wordIast}</span>
+            )}
+            <span className="theater-callout-meaning-text">{hoveredMeaningInfo.gloss}</span>
+            {hoveredMeaningInfo.grammar && (
+              <span className="theater-callout-meaning-grammar">{hoveredMeaningInfo.grammar}</span>
+            )}
           </span>
         )}
       </span>
@@ -663,9 +721,6 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
     }
     return out;
   }, [plan.activeAlignedLayers, plan.interleaveMeaningInUnits]);
-
-  const showStandaloneMeaning =
-    layers.showMeaningZh && Boolean(display.meaningZh) && !plan.interleaveMeaningInUnits;
 
   const hasHanKaraokeSpotlight = Boolean(
     hanClassicalTokens && isPlaying && hanActiveCharIndex !== null && hanActiveCharIndex >= 0
@@ -2140,11 +2195,12 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
       const host = flow?.parentElement;
       if (!flow || !host) return;
       flow.style.removeProperty('--th-stacked-fit');
+      if (flow.classList.contains('is-multiwrap-line')) return;
       const avail = host.clientWidth - 12;
       if (avail <= 48) return;
       const needed = flow.scrollWidth;
       if (needed > avail + 1) {
-        const ratio = Math.max(0.55, (avail / needed) * 0.965);
+        const ratio = Math.max(0.58, (avail / needed) * 0.965);
         flow.style.setProperty('--th-stacked-fit', ratio.toFixed(3));
       }
     };
@@ -2191,6 +2247,8 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
     plan.activeAllLayers.join(','),
     hanRubyMode,
     showIastRubyOnSiddham,
+    unifiedModel.atoms.length,
+    unifiedModel.hierarchy.bottomLayers.join(','),
   ]);
 
   const hasRainbowVisual = hasAlignedSyllables || Boolean(hanClassicalTokens);
@@ -2280,11 +2338,297 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
     );
   }
 
+  const unifiedHierarchy = unifiedModel.hierarchy;
+  const useUnifiedAtoms =
+    unifiedModel.hasSyllableAlignment &&
+    unifiedHierarchy.primaryLayer !== null &&
+    !unifiedHierarchy.meaningAsPrimary;
+  const unifiedMultiWrap = useUnifiedAtoms && unifiedModel.atoms.length > 9;
+  const nonIastStackLayers = unifiedHierarchy.meaningOnHover
+    ? stackLayers.filter((l) => l !== 'meaning')
+    : stackLayers;
+
+  const renderUnifiedAtom = (atom: UnifiedGlyphAtom, aIdx: number) => {
+    const primaryLayer = unifiedHierarchy.primaryLayer as TheaterAlignedLayerId;
+    const topIsIast = unifiedHierarchy.topLayer === 'iast';
+    const rbIdx = resolveRainbowColorIndex(atom.firstSylIndex);
+    const isSpoken =
+      hasLiveSpotlight &&
+      activeSylIndex !== null &&
+      activeSylIndex >= atom.firstSylIndex &&
+      activeSylIndex <= atom.lastSylIndex;
+    const isPast =
+      hasLiveSpotlight && activeSylIndex !== null && atom.lastSylIndex < activeSylIndex;
+    const isLinked = isSylRangeHovered(atom.firstSylIndex, atom.lastSylIndex);
+    const isMeaningWordLinked = Boolean(
+      unifiedHierarchy.meaningOnHover &&
+        hoveredMeaningInfo?.range &&
+        atom.firstSylIndex <= hoveredMeaningInfo.range.lastSylIndex &&
+        atom.lastSylIndex >= hoveredMeaningInfo.range.firstSylIndex
+    );
+    const mainTokKey = `${atom.key}-main-${primaryLayer}`;
+    const isMainOrigin = isHoverOrigin(mainTokKey);
+    const isColActive = isSpoken || isLinked || isMeaningWordLinked;
+    const showAtomCallout = Boolean(callout) && firstCalloutUnifiedAtomIdx === aIdx;
+    const chantAtomState = isChantingFollow
+      ? isSpoken
+        ? 'current'
+        : isPast || chantingAllDoneFlash
+          ? 'done'
+          : 'pending'
+      : undefined;
+    const showTrailingDanda = Boolean(atom.dandaAfter && aIdx < unifiedModel.atoms.length - 1);
+    const primaryText = atom.textByLayer[primaryLayer] || '';
+    const topIastText = topIsIast ? atom.textByLayer.iast || atom.iastToSpeak : '';
+
+    const colClass = [
+      'theater-il-col',
+      isColActive ? 'is-col-active' : '',
+      'is-unified-atom',
+      atom.needsWordGapBefore ? 'has-word-gap-before' : '',
+      atom.hyphenBefore ? 'is-tight-before' : '',
+      atom.hyphenAfter ? 'is-tight-after' : '',
+      isMeaningWordLinked && !isLinked ? 'is-meaning-word-linked' : '',
+      chantAtomState ? `is-chant-atom-${chantAtomState}` : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
+
+    return (
+      <div
+        key={atom.key}
+        className={colClass}
+        data-unit-layers={stackLayers.join(',')}
+        data-unified-atom-idx={aIdx}
+        data-syl-index={atom.firstSylIndex}
+        data-chant-atom-state={chantAtomState}
+      >
+        {/* Top + Main Primary Glyph (Siddhaṃ largest in center, IAST small ruby above) */}
+        <div
+          className={[
+            'theater-il-cell',
+            'is-unified-main',
+            `is-${primaryLayer}`,
+            primaryLayer === 'siddham' ? 'siddham-glyph theater-focal-siddham' : `theater-focal-${primaryLayer}`,
+            primaryLayer === 'siddham' && topIsIast ? 'has-iast-ruby' : '',
+            primaryLayer !== 'siddham' && topIsIast ? 'has-top-iast' : '',
+          ]
+            .filter(Boolean)
+            .join(' ')}
+          data-layer={primaryLayer}
+          data-siddham-iast-ruby={primaryLayer === 'siddham' && topIsIast ? 'true' : undefined}
+          data-siddham-upper-tier={primaryLayer === 'siddham' ? siddhamUpperTierAttr : undefined}
+        >
+          {primaryLayer !== 'siddham' && topIsIast && topIastText && (
+            <span
+              className={`${buildTokenClass('iast', rbIdx, isSpoken, isPast, isLinked, isHoverOrigin(`${atom.key}-top-iast`))} unified-top-iast`}
+              data-layer="iast"
+              data-syl-index={atom.firstSylIndex}
+              data-rb-color={rbIdx}
+              {...bindHoverTarget(
+                atom.firstSylIndex,
+                atom.lastSylIndex,
+                'iast',
+                `${atom.key}-top-iast`
+              )}
+              onClick={(e) => handleTokenAudition(e, atom.iastToSpeak)}
+            >
+              {topIastText}
+            </span>
+          )}
+          <span
+            className={`theater-il-cell-inner is-rainbow-flow ${hasLiveSpotlight ? 'theater-karaoke-flow ' : ''}${primaryLayer === 'siddham' ? 'is-siddham-flow ' : ''}${primaryLayer === 'siddham' && topIsIast ? 'has-iast-ruby' : ''}`}
+          >
+            {atom.dandaBefore && (primaryLayer === 'siddham' || primaryLayer === 'devanagari') && (
+              <span className="theater-karaoke-danda">
+                {primaryLayer === 'siddham'
+                  ? atom.dandaBefore === '||'
+                    ? '𑗃'
+                    : '𑗂'
+                  : atom.dandaBefore === '||'
+                    ? '॥'
+                    : '।'}
+              </span>
+            )}
+            {(() => {
+              const mainTokenEl = (
+                <span
+                  role={hasLiveSpotlight ? 'button' : undefined}
+                  tabIndex={hasLiveSpotlight ? -1 : undefined}
+                  className={buildTokenClass(
+                    primaryLayer,
+                    rbIdx,
+                    isSpoken,
+                    isPast,
+                    isLinked,
+                    isMainOrigin
+                  )}
+                  data-syl-index={atom.firstSylIndex}
+                  data-rb-color={rbIdx}
+                  {...bindHoverTarget(atom.firstSylIndex, atom.lastSylIndex, primaryLayer, mainTokKey)}
+                  onClick={(e) => handleTokenAudition(e, atom.iastToSpeak)}
+                  title={
+                    unifiedHierarchy.meaningOnHover && atom.meaningGloss
+                      ? `${atom.meaningWordIast || atom.iastToSpeak}：${atom.meaningGloss}`
+                      : atom.iastToSpeak
+                        ? `点击试听：${atom.iastToSpeak}`
+                        : undefined
+                  }
+                >
+                  {showAtomCallout && renderCalloutBadge()}
+                  {primaryLayer === 'siddham' ? (
+                    primaryText ? (
+                      atom.lastSylIndex > atom.firstSylIndex ? (
+                        <SiddhamStringRuby
+                          text={primaryText}
+                          enabled={topIsIast}
+                          upperTier={siddhamUpperTier}
+                        />
+                      ) : (
+                        <SiddhamAksharaRuby
+                          glyph={primaryText}
+                          fallbackIast={topIastText || atom.iastToSpeak}
+                          enabled={topIsIast}
+                        />
+                      )
+                    ) : (
+                      '\u00A0'
+                    )
+                  ) : primaryLayer === 'phonetic' ? (
+                    primaryText ? (
+                      <PhoneticText text={primaryText} />
+                    ) : (
+                      '\u00A0'
+                    )
+                  ) : (
+                    primaryText || '\u00A0'
+                  )}
+                </span>
+              );
+              return primaryLayer === 'siddham' ? (
+                <span className="theater-k-siddham-word">{mainTokenEl}</span>
+              ) : (
+                mainTokenEl
+              );
+            })()}
+            {showTrailingDanda && (primaryLayer === 'siddham' || primaryLayer === 'devanagari') && (
+              <span className="theater-karaoke-danda">
+                {primaryLayer === 'siddham'
+                  ? atom.dandaAfter === '||'
+                    ? '𑗃'
+                    : '𑗂'
+                  : atom.dandaAfter === '||'
+                    ? '॥'
+                    : '।'}
+              </span>
+            )}
+          </span>
+        </div>
+
+        {/* Compact Single-Row Horizontal Bottom Sub-Annotations (Classical Han / Phonetic / Devanāgarī) */}
+        {unifiedHierarchy.bottomLayers.length > 0 && (() => {
+          const presentBottomLayers = unifiedHierarchy.bottomLayers.filter((subLayer) =>
+            Boolean((atom.textByLayer[subLayer] || '').trim())
+          );
+          const layersToRender =
+            presentBottomLayers.length > 0 ? presentBottomLayers : [unifiedHierarchy.bottomLayers[0]];
+          const wrapPhoneticInParens = shouldParenthesizePhoneticSub({
+            primaryLayer: unifiedHierarchy.primaryLayer,
+            bottomLayers: unifiedHierarchy.bottomLayers,
+          });
+          return (
+            <div
+              className={`theater-unified-sub-row is-sub-count-${layersToRender.length}`}
+              data-unified-sub-row="true"
+            >
+              {layersToRender.map((subLayer, subIdx) => {
+                const subText = atom.textByLayer[subLayer] || '';
+                const subTokKey = `${atom.key}-sub-${subLayer}`;
+                const isSubOrigin = isHoverOrigin(subTokKey);
+                const showPhoneticParens =
+                  subLayer === 'phonetic' &&
+                  wrapPhoneticInParens &&
+                  Boolean(subText.trim()) &&
+                  !isAlreadyParenthesized(subText);
+                const showDotSep = subIdx > 0 && !showPhoneticParens;
+                return (
+                  <React.Fragment key={subLayer}>
+                    {showDotSep && (
+                      <span className="theater-unified-sub-sep" aria-hidden="true">
+                        ·
+                      </span>
+                    )}
+                    <div
+                      className={`theater-il-cell is-unified-sub is-${subLayer} theater-focal-${subLayer} ${showPhoneticParens ? 'has-phonetic-parens' : ''}`}
+                      data-layer={subLayer}
+                      data-phonetic-parens={showPhoneticParens ? 'true' : undefined}
+                    >
+                      <span className="theater-il-cell-inner">
+                        <span
+                          role={hasLiveSpotlight ? 'button' : undefined}
+                          tabIndex={hasLiveSpotlight ? -1 : undefined}
+                          className={buildTokenClass(
+                            subLayer,
+                            rbIdx,
+                            isSpoken,
+                            isPast,
+                            isLinked,
+                            isSubOrigin
+                          )}
+                          data-syl-index={atom.firstSylIndex}
+                          data-rb-color={rbIdx}
+                          {...bindHoverTarget(atom.firstSylIndex, atom.lastSylIndex, subLayer, subTokKey)}
+                          onClick={(e) => handleTokenAudition(e, atom.iastToSpeak)}
+                          title={
+                            unifiedHierarchy.meaningOnHover && atom.meaningGloss
+                              ? `${atom.meaningWordIast || atom.iastToSpeak}：${atom.meaningGloss}`
+                              : atom.iastToSpeak
+                                ? `点击试听：${atom.iastToSpeak}`
+                                : undefined
+                          }
+                        >
+                          {subText ? (
+                            subLayer === 'phonetic' ? (
+                              showPhoneticParens ? (
+                                <>
+                                  <span className="theater-unified-sub-paren is-open" aria-hidden="true">
+                                    (
+                                  </span>
+                                  <PhoneticText text={subText} />
+                                  <span className="theater-unified-sub-paren is-close" aria-hidden="true">
+                                    )
+                                  </span>
+                                </>
+                              ) : (
+                                <PhoneticText text={subText} />
+                              )
+                            ) : (
+                              subText
+                            )
+                          ) : (
+                            '\u00A0'
+                          )}
+                        </span>
+                      </span>
+                    </div>
+                  </React.Fragment>
+                );
+              })}
+            </div>
+          );
+        })()}
+      </div>
+    );
+  };
+
   return (
     <div
-      className={`theater-verse-focal ${isSingleLinePhrase ? 'is-single-line-phrase' : ''} ${hasRainbowVisual ? 'is-rainbow-correspondence' : ''} ${hasKaraokeVisual ? 'is-live-karaoke' : ''} ${isChantingFollow ? 'is-chanting-follow' : ''} is-interlinear-focal is-density-${plan.density}`}
+      className={`theater-verse-focal ${isSingleLinePhrase ? 'is-single-line-phrase' : ''} ${hasRainbowVisual ? 'is-rainbow-correspondence' : ''} ${hasKaraokeVisual ? 'is-live-karaoke' : ''} ${isChantingFollow ? 'is-chanting-follow' : ''} is-interlinear-focal ${useUnifiedAtoms ? 'is-unified-stacked-focal' : ''} is-density-${plan.density}`}
       data-verse-id={verse.id}
       data-layout-mode="stacked"
+      data-unified-mode={useUnifiedAtoms ? 'true' : undefined}
+      data-unified-primary={unifiedHierarchy.primaryLayer ?? undefined}
+      data-meaning-on-hover={unifiedHierarchy.meaningOnHover ? 'true' : undefined}
       data-density={plan.density}
       data-active-layers={plan.activeAllLayers.join(',')}
       data-interlinear-stack={stackLayers.join(',')}
@@ -2302,52 +2646,90 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
       data-segment-idx={segment ? segment.segmentIdx : undefined}
       data-segment-count={segment ? segment.segmentCount : undefined}
       onPointerDown={handleFocalPointerDown}
-      onPointerLeave={handleFocalPointerLeave}
+      onPointerLeave={(e) => {
+        handleFocalPointerLeave(e);
+        if (e.pointerType !== 'touch') setPlainPhraseHovered(false);
+      }}
     >
-      <div className="theater-focal-interlinear-body">
-        {stackLayers.length > 0 && plan.units.length > 0 && (
+      <div
+        className="theater-focal-interlinear-body"
+        onPointerEnter={(e) => {
+          if (!useUnifiedAtoms && unifiedHierarchy.meaningOnHover && e.pointerType !== 'touch') {
+            setPlainPhraseHovered(true);
+          }
+        }}
+      >
+        {useUnifiedAtoms ? (
           <div
             ref={stackedFlowRef}
-            className={`theater-interlinear-flow is-stack-${Math.min(6, stackLayers.length)}`}
+            className={`theater-interlinear-flow is-unified-glyph-flow is-stack-${Math.min(6, stackLayers.length)} is-unified-subs-${unifiedHierarchy.bottomLayers.length} ${unifiedMultiWrap ? 'is-multiwrap-line' : ''}`}
             data-stack-depth={stackLayers.length}
+            data-unified-bottom={unifiedHierarchy.bottomLayers.join(',')}
           >
-            {plan.units.map((unit, uIdx) => {
-              const isColActive =
-                unit.syllables.length > 0 &&
-                ((hasLiveSpotlight &&
-                  activeSylIndex !== null &&
-                  activeSylIndex >= unit.firstSylIndex &&
-                  activeSylIndex <= unit.lastSylIndex) ||
-                  isSylRangeHovered(unit.firstSylIndex, unit.lastSylIndex));
-              const colClass = [
-                'theater-il-col',
-                isColActive ? 'is-col-active' : '',
-                unit.hyphenAfter || unit.splitCompoundAfter ? 'is-tight-after' : '',
-                unit.joinedWithPrev ? 'is-tight-before' : '',
-              ]
-                .filter(Boolean)
-                .join(' ');
-
-              return (
-                <div
-                  key={unit.id}
-                  className={colClass}
-                  data-unit-layers={stackLayers.join(',')}
-                >
-                  {stackLayers.map((layerId) => renderUnitCell(unit, uIdx, layerId))}
-                </div>
-              );
-            })}
+            {unifiedModel.atoms.map((atom, aIdx) => renderUnifiedAtom(atom, aIdx))}
           </div>
-        )}
-
-        {showStandaloneMeaning && (
-          <div className="theater-focal-meaning is-verse-footnote" data-layer="meaning">
+        ) : unifiedHierarchy.meaningAsPrimary && display.meaningZh ? (
+          <div
+            className="theater-focal-meaning is-verse-footnote is-primary-meaning"
+            data-layer="meaning"
+          >
             {plan.meaningTokens.length > 0
               ? renderAlignedMeaningTokens(`${verse.id}-smean`)
               : display.meaningZh}
           </div>
+        ) : (
+          nonIastStackLayers.length > 0 &&
+          plan.units.length > 0 && (
+            <div
+              ref={stackedFlowRef}
+              className={`theater-interlinear-flow is-stack-${Math.min(6, nonIastStackLayers.length)}`}
+              data-stack-depth={nonIastStackLayers.length}
+            >
+              {plan.units.map((unit, uIdx) => {
+                const isColActive =
+                  unit.syllables.length > 0 &&
+                  ((hasLiveSpotlight &&
+                    activeSylIndex !== null &&
+                    activeSylIndex >= unit.firstSylIndex &&
+                    activeSylIndex <= unit.lastSylIndex) ||
+                    isSylRangeHovered(unit.firstSylIndex, unit.lastSylIndex));
+                const colClass = [
+                  'theater-il-col',
+                  isColActive ? 'is-col-active' : '',
+                  unit.hyphenAfter || unit.splitCompoundAfter ? 'is-tight-after' : '',
+                  unit.joinedWithPrev ? 'is-tight-before' : '',
+                ]
+                  .filter(Boolean)
+                  .join(' ');
+
+                return (
+                  <div
+                    key={unit.id}
+                    className={colClass}
+                    data-unit-layers={nonIastStackLayers.join(',')}
+                  >
+                    {nonIastStackLayers.map((layerId) => renderUnitCell(unit, uIdx, layerId))}
+                  </div>
+                );
+              })}
+            </div>
+          )
         )}
+
+        {/* Non-IAST hover-only meaning popover when showMeaningZh is enabled alongside a script layer */}
+        {!useUnifiedAtoms &&
+          unifiedHierarchy.meaningOnHover &&
+          plainPhraseHovered &&
+          display.meaningZh && (
+            <div
+              className="theater-meaning-hover-popover"
+              data-meaning-hover="true"
+              role="status"
+            >
+              <span className="theater-callout-meaning-tag">释义</span>
+              <span className="theater-callout-meaning-text">{display.meaningZh}</span>
+            </div>
+          )}
 
         {!anyAvailableLayerOn && (
           <div className="theater-focal-all-off-hint">

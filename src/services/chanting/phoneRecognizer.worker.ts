@@ -19,10 +19,22 @@
  */
 
 import {
+  SILERO_VAD_HOP_SAMPLES,
+  SILERO_VAD_INPUT_SAMPLES,
+  SILERO_VAD_STATE_SIZE,
+  SILERO_VAD_V5_MIN_BYTES,
+  SileroVadFrontend,
+  type SileroVadRunner,
+} from '../../core/chanting/phonetic/sileroVad';
+import {
+  CAMPPLUS_MIN_BYTES,
+  SpeakerVerifier,
+  type SpeakerEmbeddingRunner,
+} from '../../core/chanting/phonetic/speakerVerifier';
+import {
   ZIPA_HARD_MIN_FEAT_FRAMES,
   ZipaStreamingFrontend,
   type FrontendChunk,
-  type FrontendNoiseProfile,
   type ZipaRunner,
 } from '../../core/chanting/phonetic/streamingFrontend';
 
@@ -35,6 +47,25 @@ interface InitMsg {
   modelUrls: string[];
   cacheBucket: string;
   cacheKey: string;
+  evictCacheKeys?: string[];
+  vadUrls?: string[];
+  vadCacheKey?: string;
+  svUrls?: string[];
+  svCacheKey?: string;
+}
+
+export interface WorkerTelemetry {
+  backend: 'webgpu' | 'wasm';
+  vadReady: boolean;
+  svReady: boolean;
+  svEnrolled: boolean;
+  svPrototypes: number;
+  svCosine: number;
+  svGain: number;
+  inferenceMs: number;
+  windowSec: number;
+  levelerGain: number;
+  vadMean: number;
 }
 
 const ctx = self as unknown as {
@@ -44,10 +75,15 @@ const ctx = self as unknown as {
 };
 
 let frontend: ZipaStreamingFrontend | null = null;
+let vad: SileroVadFrontend | null = null;
+let speakerVerifier: SpeakerVerifier | null = null;
+let noiseDefenseMode: 'auto' | 'quiet' = 'auto';
+let activeBackend: 'webgpu' | 'wasm' = 'wasm';
+let pendingEnrollSpans: Array<{ startFrame: number; endFrame: number; gen: number }> = [];
 let pumping = false;
 let flushRequested = false;
-let pcmNeedsAck = false;
-let pcmAckGen = 0;
+let receivedPcmSeq = 0;
+let ackedPcmSeq = 0;
 let currentSessionGen = 0;
 
 const MIN_MODEL_BYTES = 10 * 1024 * 1024;
@@ -123,15 +159,22 @@ async function readWithProgress(resp: Response): Promise<Uint8Array> {
   return out;
 }
 
-async function loadModelBytes(urls: string[], bucket: string, cacheKey: string): Promise<Uint8Array> {
+async function loadModelBytes(
+  urls: string[],
+  bucket: string,
+  cacheKey: string,
+  minBytes = MIN_MODEL_BYTES,
+  reportProgress = true,
+  evictCacheKeys?: string[]
+): Promise<Uint8Array> {
   let cache: Cache | null = null;
   if (typeof caches !== 'undefined') {
     try {
       cache = await caches.open(bucket);
       const hit = await cache.match(cacheKey);
       if (hit && hit.ok) {
-        const bytes = await readWithProgress(hit);
-        if (bytes.byteLength >= MIN_MODEL_BYTES) return bytes;
+        const bytes = reportProgress ? await readWithProgress(hit) : new Uint8Array(await hit.arrayBuffer());
+        if (bytes.byteLength >= minBytes) return bytes;
         await cache.delete(cacheKey).catch(() => false);
       }
     } catch {
@@ -145,14 +188,21 @@ async function loadModelBytes(urls: string[], bucket: string, cacheKey: string):
       if (!resp.ok) throw new Error(`HTTP ${resp.status} for ${url}`);
       const ct = (resp.headers.get('content-type') || '').toLowerCase();
       if (ct.includes('text/html') || ct.includes('application/json')) throw new Error(`Bad content-type ${ct}`);
-      const bytes = await readWithProgress(resp);
-      if (bytes.byteLength < MIN_MODEL_BYTES) throw new Error(`Truncated model (${bytes.byteLength} bytes)`);
+      const bytes = reportProgress ? await readWithProgress(resp) : new Uint8Array(await resp.arrayBuffer());
+      if (bytes.byteLength < minBytes) throw new Error(`Truncated model (${bytes.byteLength} bytes)`);
       if (cache) {
         try {
           await cache.put(
             cacheKey,
             new Response(bytes, { headers: { 'content-type': 'application/octet-stream' } })
           );
+          if (evictCacheKeys && evictCacheKeys.length > 0) {
+            for (const oldKey of evictCacheKeys) {
+              if (oldKey !== cacheKey) {
+                await cache.delete(oldKey).catch(() => false);
+              }
+            }
+          }
         } catch {
           // quota exceeded etc. — still usable this session
         }
@@ -165,12 +215,115 @@ async function loadModelBytes(urls: string[], bucket: string, cacheKey: string):
   throw lastErr ?? new Error('model download failed');
 }
 
-async function init(msg: InitMsg): Promise<void> {
-  const t0 = performance.now();
-  const [ort, bytes] = await Promise.all([
-    loadOrt(msg.ortUrls),
-    loadModelBytes(msg.modelUrls, msg.cacheBucket, msg.cacheKey),
-  ]);
+async function initSileroVad(ort: OrtLike, vadBytes: Uint8Array | null): Promise<SileroVadFrontend | null> {
+  if (!vadBytes) return null;
+  try {
+    const vadSession = await ort.InferenceSession.create(vadBytes, {
+      executionProviders: ['wasm'],
+      graphOptimizationLevel: 'all',
+      enableMemPattern: true,
+      enableCpuMemArena: true,
+      executionMode: 'sequential',
+    });
+    const srBuf = new BigInt64Array([16000n]);
+    let srShape: number[] = [];
+    const nextStateScratch = new Float32Array(SILERO_VAD_STATE_SIZE);
+    const runWithSrShape = async (input576: Float32Array, state256: Float32Array) => {
+      const inputT = new ort.Tensor('float32', input576, [1, SILERO_VAD_INPUT_SAMPLES]);
+      const stateT = new ort.Tensor('float32', state256, [2, 1, 128]);
+      const srT = new ort.Tensor('int64', srBuf, srShape);
+      try {
+        const out = await vadSession.run({ input: inputT, state: stateT, sr: srT });
+        try {
+          const prob = (out.output.data as Float32Array)[0];
+          nextStateScratch.set(out.stateN.data as Float32Array);
+          return { prob, nextState: nextStateScratch };
+        } finally {
+          out.output?.dispose?.();
+          out.stateN?.dispose?.();
+        }
+      } finally {
+        inputT.dispose?.();
+        stateT.dispose?.();
+        srT.dispose?.();
+      }
+    };
+    const vadRunner: SileroVadRunner = async (input576, state256) => {
+      try {
+        return await runWithSrShape(input576, state256);
+      } catch (e) {
+        if (srShape.length === 0) {
+          srShape = [1];
+          return await runWithSrShape(input576, state256);
+        }
+        throw e;
+      }
+    };
+    const instance = new SileroVadFrontend(vadRunner);
+    instance.pushPcm(new Float32Array(SILERO_VAD_HOP_SAMPLES));
+    await instance.processPending();
+    instance.reset();
+    return instance;
+  } catch {
+    return null;
+  }
+}
+
+async function initSpeakerVerifier(ort: OrtLike, svBytes: Uint8Array | null): Promise<SpeakerVerifier | null> {
+  if (!svBytes) return null;
+  try {
+    const svSession = await ort.InferenceSession.create(svBytes, {
+      executionProviders: ['wasm'],
+      graphOptimizationLevel: 'all',
+      enableMemPattern: true,
+      enableCpuMemArena: true,
+      executionMode: 'sequential',
+    });
+    const svRunner: SpeakerEmbeddingRunner = async (fbankCmn, numFrames) => {
+      const packed =
+        fbankCmn.byteOffset === 0 && fbankCmn.byteLength === fbankCmn.buffer.byteLength
+          ? fbankCmn
+          : fbankCmn.slice();
+      const xT = new ort.Tensor('float32', packed, [1, numFrames, 80]);
+      try {
+        const out = await svSession.run({ x: xT });
+        try {
+          const embTensor = out.embedding ?? out[Object.keys(out)[0]];
+          return (embTensor.data as Float32Array).slice();
+        } finally {
+          for (const k of Object.keys(out)) out[k]?.dispose?.();
+        }
+      } finally {
+        xT.dispose?.();
+      }
+    };
+    const sv = new SpeakerVerifier(svRunner);
+    sv.setEnabled(noiseDefenseMode !== 'quiet');
+    // Warm up CAM++ WASM arena on 60 frames (~0.6 s)
+    await svRunner(new Float32Array(60 * 80), 60);
+    return sv;
+  } catch {
+    return null;
+  }
+}
+
+async function createZipaSession(ort: OrtLike, bytes: Uint8Array): Promise<{ session: any; backend: 'webgpu' | 'wasm' }> {
+  const hasWebGpu = typeof navigator !== 'undefined' && 'gpu' in navigator && Boolean((navigator as any).gpu);
+  if (hasWebGpu) {
+    try {
+      const adapter = await (navigator as any).gpu.requestAdapter();
+      if (adapter) {
+        const session = await ort.InferenceSession.create(bytes, {
+          executionProviders: ['webgpu', 'wasm'],
+          graphOptimizationLevel: 'all',
+          enableMemPattern: true,
+        });
+        return { session, backend: 'webgpu' };
+      }
+    } catch {
+      // Fall back transparently to WASM SIMD
+    }
+  }
   const session = await ort.InferenceSession.create(bytes, {
     executionProviders: ['wasm'],
     graphOptimizationLevel: 'all',
@@ -178,6 +331,30 @@ async function init(msg: InitMsg): Promise<void> {
     enableCpuMemArena: true,
     executionMode: 'sequential',
   });
+  return { session, backend: 'wasm' };
+}
+
+const PROD_WINDOW_SEC = 1.28;
+const PROD_COMPACT_WINDOW_SEC = 0.96;
+const PROD_LEFT_MARGIN_SEC = 0.28;
+
+async function init(msg: InitMsg): Promise<void> {
+  const t0 = performance.now();
+  const vadBytesPromise =
+    msg.vadUrls && msg.vadUrls.length > 0 && msg.vadCacheKey
+      ? loadModelBytes(msg.vadUrls, msg.cacheBucket, msg.vadCacheKey, SILERO_VAD_V5_MIN_BYTES, false).catch(
+          () => null
+        )
+      : Promise.resolve(null);
+  const [ort, bytes, vadBytes] = await Promise.all([
+    loadOrt(msg.ortUrls),
+    loadModelBytes(msg.modelUrls, msg.cacheBucket, msg.cacheKey, MIN_MODEL_BYTES, true, msg.evictCacheKeys),
+    vadBytesPromise,
+  ]);
+  const created = await createZipaSession(ort, bytes);
+  const session = created.session;
+  activeBackend = created.backend;
+
   const lenScratch = new BigInt64Array(1);
   const runner: ZipaRunner = async (feats, numFeatFrames) => {
     if (numFeatFrames < ZIPA_HARD_MIN_FEAT_FRAMES) {
@@ -206,23 +383,74 @@ async function init(msg: InitMsg): Promise<void> {
     }
   };
   const loadMs = performance.now() - t0;
-  // Warm up both the startup min-window shape (0.16 s + right-pad -> [1, 24, 80]) and the
-  // steady-state window shape (0.96 s + right-pad -> [1, 104, 80]) so WASM SIMD kernels & arena are hot.
+  // Warm up both the startup min-window shape and steady-state 1.28 s window shape
   const t1 = performance.now();
-  const warm = new ZipaStreamingFrontend(runner);
+  const warm = new ZipaStreamingFrontend(runner, {
+    windowSec: PROD_WINDOW_SEC,
+    compactWindowSec: PROD_COMPACT_WINDOW_SEC,
+    leftMarginSec: PROD_LEFT_MARGIN_SEC,
+  });
   const steadySamples = Math.round(warm.opts.windowSec * 16000);
   const noise = new Float32Array(Math.max(steadySamples, 2560));
-  for (let i = 0; i < noise.length; i++) noise[i] = (Math.random() - 0.5) * 0.16;
+  for (let i = 0; i < noise.length; i++) noise[i] = (Math.random() - 0.5) * 0.02;
   warm.pushPcm(noise.subarray(0, 2560));
   await warm.step(false);
   warm.pushPcm(noise.subarray(2560, steadySamples));
   await warm.step(true);
-  frontend = new ZipaStreamingFrontend(runner);
-  ctx.postMessage({ type: 'ready', loadMs, warmupMs: performance.now() - t1 });
+  vad = await initSileroVad(ort, vadBytes);
+  frontend = new ZipaStreamingFrontend(runner, {
+    windowSec: PROD_WINDOW_SEC,
+    compactWindowSec: PROD_COMPACT_WINDOW_SEC,
+    leftMarginSec: PROD_LEFT_MARGIN_SEC,
+    enableSpeechGate: true,
+    enableSoftLeveler: true,
+    speechGateConfig: { skipInputHpf: true },
+    vadProbProvider: (startFrame, numFrames) => vad?.sampleFrameProbs(startFrame, numFrames),
+    speakerGainProvider: (startFrame, numFrames) => speakerVerifier?.sampleSpeakerGains(startFrame, numFrames),
+  });
+  ctx.postMessage({
+    type: 'ready',
+    loadMs,
+    warmupMs: performance.now() - t1,
+    vadReady: vad !== null,
+    backend: activeBackend,
+  });
+
+  // Load CAM++ speaker verification ONNX in the background so chanting starts with zero added delay.
+  if (msg.svUrls && msg.svUrls.length > 0 && msg.svCacheKey) {
+    void loadModelBytes(msg.svUrls, msg.cacheBucket, msg.svCacheKey, CAMPPLUS_MIN_BYTES, false)
+      .then((svBytes) => initSpeakerVerifier(ort, svBytes))
+      .then((sv) => {
+        if (sv) {
+          if (frontend) sv.alignClock(frontend.receivedSamples);
+          speakerVerifier = sv;
+          ctx.postMessage({ type: 'svReady', ready: true });
+        }
+      })
+      .catch(() => {
+        // Graceful degradation: Solution 1 (near-field RMS + chatter breaker) remains active.
+      });
+  }
 }
 
 function postChunk(chunk: FrontendChunk, gen: number): void {
-  ctx.postMessage({ type: 'chunk', chunk, gen }, [chunk.tokenLogProbs.buffer]);
+  const telemetry: WorkerTelemetry = {
+    backend: activeBackend,
+    vadReady: vad !== null,
+    svReady: speakerVerifier !== null,
+    svEnrolled: speakerVerifier?.isEnrolled ?? false,
+    svPrototypes: speakerVerifier?.prototypeCount ?? 0,
+    svCosine: speakerVerifier?.latestCosine ?? 1.0,
+    svGain: speakerVerifier?.latestGain ?? 1.0,
+    inferenceMs: chunk.inferenceMs,
+    windowSec: frontend?.activeWindowSec ?? PROD_WINDOW_SEC,
+    levelerGain: chunk.levelerGain ?? 1.0,
+    vadMean: chunk.vadMean ?? 1.0,
+  };
+  const transfer: Transferable[] = [chunk.tokenLogProbs.buffer];
+  if (chunk.speechProbs) transfer.push(chunk.speechProbs.buffer);
+  if (chunk.frameRms) transfer.push(chunk.frameRms.buffer);
+  ctx.postMessage({ type: 'chunk', chunk, gen, telemetry }, transfer);
 }
 
 async function pump(): Promise<void> {
@@ -230,26 +458,51 @@ async function pump(): Promise<void> {
   pumping = true;
   let hadError = false;
   const genAtStart = currentSessionGen;
-  let postedChunkForGen = false;
   try {
+    if (vad) {
+      try {
+        await vad.processPending();
+      } catch {
+        vad = null;
+      }
+    }
+    // Run ZIPA streaming inference & emit highlight chunks FIRST so CAM++ verification
+    // never adds blocking latency to live karaoke cursor updates.
     while (frontend.hasPendingHop()) {
       const gen = currentSessionGen;
+      const seqBeforeStep = receivedPcmSeq;
       const ch = await frontend.step(false);
       if (!ch) {
         if (gen !== currentSessionGen) continue;
         break;
       }
       if (gen === currentSessionGen) {
+        ackedPcmSeq = Math.max(ackedPcmSeq, seqBeforeStep);
         postChunk(ch, gen);
-        postedChunkForGen = true;
       }
     }
-    if (pcmNeedsAck) {
-      const ackGen = pcmAckGen;
-      pcmNeedsAck = false;
-      if (!postedChunkForGen && ackGen === currentSessionGen) {
-        ctx.postMessage({ type: 'ack', gen: ackGen });
+    if (receivedPcmSeq > ackedPcmSeq) {
+      ackedPcmSeq = receivedPcmSeq;
+      ctx.postMessage({ type: 'ack', gen: currentSessionGen });
+    }
+    // Run CAM++ enrollment & periodic speaker verification AFTER posting ZIPA chunks
+    if (speakerVerifier && noiseDefenseMode !== 'quiet') {
+      try {
+        while (pendingEnrollSpans.length > 0) {
+          const span = pendingEnrollSpans.shift()!;
+          if (span.gen === currentSessionGen) {
+            await speakerVerifier.enrollFromFrameRange(span.startFrame, span.endFrame);
+          }
+        }
+        if (speakerVerifier.isEnrolled && frontend) {
+          const endFrame = Math.floor(frontend.receivedSamples / 320);
+          await speakerVerifier.verifyUpToFrame(endFrame);
+        }
+      } catch {
+        // Non-fatal: keep chanting uninterrupted
       }
+    } else if (pendingEnrollSpans.length > 0) {
+      pendingEnrollSpans = [];
     }
     if (flushRequested) {
       flushRequested = false;
@@ -262,7 +515,7 @@ async function pump(): Promise<void> {
     hadError = true;
     const wasFlushing = flushRequested;
     flushRequested = false;
-    pcmNeedsAck = false;
+    ackedPcmSeq = receivedPcmSeq;
     ctx.postMessage({
       type: 'error',
       message: e instanceof Error ? e.message : String(e),
@@ -274,15 +527,19 @@ async function pump(): Promise<void> {
   }
   // Never spin in a tight microtask loop after an error; wait for the next incoming message
   // so ctx.onmessage is never starved.
-  if (!hadError && frontend && (frontend.hasPendingHop() || flushRequested || pcmNeedsAck)) void pump();
+  if (!hadError && frontend && (frontend.hasPendingHop() || flushRequested || receivedPcmSeq > ackedPcmSeq)) {
+    void pump();
+  }
 }
 
 type WorkerMsg =
   | InitMsg
   | { type: 'pcm'; samples?: Float32Array; gen?: number }
+  | { type: 'enrollSpeaker'; startFrame: number; endFrame: number; gen?: number }
+  | { type: 'setNoiseDefense'; mode: 'auto' | 'quiet' }
+  | { type: 'boundary'; gen?: number }
   | { type: 'flush'; gen?: number }
-  | { type: 'reset'; gen?: number; noiseProfile?: Partial<FrontendNoiseProfile> }
-  | { type: 'config'; gen?: number; noiseProfile?: Partial<FrontendNoiseProfile> };
+  | { type: 'reset'; gen?: number; keepSpeakerEnrollment?: boolean };
 
 ctx.onmessage = (ev: MessageEvent) => {
   const msg = ev.data as WorkerMsg;
@@ -294,9 +551,22 @@ ctx.onmessage = (ev: MessageEvent) => {
       break;
     case 'pcm':
       if (frontend && msg.samples && (msg.gen === undefined || msg.gen === currentSessionGen)) {
+        if (vad) {
+          try {
+            vad.pushPcm(msg.samples);
+          } catch {
+            vad = null;
+          }
+        }
+        if (speakerVerifier) {
+          try {
+            speakerVerifier.pushPcm(msg.samples);
+          } catch {
+            // ignore
+          }
+        }
         frontend.pushPcm(msg.samples);
-        pcmNeedsAck = true;
-        pcmAckGen = currentSessionGen;
+        receivedPcmSeq += 1;
         void pump();
       }
       break;
@@ -306,17 +576,41 @@ ctx.onmessage = (ev: MessageEvent) => {
         void pump();
       }
       break;
+    case 'enrollSpeaker':
+      if (speakerVerifier && (msg.gen === undefined || msg.gen === currentSessionGen)) {
+        pendingEnrollSpans.push({
+          startFrame: msg.startFrame,
+          endFrame: msg.endFrame,
+          gen: currentSessionGen,
+        });
+        if (pendingEnrollSpans.length > 8) pendingEnrollSpans.shift();
+        void pump();
+      }
+      break;
+    case 'setNoiseDefense':
+      noiseDefenseMode = msg.mode === 'quiet' ? 'quiet' : 'auto';
+      speakerVerifier?.setEnabled(noiseDefenseMode !== 'quiet');
+      break;
+    case 'boundary':
+      if (msg.gen === undefined || msg.gen === currentSessionGen) {
+        frontend?.markBoundary();
+        vad?.resetStateOnly();
+        speakerVerifier?.markBoundary();
+        if (receivedPcmSeq > ackedPcmSeq) {
+          ackedPcmSeq = receivedPcmSeq;
+          ctx.postMessage({ type: 'ack', gen: currentSessionGen });
+        }
+      }
+      break;
     case 'reset':
       currentSessionGen = msg.gen ?? currentSessionGen + 1;
+      pendingEnrollSpans = [];
+      speakerVerifier?.reset(Boolean(msg.keepSpeakerEnrollment));
       flushRequested = false;
-      pcmNeedsAck = false;
+      receivedPcmSeq = 0;
+      ackedPcmSeq = 0;
       frontend?.reset();
-      if (msg.noiseProfile) frontend?.updateNoiseProfile(msg.noiseProfile);
-      break;
-    case 'config':
-      if (msg.noiseProfile && (msg.gen === undefined || msg.gen === currentSessionGen)) {
-        frontend?.updateNoiseProfile(msg.noiseProfile);
-      }
+      vad?.reset();
       break;
     default:
       break;

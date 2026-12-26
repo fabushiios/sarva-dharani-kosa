@@ -1,0 +1,614 @@
+/**
+ * tests/unit/chantingRecitationAccuracy.test.ts
+ *
+ * End-to-end regression suite locking down the six root causes behind chronic live-chanting
+ * stalls ("念到了不走字") and false advances ("音不对又走字"):
+ *
+ *   1. Pre-vowel voiceless stop & affricate onset protection (AcousticSpeechGate + Near-Field RMS).
+ *   2. Fine-articulatory lexicon & phone-confusion precision (V_E split, G_W, 啦/尒/秫嚕,
+ *      one-directional I <- E without I <- SCHWA or E <- I, and removal of C <-> T / J <-> D).
+ *   3. Segmental Gate-2 verification (worst-phone floor, extra-speech penalty, hidden-classical
+ *      suppression + silentTail score guard, Southern/Cantonese-accented Mandarin tolerance).
+ *   4. Cross-line skip blocking & single-anchor dynamic mid-line restart absorption (DAG-safe).
+ *   5. Unconfirmed active-fill non-latching (rejected syllables never flash 0.95 / paint red).
+ *   6. CAM++ SpeakerVerifier borderline single-dip hysteresis with immediate hard-imposter veto.
+ */
+
+import { describe, expect, it } from 'vitest';
+import { getMandarinPinyinsForChar } from '../../src/core/chanting/chantingAlignmentEngine';
+import {
+  AcousticSpeechGate,
+  GATE_SAMPLE_RATE,
+} from '../../src/core/chanting/phonetic/acousticSpeechGate';
+import {
+  TRACK_PHONE_COUNT,
+  TrackPhone,
+  ZIPA_VOCAB_SIZE,
+  tokenId,
+  tokenMatrixToTrackMatrix,
+} from '../../src/core/chanting/phonetic/phoneInventory';
+import { PhoneticChantSession } from '../../src/core/chanting/phonetic/phoneticChantSession';
+import {
+  collectTrackVariants,
+  compileSyllablePronunciation,
+  type LexiconSyllableInput,
+} from '../../src/core/chanting/phonetic/pronunciationLexicon';
+import { buildRecitationGraph, type DecoderSyllable } from '../../src/core/chanting/phonetic/recitationGraph';
+import {
+  CAMPPLUS_SAMPLE_RATE,
+  SpeakerVerifier,
+} from '../../src/core/chanting/phonetic/speakerVerifier';
+import {
+  StreamingRecitationTracker,
+  VAD_NON_SPEECH_THRESHOLD,
+  applyNearFieldRmsGate,
+} from '../../src/core/chanting/phonetic/streamingRecitationTracker';
+
+const syl = (iast: string, modernRaw: string, classical: string): LexiconSyllableInput => ({
+  iastRaw: iast,
+  modernCoreChars: [],
+  modernSubChars: [],
+  modernRaw,
+  classicalChars: Array.from(classical),
+});
+
+function synthTokens(
+  tokens: Array<string | null>,
+  opts: { dur?: number; gap?: number; lead?: number; tail?: number; hotProb?: number } = {}
+) {
+  const dur = opts.dur ?? 2;
+  const gap = opts.gap ?? 2;
+  const lead = opts.lead ?? 4;
+  const tail = opts.tail ?? 16;
+  const hotProb = opts.hotProb ?? 0.92;
+  const rows: Float32Array[] = [];
+  const makeBlank = () => {
+    const r = new Float32Array(ZIPA_VOCAB_SIZE).fill(-11);
+    r[0] = -0.02;
+    return r;
+  };
+  const makeHot = (tok: string) => {
+    const r = new Float32Array(ZIPA_VOCAB_SIZE).fill(Math.log((1 - hotProb) / (ZIPA_VOCAB_SIZE - 1)));
+    r[0] = -5.0;
+    r[tokenId(tok)] = Math.log(hotProb);
+    return r;
+  };
+  for (let i = 0; i < lead; i++) rows.push(makeBlank());
+  for (const t of tokens) {
+    if (t === null) {
+      for (let i = 0; i < Math.max(4, gap * 2); i++) rows.push(makeBlank());
+      continue;
+    }
+    for (let d = 0; d < dur; d++) rows.push(makeHot(t));
+    for (let g = 0; g < gap; g++) rows.push(makeBlank());
+  }
+  for (let i = 0; i < tail; i++) rows.push(makeBlank());
+  const data = new Float32Array(rows.length * ZIPA_VOCAB_SIZE);
+  rows.forEach((r, i) => data.set(r, i * ZIPA_VOCAB_SIZE));
+  return { data, numFrames: rows.length };
+}
+
+function synthHarmonicVoice(durationSec: number, f0Hz: number, targetRms: number): Float32Array {
+  const n = Math.round(durationSec * GATE_SAMPLE_RATE);
+  const out = new Float32Array(n);
+  let sumSq = 0;
+  for (let i = 0; i < n; i++) {
+    const t = i / GATE_SAMPLE_RATE;
+    const env = Math.min(1, i / 120, (n - 1 - i) / 120);
+    const s =
+      1.0 * Math.sin(2 * Math.PI * f0Hz * t) +
+      0.8 * Math.sin(2 * Math.PI * f0Hz * 2 * t) +
+      0.6 * Math.sin(2 * Math.PI * f0Hz * 3 * t) +
+      0.35 * Math.sin(2 * Math.PI * f0Hz * 4 * t);
+    out[i] = s * env;
+    sumSq += out[i] * out[i];
+  }
+  const rms = Math.sqrt(sumSq / Math.max(1, n));
+  const scale = rms > 1e-8 ? targetRms / rms : 0;
+  for (let i = 0; i < n; i++) out[i] *= scale;
+  return out;
+}
+
+function synthDryNoise(durationSec: number, targetRms: number, seed = 42): Float32Array {
+  const n = Math.round(durationSec * GATE_SAMPLE_RATE);
+  const out = new Float32Array(n);
+  let s = seed >>> 0;
+  let sumSq = 0;
+  for (let i = 0; i < n; i++) {
+    s = (1664525 * s + 1013904223) >>> 0;
+    const u = (s / 0xffffffff) * 2 - 1;
+    out[i] = u;
+    sumSq += u * u;
+  }
+  const rms = Math.sqrt(sumSq / Math.max(1, n));
+  const scale = rms > 1e-8 ? targetRms / rms : 0;
+  for (let i = 0; i < n; i++) out[i] *= scale;
+  return out;
+}
+
+function feedSession(
+  session: PhoneticChantSession,
+  tokens: Array<string | null>,
+  startFrame = 0,
+  opts: { dur?: number; gap?: number; lead?: number; tail?: number; hotProb?: number; chunk?: number } = {}
+): { endFrame: number; completed: number } {
+  const { data, numFrames } = synthTokens(tokens, opts);
+  const sp = new Float32Array(numFrames).fill(0.92);
+  const chunk = opts.chunk ?? 8;
+  for (let f = 0; f < numFrames; f += chunk) {
+    const n = Math.min(chunk, numFrames - f);
+    session.ingest({
+      startFrame: startFrame + f,
+      numFrames: n,
+      tokenLogProbs: data.subarray(f * ZIPA_VOCAB_SIZE, (f + n) * ZIPA_VOCAB_SIZE),
+      commitBefore: startFrame + f + n,
+      inferenceMs: 10,
+      audioEndFrame: startFrame + f + n,
+      speechProbs: sp.subarray(f, f + n),
+    });
+  }
+  return { endFrame: startFrame + numFrames, completed: session.getDiagnostics().confirmedGlobal };
+}
+
+// Exact Lines 102–106 from the real-world screen recording (F28n1071_pF28p0006a1401)
+const LINE_102: LexiconSyllableInput[] = [
+  syl('va', '瓦', '嚩'),
+  syl('jra', '₍吉₎啦', '日囉'),
+  syl('mā', '玛', '麼'),
+  syl('le', '雷', '礼'),
+  syl('ti', '帝', '底'),
+  syl('vi', '维', '尾'),
+  syl('śru', '₍希₎鲁', '秫嚕'),
+  syl('taṃ', '当', '擔'),
+];
+
+const LINE_REPEAT: LexiconSyllableInput[] = [
+  syl('ca', '扎', '左'),
+  syl('rā', '啦', '囉'),
+  syl('ca', '扎', '左'),
+  syl('ra', '啦', '囉'),
+];
+
+const LINE_105: LexiconSyllableInput[] = [
+  syl('mā', '玛', '麼'),
+  syl('lā', '啦', '攞'),
+  syl('cai', '斋', '載'),
+  syl('vā', '瓦', '嚩'),
+  syl('pa', '巴', '跛'),
+  syl('rā', '啦', '囉'),
+  syl('ji', '吉', '尒'),
+  syl('ta', '达', '多'),
+];
+
+const LINE_106: LexiconSyllableInput[] = [
+  syl('va', '瓦', '嚩'),
+  syl('jrā', '₍吉₎啦', '日囉'),
+  syl('daṇ', '丹', '難'),
+  syl('ḍīṃ', '丁', '膩寅'),
+];
+
+describe('Root Cause 1: Pre-Vowel Voiceless Stop Protection & Impulse/Cough Rejection', () => {
+  it('protects near-silent voiceless stop/affricate frames 100-160 ms before a voiced vowel without letting clicks or dry coughs pass', () => {
+    const gate = new AcousticSpeechGate();
+    // 1. 300 ms silence (15 frames)
+    const sil = new Float32Array(Math.round(0.30 * GATE_SAMPLE_RATE));
+    // 2. 120 ms quiet voiceless stop closure (rms ≈ 0.0012, simulating pre-vowel /t/ /ts/ VOT + ZIPA Conv2d shift)
+    const stopClosure = synthDryNoise(0.12, 0.0012, 7);
+    // 3. 240 ms periodic voiced vowel (F0 = 155 Hz, rms = 0.06)
+    const vowel = synthHarmonicVoice(0.24, 155, 0.06);
+    // 4. 300 ms trailing silence
+    const trail = new Float32Array(Math.round(0.30 * GATE_SAMPLE_RATE));
+
+    const combined = new Float32Array(sil.length + stopClosure.length + vowel.length + trail.length);
+    let off = 0;
+    combined.set(sil, off); off += sil.length;
+    combined.set(stopClosure, off); off += stopClosure.length;
+    combined.set(vowel, off); off += vowel.length;
+    combined.set(trail, off);
+
+    gate.pushPcm(combined);
+    const nFrames = gate.processedFrames;
+    // Simulate Silero VAD staying 0 during silence and voiceless stop closure, rising to 0.90 only on vowel
+    const vad = new Float32Array(nFrames);
+    const vowelStartFrame = Math.round((0.30 + 0.12) / 0.02); // frame 21
+    const vowelEndFrame = Math.round((0.30 + 0.12 + 0.24) / 0.02); // frame 33
+    for (let f = vowelStartFrame; f < Math.min(nFrames, vowelEndFrame); f++) {
+      vad[f] = 0.90;
+    }
+
+    const probs = gate.sampleSpeechProbs(0, nFrames, vad);
+    // Stop closure frames 15..20 (up to 120 ms before vowelStartFrame=21) must be protected well above VAD threshold
+    for (let f = vowelStartFrame - 6; f < vowelStartFrame; f++) {
+      expect(probs[f]).toBeGreaterThanOrEqual(0.55);
+    }
+    // Deep silence far before the vowel (frames 0..8) stays quiet
+    expect(probs[4]).toBeLessThan(VAD_NON_SPEECH_THRESHOLD);
+
+    // Isolated 1-frame impulse click with NO following voiced vowel must remain crushed (<= 0.05)
+    const clickGate = new AcousticSpeechGate();
+    const clickBuf = new Float32Array(Math.round(0.50 * GATE_SAMPLE_RATE));
+    clickBuf[Math.round(0.24 * GATE_SAMPLE_RATE)] = 0.9;
+    clickBuf[Math.round(0.24 * GATE_SAMPLE_RATE) + 1] = -0.85;
+    clickGate.pushPcm(clickBuf);
+    const clickProbs = clickGate.sampleSpeechProbs(0, clickGate.processedFrames);
+    expect(Math.max(...Array.from(clickProbs))).toBeLessThanOrEqual(0.05);
+
+    // Sustained dry unvoiced noise burst / cough with NO harmonic vowel stays crushed (<= 0.25)
+    const coughGate = new AcousticSpeechGate();
+    const coughLead = new Float32Array(Math.round(0.24 * GATE_SAMPLE_RATE));
+    const coughBurst = synthDryNoise(0.20, 0.08, 99);
+    const coughTail = new Float32Array(Math.round(0.24 * GATE_SAMPLE_RATE));
+    const coughPcm = new Float32Array(coughLead.length + coughBurst.length + coughTail.length);
+    coughPcm.set(coughLead, 0);
+    coughPcm.set(coughBurst, coughLead.length);
+    coughPcm.set(coughTail, coughLead.length + coughBurst.length);
+    coughGate.pushPcm(coughPcm);
+    const coughVad = new Float32Array(coughGate.processedFrames).fill(0.30);
+    const coughProbs = coughGate.sampleSpeechProbs(0, coughGate.processedFrames, coughVad);
+    expect(Math.max(...Array.from(coughProbs))).toBeLessThanOrEqual(0.25);
+  });
+
+  it('applyNearFieldRmsGate protects plosives up to +9 frames (180 ms) ahead of near-field vowel while crushing far-field chatter', () => {
+    const n = 26;
+    const sp = new Float32Array(n).fill(0.90);
+    const rms = new Float32Array(n).fill(0.002);
+    // Near-field vowel at frames 9..13
+    for (let f = 9; f <= 13; f++) rms[f] = 0.11;
+    // Far-field speaker at frames 20..25 (-17 dB)
+    for (let f = 20; f <= 25; f++) rms[f] = 0.015;
+
+    const gated = applyNearFieldRmsGate(sp, rms, n, 0.11)!;
+    // Plosive onset at frame 2 (7 frames = 140 ms before vowel at frame 9) inherits full near-field gain
+    expect(gated[2]).toBeCloseTo(0.90, 4);
+    // Isolated far-field chatter at frame 22 (> 3 frames after vowel) is crushed below VAD threshold
+    expect(gated[22]).toBeLessThan(0.20);
+  });
+});
+
+describe('Root Cause 2: Lexicon & Phone-Confusion Precision', () => {
+  it('splits V_E_FRONT vs V_E_SCHWA, maps zero-onset w- to G_W, removes ra from 啦, and guards 尒 & Ext-B 秫嚕', () => {
+    // 雷 (lei) uses front E, while 德 (de) uses SCHWA
+    const lei = compileSyllablePronunciation(syl('le', '雷', '麗'), getMandarinPinyinsForChar);
+    const leiPh = lei.variantsBySource?.phonetic ?? [];
+    expect(leiPh.some((v) => v.phones.some((p) => p.track === TrackPhone.E))).toBe(true);
+    const de = compileSyllablePronunciation(syl('te', '德', '德'), getMandarinPinyinsForChar);
+    const dePh = de.variantsBySource?.phonetic ?? [];
+    expect(dePh[0].phones.some((p) => p.track === TrackPhone.SCHWA)).toBe(true);
+
+    // Zero-onset 瓦/维 use TrackPhone.W
+    const wa = compileSyllablePronunciation(syl('va', '瓦', '婆'), getMandarinPinyinsForChar);
+    expect((wa.variantsBySource?.phonetic ?? []).some((v) => v.phones[0]?.track === TrackPhone.W)).toBe(true);
+    const vi = compileSyllablePronunciation(syl('vi', '维', '尾'), getMandarinPinyinsForChar);
+    expect((vi.variantsBySource?.phonetic ?? []).some((v) => v.phones[0]?.track === TrackPhone.W)).toBe(true);
+
+    // 啦 never produces Mandarin 'ra' (ZH A)
+    expect(getMandarinPinyinsForChar('啦')).toEqual(['la']);
+    const la = compileSyllablePronunciation(syl('ra', '啦', '囉'), getMandarinPinyinsForChar);
+    expect((la.variantsBySource?.phonetic ?? []).some((v) => v.phones[0]?.track === TrackPhone.ZH)).toBe(false);
+
+    // 尒 does not emit a degenerate 1-phone vowel-only classical variant on multi-phone syllable `ji`
+    const ji = compileSyllablePronunciation(syl('ji', '吉', '尒'), getMandarinPinyinsForChar);
+    const jiAll = collectTrackVariants(ji);
+    expect(jiAll.some((v) => v.classes.length === 1 && v.classes[0] === TrackPhone.SCHWA)).toBe(false);
+
+    // Unrecognized CJK Ext-B char 秫 in classical 秫嚕 does NOT emit a zero-cost truncated [L, U] variant
+    const sru = compileSyllablePronunciation(syl('śru', '₍希₎鲁', '秫嚕'), getMandarinPinyinsForChar);
+    const sruCl = sru.variantsBySource?.classical ?? [];
+    expect(
+      sruCl.some((v) => v.cost < 0.5 && v.phones.length === 2 && v.phones[0].track === TrackPhone.L)
+    ).toBe(false);
+  });
+
+  it('keeps I <- E strictly one-directional (no I <- SCHWA 2-hop, no E <- I) and blocks C <-> T / J <-> D', () => {
+    const makeRow = (tok: string) => {
+      const r = new Float32Array(ZIPA_VOCAB_SIZE).fill(-12);
+      r[0] = -4.5;
+      r[tokenId(tok)] = -0.05;
+      return r;
+    };
+
+    // Observing [e] gently supports target I (Southern Mandarin [t̪e] for 帝/ti)
+    const obsE = tokenMatrixToTrackMatrix(makeRow('e'), 1, 'flow');
+    expect(obsE[TrackPhone.I]).toBeGreaterThan(-1.0);
+
+    // Observing [i] (吉 tɕi) must NOT softly support target E (prevents 吉 -> 斋 [ts e])
+    const obsI = tokenMatrixToTrackMatrix(makeRow('i'), 1, 'flow');
+    expect(obsI[TrackPhone.E]).toBeLessThan(-5.0);
+
+    // Observing [ɤ] (德 tɤ) must NOT 2-hop into target I (prevents 德 -> 帝)
+    const obsSchwa = tokenMatrixToTrackMatrix(makeRow('ɤ'), 1, 'flow');
+    expect(obsSchwa[TrackPhone.I]).toBeLessThan(-5.0);
+
+    // Observing dental [t] or [d] must NOT softly match palatal C / J (prevents 帝 -> 斋)
+    const obsT = tokenMatrixToTrackMatrix(makeRow('t'), 1, 'flow');
+    expect(obsT[TrackPhone.C]).toBeLessThan(-5.0);
+    const obsD = tokenMatrixToTrackMatrix(makeRow('d'), 1, 'flow');
+    expect(obsD[TrackPhone.J]).toBeLessThan(-5.0);
+  });
+});
+
+describe('Root Cause 3: Wrong-Sound Rejection, Hidden-Classical Lockout & Accented Acceptance', () => {
+  function runIsolatedSingle(
+    target: LexiconSyllableInput,
+    spokenTokens: Array<string | null>,
+    lockPhoneticFirst = false
+  ): number {
+    const prefix: LexiconSyllableInput[] = lockPhoneticFirst ? LINE_102.slice(0, 4) : [];
+    const line = [...prefix, target, syl('ka', '嘎', '迦')];
+    const session = new PhoneticChantSession([line], getMandarinPinyinsForChar, {}, {
+      standard: 'auto',
+      visibleSources: { iast: true, phonetic: true, classical: false },
+    });
+    let frame = 0;
+    if (lockPhoneticFirst) {
+      // Lock phonetic reading style cleanly on L102 prefix (`va jra mā le`)
+      const res0 = feedSession(
+        session,
+        ['w', 'a', null, 't', 'ɕ', 'i', 'l', 'a', null, 'm', 'a', null, 'l', 'e', 'i'],
+        frame,
+        { tail: 18 }
+      );
+      frame = res0.endFrame;
+      expect(res0.completed).toBe(prefix.length);
+      expect(session.getDiagnostics().style.probs.classical).toBeLessThan(0.08);
+    }
+    const res1 = feedSession(session, spokenTokens, frame, { tail: 24 });
+    return res1.completed - prefix.length;
+  }
+
+  it('rejects wrong consonants, wrong vowels, extra speech, and hidden-classical homophones (even after silence)', () => {
+    const cases: Array<{ name: string; target: LexiconSyllableInput; spoken: string[]; lock?: boolean }> = [
+      { name: 'ka on ta', target: syl('ta', '达', '怛'), spoken: ['k', 'a'] },
+      { name: 'na on mā', target: syl('mā', '玛', '麼'), spoken: ['n', 'a'] },
+      { name: 'fa on pa', target: syl('pa', '巴', '婆'), spoken: ['f', 'a'] },
+      { name: 'pa on va (cold start)', target: syl('va', '瓦', '瓦'), spoken: ['p', 'a'] },
+      { name: 'tɕi on ti', target: syl('ti', '帝', '底'), spoken: ['t', 'ɕ', 'i'] },
+      { name: 'tɤ on ti', target: syl('ti', '帝', '底'), spoken: ['t', 'ɤ'] },
+      { name: 'ta on ti', target: syl('ti', '帝', '底'), spoken: ['t', 'a'] },
+      { name: 'tu on ti', target: syl('ti', '帝', '底'), spoken: ['t', 'u'] },
+      { name: 'wɔ tɕi on vi', target: syl('vi', '维', '尾'), spoken: ['w', 'ɔ', 't', 'ɕ', 'i'] },
+      { name: 't e on cai', target: syl('cai', '斋', '載'), spoken: ['t', 'e'] },
+      { name: 'tɕi on cai', target: syl('cai', '斋', '載'), spoken: ['t', 'ɕ', 'i'] },
+      // Hidden-classical homophones after phonetic style lock (with 24-frame trailing silence testing silentTail guard)
+      { name: 'hidden classical 嚩 [p a] on va', target: syl('va', '瓦', '嚩'), spoken: ['p', 'a'], lock: true },
+      { name: 'hidden classical 婆 [p o] on va', target: syl('va', '瓦', '婆'), spoken: ['p', 'o'], lock: true },
+      { name: 'hidden classical 麼 [m o] on mā', target: syl('mā', '玛', '麼'), spoken: ['m', 'o'], lock: true },
+      { name: 'hidden classical 左 [t s u o] on ca', target: syl('ca', '扎', '左'), spoken: ['t', 's', 'u', 'o'], lock: true },
+    ];
+    for (const c of cases) {
+      const adv = runIsolatedSingle(c.target, c.spoken, c.lock ?? false);
+      expect(adv, `Expected rejection for ${c.name}`).toBe(0);
+    }
+  });
+
+  it('accepts authentic Southern/Cantonese-accented Mandarin pronunciations without stalling', () => {
+    const cases: Array<{ name: string; target: LexiconSyllableInput; spoken: string[] }> = [
+      { name: '[t e] on ti (帝)', target: syl('ti', '帝', '底'), spoken: ['t', 'e'] },
+      { name: '[t s a ɪ] on cai (斋)', target: syl('cai', '斋', '載'), spoken: ['t', 's', 'a', 'ɪ'] },
+      { name: '[w ɔ] on va (瓦)', target: syl('va', '瓦', '嚩'), spoken: ['w', 'ɔ'] },
+      { name: '[l a ɪ] on le (雷)', target: syl('le', '雷', '礼'), spoken: ['l', 'a', 'ɪ'] },
+      { name: '[w e] on vi (维)', target: syl('vi', '维', '尾'), spoken: ['w', 'e'] },
+      { name: '[t a n] on taṃ (当/丹)', target: syl('taṃ', '当', '擔'), spoken: ['t', 'a', 'n'] },
+    ];
+    for (const c of cases) {
+      const adv = runIsolatedSingle(c.target, c.spoken, false);
+      expect(adv, `Expected acceptance for ${c.name}`).toBe(1);
+    }
+  });
+});
+
+describe('Root Cause 4: Cross-Line Skip Blocking & Mid-Line Line-Restart Absorption', () => {
+  it('never completes L105 by skipping across the L105 -> L106 line boundary', () => {
+    const completedLines: number[] = [];
+    const session = new PhoneticChantSession(
+      [LINE_105, LINE_106],
+      getMandarinPinyinsForChar,
+      { onLineCompleted: (e) => completedLines.push(e.lineIdx) },
+      { standard: 'auto', visibleSources: { iast: true, phonetic: true, classical: false } }
+    );
+
+    // Chant first 7 syllables of L105 (`mā lā cai vā pa rā ji`), omit final `ta`,
+    // then chant all of L106 (`va jrā daṇ ḍīṃ`) — must NOT skip `ta` across the line boundary!
+    const res = feedSession(session, [
+      'm', 'a', null,
+      'l', 'a', null,
+      't', 's', 'a', 'i', null,
+      'w', 'a', null,
+      'p', 'a', null,
+      'l', 'a', null,
+      't', 'ɕ', 'i', null,
+      // Jump straight to L106 without saying L105's final `ta`:
+      'w', 'a', null,
+      't', 'ɕ', 'i', 'l', 'a', null,
+      't', 'a', 'n', null,
+      't', 'i', 'ŋ',
+    ], 0, { tail: 20 });
+    session.finish();
+
+    expect(completedLines).toEqual([]);
+    expect(res.completed).toBe(LINE_105.length - 1);
+  });
+
+  it('absorbs mid-line restart of L102 without falsely advancing onto vi, then completes L102 cleanly', () => {
+    const completedLines: number[] = [];
+    const session = new PhoneticChantSession(
+      [LINE_102, LINE_REPEAT],
+      getMandarinPinyinsForChar,
+      { onLineCompleted: (e) => completedLines.push(e.lineIdx) },
+      { standard: 'auto', visibleSources: { iast: true, phonetic: true, classical: false } }
+    );
+
+    // Part 1: Chant `va jra mā le` (syllables 0..3 -> completed = 4)
+    const r1 = feedSession(session, [
+      'w', 'a', null,
+      't', 'ɕ', 'i', 'l', 'a', null,
+      'm', 'a', null,
+      'l', 'e', 'i',
+    ], 0, { tail: 20 });
+    expect(r1.completed).toBe(4);
+
+    // Part 2: User restarts L102 from the beginning (`va jra mā le`) — must NOT advance past 4!
+    const r2 = feedSession(session, [
+      'w', 'a', null,
+      't', 'ɕ', 'i', 'l', 'a', null,
+      'm', 'a', null,
+      'l', 'e', 'i',
+    ], r1.endFrame, { tail: 16 });
+    expect(r2.completed).toBe(4);
+    expect(session.getDiagnostics().chatterBreakerActive).toBe(false);
+
+    // Part 3: User continues `ti [t e] vi [w e] śru [ɕ i l u] taṃ [t a ŋ]` -> completes L102!
+    const r3 = feedSession(session, [
+      't', 'e', null,
+      'w', 'e', null,
+      'ɕ', 'i', 'l', 'u', null,
+      't', 'a', 'ŋ',
+    ], r2.endFrame, { tail: 20 });
+    session.finish();
+
+    expect(r3.completed).toBe(LINE_102.length);
+    expect(completedLines).toEqual([0]);
+  });
+
+  it('allows legitimately repeated adjacent phrases (ca rā ca rā) to advance without getting stuck in restart', () => {
+    const completedLines: number[] = [];
+    const session = new PhoneticChantSession(
+      [LINE_REPEAT],
+      getMandarinPinyinsForChar,
+      { onLineCompleted: (e) => completedLines.push(e.lineIdx) },
+      { standard: 'auto', visibleSources: { iast: true, phonetic: true, classical: false } }
+    );
+
+    const r = feedSession(session, [
+      't', 'ʂ', 'a', null,
+      'l', 'a', null,
+      't', 'ʂ', 'a', null,
+      'l', 'a',
+    ], 0, { tail: 20 });
+    session.finish();
+
+    expect(r.completed).toBe(LINE_REPEAT.length);
+    expect(completedLines).toEqual([0]);
+  });
+});
+
+describe('Root Cause 5: Unconfirmed Active-Fill Never Latches Red on Rejected Syllables', () => {
+  it('never emits activeFill >= 0.90 when a spoken syllable fails Gate 2 and resets activeFill to 0 in silence', () => {
+    const prons = LINE_102.slice(0, 6).map((s) => compileSyllablePronunciation(s, getMandarinPinyinsForChar));
+    const dec: DecoderSyllable[] = prons.map((p) => ({ variants: collectTrackVariants(p) }));
+    const g = buildRecitationGraph(dec, {
+      garbagePenalty: 1.8,
+      skipCost: 8,
+      mispronounceCost: 6,
+      blankScale: 1,
+      syllableCost: 0,
+      intraBlankLoopCost: 0.15,
+      midGarbageExtra: 0,
+      numClasses: TRACK_PHONE_COUNT,
+      enableRepeatArcs: true,
+      enableLineRestartArcs: true,
+      lineStarts: [0],
+    });
+    const tracker = new StreamingRecitationTracker(g);
+
+    // Complete first 4 syllables (`va jra mā le`)
+    const good = synthTokens(['w', 'a', null, 't', 'ɕ', 'i', 'l', 'a', null, 'm', 'a', null, 'l', 'e', 'i'], {
+      tail: 16,
+    });
+    const goodTrack = tokenMatrixToTrackMatrix(good.data, good.numFrames, 'flow');
+    const u1 = tracker.ingest(
+      0,
+      goodTrack,
+      good.numFrames,
+      good.numFrames,
+      new Float32Array(good.numFrames).fill(0.92)
+    );
+    expect(u1.completed).toBe(4);
+
+    // Speak wrong syllable [t ɤ] (德) against target `ti` (帝), followed by silence
+    const wrong = synthTokens(['t', 'ɤ'], { lead: 2, tail: 24 });
+    const wrongTrack = tokenMatrixToTrackMatrix(wrong.data, wrong.numFrames, 'flow');
+    const sp = new Float32Array(wrong.numFrames).fill(0.92);
+    let maxFill = 0;
+    let finalFill = 1;
+    let finalCompleted = 0;
+    for (let f = 0; f < wrong.numFrames; f += 4) {
+      const n = Math.min(4, wrong.numFrames - f);
+      const u = tracker.ingest(
+        good.numFrames + f,
+        wrongTrack.subarray(f * TRACK_PHONE_COUNT, (f + n) * TRACK_PHONE_COUNT),
+        n,
+        good.numFrames + f + n,
+        sp.subarray(f, f + n)
+      );
+      if (u.activeFill > maxFill) maxFill = u.activeFill;
+      finalFill = u.activeFill;
+      finalCompleted = u.completed;
+    }
+
+    expect(finalCompleted).toBe(4);
+    expect(maxFill).toBeLessThan(0.90);
+    expect(finalFill).toBe(0);
+  });
+});
+
+describe('Root Cause 6: CAM++ SpeakerVerifier Borderline Single-Dip Hysteresis', () => {
+  it('holds protective gain >= 0.75 on a single borderline dip after confident verification, crushes 2 consecutive dips, and immediately crushes hard imposters', async () => {
+    const embTarget = new Float32Array(192);
+    embTarget[0] = 1.0;
+
+    // Cosine = 0.23 with embTarget (borderline solo-chanting CMN dip observed at t=38.36s)
+    const embDip = new Float32Array(192);
+    embDip[0] = 0.23;
+    embDip[1] = Math.sqrt(1 - 0.23 * 0.23);
+
+    // Cosine = 0.58 with embTarget (confident target speaker)
+    const embConfident = new Float32Array(192);
+    embConfident[0] = 0.58;
+    embConfident[1] = Math.sqrt(1 - 0.58 * 0.58);
+
+    // Cosine = 0.10 with embTarget (unmistakable different speaker <= HARD_IMPOSTER_COS = 0.15)
+    const embImposter = new Float32Array(192);
+    embImposter[0] = 0.10;
+    embImposter[2] = Math.sqrt(1 - 0.10 * 0.10);
+
+    let activeEmb = embTarget;
+    const sv = new SpeakerVerifier(async () => activeEmb.slice());
+
+    // 1. Enroll target speaker (1.2 s = 60 frames)
+    sv.pushPcm(new Float32Array(Math.round(1.2 * CAMPPLUS_SAMPLE_RATE)).fill(0.05));
+    expect(await sv.enrollFromFrameRange(0, 60)).toBe(true);
+
+    // 2. Confident verification hop at frame 85 (cos = 0.58 -> gain = 1.0)
+    activeEmb = embConfident;
+    sv.pushPcm(new Float32Array(Math.round(0.6 * CAMPPLUS_SAMPLE_RATE)).fill(0.05));
+    const c1 = await sv.verifyUpToFrame(85);
+    expect(c1).toBeCloseTo(0.58, 2);
+    expect(sv.latestGain).toBeCloseTo(1.0, 4);
+
+    // 3. Single borderline dip hop at frame 110 (cos = 0.23) -> protective gain >= 0.75!
+    activeEmb = embDip;
+    sv.pushPcm(new Float32Array(Math.round(0.6 * CAMPPLUS_SAMPLE_RATE)).fill(0.05));
+    const c2 = await sv.verifyUpToFrame(110);
+    expect(c2).toBeCloseTo(0.23, 2);
+    expect(sv.latestGain).toBeGreaterThanOrEqual(0.75);
+
+    // 4. Sustained 2nd consecutive borderline dip at frame 135 (cos = 0.23) -> crushed!
+    sv.pushPcm(new Float32Array(Math.round(0.6 * CAMPPLUS_SAMPLE_RATE)).fill(0.05));
+    await sv.verifyUpToFrame(135);
+    expect(sv.latestGain).toBeLessThanOrEqual(0.15);
+
+    // 5. Recovery to confident target at frame 160 resets consecutiveLowCount
+    activeEmb = embConfident;
+    sv.pushPcm(new Float32Array(Math.round(0.6 * CAMPPLUS_SAMPLE_RATE)).fill(0.05));
+    await sv.verifyUpToFrame(160);
+    expect(sv.latestGain).toBeCloseTo(1.0, 4);
+
+    // 6. Hard imposter (cos = 0.10 <= 0.15) is crushed IMMEDIATELY on the very first hop!
+    activeEmb = embImposter;
+    sv.pushPcm(new Float32Array(Math.round(0.6 * CAMPPLUS_SAMPLE_RATE)).fill(0.05));
+    const cHard = await sv.verifyUpToFrame(185);
+    expect(cHard).toBeCloseTo(0.10, 2);
+    expect(sv.latestGain).toBeLessThanOrEqual(0.10);
+  });
+});

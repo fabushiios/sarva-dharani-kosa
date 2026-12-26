@@ -219,13 +219,13 @@ describe('SPA URL Sync, Dataset Schema Completeness & Edge Redirect Hardening', 
 
       expect(catalogs.length).toBe(1);
       expect(catalogs[0].creator).toBeTruthy();
-      expect(catalogs[0].license).toBe(`${CANONICAL_ORIGIN}/about#license`);
+      expect(catalogs[0].license).toBe('https://creativecommons.org/licenses/by-nc-sa/4.0/');
       assertValidDatasetDescription(catalogs[0].description, 'index.html DataCatalog');
 
       expect(datasets.length).toBe(4);
       for (const ds of datasets) {
         expect(ds.creator, `missing creator on ${ds.name}`).toBeTruthy();
-        expect(ds.license, `missing license on ${ds.name}`).toBe(`${CANONICAL_ORIGIN}/about#license`);
+        expect(ds.license, `missing license on ${ds.name}`).toBe('https://creativecommons.org/licenses/by-nc-sa/4.0/');
         expect(ds.publisher, `missing publisher on ${ds.name}`).toBeTruthy();
         assertValidDatasetDescription(ds.description, `index.html Dataset ${ds.name}`);
       }

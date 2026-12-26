@@ -24,6 +24,7 @@ import {
   type TheaterStageWindowItem,
   type TheaterVerseSegment,
 } from '../theater/theaterInterlinear';
+import { resolveUnifiedLayerHierarchy } from '../theater/unifiedGlyphBlocks';
 import {
   clampRecitationUnits,
   normalizeRecitationMatchKey,
@@ -33,14 +34,38 @@ import {
   type RecitationToken,
 } from './recitationEngine';
 
+export interface UnifiedRecitationTileContent {
+  /** 0-based expected block index matching RecitationBankTile.expectedIndex */
+  expectedIndex: number;
+  /** Primary (center, largest) layer ID */
+  primaryLayer: TheaterScriptLayerId;
+  /** Primary main text (e.g. Siddhaṃ akṣara) */
+  primaryText: string;
+  /** Optional small top IAST annotation directly above primary */
+  topIast?: string;
+  /** Compact small aligned bottom annotations directly beneath primary (classical / phonetic / devanagari) */
+  bottomLayers: Array<{
+    layerId: TheaterScriptLayerId;
+    text: string;
+  }>;
+}
+
 export interface MultiColumnRecitationCard {
   lineKey: string;
   lineIndex: number;
   verseIdx: number;
+  /** 'parallel' = side-by-side multi-column desktop; 'unified' = all enabled layers merged into ONE composite tile per syllable */
+  layoutMode?: 'parallel' | 'unified';
   /** Ordered active layer IDs matching the user's currently-enabled script switches */
   activeLayers: TheaterScriptLayerId[];
   /** Per-layer ordered expected tokens extracted directly from the rendered segment */
   tokensByLayer: Partial<Record<TheaterScriptLayerId, RecitationToken[]>>;
+  /** Primary script layer used in unified composite tile mode */
+  unifiedPrimaryLayer?: TheaterScriptLayerId | null;
+  /** Per-syllable composite tile visual specs indexed by expectedIndex (0..M-1) */
+  unifiedTiles?: UnifiedRecitationTileContent[];
+  /** Canonical expected token list for unified single-row recall */
+  unifiedExpectedTokens?: RecitationToken[];
 }
 
 export interface RecitationStageCursor {
@@ -451,7 +476,8 @@ export function buildRecitationLineCardFromSegment(
 export function buildMultiColumnRecitationCard(
   segment: TheaterVerseSegment,
   activeLayers: readonly TheaterScriptLayerId[],
-  lineIndex: number
+  lineIndex: number,
+  opts?: { layoutMode?: 'parallel' | 'unified' }
 ): MultiColumnRecitationCard {
   const verseNumber =
     typeof segment.verse.index === 'number' && segment.verse.index > 0
@@ -594,12 +620,75 @@ export function buildMultiColumnRecitationCard(
     }
   }
 
+  // Build unified per-syllable composite tiles (Siddhaṃ largest, IAST small above, classical/phonetic small below)
+  const nonEmptyActiveLayers = activeLayers.filter(
+    (lid) => (tokensByLayer[lid]?.length ?? 0) > 0
+  );
+  const unifiedHierarchy = resolveUnifiedLayerHierarchy(
+    nonEmptyActiveLayers,
+    (tokensByLayer.meaning?.length ?? 0) > 0
+  );
+  const unifiedPrimaryLayer = unifiedHierarchy.primaryLayer;
+  const unifiedTiles: UnifiedRecitationTileContent[] = [];
+  const unifiedExpectedTokens: RecitationToken[] = [];
+
+  if (unifiedPrimaryLayer) {
+    const primaryToks = tokensByLayer[unifiedPrimaryLayer] ?? [];
+    const iastToks =
+      unifiedHierarchy.topLayer === 'iast' &&
+      tokensByLayer.iast?.length === primaryToks.length
+        ? tokensByLayer.iast
+        : null;
+
+    for (let idx = 0; idx < primaryToks.length; idx++) {
+      const pTok = primaryToks[idx];
+      const topIast = iastToks?.[idx]?.text?.trim() || undefined;
+      const bottomLayers: Array<{ layerId: TheaterScriptLayerId; text: string }> = [];
+      for (const bLayer of unifiedHierarchy.bottomLayers) {
+        const bToks = tokensByLayer[bLayer];
+        if (bToks && bToks.length === primaryToks.length) {
+          const bText = (bToks[idx]?.text || '').trim();
+          if (bText) {
+            bottomLayers.push({ layerId: bLayer, text: bText });
+          }
+        }
+      }
+
+      unifiedTiles.push({
+        expectedIndex: idx,
+        primaryLayer: unifiedPrimaryLayer,
+        primaryText: pTok.text,
+        topIast,
+        bottomLayers,
+      });
+
+      const matchParts = [pTok.matchKey];
+      if (topIast) matchParts.push(normalizeRecitationMatchKey(topIast));
+      for (const bl of bottomLayers) {
+        matchParts.push(normalizeRecitationMatchKey(bl.text));
+      }
+
+      unifiedExpectedTokens.push({
+        id: `${segment.key}-unified-${idx}`,
+        text: pTok.text,
+        matchKey: matchParts.join('|'),
+        verseIdx: pTok.verseIdx,
+        verseNumber: pTok.verseNumber,
+        iastToSpeak: topIast || pTok.iastToSpeak,
+      });
+    }
+  }
+
   return {
     lineKey: segment.key,
     lineIndex,
     verseIdx: segment.verseIdx,
+    layoutMode: opts?.layoutMode ?? 'parallel',
     activeLayers: [...activeLayers],
     tokensByLayer,
+    unifiedPrimaryLayer,
+    unifiedTiles,
+    unifiedExpectedTokens,
   };
 }
 

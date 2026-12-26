@@ -938,26 +938,132 @@ const MAX_CACHED_WHEEL_BITMAPS = 64;
 let cachedOmPaths: { base: Path2D; mark: Path2D } | null = null;
 let wheelFontsLoaded = false;
 let wheelFontsPromise: Promise<void> | null = null;
+let siddhamFontActuallyLoaded = false;
+const siddhamLateLoadListeners = new Set<() => void>();
 
-export function ensureWheelFontsLoaded(): Promise<void> {
-  if (wheelFontsLoaded || typeof document === 'undefined' || !('fonts' in document)) {
-    wheelFontsLoaded = true;
-    return Promise.resolve();
-  }
+export interface OpticalSeedGlyphBox {
+  /** Left edge of actual ink relative to text anchor `(0, 0)` at `refFontPx` */
+  inkLeft: number;
+  /** Right edge of actual ink relative to text anchor `(0, 0)` at `refFontPx` */
+  inkRight: number;
+  /** Top edge of actual ink relative to text anchor `(0, 0)` at `refFontPx` */
+  inkTop: number;
+  /** Bottom edge of actual ink relative to text anchor `(0, 0)` at `refFontPx` */
+  inkBottom: number;
+  /** Optical ink width (`inkRight - inkLeft`) */
+  inkWidth: number;
+  /** Optical ink height (`inkBottom - inkTop`) */
+  inkHeight: number;
+  /** Optical ink horizontal center relative to anchor */
+  inkCenterX: number;
+  /** Optical ink vertical center relative to anchor */
+  inkCenterY: number;
+  /** Furthest ink pixel distance from `(inkCenterX, inkCenterY)` */
+  maxInkRadius: number;
+  /** Reference font size in px used when measuring this box */
+  refFontPx: number;
+}
+
+export interface CenterSeedDrawPlacement {
+  /** Uniform scale factor applied around target center `(cx, cy)` when drawing at `refFontPx` */
+  scale: number;
+  /** Local X coordinate passed to `fillText` after `translate(cx, cy)` & `scale(scale, scale)` */
+  offsetX: number;
+  /** Local Y coordinate passed to `fillText` after `translate(cx, cy)` & `scale(scale, scale)` */
+  offsetY: number;
+  /** Resulting drawn ink width in target coordinate space */
+  drawnWidth: number;
+  /** Resulting drawn ink height in target coordinate space */
+  drawnHeight: number;
+  /** Resulting furthest ink distance from `(cx, cy)` in target coordinate space */
+  drawnMaxRadius: number;
+}
+
+const SEED_MEASURE_REF_FONT_PX = 64;
+const SEED_MEASURE_CANVAS_DIM = 256;
+const SEED_MEASURE_ANCHOR = 128;
+const SEED_OPTICAL_BOX_CACHE = new Map<string, OpticalSeedGlyphBox>();
+const MAX_CACHED_SEED_BOXES = 256;
+let seedMeasureCanvas: HTMLCanvasElement | null = null;
+let seedMeasureCtx: CanvasRenderingContext2D | null = null;
+
+function isSiddhamFontReady(): boolean {
+  if (siddhamFontActuallyLoaded) return true;
+  if (typeof document === 'undefined' || !('fonts' in document)) return false;
   try {
     if (document.fonts.check('400 16px "Noto Sans Siddham"')) {
-      wheelFontsLoaded = true;
-      return Promise.resolve();
+      siddhamFontActuallyLoaded = true;
+      return true;
     }
   } catch {
     // ignore
   }
+  return false;
+}
+
+function clearCanvasWheelBitmapCache(): void {
+  for (const val of CANVAS_WHEEL_BITMAP_CACHE.values()) {
+    if (typeof ImageBitmap !== 'undefined' && val instanceof ImageBitmap) {
+      try {
+        val.close();
+      } catch {
+        // ignore
+      }
+    }
+  }
+  CANVAS_WHEEL_BITMAP_CACHE.clear();
+}
+
+function notifySiddhamLateFontLoaded(): void {
+  if (siddhamFontActuallyLoaded) return;
+  siddhamFontActuallyLoaded = true;
+  SEED_OPTICAL_BOX_CACHE.clear();
+  clearCanvasWheelBitmapCache();
+  for (const listener of siddhamLateLoadListeners) {
+    try {
+      listener();
+    } catch {
+      // ignore
+    }
+  }
+}
+
+export function ensureWheelFontsLoaded(): Promise<void> {
+  if (typeof document === 'undefined' || !('fonts' in document)) {
+    wheelFontsLoaded = true;
+    return Promise.resolve();
+  }
+  if (isSiddhamFontReady()) {
+    wheelFontsLoaded = true;
+    return Promise.resolve();
+  }
+  if (wheelFontsLoaded && wheelFontsPromise) {
+    return wheelFontsPromise;
+  }
   if (!wheelFontsPromise) {
     // Only await the 47 KB preloaded Siddhaṃ font; never force-download the 1.6 MB Sarva Rare Han
     // or 319 KB Gentium Plus fonts during Discovery Home First Paint.
+    const fontLoadPromise = document.fonts
+      .load('400 16px "Noto Sans Siddham"')
+      .then((faces) => {
+        if (
+          (Array.isArray(faces) && faces.length > 0) ||
+          document.fonts.check('400 16px "Noto Sans Siddham"')
+        ) {
+          if (wheelFontsLoaded) {
+            // Font arrived after the 450ms race timeout — invalidate stale fallback caches & repaint!
+            notifySiddhamLateFontLoaded();
+          } else {
+            siddhamFontActuallyLoaded = true;
+            SEED_OPTICAL_BOX_CACHE.clear();
+          }
+        }
+      })
+      .catch(() => {});
+
     wheelFontsPromise = Promise.race([
-      document.fonts.load('400 16px "Noto Sans Siddham"').catch(() => []),
-      new Promise((resolve) => setTimeout(resolve, 450)),
+      fontLoadPromise,
+      new Promise<void>((resolve) => setTimeout(resolve, 450)),
     ]).then(() => {
       wheelFontsLoaded = true;
     });
@@ -974,6 +1080,201 @@ function getOmPath2D(): { base: Path2D; mark: Path2D } | null {
     };
   }
   return cachedOmPaths;
+}
+
+function measureSeedBoxFromTextMetrics(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  refFontPx: number
+): OpticalSeedGlyphBox | null {
+  if (typeof ctx.measureText !== 'function') return null;
+  const m = ctx.measureText(text);
+  const asc = m.actualBoundingBoxAscent;
+  const desc = m.actualBoundingBoxDescent;
+  if (typeof asc !== 'number' || typeof desc !== 'number' || asc + desc <= 0) {
+    return null;
+  }
+  const hasLR =
+    typeof m.actualBoundingBoxLeft === 'number' &&
+    typeof m.actualBoundingBoxRight === 'number' &&
+    m.actualBoundingBoxLeft + m.actualBoundingBoxRight > 0;
+  const inkLeft = hasLR ? -m.actualBoundingBoxLeft : -Math.max(1, m.width) * 0.5;
+  const inkRight = hasLR ? m.actualBoundingBoxRight : Math.max(1, m.width) * 0.5;
+  const inkTop = -asc;
+  const inkBottom = desc;
+  const inkWidth = Math.max(1, inkRight - inkLeft);
+  const inkHeight = Math.max(1, inkBottom - inkTop);
+  return {
+    inkLeft,
+    inkRight,
+    inkTop,
+    inkBottom,
+    inkWidth,
+    inkHeight,
+    inkCenterX: (inkLeft + inkRight) * 0.5,
+    inkCenterY: (inkTop + inkBottom) * 0.5,
+    maxInkRadius: Math.hypot(inkWidth * 0.5, inkHeight * 0.5),
+    refFontPx,
+  };
+}
+
+/**
+ * Measures the exact visual ink bounding box of a Siddhaṃ seed syllable (种子字).
+ *
+ * Why pixel-ink scanning instead of relying solely on `textBaseline = 'middle'`:
+ * Noto Sans Siddham uses deep vertical font metrics (`[-1030 .. +1000]` UPM) to accommodate
+ * multi-tier stacked conjuncts, so `textBaseline = 'middle'` pushes simple/medium syllables
+ * (e.g. `hūṃ`, `hrīḥ`, `a`, `vaṃ`) noticeably above center, while vowel signs (`i`, `ī`, `ā`)
+ * and `visarga` (`ḥ`) create asymmetric horizontal overhang. Scanning the actual rasterized
+ * alpha pixels on a reusable 256×256 scratch canvas (cached once per glyph) guarantees
+ * sub-pixel optical centering across Chrome, Safari, and Firefox; falls back cleanly to
+ * `TextMetrics.actualBoundingBox*` in headless/test environments.
+ */
+export function measureSiddhamSeedOpticalBox(
+  text: string,
+  fontFamily: string,
+  fontWeight: number,
+  fallbackCtx?: CanvasRenderingContext2D
+): OpticalSeedGlyphBox | null {
+  if (!text) return null;
+  const refFont = `${fontWeight} ${SEED_MEASURE_REF_FONT_PX}px ${fontFamily}`;
+  const fontReady = isSiddhamFontReady();
+  const cacheKey = `${fontReady ? '1' : '0'}|${refFont}|${text}`;
+  const cached = SEED_OPTICAL_BOX_CACHE.get(cacheKey);
+  if (cached) return cached;
+
+  let measured: OpticalSeedGlyphBox | null = null;
+
+  if (typeof document !== 'undefined') {
+    try {
+      if (!seedMeasureCanvas) {
+        seedMeasureCanvas = document.createElement('canvas');
+        seedMeasureCanvas.width = SEED_MEASURE_CANVAS_DIM;
+        seedMeasureCanvas.height = SEED_MEASURE_CANVAS_DIM;
+        seedMeasureCtx = seedMeasureCanvas.getContext('2d', {
+          alpha: true,
+          willReadFrequently: true,
+        });
+      }
+      const sctx = seedMeasureCtx;
+      if (sctx && typeof sctx.getImageData === 'function') {
+        const dim = SEED_MEASURE_CANVAS_DIM;
+        const anchor = SEED_MEASURE_ANCHOR;
+        sctx.clearRect(0, 0, dim, dim);
+        sctx.fillStyle = '#000000';
+        sctx.font = refFont;
+        sctx.textAlign = 'center';
+        sctx.textBaseline = 'alphabetic';
+        sctx.fillText(text, anchor, anchor);
+
+        const img = sctx.getImageData(0, 0, dim, dim);
+        const data = img.data;
+        let minX = dim;
+        let maxX = -1;
+        let minY = dim;
+        let maxY = -1;
+
+        for (let y = 0; y < dim; y++) {
+          const rowOff = y * dim * 4;
+          for (let x = 0; x < dim; x++) {
+            if (data[rowOff + x * 4 + 3] >= 12) {
+              if (x < minX) minX = x;
+              if (x > maxX) maxX = x;
+              if (y < minY) minY = y;
+              if (y > maxY) maxY = y;
+            }
+          }
+        }
+
+        if (maxX >= minX && maxY >= minY) {
+          const cxPx = (minX + maxX + 1) * 0.5;
+          const cyPx = (minY + maxY + 1) * 0.5;
+          let maxDistSq = 0;
+          for (let y = minY; y <= maxY; y++) {
+            const rowOff = y * dim * 4;
+            const dy = y + 0.5 - cyPx;
+            const dySq = dy * dy;
+            for (let x = minX; x <= maxX; x++) {
+              if (data[rowOff + x * 4 + 3] >= 12) {
+                const dx = x + 0.5 - cxPx;
+                const dSq = dx * dx + dySq;
+                if (dSq > maxDistSq) maxDistSq = dSq;
+              }
+            }
+          }
+          const inkLeft = minX - anchor;
+          const inkRight = maxX + 1 - anchor;
+          const inkTop = minY - anchor;
+          const inkBottom = maxY + 1 - anchor;
+          measured = {
+            inkLeft,
+            inkRight,
+            inkTop,
+            inkBottom,
+            inkWidth: Math.max(1, inkRight - inkLeft),
+            inkHeight: Math.max(1, inkBottom - inkTop),
+            inkCenterX: cxPx - anchor,
+            inkCenterY: cyPx - anchor,
+            maxInkRadius: Math.sqrt(maxDistSq) + 0.5,
+            refFontPx: SEED_MEASURE_REF_FONT_PX,
+          };
+        } else {
+          measured = measureSeedBoxFromTextMetrics(sctx, text, SEED_MEASURE_REF_FONT_PX);
+        }
+      }
+    } catch {
+      measured = null;
+    }
+  }
+
+  if (!measured && fallbackCtx) {
+    fallbackCtx.save();
+    fallbackCtx.font = refFont;
+    fallbackCtx.textAlign = 'center';
+    fallbackCtx.textBaseline = 'alphabetic';
+    measured = measureSeedBoxFromTextMetrics(fallbackCtx, text, SEED_MEASURE_REF_FONT_PX);
+    fallbackCtx.restore();
+  }
+
+  if (measured) {
+    if (SEED_OPTICAL_BOX_CACHE.size >= MAX_CACHED_SEED_BOXES) {
+      SEED_OPTICAL_BOX_CACHE.clear();
+    }
+    SEED_OPTICAL_BOX_CACHE.set(cacheKey, measured);
+  }
+  return measured;
+}
+
+/**
+ * Computes exact uniform scale and `fillText` anchor offsets so a seed syllable's optical
+ * ink bounding box sits dead-center at `(cx, cy)` and fits comfortably inside the circular
+ * glowing core without clipping or crowding the golden inner rim.
+ */
+export function computeCenterSeedDrawPlacement(
+  box: OpticalSeedGlyphBox,
+  opts: {
+    defaultFontPx: number;
+    maxRadius: number;
+    maxBoxWidth: number;
+    maxBoxHeight: number;
+    minFontPx?: number;
+  }
+): CenterSeedDrawPlacement {
+  const ref = Math.max(1, box.refFontPx);
+  const defaultScale = opts.defaultFontPx / ref;
+  const minScale = (opts.minFontPx ?? 14) / ref;
+  const limitByRadius = box.maxInkRadius > 0 ? opts.maxRadius / box.maxInkRadius : defaultScale;
+  const limitByW = box.inkWidth > 0 ? opts.maxBoxWidth / box.inkWidth : defaultScale;
+  const limitByH = box.inkHeight > 0 ? opts.maxBoxHeight / box.inkHeight : defaultScale;
+  const scale = Math.max(minScale, Math.min(defaultScale, limitByRadius, limitByW, limitByH));
+  return {
+    scale,
+    offsetX: -box.inkCenterX,
+    offsetY: -box.inkCenterY,
+    drawnWidth: box.inkWidth * scale,
+    drawnHeight: box.inkHeight * scale,
+    drawnMaxRadius: box.maxInkRadius * scale,
+  };
 }
 
 function resolveCanvasFontFamily(scriptClass: MantraWheelRingLayout['scriptClass']): string {
@@ -1082,10 +1383,35 @@ function drawWheelCenterSeed(
   ctx.scale(scale, scale);
   ctx.fillStyle = '#bd1413';
   if (centerBijaSiddham) {
-    ctx.font = `600 ${isAvatar ? 58 : 48}px "Noto Sans Siddham", "Noto Serif SC", serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(centerBijaSiddham, 200, 204);
+    const fontFamily = '"Noto Sans Siddham", "Noto Serif SC", serif';
+    const fontWeight = 600;
+    const defaultFontPx = isAvatar ? 60 : 50;
+    const opticalBox = measureSiddhamSeedOpticalBox(
+      centerBijaSiddham,
+      fontFamily,
+      fontWeight,
+      ctx
+    );
+    if (opticalBox) {
+      const placement = computeCenterSeedDrawPlacement(opticalBox, {
+        defaultFontPx,
+        maxRadius: isAvatar ? 38 : 31.5,
+        maxBoxWidth: isAvatar ? 68 : 56,
+        maxBoxHeight: isAvatar ? 68 : 58,
+        minFontPx: isAvatar ? 18 : 14,
+      });
+      ctx.translate(200, 200);
+      ctx.scale(placement.scale, placement.scale);
+      ctx.font = `${fontWeight} ${opticalBox.refFontPx}px ${fontFamily}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'alphabetic';
+      ctx.fillText(centerBijaSiddham, placement.offsetX, placement.offsetY);
+    } else {
+      ctx.font = `${fontWeight} ${defaultFontPx}px ${fontFamily}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'alphabetic';
+      ctx.fillText(centerBijaSiddham, 200, 200 + defaultFontPx * 0.24);
+    }
   } else {
     const omPaths = getOmPath2D();
     if (omPaths) {
@@ -1101,6 +1427,27 @@ function drawWheelCenterSeed(
     }
   }
   ctx.restore();
+}
+
+function repaintWheelCoreAndCenterSeed(
+  ctx: CanvasRenderingContext2D,
+  tpl: HTMLCanvasElement | null,
+  pixelSize: number,
+  coreRadius: number,
+  centerBijaSiddham: string | null,
+  isAvatar: boolean
+): void {
+  if (tpl) {
+    const scale = pixelSize / 400;
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(200 * scale, 200 * scale, (coreRadius + 0.5) * scale, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.clearRect(0, 0, pixelSize, pixelSize);
+    ctx.drawImage(tpl, 0, 0);
+    ctx.restore();
+  }
+  drawWheelCenterSeed(ctx, pixelSize, centerBijaSiddham, isAvatar);
 }
 
 function drawSingleRingOnCanvas(
@@ -1330,25 +1677,39 @@ function storeWheelBitmapInLru(fullKey: string, srcCanvas: HTMLCanvasElement): v
   }, 250);
 }
 
-// Single shared IntersectionObserver for Discovery card wheels (offscreen cards don't paint until scrolled near!)
+// Single shared IntersectionObserver for Discovery & Search card wheels:
+// 1. Lazily defers progressive ring painting until a card nears the viewport (rootMargin: 220px).
+// 2. Continuously toggles `data-wheel-in-view="true|false"` so scrolled-offscreen preview wheels
+//    pause their GPU clockwise rotation animation and resume seamlessly when scrolled back into view.
+interface CardWheelObserverEntry {
+  painted: boolean;
+  onFirstVisible: (() => void) | null;
+}
 let sharedCardWheelObserver: IntersectionObserver | null = null;
-const cardWheelVisibilityCallbacks = new WeakMap<Element, () => void>();
+const cardWheelObserverEntries = new WeakMap<Element, CardWheelObserverEntry>();
 
-function observeCardWheelVisibility(el: Element, onVisible: () => void): () => void {
+function observeCardWheelVisibility(
+  el: Element,
+  onFirstVisible: (() => void) | null
+): () => void {
   if (typeof IntersectionObserver === 'undefined') {
-    onVisible();
+    el.setAttribute('data-wheel-in-view', 'true');
+    onFirstVisible?.();
     return () => {};
   }
   if (!sharedCardWheelObserver) {
     sharedCardWheelObserver = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
+          const target = entry.target;
+          target.setAttribute('data-wheel-in-view', entry.isIntersecting ? 'true' : 'false');
           if (entry.isIntersecting) {
-            const cb = cardWheelVisibilityCallbacks.get(entry.target);
-            if (cb) {
-              cardWheelVisibilityCallbacks.delete(entry.target);
-              sharedCardWheelObserver?.unobserve(entry.target);
-              cb();
+            const state = cardWheelObserverEntries.get(target);
+            if (state && !state.painted) {
+              state.painted = true;
+              const cb = state.onFirstVisible;
+              state.onFirstVisible = null;
+              cb?.();
             }
           }
         }
@@ -1356,10 +1717,13 @@ function observeCardWheelVisibility(el: Element, onVisible: () => void): () => v
       { rootMargin: '220px' }
     );
   }
-  cardWheelVisibilityCallbacks.set(el, onVisible);
+  cardWheelObserverEntries.set(el, {
+    painted: onFirstVisible === null,
+    onFirstVisible,
+  });
   sharedCardWheelObserver.observe(el);
   return () => {
-    cardWheelVisibilityCallbacks.delete(el);
+    cardWheelObserverEntries.delete(el);
     sharedCardWheelObserver?.unobserve(el);
   };
 }
@@ -1453,11 +1817,21 @@ const ClientCanvasMantraWheel: React.FC<{
     contentSelection,
   }) => {
     const canvasRef = useRef<HTMLCanvasElement | null>(null);
+    const [fontEpoch, setFontEpoch] = useState(0);
     const isStage = variant === 'stage';
     const isZoom = variant === 'zoom';
     const isBackdrop = variant === 'backdrop';
     const isStageOrZoom = isStage || isZoom;
     const isAvatar = variant === 'avatar';
+
+    useEffect(() => {
+      if (isSiddhamFontReady()) return;
+      const onLateFont = () => setFontEpoch((n) => n + 1);
+      siddhamLateLoadListeners.add(onLateFont);
+      return () => {
+        siddhamLateLoadListeners.delete(onLateFont);
+      };
+    }, []);
 
     const contentPlan = useMemo(
       () => resolveMantraContentPlan(entry, contentSelection),
@@ -1500,6 +1874,9 @@ const ClientCanvasMantraWheel: React.FC<{
         CANVAS_WHEEL_BITMAP_CACHE.set(fullCacheKey, cachedHit);
         ctx.clearRect(0, 0, pixelSize, pixelSize);
         ctx.drawImage(cachedHit, 0, 0);
+        if (variant === 'card') {
+          return observeCardWheelVisibility(canvas, null);
+        }
         return;
       }
 
@@ -1550,7 +1927,14 @@ const ClientCanvasMantraWheel: React.FC<{
               }
               ringCursor = end;
               if (ringCursor >= ringsToPaint.length) {
-                drawWheelCenterSeed(ctx, pixelSize, centerBijaSiddham, isAvatar);
+                repaintWheelCoreAndCenterSeed(
+                  ctx,
+                  tpl,
+                  pixelSize,
+                  coreRadius,
+                  centerBijaSiddham,
+                  isAvatar
+                );
                 if (!isZoom) {
                   storeWheelBitmapInLru(fullCacheKey, canvas);
                 }
@@ -1589,6 +1973,7 @@ const ClientCanvasMantraWheel: React.FC<{
       isStage,
       isZoom,
       variant,
+      fontEpoch,
     ]);
 
     if (isStageOrZoom && stageModel) {

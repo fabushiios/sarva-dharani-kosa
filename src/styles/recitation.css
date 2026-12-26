@@ -2031,3 +2031,518 @@
   }
 }
 
+/* ==========================================================================
+   Unified Composite Recitation Tiles (Default on Both Mobile & Desktop)
+   Combines Siddhaṃ (largest), top IAST ruby, and small bottom classical /
+   phonetic / devanagari annotations inside ONE tile that moves together.
+   ========================================================================== */
+.recite-mc-slots-grid.is-unified,
+.recite-mc-bank-grid.is-unified {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  max-width: 980px;
+  margin: 0 auto;
+  padding: 0.24rem 0.35rem;
+  box-sizing: border-box;
+}
+
+.recite-mc-unified-slot-row,
+.recite-mc-unified-bank-box {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.42rem;
+  padding: 0.5rem 0.55rem;
+  border-radius: 16px;
+  border: 1px solid rgba(228, 186, 100, 0.22);
+  background: rgba(18, 22, 34, 0.42);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  box-sizing: border-box;
+}
+
+.theater-root[data-theme-mode='light'] .recite-mc-unified-slot-row,
+.theater-root[data-theme-mode='light'] .recite-mc-unified-bank-box {
+  background: rgba(255, 252, 246, 0.72);
+  border-color: rgba(157, 115, 48, 0.24);
+}
+
+.recite-mc-unified-slot-row.is-col-correct,
+.recite-mc-unified-bank-box.is-col-correct {
+  border-color: var(--rc-jade);
+  background: var(--rc-jade-soft);
+}
+
+.recite-mc-slots-wrap.is-unified-slots-wrap,
+.recite-mc-bank-tiles.is-unified-bank-tiles {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  justify-content: center;
+  gap: 0.46rem;
+  width: 100%;
+}
+
+.recite-mc-drop-slot.is-unified-slot {
+  min-width: clamp(3.6rem, 5.2vw, 5.2rem);
+  min-height: clamp(4.6rem, 7.6vh, 6.0rem);
+  padding: 0.32rem 0.5rem;
+  border-radius: 13px;
+  border-width: 1.5px;
+}
+
+.recite-mc-slots-grid.is-unified.is-subs-0 .recite-mc-drop-slot.is-unified-slot {
+  min-height: clamp(3.6rem, 6.2vh, 4.8rem);
+}
+
+.recite-mc-placed-tile.is-unified-tile {
+  padding: 0.1rem 0.18rem;
+  min-width: 2.8rem;
+  min-height: 3.6rem;
+}
+
+.recite-mc-bank-tile.is-unified-tile {
+  min-width: clamp(3.6rem, 5.2vw, 5.2rem);
+  min-height: clamp(4.5rem, 7.4vh, 5.9rem);
+  padding: 0.34rem 0.54rem;
+  border-radius: 13px;
+  border-width: 1.5px;
+}
+
+.recite-mc-bank-grid.is-unified.is-subs-0 .recite-mc-bank-tile.is-unified-tile {
+  min-height: clamp(3.5rem, 6.0vh, 4.7rem);
+}
+
+/* Composite Tile Inner 3-Tier Stack (IAST top + Big Adaptive Siddhaṃ + Single Horizontal Chinese Row below) */
+.recite-unified-tile-face {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.08rem;
+  line-height: 1.06;
+  text-align: center;
+  pointer-events: none;
+}
+
+.recite-unified-top-iast {
+  display: block;
+  font-family: var(--font-iast);
+  font-size: clamp(0.68rem, 0.95vw, 0.88rem);
+  font-weight: 600;
+  line-height: 1.14;
+  letter-spacing: 0.015em;
+  opacity: 0.88;
+  white-space: nowrap;
+}
+
+.recite-unified-main {
+  display: block;
+  line-height: 1.24;
+  white-space: nowrap;
+}
+
+.recite-unified-main.is-script-siddham {
+  font-family: var(--font-siddham);
+  font-size: clamp(2.1rem, min(3.3vw, 5.6vh), 3.15rem);
+  font-weight: 400;
+  line-height: 1.34;
+  padding-bottom: 0;
+  margin-bottom: -0.45em;
+}
+
+.recite-unified-main.is-script-devanagari {
+  font-family: var(--font-devanagari);
+  font-size: clamp(1.5rem, 2.2vw, 2.15rem);
+  font-weight: 500;
+}
+
+.recite-unified-main.is-script-classical {
+  font-family: var(--font-zh-serif);
+  font-size: clamp(1.48rem, 2.15vw, 2.1rem);
+  font-weight: 700;
+}
+
+.recite-unified-main.is-script-phonetic {
+  font-family: var(--font-zh-sans);
+  font-size: clamp(1.28rem, 1.85vw, 1.8rem);
+  font-weight: 700;
+}
+
+.recite-unified-main.is-script-iast {
+  font-family: var(--font-iast);
+  font-size: clamp(1.16rem, 1.65vw, 1.6rem);
+  font-weight: 600;
+}
+
+/* Single Horizontal Row for Bottom Annotations inside Recitation Tiles (Zero Vertical Column!) */
+.recite-unified-bottom-stack {
+  position: relative;
+  z-index: 2;
+  display: inline-flex;
+  flex-direction: row;
+  align-items: baseline;
+  justify-content: center;
+  flex-wrap: nowrap;
+  gap: 0.05em;
+  margin-top: 0;
+  white-space: nowrap !important;
+  word-break: keep-all !important;
+  writing-mode: horizontal-tb !important;
+}
+
+.recite-unified-sub-sep {
+  display: inline-block;
+  font-family: var(--font-iast), system-ui, -apple-system, sans-serif;
+  font-size: 0.74em;
+  font-weight: 700;
+  opacity: 0.44;
+  line-height: 1;
+  margin: 0 0.04em;
+  flex-shrink: 0;
+}
+
+.recite-unified-sub-paren {
+  display: inline-block;
+  font-family: var(--font-zh-sans), system-ui, -apple-system, sans-serif;
+  font-weight: 400;
+  opacity: 0.72;
+  line-height: 1;
+  transform: translateY(-0.04em);
+  user-select: none;
+}
+
+.recite-unified-sub-paren.is-open {
+  margin-right: 0.02em;
+}
+
+.recite-unified-sub-paren.is-close {
+  margin-left: 0.02em;
+}
+
+.recite-unified-sub {
+  display: inline-block;
+  line-height: 1.18;
+  white-space: nowrap !important;
+  word-break: keep-all !important;
+  writing-mode: horizontal-tb !important;
+}
+
+.recite-unified-sub.is-sub-classical {
+  font-family: var(--font-zh-serif);
+  font-size: clamp(0.80rem, 1.15vw, 1.08rem);
+  font-weight: 600;
+  opacity: 0.94;
+}
+
+.recite-unified-sub.is-sub-phonetic {
+  font-family: var(--font-zh-sans);
+  font-size: clamp(0.72rem, 1.0vw, 0.94rem);
+  font-weight: 500;
+  opacity: 0.8;
+}
+
+.recite-unified-sub.is-sub-classical + .recite-unified-sub.is-sub-phonetic.has-phonetic-parens {
+  margin-left: 0.06em;
+}
+
+.recite-unified-sub.is-sub-devanagari {
+  font-family: var(--font-devanagari);
+  font-size: clamp(0.76rem, 1.05vw, 0.98rem);
+  font-weight: 500;
+  opacity: 0.84;
+}
+
+/* Floating Drag Ghost for Unified Composite Tile (all layers move smoothly together!) */
+.recite-drag-ghost.is-unified-ghost {
+  padding: 0.36rem 0.62rem;
+  min-width: 3.8rem;
+  border-radius: 14px;
+  border: 1.5px solid var(--mc-accent, var(--rc-gold));
+  box-shadow:
+    0 14px 34px rgba(0, 0, 0, 0.42),
+    0 0 0 2px color-mix(in srgb, var(--mc-accent, var(--rc-gold)) 28%, transparent);
+}
+
+@media (max-width: 760px) {
+  .recite-mc-slots-grid.is-unified,
+  .recite-mc-bank-grid.is-unified {
+    padding: 0.14rem 0.16rem;
+  }
+
+  .recite-mc-unified-slot-row,
+  .recite-mc-unified-bank-box {
+    padding: 0.36rem 0.3rem;
+    border-radius: 13px;
+    gap: 0.3rem;
+  }
+
+  .recite-mc-slots-wrap.is-unified-slots-wrap,
+  .recite-mc-bank-tiles.is-unified-bank-tiles {
+    gap: 0.3rem;
+  }
+
+  .recite-mc-drop-slot.is-unified-slot {
+    min-width: 3.05rem;
+    min-height: 3.85rem;
+    padding: 0.2rem 0.3rem;
+    border-radius: 10px;
+  }
+
+  .recite-mc-slots-grid.is-unified.is-subs-0 .recite-mc-drop-slot.is-unified-slot {
+    min-height: 3.05rem;
+  }
+
+  .recite-mc-bank-tile.is-unified-tile {
+    min-width: 3.05rem;
+    min-height: 3.8rem;
+    padding: 0.22rem 0.36rem;
+    border-radius: 10px;
+  }
+
+  .recite-mc-bank-grid.is-unified.is-subs-0 .recite-mc-bank-tile.is-unified-tile {
+    min-height: 3.0rem;
+  }
+
+  .recite-mc-placed-tile.is-unified-tile {
+    min-width: 2.4rem;
+    min-height: 3.05rem;
+    padding: 0.06rem 0.1rem;
+  }
+
+  .recite-unified-top-iast {
+    font-size: 0.64rem;
+  }
+
+  .recite-unified-main.is-script-siddham {
+    font-size: 1.72rem;
+    line-height: 1.34;
+    padding-bottom: 0;
+    margin-bottom: -0.43em;
+  }
+
+  .recite-unified-bottom-stack {
+    gap: 0.05em;
+    margin-top: 0;
+  }
+
+  .recite-unified-sub.is-sub-classical {
+    font-size: 0.70rem;
+  }
+
+  .recite-unified-sub.is-sub-phonetic {
+    font-size: 0.62rem;
+  }
+}
+
+.recite-mc-drop-slot.is-unified-slot.is-filled .recite-mc-slot-num {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* ==========================================================================
+   Minimalist Zen Recitation Dock, Live Summary Trigger & Reader Mode Chip
+   ========================================================================== */
+.reader-recite-top-switch {
+  gap: 0.38rem;
+  padding: 0.28rem 0.78rem;
+  border-color: var(--border-subtle, rgba(157, 111, 36, 0.22));
+  background: transparent;
+}
+
+.reader-recite-top-switch:hover {
+  background: rgba(157, 111, 36, 0.08);
+  border-color: rgba(157, 111, 36, 0.36);
+}
+
+.recite-mode-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  border: 1.5px solid currentColor;
+  opacity: 0.55;
+  flex-shrink: 0;
+  transition: background-color 0.16s ease, opacity 0.16s ease, box-shadow 0.16s ease;
+}
+
+.reader-recite-top-switch.is-on .recite-mode-dot {
+  background: currentColor;
+  opacity: 1;
+  box-shadow: 0 0 0 3px rgba(181, 58, 40, 0.16);
+}
+
+.theater-dock-bar.is-recite-dock-bar {
+  position: relative;
+}
+
+.recite-dock-cta-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 32px;
+  padding: 0 13px;
+  border-radius: 999px;
+  border: 1px solid rgba(228, 186, 100, 0.34);
+  background: linear-gradient(135deg, rgba(228, 186, 100, 0.22) 0%, rgba(196, 148, 56, 0.14) 100%);
+  color: #f6d98e;
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    transform 0.12s ease,
+    background-color 0.16s ease,
+    border-color 0.16s ease,
+    box-shadow 0.16s ease;
+}
+
+.recite-dock-cta-btn:hover:not(:disabled) {
+  border-color: rgba(243, 201, 107, 0.58);
+  background: linear-gradient(135deg, rgba(228, 186, 100, 0.32) 0%, rgba(196, 148, 56, 0.2) 100%);
+}
+
+.recite-dock-cta-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.recite-dock-cta-btn.is-running {
+  border-color: rgba(224, 107, 80, 0.52);
+  background: rgba(224, 107, 80, 0.2);
+  color: #ffb8a8;
+}
+
+.theater-dock-bar.is-recite-dock-bar[data-theme-mode='light'] .recite-dock-cta-btn {
+  border-color: rgba(22, 121, 83, 0.26);
+  background: linear-gradient(135deg, #1b7f5a 0%, #146346 100%);
+  color: #fffdf8;
+  box-shadow: 0 2px 8px rgba(20, 99, 70, 0.2);
+}
+
+.theater-dock-bar.is-recite-dock-bar[data-theme-mode='light'] .recite-dock-cta-btn:hover:not(:disabled) {
+  background: linear-gradient(135deg, #1f8f66 0%, #16704f 100%);
+}
+
+.theater-dock-bar.is-recite-dock-bar[data-theme-mode='light'] .recite-dock-cta-btn.is-running {
+  border-color: rgba(181, 58, 40, 0.32);
+  background: rgba(181, 58, 40, 0.12);
+  color: #a6251c;
+  box-shadow: none;
+}
+
+.recite-dock-settings-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--th-ink-sub);
+  font-size: 0.75rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+
+.recite-dock-settings-btn:hover,
+.recite-dock-settings-btn.is-open {
+  background: var(--th-btn-bg);
+  color: var(--th-ink);
+}
+
+.recite-dock-settings-btn.is-open {
+  border-color: rgba(110, 231, 183, 0.36);
+  background: rgba(16, 185, 129, 0.14);
+  color: #a7f3d0;
+}
+
+.theater-dock-bar.is-recite-dock-bar[data-theme-mode='light'] .recite-dock-settings-btn.is-open {
+  border-color: rgba(22, 121, 83, 0.3);
+  background: rgba(22, 121, 83, 0.1);
+  color: #166b4a;
+}
+
+.recite-popover-row-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.recite-preset-chips.is-popover-presets {
+  display: flex !important;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.recite-preset-chips.is-popover-presets .recite-preset-chip {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 999px;
+  font-size: 0.73rem;
+  font-weight: 600;
+}
+
+/* Balanced, thumb-friendly mobile recitation dock (Row 1: CTA + stepper + 听音; Row 2: 字层 & 字数·倒计时) */
+@media (max-width: 960px) {
+  .theater-dock-bar.is-recite-dock-bar {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 7px 10px calc(8px + env(safe-area-inset-bottom, 0px));
+    gap: 6px;
+  }
+
+  .theater-dock-left.is-recite-left {
+    width: 100%;
+    justify-content: space-between;
+    gap: 6px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .theater-dock-left.is-recite-left::-webkit-scrollbar {
+    display: none;
+  }
+
+  .theater-dock-right.is-recite-right {
+    width: 100%;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .recite-dock-cta-btn {
+    height: 30px;
+    padding: 0 11px;
+    font-size: 0.73rem;
+  }
+
+  .recite-dock-settings-btn {
+    height: 30px;
+    padding: 0 11px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.09);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    font-size: 0.72rem;
+  }
+
+  .theater-dock-bar.is-recite-dock-bar[data-theme-mode='light'] .recite-dock-settings-btn {
+    background: rgba(120, 96, 62, 0.08);
+    border-color: rgba(120, 96, 62, 0.18);
+    color: #241a12;
+  }
+}
+
+
+
+
+

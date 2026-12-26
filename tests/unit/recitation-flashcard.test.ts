@@ -590,7 +590,7 @@ describe('Recitation Flashcard Engine & Interactive Stage (背诵闪卡模式)',
       theaterOffHtml.indexOf('theater-desktop-nav-arrows')
     );
     expect(offNextZone).toContain('theater-verse-ghost');
-    expect(offNextZone).toContain('唵嘛呢叭咪吽');
+    expect(offNextZone).toContain('嗡 · 玛尼 · 巴美 · 吽');
 
     // 2. Theater fullscreen (recitation ON, idle at verse 2 of 3):
     //    - Native Theater chrome stays mounted (NO screen switch, NO bulky flashcard wrapper, NO separate script dropdown!)
@@ -624,14 +624,15 @@ describe('Recitation Flashcard Engine & Interactive Stage (背诵闪卡模式)',
       theaterOnHtml.indexOf('id="recite-focal-stage-band"')
     );
     expect(onPrevZone).toContain('theater-verse-ghost');
-    expect(onPrevZone).toContain('揭谛揭谛波罗揭谛');
+    expect(onPrevZone).toContain('嘎叠 · 嘎叠 · 巴啦嘎叠');
+    expect(onPrevZone).toContain('gate gate pāragate');
 
     const onNextZone = theaterOnHtml.slice(
       theaterOnHtml.indexOf('theater-mv-ghost-zone is-next-zone'),
       theaterOnHtml.indexOf('theater-desktop-nav-arrows')
     );
     expect(onNextZone).not.toContain('theater-verse-ghost');
-    expect(onNextZone).not.toContain('唵嘛呢叭咪吽');
+    expect(onNextZone).not.toContain('嗡 · 玛尼 · 巴美 · 吽');
 
     // 3. Anti-peek Paused state: focal verse text is strictly removed from #recite-focal-stage-band
     const theaterPausedHtml = renderToStaticMarkup(
@@ -652,10 +653,10 @@ describe('Recitation Flashcard Engine & Interactive Stage (背诵闪卡模式)',
     expect(pausedFocalSlice).not.toContain('菩提');
     expect(pausedFocalSlice).not.toContain('萨婆诃');
 
-    // 4. Multi-Column Recalling state (4 switches ON by default: siddham, phonetic, iast, classical):
-    //    - Focal band (#recite-focal-stage-band) renders 4 aligned drop-slot columns (#recite-focal-slots-grid)
-    //    - Lower .is-next-zone (.is-recite-bank-zone) renders 4 aligned scrambled tile columns (#recite-tile-bank-zone)
-    const theaterRecalling4ColsHtml = renderToStaticMarkup(
+    // 4. Multi-Column Recalling state (3 switches ON by default: siddham, phonetic, iast; classical OFF by default):
+    //    - Focal band (#recite-focal-stage-band) renders 3 aligned drop-slot columns (#recite-focal-slots-grid)
+    //    - Lower .is-next-zone (.is-recite-bank-zone) renders 3 aligned scrambled tile columns (#recite-tile-bank-zone)
+    const theaterRecalling3ColsHtml = renderToStaticMarkup(
       React.createElement(DouyinMantraTheater, {
         ...baseProps,
         initialRecitationMode: true,
@@ -664,23 +665,23 @@ describe('Recitation Flashcard Engine & Interactive Stage (背诵闪卡模式)',
         initialRecitationSettings: { useOriginalVerses: false, unitsPerLine: 4, countdownSeconds: 3 },
       })
     );
-    expect(theaterRecalling4ColsHtml).toContain('id="recite-focal-slots-grid"');
-    expect(theaterRecalling4ColsHtml).toContain('data-active-layers="siddham,phonetic,iast,classical"');
-    expect(theaterRecalling4ColsHtml).toContain('id="recite-slot-siddham-0"');
-    expect(theaterRecalling4ColsHtml).toContain('id="recite-slot-phonetic-0"');
-    expect(theaterRecalling4ColsHtml).toContain('id="recite-slot-iast-0"');
-    expect(theaterRecalling4ColsHtml).toContain('id="recite-slot-classical-0"');
-    const recallingNextZone = theaterRecalling4ColsHtml.slice(
-      theaterRecalling4ColsHtml.indexOf('theater-mv-ghost-zone is-next-zone'),
-      theaterRecalling4ColsHtml.indexOf('theater-desktop-nav-arrows')
+    expect(theaterRecalling3ColsHtml).toContain('id="recite-focal-slots-grid"');
+    expect(theaterRecalling3ColsHtml).toContain('data-active-layers="siddham,phonetic,iast"');
+    expect(theaterRecalling3ColsHtml).toContain('id="recite-slot-siddham-0"');
+    expect(theaterRecalling3ColsHtml).toContain('id="recite-slot-phonetic-0"');
+    expect(theaterRecalling3ColsHtml).toContain('id="recite-slot-iast-0"');
+    expect(theaterRecalling3ColsHtml).not.toContain('id="recite-slot-classical-0"');
+    const recallingNextZone = theaterRecalling3ColsHtml.slice(
+      theaterRecalling3ColsHtml.indexOf('theater-mv-ghost-zone is-next-zone'),
+      theaterRecalling3ColsHtml.indexOf('theater-desktop-nav-arrows')
     );
     expect(recallingNextZone).toContain('is-recite-bank-zone');
     expect(recallingNextZone).toContain('id="recite-tile-bank-zone"');
     expect(recallingNextZone).toContain('data-bank-col-layer="siddham"');
     expect(recallingNextZone).toContain('data-bank-col-layer="phonetic"');
     expect(recallingNextZone).toContain('data-bank-col-layer="iast"');
-    expect(recallingNextZone).toContain('data-bank-col-layer="classical"');
-    expect(theaterRecalling4ColsHtml).toContain('较快 3s');
+    expect(recallingNextZone).not.toContain('data-bank-col-layer="classical"');
+    expect(theaterRecalling3ColsHtml).toContain('较快 3s');
 
     // 5. Closing script switches reduces both focal drop-slot columns AND lower tile-bank columns 1-to-1!
     const theaterRecalling2ColsHtml = renderToStaticMarkup(

@@ -19,11 +19,14 @@ import {
   type DatabaseGroupedSearchResult,
   type UnifiedDatabaseSearchHit,
 } from '../search/searchEngine';
+import { resolveTheaterCardKind, type TheaterCardKind } from './theaterCardKind';
 
 export type TheaterSearchPrimaryTab = 'all' | 'mantras' | 'databases' | 'canon';
 export type TheaterSearchLayoutMode = 'grid' | 'list';
 export type TheaterSearchSortOrder = 'relevance' | 'verses' | 'code';
 export type TheaterSearchContentFilter = 'all' | 'sanskrit' | 'playable' | 'bookmarked';
+export type TheaterSearchLengthFilter = 'all' | 'short' | 'medium' | 'long';
+export type TheaterSearchMediaKindFilter = 'all' | TheaterCardKind;
 
 export interface TheaterSearchTabDef {
   id: TheaterSearchPrimaryTab;
@@ -217,12 +220,31 @@ export interface FilterTheaterSearchHitsParams {
   contentFilter: TheaterSearchContentFilter;
   sortOrder: TheaterSearchSortOrder;
   bookmarkedIds: ReadonlySet<string>;
+  lengthFilter?: TheaterSearchLengthFilter;
+  mediaKindFilter?: TheaterSearchMediaKindFilter;
+  smartFacetIds?: ReadonlySet<string> | null;
+}
+
+export function resolveHitMediaKind(hit: UnifiedDatabaseSearchHit): TheaterCardKind {
+  if (hit.kind === 'canon-scripture') return 'han-sutra';
+  if (hit.entry) return resolveTheaterCardKind(hit.entry);
+  return 'source-text';
 }
 
 export function filterAndSortTheaterSearchHits(
   params: FilterTheaterSearchHitsParams
 ): UnifiedDatabaseSearchHit[] {
-  const { grouped, primaryTab, selectedDb, contentFilter, sortOrder, bookmarkedIds } = params;
+  const {
+    grouped,
+    primaryTab,
+    selectedDb,
+    contentFilter,
+    sortOrder,
+    bookmarkedIds,
+    lengthFilter = 'all',
+    mediaKindFilter = 'all',
+    smartFacetIds = null,
+  } = params;
 
   let base: UnifiedDatabaseSearchHit[];
   if (primaryTab === 'canon') {
@@ -241,6 +263,19 @@ export function filterAndSortTheaterSearchHits(
     if (contentFilter === 'bookmarked') {
       const id = hit.entry?.id ?? (hit.canonItem ? `canon-scripture-${hit.canonItem.id}` : '');
       if (!id || !bookmarkedIds.has(id)) return false;
+    }
+    if (mediaKindFilter !== 'all' && resolveHitMediaKind(hit) !== mediaKindFilter) {
+      return false;
+    }
+    if (lengthFilter !== 'all') {
+      const verses = getHitVerseCount(hit);
+      if (lengthFilter === 'short' && !(verses > 0 && verses <= 10)) return false;
+      if (lengthFilter === 'medium' && !(verses >= 11 && verses <= 60)) return false;
+      if (lengthFilter === 'long' && !(verses > 60)) return false;
+    }
+    if (smartFacetIds && smartFacetIds.size > 0) {
+      const id = hit.entry?.id ?? (hit.canonItem ? `canon-scripture-${hit.canonItem.id}` : '');
+      if (!id || !smartFacetIds.has(id)) return false;
     }
     return true;
   });

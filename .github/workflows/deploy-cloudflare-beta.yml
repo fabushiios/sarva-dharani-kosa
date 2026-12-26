@@ -92,7 +92,11 @@ jobs:
             tests/unit/recitation-flashcard.test.ts \
             tests/unit/chanting-mode.test.ts \
             tests/unit/chanting-phonetic.test.ts \
-            tests/unit/chanting-smart-trim.test.ts
+            tests/unit/chanting-smart-trim.test.ts \
+            tests/unit/antiNoiseRecitation.test.ts \
+            tests/unit/speakerAndChatterDefense.test.ts \
+            tests/unit/acousticSpeechGate.test.ts \
+            tests/unit/chantingSotaUpgrade.test.ts
 
       - name: Sync on-device ASR model (ZIPA int8) to HF CDN (idempotent)
         env:
@@ -218,15 +222,19 @@ jobs:
             --project-name="${CF_PROJECT_NAME}" \
             --branch="${BETA_BRANCH}" \
             --commit-dirty=true
-          BETA_ASR_URL="https://${BETA_BRANCH}.${CF_PROJECT_NAME}.pages.dev/hf-cdn/asr/zipa-small-crctc-500k.int8.onnx"
-          echo "Verifying ${BETA_ASR_URL} ..."
-          curl -fsSI --retry 3 --retry-delay 2 "${BETA_ASR_URL}" | grep -iE '^(HTTP/|content-length:|cache-control:)' || true
+          BETA_ASR_700K_URL="https://${BETA_BRANCH}.${CF_PROJECT_NAME}.pages.dev/hf-cdn/asr/zipa-small-crctc-ns-700k.int8.onnx"
+          BETA_ASR_500K_URL="https://${BETA_BRANCH}.${CF_PROJECT_NAME}.pages.dev/hf-cdn/asr/zipa-small-crctc-500k.int8.onnx"
+          echo "Verifying ${BETA_ASR_700K_URL} ..."
+          curl -fsSI --retry 3 --retry-delay 2 "${BETA_ASR_700K_URL}" | grep -iE '^(HTTP/|content-length:|cache-control:)' || true
+          echo "Verifying ${BETA_ASR_500K_URL} ..."
+          curl -fsSI --retry 3 --retry-delay 2 "${BETA_ASR_500K_URL}" | grep -iE '^(HTTP/|content-length:|cache-control:)' || true
           {
             echo "## 🚀 Cloudflare Pages Beta Preview Deployed"
             echo ""
             echo "- **Preview Branch Alias**: \`${BETA_BRANCH}\`"
             echo "- **Beta URL**: https://${BETA_BRANCH}.${CF_PROJECT_NAME}.pages.dev"
-            echo "- **On-Device ASR Model CDN**: ${BETA_ASR_URL}"
+            echo "- **On-Device ASR Model CDN (Primary 700k NS)**: ${BETA_ASR_700K_URL}"
+            echo "- **On-Device ASR Model CDN (Fallback 500k)**: ${BETA_ASR_500K_URL}"
             echo "- **Edge Functions & Headers**: Active (\`functions/**\`, \`dist/_headers\`, \`sw.js\`)"
             echo "- **Production Isolation**: \`sarvakosa.com\` (\`--branch=production\`) untouched"
           } >> "${GITHUB_STEP_SUMMARY}"

@@ -36,6 +36,7 @@ import { getRelatedQuerySuggestions } from '../../core/canon/cbetaBulei';
 import {
   DATABASE_CATALOG_LIST,
   getDatabaseMeta,
+  resolveEntryDatabaseId,
   type DatabaseGroupId,
 } from '../../core/databases/databaseCatalog';
 import { getCatalogStubHint } from '../../core/corpus/catalogIndexTypes';
@@ -69,9 +70,18 @@ import {
   type TheaterFlagshipShelfModel,
   type TheaterSearchContentFilter,
   type TheaterSearchLayoutMode,
+  type TheaterSearchLengthFilter,
+  type TheaterSearchMediaKindFilter,
   type TheaterSearchPrimaryTab,
   type TheaterSearchSortOrder,
 } from '../../core/theater/theaterSearch';
+import {
+  extractSearchResultSmartFacets,
+  getCanonItemClickableSmartTags,
+  getEntryClickableSmartTags,
+  resolveSmartTagRecallForQuery,
+  type TheaterClickableSmartTag,
+} from '../../core/theater/theaterSmartFacets';
 import { BrandSealIcon } from '../common/BrandSealIcon';
 import { MantraWheelSvg } from './MantraWheelSvg';
 
@@ -95,6 +105,8 @@ export interface TheaterSearchResultsViewProps {
   initialLayoutMode?: TheaterSearchLayoutMode;
   /** Optional initial primary tab override for SSR/unit tests */
   initialPrimaryTab?: TheaterSearchPrimaryTab;
+  /** Optional initial filter popover open state for deterministic SSR/unit tests */
+  initialFilterPanelOpen?: boolean;
 }
 
 const GRID_PAGE_SIZE = 24;
@@ -199,7 +211,7 @@ const CanonSutraVisualCover: React.FC<{ item: CanonCatalogItem }> = React.memo((
 /** Douyin Portrait Search Result Card (Used inside both the Flagship 5-Card Carousel & Multi-Column Grid) */
 const TheaterSearchPortraitCard: React.FC<{
   hit: UnifiedDatabaseSearchHit;
-  merit?: MeritCatalogPatchItem | null;
+  smartTags: readonly TheaterClickableSmartTag[];
   query: string;
   highlightTerms?: readonly string[];
   isBookmarked: boolean;
@@ -207,10 +219,11 @@ const TheaterSearchPortraitCard: React.FC<{
   compact?: boolean;
   onToggleBookmark: (id: string) => void;
   onOpenHit: (hit: UnifiedDatabaseSearchHit) => void;
+  onClickSmartTag: (tag: TheaterClickableSmartTag) => void;
 }> = React.memo(
   ({
     hit,
-    merit,
+    smartTags,
     query,
     highlightTerms,
     isBookmarked,
@@ -218,6 +231,7 @@ const TheaterSearchPortraitCard: React.FC<{
     compact = false,
     onToggleBookmark,
     onOpenHit,
+    onClickSmartTag,
   }) => {
     const dbMeta = useMemo(() => getDatabaseMeta(hit.dbId), [hit.dbId]);
     const paletteIdx = useMemo(() => hashCardPalette(hit.key), [hit.key]);
@@ -226,14 +240,6 @@ const TheaterSearchPortraitCard: React.FC<{
     const bookmarkId = getHitBookmarkId(hit);
     const isPlayable = isHitPlayableMantra(hit);
     const snippet = hit.snippets[0] || '';
-    const meritTags = useMemo(() => {
-      if (merit?.t && merit.t.length > 0) return merit.t.slice(0, 2);
-      const tags: string[] = [];
-      if (hit.hasCompleteSanskrit) tags.push('完整梵本');
-      if (hit.kind === 'canon-scripture') tags.push('CBETA原典');
-      else tags.push(dbMeta.shortLabelZh.replace(/^DB\d+\s*/i, '') || '权威原典');
-      return tags.slice(0, 2);
-    }, [merit, hit.hasCompleteSanskrit, hit.kind, dbMeta.shortLabelZh]);
 
     const handleOpen = () => onOpenHit(hit);
 
@@ -277,11 +283,13 @@ const TheaterSearchPortraitCard: React.FC<{
           {/* Center Artwork: Mantra Wheel for mantras, Gilded Sutra Plaque for CBETA scriptures */}
           <div className="th-search-visual-stage">
             {hit.entry ? (
-              <MantraWheelSvg
-                entry={hit.entry}
-                variant="card"
-                className="th-search-wheel-svg"
-              />
+              <div className="th-search-wheel-frame">
+                <MantraWheelSvg
+                  entry={hit.entry}
+                  variant="card"
+                  className="th-search-wheel-svg"
+                />
+              </div>
             ) : hit.canonItem ? (
               <CanonSutraVisualCover item={hit.canonItem} />
             ) : null}
@@ -322,10 +330,20 @@ const TheaterSearchPortraitCard: React.FC<{
         <div className="th-search-card-meta" onClick={handleOpen}>
           <h3 className="th-search-card-title" title={hit.titleText}>
             <HighlightedText text={shortTitle} query={query} highlightTerms={highlightTerms} />
-            {meritTags.map((t) => (
-              <span key={t} className="th-card-inline-tag">
-                #{t}
-              </span>
+            {smartTags.map((tag) => (
+              <button
+                key={tag.id}
+                type="button"
+                className="th-card-inline-tag is-clickable"
+                data-smart-tag-id={tag.id}
+                title={`点击搜索「${tag.labelZh}」相关内容`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onClickSmartTag(tag);
+                }}
+              >
+                #{tag.shortLabelZh}
+              </button>
             ))}
           </h3>
 
@@ -359,6 +377,7 @@ const TheaterSearchPortraitCard: React.FC<{
 /** Douyin Single-Column Detailed Result Card (`单列` mode) */
 const TheaterSearchSingleRowCard: React.FC<{
   hit: UnifiedDatabaseSearchHit;
+  smartTags: readonly TheaterClickableSmartTag[];
   merit?: MeritCatalogPatchItem | null;
   query: string;
   highlightTerms?: readonly string[];
@@ -367,9 +386,11 @@ const TheaterSearchSingleRowCard: React.FC<{
   onToggleBookmark: (id: string) => void;
   onFilterDb: (dbId: DatabaseGroupId) => void;
   onOpenHit: (hit: UnifiedDatabaseSearchHit) => void;
+  onClickSmartTag: (tag: TheaterClickableSmartTag) => void;
 }> = React.memo(
   ({
     hit,
+    smartTags,
     merit,
     query,
     highlightTerms,
@@ -378,6 +399,7 @@ const TheaterSearchSingleRowCard: React.FC<{
     onToggleBookmark,
     onFilterDb,
     onOpenHit,
+    onClickSmartTag,
   }) => {
     const dbMeta = useMemo(() => getDatabaseMeta(hit.dbId), [hit.dbId]);
     const paletteIdx = useMemo(() => hashCardPalette(hit.key), [hit.key]);
@@ -407,11 +429,13 @@ const TheaterSearchSingleRowCard: React.FC<{
         >
           <div className="th-search-visual-stage">
             {hit.entry ? (
-              <MantraWheelSvg
-                entry={hit.entry}
-                variant="card"
-                className="th-search-wheel-svg"
-              />
+              <div className="th-search-wheel-frame">
+                <MantraWheelSvg
+                  entry={hit.entry}
+                  variant="card"
+                  className="th-search-wheel-svg"
+                />
+              </div>
             ) : hit.canonItem ? (
               <CanonSutraVisualCover item={hit.canonItem} />
             ) : null}
@@ -461,6 +485,21 @@ const TheaterSearchSingleRowCard: React.FC<{
             >
               <HighlightedText text={shortTitle} query={query} highlightTerms={highlightTerms} />
             </button>
+            {smartTags.map((tag) => (
+              <button
+                key={tag.id}
+                type="button"
+                className="th-card-inline-tag is-clickable"
+                data-smart-tag-id={tag.id}
+                title={`点击搜索「${tag.labelZh}」相关内容`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onClickSmartTag(tag);
+                }}
+              >
+                #{tag.shortLabelZh}
+              </button>
+            ))}
             {hit.hasCompleteSanskrit && <span className="th-search-skt-tag">完整梵本</span>}
           </h3>
 
@@ -468,13 +507,8 @@ const TheaterSearchSingleRowCard: React.FC<{
             <div className="th-search-list-merit">
               <span className="th-search-merit-label">
                 <Sparkles size={12} aria-hidden="true" />
-                功德利益
+                原典功德
               </span>
-              {(merit.t || []).slice(0, 3).map((tg) => (
-                <span key={tg} className="th-search-merit-chip">
-                  #{tg}
-                </span>
-              ))}
               <span className="th-search-merit-summary">
                 <HighlightedText text={merit.s} query={query} highlightTerms={highlightTerms} />
               </span>
@@ -526,7 +560,7 @@ const TheaterSearchSingleRowCard: React.FC<{
 const DatabaseCarouselShelf: React.FC<{
   id?: string;
   group: TheaterFlagshipShelfModel | TheaterDatabaseShelfGroup;
-  meritsPatch: Record<string, MeritCatalogPatchItem>;
+  getSmartTagsForHit: (hit: UnifiedDatabaseSearchHit) => readonly TheaterClickableSmartTag[];
   query: string;
   highlightTerms?: readonly string[];
   bookmarkedIds: ReadonlySet<string>;
@@ -535,11 +569,12 @@ const DatabaseCarouselShelf: React.FC<{
   onOpenHit: (hit: UnifiedDatabaseSearchHit) => void;
   onPlayGroup?: (hits: UnifiedDatabaseSearchHit[]) => void;
   onFilterDb: (dbId: DatabaseGroupId) => void;
+  onClickSmartTag: (tag: TheaterClickableSmartTag) => void;
 }> = React.memo(
   ({
     id,
     group,
-    meritsPatch,
+    getSmartTagsForHit,
     query,
     highlightTerms,
     bookmarkedIds,
@@ -548,6 +583,7 @@ const DatabaseCarouselShelf: React.FC<{
     onOpenHit,
     onPlayGroup,
     onFilterDb,
+    onClickSmartTag,
   }) => {
     const stripRef = useRef<HTMLDivElement | null>(null);
     const [canScrollLeft, setCanScrollLeft] = useState(false);
@@ -658,17 +694,12 @@ const DatabaseCarouselShelf: React.FC<{
             onScroll={updateScrollState}
           >
             {hits.map((hit) => {
-              const merit = lookupCatalogMerit(
-                meritsPatch,
-                hit.entry?.id ?? hit.canonItem?.id ?? hit.codeId,
-                hit.entry?.provenance?.cbetaId ?? hit.canonItem?.id
-              );
               const bmId = getHitBookmarkId(hit);
               return (
                 <TheaterSearchPortraitCard
                   key={hit.key}
                   hit={hit}
-                  merit={merit}
+                  smartTags={getSmartTagsForHit(hit)}
                   query={query}
                   highlightTerms={highlightTerms}
                   isBookmarked={bookmarkedIds.has(bmId)}
@@ -676,6 +707,7 @@ const DatabaseCarouselShelf: React.FC<{
                   compact
                   onToggleBookmark={onToggleBookmark}
                   onOpenHit={onOpenHit}
+                  onClickSmartTag={onClickSmartTag}
                 />
               );
             })}
@@ -721,20 +753,25 @@ const TheaterSearchResultsViewInner: React.FC<TheaterSearchResultsViewProps> = (
   onExitSearch,
   initialLayoutMode = 'grid',
   initialPrimaryTab = 'all',
+  initialFilterPanelOpen = false,
 }) => {
   const deferredQuery = useDeferredValue(query);
   const [primaryTab, setPrimaryTab] = useState<TheaterSearchPrimaryTab>(initialPrimaryTab);
   const [layoutMode, setLayoutMode] = useState<TheaterSearchLayoutMode>(initialLayoutMode);
   const [selectedDb, setSelectedDb] = useState<DatabaseGroupId | 'all'>('all');
+  const [selectedSmartFacetId, setSelectedSmartFacetId] = useState<string | null>(null);
   const [sortOrder, setSortOrder] = useState<TheaterSearchSortOrder>('relevance');
   const [contentFilter, setContentFilter] = useState<TheaterSearchContentFilter>('all');
-  const [filterPanelOpen, setFilterPanelOpen] = useState<boolean>(false);
+  const [lengthFilter, setLengthFilter] = useState<TheaterSearchLengthFilter>('all');
+  const [mediaKindFilter, setMediaKindFilter] = useState<TheaterSearchMediaKindFilter>('all');
+  const [filterPanelOpen, setFilterPanelOpen] = useState<boolean>(initialFilterPanelOpen);
   const [visibleCount, setVisibleCount] = useState<number>(GRID_PAGE_SIZE);
   const [sutraBodyHits, setSutraBodyHits] = useState<CanonFullTextHit[]>([]);
   const [loadingBodyHits, setLoadingBodyHits] = useState<boolean>(false);
   const [meritsPatch, setMeritsPatch] = useState<Record<string, MeritCatalogPatchItem>>({});
 
   const subChipStripRef = useRef<HTMLDivElement | null>(null);
+  const filterAnchorRef = useRef<HTMLDivElement | null>(null);
   const loadMoreRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -749,15 +786,46 @@ const TheaterSearchResultsViewInner: React.FC<TheaterSearchResultsViewProps> = (
     };
   }, []);
 
+  // Close floating filter popover on outside click or Escape (exact Screenshot 5 UX)
+  useEffect(() => {
+    if (!filterPanelOpen) return;
+    const onPointerDown = (ev: MouseEvent) => {
+      if (filterAnchorRef.current && !filterAnchorRef.current.contains(ev.target as Node)) {
+        setFilterPanelOpen(false);
+      }
+    };
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') {
+        setFilterPanelOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [filterPanelOpen]);
+
   // Reset sub-filters & pagination when query changes
   useEffect(() => {
     setSelectedDb('all');
+    setSelectedSmartFacetId(null);
     setVisibleCount(layoutMode === 'grid' ? GRID_PAGE_SIZE : LIST_PAGE_SIZE);
   }, [query, layoutMode]);
 
   useEffect(() => {
     setVisibleCount(layoutMode === 'grid' ? GRID_PAGE_SIZE : LIST_PAGE_SIZE);
-  }, [primaryTab, selectedDb, sortOrder, contentFilter, layoutMode]);
+  }, [
+    primaryTab,
+    selectedDb,
+    selectedSmartFacetId,
+    sortOrder,
+    contentFilter,
+    lengthFilter,
+    mediaKindFilter,
+    layoutMode,
+  ]);
 
   // Debounced async full-text CBETA body search merged cleanly into `cbeta_canon`
   useEffect(() => {
@@ -793,74 +861,172 @@ const TheaterSearchResultsViewInner: React.FC<TheaterSearchResultsViewProps> = (
     [allEntries, canonCatalog, deferredQuery]
   );
 
-  // Merge async CBETA full-text body hits into `cbeta_canon`
-  const mergedResult = useMemo<DatabaseGroupedSearchResult>(() => {
-    if (sutraBodyHits.length === 0) return baseGrouped;
+  // Smart-Tag Recall Fusion: clicking ANY `#智能标签` (sutra/family/collection) guarantees 100% recall
+  const smartTagRecall = useMemo(
+    () =>
+      resolveSmartTagRecallForQuery({
+        query: deferredQuery,
+        allEntries,
+        canonCatalog,
+      }),
+    [deferredQuery, allEntries, canonCatalog]
+  );
 
-    const byDatabase = new Map<DatabaseGroupId, UnifiedDatabaseSearchHit[]>(baseGrouped.byDatabase);
+  // Merge async CBETA full-text body hits + exact smart-tag recall into unified grouped results
+  const mergedResult = useMemo<DatabaseGroupedSearchResult>(() => {
+    const hasTagRecall =
+      Boolean(smartTagRecall.matchedTag) &&
+      (smartTagRecall.entries.length > 0 || smartTagRecall.canonItems.length > 0);
+    if (sutraBodyHits.length === 0 && !hasTagRecall) return baseGrouped;
+
+    const byDatabase = new Map<DatabaseGroupId, UnifiedDatabaseSearchHit[]>();
+    for (const [k, v] of baseGrouped.byDatabase.entries()) {
+      byDatabase.set(k, v.slice());
+    }
     const baseCountByDb = new Map<DatabaseGroupId, number>(
       baseGrouped.databaseCounts.map((c) => [c.dbId, c.count])
     );
-    const existingCbeta = byDatabase.get('cbeta_canon') || [];
-    const seenCanonIds = new Set<string>();
-    const cbetaMerged: UnifiedDatabaseSearchHit[] = [];
 
-    const titleHitMap = new Map<string, UnifiedDatabaseSearchHit>();
-    for (const h of existingCbeta) {
-      if (h.canonItem) titleHitMap.set(h.canonItem.id, h);
-    }
+    // 1) Merge Smart-Tag exact entries across all databases
+    if (hasTagRecall && smartTagRecall.matchedTag) {
+      const tagLabel = smartTagRecall.matchedTag.labelZh;
+      const existingEntryHitById = new Map<string, UnifiedDatabaseSearchHit>();
+      for (const list of byDatabase.values()) {
+        for (let i = 0; i < list.length; i++) {
+          if (list[i].entry) existingEntryHitById.set(list[i].entry!.id, list[i]);
+        }
+      }
 
-    const cbetaMeta = getDatabaseMeta('cbeta_canon');
-    let newlyAddedCbetaBodyHits = 0;
-    for (const bh of sutraBodyHits) {
-      seenCanonIds.add(bh.item.id);
-      const prevTitleHit = titleHitMap.get(bh.item.id);
-      if (!prevTitleHit) newlyAddedCbetaBodyHits += 1;
-      cbetaMerged.push({
-        key: `canon-${bh.item.id}`,
-        dbId: 'cbeta_canon',
-        dbLabelZh: cbetaMeta.labelZh,
-        codeId: bh.item.id,
-        titleText: `《${bh.item.title}》`,
-        bylineText: `${bh.item.byline || 'CBETA 藏经原典'} · 全文 ${(bh.item.chars || 0).toLocaleString()} 字`,
-        snippets: [bh.snippet],
-        hitCount: bh.hitCount ?? 1,
-        score: prevTitleHit ? prevTitleHit.score + 20 : bh.isLiteral ? 62 : 36,
-        kind: 'canon-scripture',
-        canonItem: bh.item,
-        hasCompleteSanskrit: false,
-      });
-    }
+      for (let i = 0; i < smartTagRecall.entries.length; i++) {
+        const entry = smartTagRecall.entries[i];
+        const prev = existingEntryHitById.get(entry.id);
+        if (prev) {
+          prev.score = Math.max(prev.score + 30, 150);
+          continue;
+        }
+        const dbId = resolveEntryDatabaseId(entry);
+        const dbMeta = getDatabaseMeta(dbId);
+        const stubHint = getCatalogStubHint(entry);
+        const hasSkt =
+          Boolean(stubHint?.hasSanskrit) ||
+          entry.verses.some((v) => Boolean(v.iast && v.iast.trim().length > 0));
+        const hit: UnifiedDatabaseSearchHit = {
+          key: `entry-${entry.id}`,
+          dbId,
+          dbLabelZh: dbMeta.labelZh,
+          codeId: entry.taishoNo || entry.provenance?.cbetaId || entry.id,
+          titleText: entry.titleZh,
+          bylineText: entry.translatorZh || entry.sutraSourceZh || dbMeta.shortLabelZh,
+          snippets: [
+            entry.sutraSourceZh ||
+              entry.meritsAndSummaryZh ||
+              `智能标签归类：#${tagLabel}`,
+          ].filter(Boolean),
+          hitCount: 1,
+          score: 145,
+          kind: 'entry',
+          entry,
+          hasCompleteSanskrit: hasSkt,
+        };
+        let list = byDatabase.get(dbId);
+        if (!list) {
+          list = [];
+          byDatabase.set(dbId, list);
+        }
+        list.push(hit);
+        existingEntryHitById.set(entry.id, hit);
+        baseCountByDb.set(dbId, Math.max(baseCountByDb.get(dbId) ?? 0, list.length));
+      }
 
-    for (const h of existingCbeta) {
-      if (h.canonItem && !seenCanonIds.has(h.canonItem.id)) {
-        seenCanonIds.add(h.canonItem.id);
-        cbetaMerged.push(h);
+      if (smartTagRecall.canonItems.length > 0) {
+        const cbetaMeta = getDatabaseMeta('cbeta_canon');
+        const cbetaList = byDatabase.get('cbeta_canon') || [];
+        const existingCanonIds = new Set(
+          cbetaList.map((h) => h.canonItem?.id).filter((id): id is string => Boolean(id))
+        );
+        for (let i = 0; i < smartTagRecall.canonItems.length; i++) {
+          const item = smartTagRecall.canonItems[i];
+          if (existingCanonIds.has(item.id)) continue;
+          existingCanonIds.add(item.id);
+          cbetaList.push({
+            key: `canon-${item.id}`,
+            dbId: 'cbeta_canon',
+            dbLabelZh: cbetaMeta.labelZh,
+            codeId: item.id,
+            titleText: `《${item.title}》`,
+            bylineText: `${item.byline || 'CBETA 藏经原典'} · 全文 ${(item.chars || 0).toLocaleString()} 字`,
+            snippets: [`智能标签归类：#${tagLabel}`],
+            hitCount: 1,
+            score: 130,
+            kind: 'canon-scripture',
+            canonItem: item,
+            hasCompleteSanskrit: false,
+          });
+        }
+        byDatabase.set('cbeta_canon', cbetaList);
+        baseCountByDb.set('cbeta_canon', Math.max(baseCountByDb.get('cbeta_canon') ?? 0, cbetaList.length));
       }
     }
 
-    cbetaMerged.sort((a, b) => b.score - a.score || a.codeId.localeCompare(b.codeId));
-    byDatabase.set('cbeta_canon', cbetaMerged);
+    // 2) Merge async CBETA full-text body hits into `cbeta_canon`
+    if (sutraBodyHits.length > 0) {
+      const existingCbeta = byDatabase.get('cbeta_canon') || [];
+      const seenCanonIds = new Set<string>();
+      const cbetaMerged: UnifiedDatabaseSearchHit[] = [];
 
-    const baseCbetaCount = baseCountByDb.get('cbeta_canon') ?? existingCbeta.length;
-    const effectiveCbetaCount = Math.max(
-      cbetaMerged.length,
-      baseCbetaCount + newlyAddedCbetaBodyHits
-    );
+      const titleHitMap = new Map<string, UnifiedDatabaseSearchHit>();
+      for (const h of existingCbeta) {
+        if (h.canonItem) titleHitMap.set(h.canonItem.id, h);
+      }
+
+      const cbetaMeta = getDatabaseMeta('cbeta_canon');
+      let newlyAddedCbetaBodyHits = 0;
+      for (const bh of sutraBodyHits) {
+        seenCanonIds.add(bh.item.id);
+        const prevTitleHit = titleHitMap.get(bh.item.id);
+        if (!prevTitleHit) newlyAddedCbetaBodyHits += 1;
+        cbetaMerged.push({
+          key: `canon-${bh.item.id}`,
+          dbId: 'cbeta_canon',
+          dbLabelZh: cbetaMeta.labelZh,
+          codeId: bh.item.id,
+          titleText: `《${bh.item.title}》`,
+          bylineText: `${bh.item.byline || 'CBETA 藏经原典'} · 全文 ${(bh.item.chars || 0).toLocaleString()} 字`,
+          snippets: [bh.snippet],
+          hitCount: bh.hitCount ?? 1,
+          score: prevTitleHit ? prevTitleHit.score + 20 : bh.isLiteral ? 62 : 36,
+          kind: 'canon-scripture',
+          canonItem: bh.item,
+          hasCompleteSanskrit: false,
+        });
+      }
+
+      for (const h of existingCbeta) {
+        if (h.canonItem && !seenCanonIds.has(h.canonItem.id)) {
+          seenCanonIds.add(h.canonItem.id);
+          cbetaMerged.push(h);
+        }
+      }
+
+      byDatabase.set('cbeta_canon', cbetaMerged);
+      const baseCbetaCount = baseCountByDb.get('cbeta_canon') ?? existingCbeta.length;
+      baseCountByDb.set(
+        'cbeta_canon',
+        Math.max(cbetaMerged.length, baseCbetaCount + newlyAddedCbetaBodyHits)
+      );
+    }
 
     const databaseCounts: DatabaseGroupedSearchResult['databaseCounts'] = [];
     const allHits: UnifiedDatabaseSearchHit[] = [];
     for (const dbMeta of DATABASE_CATALOG_LIST) {
       const list = byDatabase.get(dbMeta.id);
       if (!list || list.length === 0) continue;
+      list.sort((a, b) => b.score - a.score || a.codeId.localeCompare(b.codeId));
       databaseCounts.push({
         dbId: dbMeta.id,
         labelZh: dbMeta.labelZh,
         shortLabelZh: dbMeta.shortLabelZh,
-        count:
-          dbMeta.id === 'cbeta_canon'
-            ? effectiveCbetaCount
-            : (baseCountByDb.get(dbMeta.id) ?? list.length),
+        count: Math.max(list.length, baseCountByDb.get(dbMeta.id) ?? list.length),
       });
       for (let i = 0; i < list.length; i++) {
         allHits.push(list[i]);
@@ -877,7 +1043,7 @@ const TheaterSearchResultsViewInner: React.FC<TheaterSearchResultsViewProps> = (
       expandedTerms: baseGrouped.expandedTerms,
       highlightTerms: baseGrouped.highlightTerms,
     };
-  }, [baseGrouped, sutraBodyHits]);
+  }, [baseGrouped, sutraBodyHits, smartTagRecall]);
 
   const tabCounts = useMemo(() => {
     let mantras = 0;
@@ -895,6 +1061,24 @@ const TheaterSearchResultsViewInner: React.FC<TheaterSearchResultsViewProps> = (
     };
   }, [mergedResult.databaseCounts, mergedResult.totalCount]);
 
+  // Smart facet sub-chips extracted from the current search hits (Screenshot 4 row 2!)
+  const resultSmartFacets = useMemo(
+    () =>
+      extractSearchResultSmartFacets({
+        hits: mergedResult.allHits,
+        allEntries,
+        canonCatalog,
+        maxChips: 8,
+      }),
+    [mergedResult.allHits, allEntries, canonCatalog]
+  );
+
+  const activeSmartFacetIds = useMemo(() => {
+    if (!selectedSmartFacetId) return null;
+    const found = resultSmartFacets.find((c) => c.tag.id === selectedSmartFacetId);
+    return found ? found.matchedEntryIds : null;
+  }, [selectedSmartFacetId, resultSmartFacets]);
+
   const filteredHits = useMemo(
     () =>
       filterAndSortTheaterSearchHits({
@@ -904,8 +1088,21 @@ const TheaterSearchResultsViewInner: React.FC<TheaterSearchResultsViewProps> = (
         contentFilter,
         sortOrder,
         bookmarkedIds,
+        lengthFilter,
+        mediaKindFilter,
+        smartFacetIds: activeSmartFacetIds,
       }),
-    [mergedResult, primaryTab, selectedDb, contentFilter, sortOrder, bookmarkedIds]
+    [
+      mergedResult,
+      primaryTab,
+      selectedDb,
+      contentFilter,
+      sortOrder,
+      bookmarkedIds,
+      lengthFilter,
+      mediaKindFilter,
+      activeSmartFacetIds,
+    ]
   );
 
   const flagshipShelf = useMemo(
@@ -940,6 +1137,36 @@ const TheaterSearchResultsViewInner: React.FC<TheaterSearchResultsViewProps> = (
   const playableFeedRef = useRef<DharaniEntry[]>([]);
   playableFeedRef.current = useMemo(() => extractPlayableFeedFromHits(filteredHits), [filteredHits]);
 
+  // Helper returning clickable smart tags for any hit (WeakMap-cached, zero merit labels!)
+  const getSmartTagsForHit = useCallback(
+    (hit: UnifiedDatabaseSearchHit): TheaterClickableSmartTag[] => {
+      if (hit.entry) {
+        return getEntryClickableSmartTags({
+          entry: hit.entry,
+          allEntries,
+          canonCatalog,
+          maxTags: 2,
+        });
+      }
+      if (hit.canonItem) {
+        return getCanonItemClickableSmartTags({
+          item: hit.canonItem,
+          canonCatalog,
+          maxTags: 2,
+        });
+      }
+      return [];
+    },
+    [allEntries, canonCatalog]
+  );
+
+  const handleClickSmartTag = useCallback(
+    (tag: TheaterClickableSmartTag) => {
+      onQueryChange(tag.searchQuery);
+    },
+    [onQueryChange]
+  );
+
   // Related query chips (Douyin sub-ribbon enrichment)
   const relatedTerms = useMemo(() => {
     const out: string[] = [];
@@ -954,7 +1181,7 @@ const TheaterSearchResultsViewInner: React.FC<TheaterSearchResultsViewProps> = (
     };
     for (const s of getRelatedQuerySuggestions(query)) add(s);
     for (const e of mergedResult.expandedTerms || []) add(e);
-    return out.slice(0, 8);
+    return out.slice(0, 6);
   }, [query, mergedResult.expandedTerms]);
 
   // Database pills for current primary tab
@@ -1058,17 +1285,26 @@ const TheaterSearchResultsViewInner: React.FC<TheaterSearchResultsViewProps> = (
     }
   }, []);
 
-  const hasNonDefaultFilters = sortOrder !== 'relevance' || contentFilter !== 'all';
+  const hasNonDefaultFilters =
+    sortOrder !== 'relevance' ||
+    contentFilter !== 'all' ||
+    lengthFilter !== 'all' ||
+    mediaKindFilter !== 'all' ||
+    selectedDb !== 'all' ||
+    Boolean(selectedSmartFacetId);
 
   const resetAllFilters = () => {
     setSelectedDb('all');
+    setSelectedSmartFacetId(null);
     setSortOrder('relevance');
     setContentFilter('all');
+    setLengthFilter('all');
+    setMediaKindFilter('all');
   };
 
   return (
     <div id="theater-search-results-view" className="th-search-shell" aria-label="抖音式站内搜索结果">
-      {/* Row 1: Douyin Primary Tabs (综合 / 经咒 / 经库 / 大藏经) + Right [多列 | 单列] & [筛选 ⌄] */}
+      {/* Row 1: Douyin Primary Tabs (综合 / 经咒 / 经库 / 大藏经) + Right [多列 | 单列] & [筛选 ⌄] Popover Anchor */}
       <div className="th-search-tabs-bar">
         <div className="th-search-primary-tabs" role="tablist" aria-label="搜索结果分类">
           {THEATER_SEARCH_PRIMARY_TABS.map((tab) => {
@@ -1122,162 +1358,273 @@ const TheaterSearchResultsViewInner: React.FC<TheaterSearchResultsViewProps> = (
             </div>
           )}
 
-          <button
-            id="th-search-filter-toggle"
-            type="button"
-            className={`th-search-filter-btn ${filterPanelOpen || hasNonDefaultFilters ? 'is-active' : ''}`}
-            aria-expanded={filterPanelOpen}
-            onClick={() => setFilterPanelOpen((v) => !v)}
-          >
-            <SlidersHorizontal size={13} aria-hidden="true" />
-            <span>筛选</span>
-            {hasNonDefaultFilters && <span className="th-filter-active-dot" aria-hidden="true" />}
-            <ChevronDown
-              size={14}
-              className={`th-filter-chevron ${filterPanelOpen ? 'is-open' : ''}`}
-              aria-hidden="true"
-            />
-          </button>
+          {/* Screenshot 5: Top-right Floating Filter Popover Anchor */}
+          <div className="th-search-filter-anchor" ref={filterAnchorRef}>
+            <button
+              id="th-search-filter-toggle"
+              type="button"
+              className={`th-search-filter-btn ${filterPanelOpen || hasNonDefaultFilters ? 'is-active' : ''}`}
+              aria-expanded={filterPanelOpen}
+              aria-haspopup="dialog"
+              onClick={() => setFilterPanelOpen((v) => !v)}
+            >
+              <SlidersHorizontal size={13} aria-hidden="true" />
+              <span>筛选</span>
+              {hasNonDefaultFilters && <span className="th-filter-active-dot" aria-hidden="true" />}
+              <ChevronDown
+                size={14}
+                className={`th-filter-chevron ${filterPanelOpen ? 'is-open' : ''}`}
+                aria-hidden="true"
+              />
+            </button>
+
+            {filterPanelOpen && (
+              <div
+                id="th-search-filter-panel"
+                className="th-search-filter-panel th-search-filter-popover"
+                role="dialog"
+                aria-label="搜索结果高级筛选"
+              >
+                <div className="th-filter-pop-group">
+                  <div className="th-filter-group-label">排序依据</div>
+                  <div className="th-filter-group-chips">
+                    {(
+                      [
+                        { id: 'relevance', label: '综合排序' },
+                        { id: 'verses', label: '句数最多' },
+                        { id: 'code', label: '经号顺序' },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        className={`th-filter-chip ${sortOrder === opt.id ? 'active' : ''}`}
+                        onClick={() => setSortOrder(opt.id)}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="th-filter-pop-group">
+                  <div className="th-filter-group-label">咒句篇幅</div>
+                  <div className="th-filter-group-chips">
+                    {(
+                      [
+                        { id: 'all', label: '不限' },
+                        { id: 'short', label: '10句以下' },
+                        { id: 'medium', label: '11–60句' },
+                        { id: 'long', label: '60句以上' },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        className={`th-filter-chip ${lengthFilter === opt.id ? 'active' : ''}`}
+                        onClick={() => setLengthFilter(opt.id)}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="th-filter-pop-group">
+                  <div className="th-filter-group-label">搜索范围</div>
+                  <div className="th-filter-group-chips">
+                    {(
+                      [
+                        { id: 'all', label: '不限' },
+                        { id: 'sanskrit', label: '完整梵本' },
+                        { id: 'playable', label: '含咒可诵' },
+                        { id: 'bookmarked', label: '仅已收藏' },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        className={`th-filter-chip ${contentFilter === opt.id ? 'active' : ''}`}
+                        onClick={() => setContentFilter(opt.id)}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="th-filter-pop-group">
+                  <div className="th-filter-group-label">内容形式</div>
+                  <div className="th-filter-group-chips">
+                    {(
+                      [
+                        { id: 'all', label: '不限' },
+                        { id: 'mantra', label: '梵音持诵' },
+                        { id: 'han-sutra', label: '古汉经典' },
+                        { id: 'image-folio', label: '高清图卷' },
+                        { id: 'source-text', label: '多语原典' },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        className={`th-filter-chip ${mediaKindFilter === opt.id ? 'active' : ''}`}
+                        onClick={() => setMediaKindFilter(opt.id)}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {subDbPills.length > 1 && (
+                  <div className="th-filter-pop-group">
+                    <div className="th-filter-group-label">经库来源</div>
+                    <div className="th-filter-group-chips">
+                      <button
+                        type="button"
+                        className={`th-filter-chip ${selectedDb === 'all' ? 'active' : ''}`}
+                        onClick={() => setSelectedDb('all')}
+                      >
+                        不限
+                      </button>
+                      {subDbPills.slice(0, 7).map((db) => (
+                        <button
+                          key={db.dbId}
+                          type="button"
+                          className={`th-filter-chip ${selectedDb === db.dbId ? 'active' : ''}`}
+                          onClick={() => setSelectedDb(db.dbId)}
+                        >
+                          {db.shortLabelZh}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {hasNonDefaultFilters && (
+                  <div className="th-filter-pop-footer">
+                    <button
+                      type="button"
+                      className="th-filter-reset-btn"
+                      onClick={resetAllFilters}
+                    >
+                      <RotateCcw size={12} aria-hidden="true" />
+                      <span>重置全部筛选</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
-      {/* Collapsible Douyin-Style Filter Panel */}
-      {filterPanelOpen && (
-        <div id="th-search-filter-panel" className="th-search-filter-panel">
-          <div className="th-filter-group">
-            <span className="th-filter-group-label">排序依据</span>
-            <div className="th-filter-group-chips">
-              {(
-                [
-                  { id: 'relevance', label: '综合排序' },
-                  { id: 'verses', label: '句数最多' },
-                  { id: 'code', label: '经号顺序' },
-                ] as const
-              ).map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  className={`th-filter-chip ${sortOrder === opt.id ? 'active' : ''}`}
-                  onClick={() => setSortOrder(opt.id)}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="th-filter-group">
-            <span className="th-filter-group-label">内容筛选</span>
-            <div className="th-filter-group-chips">
-              {(
-                [
-                  { id: 'all', label: '全部内容' },
-                  { id: 'sanskrit', label: '完整梵本' },
-                  { id: 'playable', label: '含咒可诵' },
-                  { id: 'bookmarked', label: '仅已收藏' },
-                ] as const
-              ).map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  className={`th-filter-chip ${contentFilter === opt.id ? 'active' : ''}`}
-                  onClick={() => setContentFilter(opt.id)}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {hasNonDefaultFilters && (
-            <button
-              type="button"
-              className="th-filter-reset-btn"
-              onClick={resetAllFilters}
+      {/* Row 2: Horizontal Sub-Filter Pills (全部 + Smart Result Facets + Matched Databases + Related Terms) */}
+      {(resultSmartFacets.length > 0 || subDbPills.length > 0 || relatedTerms.length > 0) &&
+        primaryTab !== 'databases' && (
+          <div className="th-search-subchips-bar">
+            <div
+              ref={subChipStripRef}
+              className="th-search-subchips-strip"
+              role="tablist"
+              aria-label="智能标签、经库与相关词快捷筛选"
             >
-              <RotateCcw size={12} aria-hidden="true" />
-              <span>重置</span>
-            </button>
-          )}
-        </div>
-      )}
-
-      {/* Row 2: Horizontal Sub-Filter Pills (全部 + Matched Databases + Related Search Terms) with < > Arrows */}
-      {(subDbPills.length > 0 || relatedTerms.length > 0) && primaryTab !== 'databases' && (
-        <div className="th-search-subchips-bar">
-          <div
-            ref={subChipStripRef}
-            className="th-search-subchips-strip"
-            role="tablist"
-            aria-label="经库与相关词快捷筛选"
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={selectedDb === 'all'}
-              className={`th-subchip-pill ${selectedDb === 'all' ? 'active' : ''}`}
-              onClick={() => setSelectedDb('all')}
-            >
-              全部
-            </button>
-
-            {subDbPills.map((db) => (
               <button
-                key={db.dbId}
-                id={`th-search-db-chip-${db.dbId}`}
                 type="button"
                 role="tab"
-                aria-selected={selectedDb === db.dbId}
-                className={`th-subchip-pill ${selectedDb === db.dbId ? 'active' : ''}`}
-                onClick={() => setSelectedDb(db.dbId)}
+                aria-selected={selectedDb === 'all' && !selectedSmartFacetId}
+                className={`th-subchip-pill ${selectedDb === 'all' && !selectedSmartFacetId ? 'active' : ''}`}
+                onClick={() => {
+                  setSelectedDb('all');
+                  setSelectedSmartFacetId(null);
+                }}
               >
-                <span>{db.shortLabelZh}</span>
-                <span className="th-subchip-count">{db.count}</span>
+                全部
               </button>
-            ))}
 
-            {relatedTerms.map((term) => (
+              {resultSmartFacets.map(({ tag, hitCount }) => {
+                const isFacetActive = selectedSmartFacetId === tag.id;
+                return (
+                  <button
+                    key={tag.id}
+                    id={`th-search-facet-chip-${tag.id.replace(/[^a-zA-Z0-9_-]/g, '_')}`}
+                    type="button"
+                    role="tab"
+                    aria-selected={isFacetActive}
+                    className={`th-subchip-pill ${isFacetActive ? 'active' : ''}`}
+                    onClick={() =>
+                      setSelectedSmartFacetId((prev) => (prev === tag.id ? null : tag.id))
+                    }
+                    title={`按智能标签筛选：${tag.labelZh}（${hitCount} 条）`}
+                  >
+                    <span>{tag.shortLabelZh}</span>
+                    <span className="th-subchip-count">{hitCount}</span>
+                  </button>
+                );
+              })}
+
+              {subDbPills.map((db) => (
+                <button
+                  key={db.dbId}
+                  id={`th-search-db-chip-${db.dbId}`}
+                  type="button"
+                  role="tab"
+                  aria-selected={selectedDb === db.dbId}
+                  className={`th-subchip-pill ${selectedDb === db.dbId ? 'active' : ''}`}
+                  onClick={() => setSelectedDb((prev) => (prev === db.dbId ? 'all' : db.dbId))}
+                >
+                  <span>{db.shortLabelZh}</span>
+                  <span className="th-subchip-count">{db.count}</span>
+                </button>
+              ))}
+
+              {relatedTerms.map((term) => (
+                <button
+                  key={`rel-${term}`}
+                  type="button"
+                  className="th-subchip-pill is-related-term"
+                  onClick={() => onQueryChange(term)}
+                  title={`搜索相关词：${term}`}
+                >
+                  <Search size={11} aria-hidden="true" />
+                  <span>{term}</span>
+                </button>
+              ))}
+            </div>
+
+            <div className="th-cat-scroll-arrows">
               <button
-                key={`rel-${term}`}
                 type="button"
-                className="th-subchip-pill is-related-term"
-                onClick={() => onQueryChange(term)}
-                title={`搜索相关词：${term}`}
+                className="th-cat-arrow-btn"
+                onClick={() => subChipStripRef.current?.scrollBy({ left: -260, behavior: 'smooth' })}
+                aria-label="向左滚动筛选标签"
               >
-                <Search size={11} aria-hidden="true" />
-                <span>{term}</span>
+                <ChevronLeft size={15} />
               </button>
-            ))}
+              <button
+                type="button"
+                className="th-cat-arrow-btn"
+                onClick={() => subChipStripRef.current?.scrollBy({ left: 260, behavior: 'smooth' })}
+                aria-label="向右滚动筛选标签"
+              >
+                <ChevronRight size={15} />
+              </button>
+            </div>
           </div>
-
-          <div className="th-cat-scroll-arrows">
-            <button
-              type="button"
-              className="th-cat-arrow-btn"
-              onClick={() => subChipStripRef.current?.scrollBy({ left: -260, behavior: 'smooth' })}
-              aria-label="向左滚动筛选标签"
-            >
-              <ChevronLeft size={15} />
-            </button>
-            <button
-              type="button"
-              className="th-cat-arrow-btn"
-              onClick={() => subChipStripRef.current?.scrollBy({ left: 260, behavior: 'smooth' })}
-              aria-label="向右滚动筛选标签"
-            >
-              <ChevronRight size={15} />
-            </button>
-          </div>
-        </div>
-      )}
+        )}
 
       {/* Compact Live Search Status Bar */}
       <div className="th-search-meta-bar">
         <span className="th-search-meta-text">
           「<strong>{query}</strong>」找到 <strong>{filteredHits.length}</strong> 条相关内容
-          {mergedResult.totalCount > filteredHits.length && selectedDb === 'all' && primaryTab === 'all'
-            ? `（全库共命中约 ${mergedResult.totalCount} 条）`
-            : ''}
+          {smartTagRecall.matchedTag
+            ? ` · 智能标签「${smartTagRecall.matchedTag.labelZh}」全库聚合`
+            : mergedResult.totalCount > filteredHits.length &&
+                selectedDb === 'all' &&
+                primaryTab === 'all'
+              ? `（全库共命中约 ${mergedResult.totalCount} 条）`
+              : ''}
           {mergedResult.mode === 'phonetic'
             ? ' · 已启用古今异体与近音匹配'
             : mergedResult.expandedTerms && mergedResult.expandedTerms.length > 0
@@ -1315,7 +1662,7 @@ const TheaterSearchResultsViewInner: React.FC<TheaterSearchResultsViewProps> = (
                 <DatabaseCarouselShelf
                   key={group.dbId}
                   group={group}
-                  meritsPatch={meritsPatch}
+                  getSmartTagsForHit={getSmartTagsForHit}
                   query={deferredQuery}
                   highlightTerms={mergedResult.highlightTerms}
                   bookmarkedIds={bookmarkedIds}
@@ -1324,6 +1671,7 @@ const TheaterSearchResultsViewInner: React.FC<TheaterSearchResultsViewProps> = (
                   onOpenHit={handleOpenHit}
                   onPlayGroup={handlePlayGroup}
                   onFilterDb={handleFilterToDatabase}
+                  onClickSmartTag={handleClickSmartTag}
                 />
               ))}
             </div>
@@ -1333,12 +1681,12 @@ const TheaterSearchResultsViewInner: React.FC<TheaterSearchResultsViewProps> = (
             <Search size={30} opacity={0.48} />
             <h3>未找到与「{query}」匹配的经咒或经卷</h3>
             <p>
-              {hasNonDefaultFilters || selectedDb !== 'all' || primaryTab !== 'all'
+              {hasNonDefaultFilters || primaryTab !== 'all'
                 ? '当前筛选条件较严，可一键重置查看全部匹配结果，或试试下方热门词：'
                 : '支持简体/繁体、古汉音译、梵文 IAST（如 om mani / sitatapatra）及大正藏经号（如 T08n0251）'}
             </p>
             <div className="th-search-empty-actions">
-              {(hasNonDefaultFilters || selectedDb !== 'all' || primaryTab !== 'all') && (
+              {(hasNonDefaultFilters || primaryTab !== 'all') && (
                 <button
                   type="button"
                   className="th-search-primary-cta"
@@ -1378,7 +1726,7 @@ const TheaterSearchResultsViewInner: React.FC<TheaterSearchResultsViewProps> = (
               <DatabaseCarouselShelf
                 id="theater-search-flagship-shelf"
                 group={flagshipShelf}
-                meritsPatch={meritsPatch}
+                getSmartTagsForHit={getSmartTagsForHit}
                 query={deferredQuery}
                 highlightTerms={mergedResult.highlightTerms}
                 bookmarkedIds={bookmarkedIds}
@@ -1387,6 +1735,7 @@ const TheaterSearchResultsViewInner: React.FC<TheaterSearchResultsViewProps> = (
                 onOpenHit={handleOpenHit}
                 onPlayGroup={handlePlayGroup}
                 onFilterDb={handleFilterToDatabase}
+                onClickSmartTag={handleClickSmartTag}
               />
             )}
 
@@ -1394,23 +1743,19 @@ const TheaterSearchResultsViewInner: React.FC<TheaterSearchResultsViewProps> = (
             {layoutMode === 'grid' ? (
               <div id="theater-search-grid" className="th-search-grid">
                 {visibleHits.map((hit) => {
-                  const merit = lookupCatalogMerit(
-                    meritsPatch,
-                    hit.entry?.id ?? hit.canonItem?.id ?? hit.codeId,
-                    hit.entry?.provenance?.cbetaId ?? hit.canonItem?.id
-                  );
                   const bmId = getHitBookmarkId(hit);
                   return (
                     <TheaterSearchPortraitCard
                       key={hit.key}
                       hit={hit}
-                      merit={merit}
+                      smartTags={getSmartTagsForHit(hit)}
                       query={deferredQuery}
                       highlightTerms={mergedResult.highlightTerms}
                       isBookmarked={bookmarkedIds.has(bmId)}
                       isActive={Boolean(hit.entry && hit.entry.id === activeEntryId)}
                       onToggleBookmark={onToggleBookmark}
                       onOpenHit={handleOpenHit}
+                      onClickSmartTag={handleClickSmartTag}
                     />
                   );
                 })}
@@ -1428,6 +1773,7 @@ const TheaterSearchResultsViewInner: React.FC<TheaterSearchResultsViewProps> = (
                     <TheaterSearchSingleRowCard
                       key={hit.key}
                       hit={hit}
+                      smartTags={getSmartTagsForHit(hit)}
                       merit={merit}
                       query={deferredQuery}
                       highlightTerms={mergedResult.highlightTerms}
@@ -1436,6 +1782,7 @@ const TheaterSearchResultsViewInner: React.FC<TheaterSearchResultsViewProps> = (
                       onToggleBookmark={onToggleBookmark}
                       onFilterDb={handleFilterToDatabase}
                       onOpenHit={handleOpenHit}
+                      onClickSmartTag={handleClickSmartTag}
                     />
                   );
                 })}

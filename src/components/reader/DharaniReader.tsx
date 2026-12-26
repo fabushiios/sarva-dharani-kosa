@@ -1791,9 +1791,7 @@ const DharaniReaderInner: React.FC<DharaniReaderProps> = ({
                       : '开启闪卡背诵模式：逐行闪卡倒计时记忆与拖字拼背'
                   }
                 >
-                  <span className="recite-switch-track" aria-hidden="true">
-                    <span className="recite-switch-knob" />
-                  </span>
+                  <span className="recite-mode-dot" aria-hidden="true" />
                   <span>{recitationMode ? '背诵中' : '背诵'}</span>
                 </button>
 
@@ -1890,9 +1888,7 @@ const DharaniReaderInner: React.FC<DharaniReaderProps> = ({
                       : '开启闪卡背诵模式：逐行闪卡倒计时记忆与拖字拼背'
                   }
                 >
-                  <span className="recite-switch-track" aria-hidden="true">
-                    <span className="recite-switch-knob" />
-                  </span>
+                  <span className="recite-mode-dot" aria-hidden="true" />
                   <span>{recitationMode ? '背诵中' : '背诵'}</span>
                 </button>
               </div>

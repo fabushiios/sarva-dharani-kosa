@@ -13,17 +13,23 @@
 import { getMandarinPinyinsForChar, type ChantingLineTarget } from '../../core/chanting/chantingAlignmentEngine';
 import {
   PhoneticChantSession,
+  type ChantingNoiseDefenseMode,
+  type ChantingPracticeMode,
   type PhoneticLineCompleted,
   type PhoneticLineScored,
   type PhoneticProgress,
+  type PhoneticSessionDiagnostics,
 } from '../../core/chanting/phonetic/phoneticChantSession';
 import type { LexiconSyllableInput } from '../../core/chanting/phonetic/pronunciationLexicon';
 import type { PronunciationStandard } from '../../core/chanting/phonetic/pronunciationScorer';
-import {
-  getFrontendNoiseProfile,
-  type FrontendChunk,
-  type FrontendNoiseSensitivity,
-} from '../../core/chanting/phonetic/streamingFrontend';
+import type {
+  ReadingStyleSnapshot,
+  VisibleStyleSources,
+} from '../../core/chanting/phonetic/readingStyleDetector';
+import { SILERO_VAD_UPSTREAM_URLS } from '../../core/chanting/phonetic/sileroVad';
+import { CAMPPLUS_UPSTREAM_URLS } from '../../core/chanting/phonetic/speakerVerifier';
+import type { FrontendChunk } from '../../core/chanting/phonetic/streamingFrontend';
+import type { WorkerTelemetry } from './phoneRecognizer.worker';
 import {
   HF_MODEL_CDN_BASE,
   getBrowserOnnxAssetCandidateUrls,
@@ -37,23 +43,37 @@ import {
 export type PhoneRecognizerStatus =
   | { state: 'idle' }
   | { state: 'loading'; loaded: number; total: number }
-  | { state: 'ready'; loadMs: number }
+  | { state: 'ready'; loadMs: number; backend?: 'webgpu' | 'wasm' }
   | { state: 'error'; message: string };
 
-/** Relative path of the model inside the project's HF model repo (served via /hf-cdn). */
-export const ZIPA_MODEL_REL_PATH = 'asr/zipa-small-crctc-500k.int8.onnx';
-/** Upstream public model (CC-BY-4.0, anyspeech/zipa-small-crctc-500k) as last-resort fallback. */
-const ZIPA_UPSTREAM_URLS = [
+/** Relative path of the primary model inside the project's HF model repo (served via /hf-cdn). */
+export const ZIPA_MODEL_REL_PATH = 'asr/zipa-small-crctc-ns-700k.int8.onnx';
+const ZIPA_LEGACY_MODEL_REL_PATH = 'asr/zipa-small-crctc-500k.int8.onnx';
+/**
+ * Upstream public models (CC-BY-4.0, bit-identical 127-token IPA vocab):
+ * Primary: anyspeech/zipa-small-crctc-ns-700k (Noisy-Student 11,851h / 4,000+ languages).
+ * Fallback: anyspeech/zipa-small-crctc-500k for zero-downtime resilience.
+ */
+const ZIPA_UPSTREAM_700K_URLS = [
+  'https://hf-mirror.com/anyspeech/zipa-small-crctc-ns-700k/resolve/main/model.int8.onnx',
+  'https://huggingface.co/anyspeech/zipa-small-crctc-ns-700k/resolve/main/model.int8.onnx',
+];
+const ZIPA_UPSTREAM_500K_URLS = [
   'https://hf-mirror.com/anyspeech/zipa-small-crctc-500k/resolve/main/model.int8.onnx',
   'https://huggingface.co/anyspeech/zipa-small-crctc-500k/resolve/main/model.int8.onnx',
 ];
 const ASR_CACHE_BUCKET = 'sarva-dharani-asr-v1';
-const ASR_CACHE_KEY = 'https://sarva-dharani.local/asr/zipa-small-crctc-500k.int8.onnx';
+const ASR_CACHE_KEY = 'https://sarva-dharani.local/asr/zipa-small-crctc-ns-700k.int8.onnx';
+const ASR_LEGACY_CACHE_KEY = 'https://sarva-dharani.local/asr/zipa-small-crctc-500k.int8.onnx';
+export const SILERO_VAD_MODEL_REL_PATH = 'asr/silero_vad_v5.1.2.onnx';
+const VAD_CACHE_KEY = 'https://sarva-dharani.local/asr/silero_vad_v5.1.2.onnx';
+export const SV_MODEL_REL_PATH = 'asr/3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx';
+const SV_CACHE_KEY = 'https://sarva-dharani.local/asr/3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx';
 
 let worker: Worker | null = null;
 let status: PhoneRecognizerStatus = { state: 'idle' };
 const statusListeners = new Set<(s: PhoneRecognizerStatus) => void>();
-let chunkSink: ((chunk: FrontendChunk, gen?: number) => void) | null = null;
+let chunkSink: ((chunk: FrontendChunk, gen?: number, telemetry?: WorkerTelemetry) => void) | null = null;
 let ackSink: ((gen?: number) => void) | null = null;
 let runtimeErrorSink: ((message: string, gen?: number) => void) | null = null;
 let flushWaiters: Array<{ gen: number; resolve: () => void }> = [];
@@ -133,8 +153,10 @@ export function ensurePhoneRecognizer(): void {
       loaded?: number;
       total?: number;
       loadMs?: number;
+      backend?: 'webgpu' | 'wasm';
       message?: string;
       chunk?: FrontendChunk;
+      telemetry?: WorkerTelemetry;
       gen?: number;
     };
     switch (msg.type) {
@@ -144,10 +166,10 @@ export function ensurePhoneRecognizer(): void {
         }
         break;
       case 'ready':
-        setStatus({ state: 'ready', loadMs: msg.loadMs ?? 0 });
+        setStatus({ state: 'ready', loadMs: msg.loadMs ?? 0, backend: msg.backend });
         break;
       case 'chunk':
-        if (msg.chunk && chunkSink) chunkSink(msg.chunk, msg.gen);
+        if (msg.chunk && chunkSink) chunkSink(msg.chunk, msg.gen, msg.telemetry);
         break;
       case 'ack':
         ackSink?.(msg.gen);
@@ -184,7 +206,17 @@ export function ensurePhoneRecognizer(): void {
   const ortUrls = Array.from(new Set(getBrowserOnnxOrtUrls().map(resolveAbsolute)));
   const modelUrls = [
     ...getBrowserOnnxAssetCandidateUrls(`${HF_MODEL_CDN_BASE}/${ZIPA_MODEL_REL_PATH}`),
-    ...ZIPA_UPSTREAM_URLS,
+    ...ZIPA_UPSTREAM_700K_URLS,
+    ...getBrowserOnnxAssetCandidateUrls(`${HF_MODEL_CDN_BASE}/${ZIPA_LEGACY_MODEL_REL_PATH}`),
+    ...ZIPA_UPSTREAM_500K_URLS,
+  ];
+  const vadUrls = [
+    ...getBrowserOnnxAssetCandidateUrls(`${HF_MODEL_CDN_BASE}/${SILERO_VAD_MODEL_REL_PATH}`),
+    ...SILERO_VAD_UPSTREAM_URLS,
+  ];
+  const svUrls = [
+    ...getBrowserOnnxAssetCandidateUrls(`${HF_MODEL_CDN_BASE}/${SV_MODEL_REL_PATH}`),
+    ...CAMPPLUS_UPSTREAM_URLS,
   ];
   worker.postMessage({
     type: 'init',
@@ -192,6 +224,11 @@ export function ensurePhoneRecognizer(): void {
     modelUrls: Array.from(new Set(modelUrls)),
     cacheBucket: ASR_CACHE_BUCKET,
     cacheKey: ASR_CACHE_KEY,
+    evictCacheKeys: [ASR_LEGACY_CACHE_KEY],
+    vadUrls: Array.from(new Set(vadUrls)),
+    vadCacheKey: VAD_CACHE_KEY,
+    svUrls: Array.from(new Set(svUrls)),
+    svCacheKey: SV_CACHE_KEY,
   });
 }
 
@@ -337,11 +374,25 @@ export class StreamingResampler16k {
 // Chanting engine
 // ---------------------------------------------------------------------------------------------
 
+export interface PhoneticLiveDiagnostics {
+  session: PhoneticSessionDiagnostics;
+  worker: WorkerTelemetry | null;
+}
+
 export interface PhoneticEngineCallbacks {
   onProgress: (p: PhoneticProgress) => void;
   onLineCompleted: (e: PhoneticLineCompleted) => void;
   onLineScored: (e: PhoneticLineScored) => void;
+  onStyleDetected?: (snap: ReadingStyleSnapshot) => void;
+  onDiagnostics?: (diag: PhoneticLiveDiagnostics) => void;
   onError?: (message: string) => void;
+}
+
+export interface PhoneticEngineOptions {
+  standard?: PronunciationStandard;
+  practiceMode?: ChantingPracticeMode;
+  noiseDefense?: ChantingNoiseDefenseMode;
+  visibleSources?: VisibleStyleSources;
 }
 
 export function chantingTargetToLexicon(target: ChantingLineTarget): LexiconSyllableInput[] {
@@ -360,19 +411,31 @@ export class PhoneticChantingEngine {
   private pendingPcm: Float32Array[] = [];
   private pendingLen = 0;
   private standard: PronunciationStandard;
-  private sensitivity: FrontendNoiseSensitivity;
+  private practiceMode: ChantingPracticeMode;
+  private noiseDefense: ChantingNoiseDefenseMode;
+  private visibleSources: VisibleStyleSources;
+  private lastWorkerTelemetry: WorkerTelemetry | null = null;
   private active = false;
-  private paused = false;
   private workerInFlight = false;
+  private workerInFlightSinceMs = 0;
   private sessionGen = 0;
+  private static readonly WORKER_IN_FLIGHT_WATCHDOG_MS = 2500;
 
   constructor(
     private readonly callbacks: PhoneticEngineCallbacks,
-    standard: PronunciationStandard = 'any-column',
-    sensitivity: FrontendNoiseSensitivity = 'balanced'
+    standardOrOpts: PronunciationStandard | PhoneticEngineOptions = 'auto'
   ) {
-    this.standard = standard;
-    this.sensitivity = sensitivity;
+    if (typeof standardOrOpts === 'string') {
+      this.standard = standardOrOpts;
+      this.practiceMode = 'flow';
+      this.noiseDefense = 'auto';
+      this.visibleSources = { iast: true, phonetic: true, classical: false };
+    } else {
+      this.standard = standardOrOpts.standard ?? 'auto';
+      this.practiceMode = standardOrOpts.practiceMode ?? 'flow';
+      this.noiseDefense = standardOrOpts.noiseDefense ?? 'auto';
+      this.visibleSources = standardOrOpts.visibleSources ?? { iast: true, phonetic: true, classical: false };
+    }
   }
 
   static isReady(): boolean {
@@ -384,10 +447,11 @@ export class PhoneticChantingEngine {
     if (!PhoneticChantingEngine.isReady() || !worker) return false;
     const gen = nextSessionGen++;
     this.sessionGen = gen;
-    this.paused = false;
     this.workerInFlight = false;
+    this.workerInFlightSinceMs = 0;
     this.pendingPcm = [];
     this.pendingLen = 0;
+    this.lastWorkerTelemetry = null;
     this.resampler = new StreamingResampler16k(inputSampleRate);
     this.session = new PhoneticChantSession(
       queue.map(chantingTargetToLexicon),
@@ -396,39 +460,56 @@ export class PhoneticChantingEngine {
         onProgress: (p) => this.callbacks.onProgress(p),
         onLineCompleted: (e) => this.callbacks.onLineCompleted(e),
         onLineScored: (e) => this.callbacks.onLineScored(e),
+        onStyleDetected: (snap) => this.callbacks.onStyleDetected?.(snap),
+        onConfirmedSpeechSpan: (span) => {
+          worker?.postMessage({
+            type: 'enrollSpeaker',
+            startFrame: span.startFrame,
+            endFrame: span.endFrame,
+            gen: this.sessionGen,
+          });
+        },
       },
-      { standard: this.standard },
+      {
+        standard: this.standard,
+        practiceMode: this.practiceMode,
+        noiseDefense: this.noiseDefense,
+        visibleSources: this.visibleSources,
+      },
       queue.map((t) => t.segmentKey)
     );
-    worker.postMessage({
-      type: 'reset',
-      gen,
-      noiseProfile: getFrontendNoiseProfile(this.sensitivity),
-    });
-    chunkSink = (chunk, chunkGen) => {
+    worker.postMessage({ type: 'setNoiseDefense', mode: this.noiseDefense });
+    worker.postMessage({ type: 'reset', gen });
+    chunkSink = (chunk, chunkGen, telemetry) => {
       if (!this.active || !this.session) return;
       if (chunkGen !== undefined && chunkGen !== this.sessionGen) return;
-      if (this.paused) {
-        this.workerInFlight = false;
-        return;
-      }
+      if (telemetry) this.lastWorkerTelemetry = telemetry;
       try {
         this.session.ingest(chunk);
+        if (this.callbacks.onDiagnostics) {
+          this.callbacks.onDiagnostics({
+            session: this.session.getDiagnostics(),
+            worker: this.lastWorkerTelemetry,
+          });
+        }
       } finally {
         this.workerInFlight = false;
-        if (!this.paused) this.flushPendingPcm(320);
+        this.workerInFlightSinceMs = 0;
+        this.flushPendingPcm(320);
       }
     };
     ackSink = (ackGen) => {
       if (!this.active) return;
       if (ackGen !== undefined && ackGen !== this.sessionGen) return;
       this.workerInFlight = false;
-      if (!this.paused) this.flushPendingPcm(320);
+      this.workerInFlightSinceMs = 0;
+      this.flushPendingPcm(320);
     };
     runtimeErrorSink = (message, errGen) => {
       if (!this.active) return;
       if (errGen !== undefined && errGen !== this.sessionGen) return;
       this.workerInFlight = false;
+      this.workerInFlightSinceMs = 0;
       this.callbacks.onError?.(message);
     };
     this.active = true;
@@ -443,37 +524,50 @@ export class PhoneticChantingEngine {
     return this.session?.currentTag ?? '';
   }
 
-  setPaused(paused: boolean): void {
-    this.paused = paused;
-    if (paused) {
-      this.pendingPcm = [];
-      this.pendingLen = 0;
-    } else if (this.active) {
-      this.flushPendingPcm(320);
-    }
-  }
-
   setStandard(standard: PronunciationStandard): void {
     this.standard = standard;
     this.session?.setStandard(standard);
   }
 
-  setSensitivity(sensitivity: FrontendNoiseSensitivity): void {
-    this.sensitivity = sensitivity;
+  setPracticeMode(mode: ChantingPracticeMode): void {
+    this.practiceMode = mode;
+    this.session?.setPracticeMode(mode);
+  }
+
+  setNoiseDefense(mode: ChantingNoiseDefenseMode): void {
+    this.noiseDefense = mode;
+    this.session?.setNoiseDefense(mode);
+    worker?.postMessage({ type: 'setNoiseDefense', mode });
+  }
+
+  setVisibleSources(sources: VisibleStyleSources): void {
+    this.visibleSources = { ...sources };
+    this.session?.setVisibleSources(sources);
+  }
+
+  getDiagnostics(): PhoneticLiveDiagnostics | null {
+    if (!this.session) return null;
+    return {
+      session: this.session.getDiagnostics(),
+      worker: this.lastWorkerTelemetry,
+    };
+  }
+
+  /** Clears buffered pre-boundary PCM and marks a clean Conformer/VAD discontinuity in the worker. */
+  markAudioBoundary(): void {
+    this.pendingPcm = [];
+    this.pendingLen = 0;
     if (this.active && worker) {
-      worker.postMessage({
-        type: 'config',
-        gen: this.sessionGen,
-        noiseProfile: getFrontendNoiseProfile(sensitivity),
-      });
+      worker.postMessage({ type: 'boundary', gen: this.sessionGen });
     }
   }
 
   /**
    * Syncs the line window with the app's queue (current line first).
-   * Preserves the live Viterbi lattice across line transitions whenever at least 3 upcoming
+   * Preserves the live Viterbi lattice across line transitions whenever at least 4 upcoming
    * lines (or all remaining lines near the end) already match the active window; otherwise
-   * rotates cleanly from the current line's entry frame.
+   * rotates cleanly from the current line's exact Viterbi entry frame (or marks a fresh audio
+   * boundary on manual seek/restart).
    */
   setQueue(queue: readonly ChantingLineTarget[], restartLine = false): void {
     const s = this.session;
@@ -482,7 +576,7 @@ export class PhoneticChantingEngine {
     const cur = s.currentTag;
     const remainingInWindow = s.windowTags.length - s.line;
     const overlap = Math.min(keys.length, remainingInWindow);
-    let prefixMatches = !restartLine && keys[0] === cur && overlap >= Math.min(keys.length, 3);
+    let prefixMatches = !restartLine && keys[0] === cur && overlap >= Math.min(keys.length, 4);
     if (prefixMatches) {
       for (let i = 0; i < overlap; i++) {
         if (s.windowTags[s.line + i] !== keys[i]) {
@@ -492,8 +586,12 @@ export class PhoneticChantingEngine {
       }
     }
     if (prefixMatches) return;
-    const anchor = !restartLine && keys[0] === cur ? s.currentLineEntryFrame : s.latestFrame;
-    s.replaceLines(queue.map(chantingTargetToLexicon), keys, anchor);
+    const isSeamlessRotation = !restartLine && keys[0] === cur;
+    if (!isSeamlessRotation) {
+      this.markAudioBoundary();
+    }
+    const anchor = isSeamlessRotation ? s.currentLineEntryFrame : s.latestFrame;
+    s.replaceLines(queue.map(chantingTargetToLexicon), keys, anchor, isSeamlessRotation);
   }
 
   /** Re-anchors the cursor inside the current line when the user manually taps a syllable. */
@@ -509,7 +607,17 @@ export class PhoneticChantingEngine {
    */
   private flushPendingPcm(minSamples: number, force = false): void {
     if (!this.active || !worker || this.pendingLen === 0) return;
-    if (!force && (this.paused || this.workerInFlight || this.pendingLen < minSamples)) return;
+    if (
+      !force &&
+      this.workerInFlight &&
+      this.workerInFlightSinceMs > 0 &&
+      performance.now() - this.workerInFlightSinceMs >= PhoneticChantingEngine.WORKER_IN_FLIGHT_WATCHDOG_MS
+    ) {
+      // Watchdog recovery: never allow a lost ack or throttled worker turn to freeze PCM delivery.
+      this.workerInFlight = false;
+      this.workerInFlightSinceMs = 0;
+    }
+    if (!force && (this.workerInFlight || this.pendingLen < minSamples)) return;
     const buf =
       this.pendingPcm.length === 1 &&
       this.pendingPcm[0].byteOffset === 0 &&
@@ -525,13 +633,16 @@ export class PhoneticChantingEngine {
     }
     this.pendingPcm = [];
     this.pendingLen = 0;
-    if (!force) this.workerInFlight = true;
+    if (!force) {
+      this.workerInFlight = true;
+      this.workerInFlightSinceMs = performance.now();
+    }
     worker.postMessage({ type: 'pcm', samples: buf, gen: this.sessionGen }, [buf.buffer]);
   }
 
   /** Feeds microphone PCM at the capture sample rate. */
   pushPcm(samples: Float32Array): void {
-    if (!this.active || this.paused || !worker || !this.resampler) return;
+    if (!this.active || !worker || !this.resampler) return;
     const pcm16 = this.resampler.process(samples);
     if (pcm16.length === 0) return;
     this.pendingPcm.push(pcm16);
@@ -561,8 +672,8 @@ export class PhoneticChantingEngine {
 
   dispose(): void {
     this.active = false;
-    this.paused = false;
     this.workerInFlight = false;
+    this.workerInFlightSinceMs = 0;
     chunkSink = null;
     ackSink = null;
     runtimeErrorSink = null;
