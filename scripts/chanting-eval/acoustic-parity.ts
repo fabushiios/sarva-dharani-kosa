@@ -13,10 +13,10 @@ function line(iast:string, modern:string) {
     modernRaw: modern.split(' ')[i],classicalChars:[]}));
 }
 const targets = [
-  line('na maḥ sa rva bu ddha', '拿 玛₍赫₎ 萨₍尔₎ 瓦 布 达'),
-  line('bo dhi sa ttve bhyaḥ', '博 地 萨 特威 比呀₍赫₎'),
-  line('na maḥ sa ptā nāṃ', '拿 玛₍赫₎ 萨₍普₎ 达 南'),
-  line('sa mya kṣaṃ bu ddha', '萨₍姆₎ 呀₍克₎ 桑 布 达'),
+  line('na maḥ sar va bud dha', '拿 玛₍赫₎ 萨₍尔₎ 瓦 布 达'),
+  line('bo dhi sat tve bhyaḥ', '博 地 萨 特威 比呀₍赫₎'),
+  line('na maḥ sap tā nāṃ', '拿 玛₍赫₎ 萨₍普₎ 达 南'),
+  line('sa myak saṃ bud dha', '萨₍姆₎ 呀₍克₎ 桑 布 达'),
   line('oṃ ma ṇi pad me hūṃ', '嗡 玛 尼 贝 美 吽'),
   line('ga te ga te pā ra ga te', '嘎 帝 嘎 帝 巴 拉 嘎 帝'),
 ];
@@ -35,6 +35,10 @@ const tests: [number, string, string, number?][] = [
   [5,'gate','ga1 di4 ga1 di4 ba1 la1 ga1 di4'],
   [0,'other','jin1 tian1 tian1 qi4 hen3 hao3 wo3 men2 chu1 qu4 zou3 zou3'],
   [0,'cross','bo2 di4 sa4 duo1 wei1 bi3 ya1 ha5'],
+  [0,'muted','na4 ma4 ha1 sa1 wa1 bu1 da1',0.95],
+  [0,'link','na2 ma2 ha1 sa1 wa1 bu4 da2 | bo2 di4 sa4 duo1 wei1 bi3 ya1 ha5'],
+  [0,'separate','na2 ma3 | sa4 wa3 | bu4 da2',1.15],
+  [0,'spoken','na4 ma4 ha1 | na4 ma4 ha1 | sa1 wa1 | bu1 da1',0.93],
   [0,'wrong','na2 ma3 ha5 sa4 wa3 fu2 qi4'],
 ];
 const i64 = (v:number[], dims:number[]) => new ort.Tensor('int64', BigInt64Array.from(v.map(BigInt)),dims);
@@ -56,38 +60,59 @@ for(const speaker of ['chaowen','xiao_ya']) {
       stops.push(Math.round(buf.length/16));
       for(let i=0;i<9600;i++)buf.push(0);
     }
-    const samples = Float32Array.from(buf);
-    for(const mode of ['program','zipa']) {
-      const rec = mode==='program'?new ProgrammaticPhoneRecognizer():new ZipaStreamingFrontend(async(feats,n)=>{
-        const out=await ref.run({x:new ort.Tensor('float32',feats,[1,n,80]),x_lens:i64([n],[1])});
-        return {logProbs:out.log_probs.data as Float32Array,numOutFrames:Number(out.log_probs_len.data[0])};
-      },{windowSec:1.28,compactWindowSec:0.96,leftMarginSec:0.28,enableSoftLeveler:true});
-      const grid=new FrameMatrixStore(127);
-      const timeline:number[]=[];
-      let best=0,score='',now=0;
-      const sess=new PhoneticChantSession([targets[idx],targets[(idx+1)%targets.length]],getMandarinPinyinsForChar,{
-        onProgress:p=>{best=p.bestCompleted;while(timeline.length<p.globalCompleted)timeline.push(now);},
-        onLineScored:e=>{if(e.lineIdx===0)score=e.score.overall+' '+e.score.syllables.map(x=>x.status+':'+x.heard).join(',')},
-        onConfirmedSpeechSpan:s=>{if(rec instanceof ProgrammaticPhoneRecognizer)rec.enrollConfirmedSpeechSpan(s.startFrame,s.endFrame)}
-      },{standard:'auto'});
-      for(let i=0;i<samples.length;i+=640){
-        rec.pushPcm(samples.subarray(i,i+640));now=Math.round(Math.min(samples.length,i+640)/16);
-        if(rec instanceof ZipaStreamingFrontend && !rec.hasPendingHop())continue;
-        const chunk=await rec.step(false);
-        if(chunk){grid.write(chunk.startFrame,chunk.tokenLogProbs,chunk.numFrames);sess.ingest(chunk)}
-      }
-      const slice=grid.slice(0,grid.length);
-      const text=greedyDecodeTokens(slice.data,0,slice.numFrames);
-      console.log('RESULT',speaker,name,mode,timeline.length+'/'+targets[idx].length,'best',best,'at',timeline.join(','),'ends',stops.join(','),'ipa',text,'grade',score);
-      if (idx===0 && ['pause','natural'].includes(name)){
-        let peaks:string[]=[];
-        for(let f=0;f<slice.numFrames;f++){
-          const row=slice.data.subarray(f*127,(f+1)*127);
-          const top=Math.max(...row.subarray(1));
-          if(top>-3)peaks.push(f+ZIPA_TOKENS[row.indexOf(top)]+Math.round(Math.exp(top)*100));
+    for (const acoustics of ['clean','room','soft']) {
+      let seed=1776;
+      const samples=Float32Array.from(buf,(v,i)=>{
+        seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+        const noise=seed/4294967296-.5;
+        if(acoustics==='clean')return v;
+        if(acoustics==='soft')return .19*v+noise*.0005;
+        return (v+.3*(buf[i-530]||0)-.17*(buf[i-1198]||0)+.12*(buf[i-2050]||0))*.65+noise*.002;
+      });
+      const group=[];
+      for(const delta of [0,160]){
+        const rec=new ProgrammaticPhoneRecognizer();
+        if(delta)rec.pushPcm(new Float32Array(delta));
+        const grid=new FrameMatrixStore(127);
+        const chunks=[];
+        for(let i=0;i<samples.length;i+=640){
+          rec.pushPcm(samples.subarray(i,i+640));
+          const ch=rec.step(false);
+          if(!ch)continue;
+          grid.write(ch.startFrame,ch.tokenLogProbs,ch.numFrames);
+          chunks.push(ch);
         }
-        console.log('PEAKS',peaks.join(' '));
+        group.push({chunks,grid});
       }
+      const trials=[];
+      for(const [bias,power,mix,margin] of [[0,1,0,1.05],[0.7,1,0,1.05],[1.3,1,0,1.05],[1.8,1,0,1.05],[1.2,1.45,0,1.05],[1.4,1,0,.55],[.8,1,.5,1.05],[1.5,1,.5,1.05],[1.4,1.35,.5,.72]]){
+        let n=0,previous=0,jump=0,now=0,grade=0;
+        const sess=new PhoneticChantSession([targets[idx],targets[(idx+1)%targets.length]],getMandarinPinyinsForChar,{
+          onProgress:p=>{n=p.globalCompleted;jump+=Math.max(0,n-previous-1);previous=n;},
+          onLineScored:e=>{if(e.lineIdx===0)grade=e.score.overall}
+        },{standard:'auto',tracker:{advanceMarginNats:margin}});
+        for(const [i,c] of group[0].chunks.entries()){
+          const lp=c.tokenLogProbs.slice();
+          const d=group[1].chunks[i];
+          for(let f=0;f<c.numFrames;f++){
+            const off=f*127,off1=(c.startFrame+f-d.startFrame)*127;
+            const amount=off1>=0 && off1<d.tokenLogProbs.length ? mix:0;
+            let sum=0;
+            for(let t=0;t<127;t++){
+              const value=amount>0?Math.log((1-amount)*Math.exp(lp[off+t])+amount*Math.exp(d.tokenLogProbs[off1+t])):lp[off+t];
+              lp[off+t]=(value-(t===0?bias:0))*power;
+              sum+=Math.exp(lp[off+t]);
+            }
+            const norm=Math.log(sum);
+            for(let t=0;t<127;t++)lp[off+t]-=norm;
+          }
+          sess.ingest({...c,tokenLogProbs:lp});
+        }
+        sess.finish();
+        trials.push(n+'/'+jump+'/'+grade);
+      }
+      const g=group[0].grid;
+      console.log('SWEEP',speaker,acoustics,name,targets[idx].length,trials.join(' '),greedyDecodeTokens(g.slice(0,g.length).data,0,g.length));
     }
   }
 }

@@ -28,7 +28,7 @@ jobs:
           done
           curl -fLsS --retry 2 "https://huggingface.co/anyspeech/zipa-small-crctc-ns-700k/resolve/main/model.int8.onnx" -o /tmp/zipa.onnx
           echo 'c0a74847edb1224f90a5a1d20c501f81d841439e0692f8e32d1fe6bd94beaa77  /tmp/zipa.onnx' | sha256sum -c -
-      - name: Compare on identical streaming audio
+      - name: Evaluate acoustic calibration on clean, quiet and reverberant speech
         run: npx tsx scripts/chanting-eval/acoustic-parity.ts
       - name: Run recognition regression tests
         if: always()
