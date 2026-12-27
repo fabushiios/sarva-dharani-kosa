@@ -1,7 +1,7 @@
 /**
  * public/sw.js
  *
- * Lightweight Service Worker (v92) for Sarva-Dhāraṇī-Kośa:
+ * Lightweight Service Worker (v93) for Sarva-Dhāraṇī-Kośa:
  * - Cache-First immutable: `/assets/*`, `/fonts/*`, `/ort-static/*`, `/models-static/*`, `/ort-cdn/*`,
  *   `/api/syllable/*`, `/api/tts/cache/*` (audio entries capped at 250 to protect mobile quota).
  * - Stale-While-Revalidate: root SPA shell (`/`, `/index.html`, `/sanskrit_phonetic_engine.html`),
@@ -23,7 +23,7 @@
  *   `sarva-dharani-*`, `sarva-han-*`, `sarva-canon-*`, or `sarva-scripture-*` CacheStorage buckets.
  */
 
-const SW_VERSION = 'v92';
+const SW_VERSION = 'v93';
 const STATIC_CACHE = `sarva-sw-static-${SW_VERSION}`;
 const RUNTIME_CACHE = `sarva-sw-runtime-${SW_VERSION}`;
 const MAX_STATIC_AUDIO_ENTRIES = 250;
@@ -216,6 +216,8 @@ function cloneAsSameOriginResponse(resp, chosenOrigin) {
     return resp;
   }
   const headers = new Headers(resp.headers);
+  // Fetch automatically decompresses encoded response bodies (e.g. br/gzip HTML or JS);
+  // strip stale content-encoding & compressed content-length when constructing a synthetic Response.
   if (headers.has('content-encoding')) {
     headers.delete('content-encoding');
     headers.delete('content-length');

@@ -7,7 +7,7 @@ import {
   type ChantingLineTarget,
 } from '../../src/core/chanting/chantingAlignmentEngine';
 import { PhoneticChantSession } from '../../src/core/chanting/phonetic/phoneticChantSession';
-import { ZIPA_VOCAB_SIZE, tokenId } from '../../src/core/chanting/phonetic/phoneInventory';
+import { TrackPhone, ZIPA_VOCAB_SIZE, tokenId } from '../../src/core/chanting/phonetic/phoneInventory';
 import { ProgrammaticPhoneRecognizer } from '../../src/core/chanting/phonetic/programmaticPhoneRecognizer';
 import {
   collectTrackVariants,
@@ -123,7 +123,7 @@ describe('Monotonic Chanting Visual Cursor & Anti-Backward-Jump Guarantees', () 
   });
 });
 
-describe('Distilled ProgrammaticPhoneRecognizer v2 Streaming Exactness & Lexicon Upgrades', () => {
+describe('Distilled ProgrammaticPhoneRecognizer v3 (Spliced-480 6-Block Int8-QAT) & Theoretical-Limit Lexicon', () => {
   it('committed streaming log-posteriors across 40ms hops match full-utterance inference bit-for-bit and reject clicks/coughs', () => {
     const sr = 16000;
     const durSamples = sr * 1; // 1.0 s = 50 output frames
@@ -133,7 +133,7 @@ describe('Distilled ProgrammaticPhoneRecognizer v2 Streaming Exactness & Lexicon
     pcm[1600] = 0.72;
     pcm[1601] = -0.65;
 
-    // 240..640ms harmonic voiced vowel-like signal (F0=150 Hz + formants ~720 Hz & ~1250 Hz)
+    // 240..640ms harmonic voiced vowel-like signal (F0=150 Hz + formants ~750 Hz & ~1200 Hz)
     for (let i = Math.floor(0.24 * sr); i < Math.floor(0.64 * sr); i++) {
       const t = i / sr;
       const env = Math.min(1, (i - 0.24 * sr) / 240, (0.64 * sr - i) / 240);
@@ -176,15 +176,17 @@ describe('Distilled ProgrammaticPhoneRecognizer v2 Streaming Exactness & Lexicon
     }
     expect(maxDiff).toBeLessThan(1e-5);
 
-    // The sharp 2-sample click at 100 ms (frame 5) must remain pure <blk> (logP[0] > -0.01)
-    expect(streamGrid[5 * ZIPA_VOCAB_SIZE]).toBeGreaterThan(-0.08); // P(blank) > 92%
+    // The sharp 2-sample click at 100 ms (frame 5) must remain pure <blk>
+    expect(streamGrid[5 * ZIPA_VOCAB_SIZE]).toBeGreaterThan(-0.08);
   });
 
-  it('includes Buddhist dhāraṇī readings (唵->an/ong, 姪->ju/zhi, 塞->se/sai) and completes polyphone line-end syllables cleanly', () => {
+  it('includes Buddhist dhāraṇī readings (唵->an/ong, 姪->ju/zhi, 他->ta/tuo, 麼->mo/me) and completes polyphone line-end syllables cleanly', () => {
     expect(getMandarinPinyinsForChar('唵')).toContain('an');
     expect(getMandarinPinyinsForChar('唵')).toContain('ong');
     expect(getMandarinPinyinsForChar('姪')).toContain('ju');
     expect(getMandarinPinyinsForChar('塞')).toContain('se');
+    expect(getMandarinPinyinsForChar('他')).toContain('tuo');
+    expect(getMandarinPinyinsForChar('麼')).toContain('mo');
 
     const omPron = compileSyllablePronunciation(
       {
@@ -199,7 +201,7 @@ describe('Distilled ProgrammaticPhoneRecognizer v2 Streaming Exactness & Lexicon
     const tracks = collectTrackVariants(omPron);
     expect(tracks.length).toBeGreaterThanOrEqual(4);
 
-    // Verify `怛姪他唵` chanted in Classical Buddhist pronunciation (`da ju ta an`) completes 4/4 syllables!
+    // Verify `怛姪他唵` chanted in Classical Buddhist pronunciation (`da zhi tuo a` with nasalized final) completes 4/4!
     const tadyatha: LexiconSyllableInput[] = [
       { iastRaw: 'tad', modernCoreChars: [], modernSubChars: [], modernRaw: '达德', classicalChars: ['怛'] },
       { iastRaw: 'ya', modernCoreChars: [], modernSubChars: [], modernRaw: '雅', classicalChars: ['姪'] },
@@ -214,7 +216,7 @@ describe('Distilled ProgrammaticPhoneRecognizer v2 Streaming Exactness & Lexicon
       { standard: 'auto', visibleSources: { iast: true, phonetic: true, classical: true } }
     );
 
-    const phones: Array<string | null> = ['t', 'a', null, 't', 'ɕ', 'y', null, 't', 'ʰ', 'a', null, 'a', 'n'];
+    const phones: Array<string | null> = ['t', 'a', null, 'ʈ', 'ʂ', 'ɨ', null, 't', 'w', 'ɔ', null, 'a'];
     const rows: Float32Array[] = [];
     const pushBlank = (n: number) => {
       for (let i = 0; i < n; i++) {
@@ -252,5 +254,45 @@ describe('Distilled ProgrammaticPhoneRecognizer v2 Streaming Exactness & Lexicon
     });
     sess.finish();
     expect(completed).toBe(4);
+  });
+
+  it('preserves two-peak CTC variants for multi-character syllables (膩寅 -> N.I.I.N) and Sanskrit coronal+y palatal Sandhi (tad+ya -> tədʒi)', () => {
+    const niyin = compileSyllablePronunciation(
+      {
+        iastRaw: 'ḍīṃ',
+        modernCoreChars: [],
+        modernSubChars: [],
+        modernRaw: '丁',
+        classicalChars: ['膩', '寅'],
+      },
+      getMandarinPinyinsForChar
+    );
+    const clasVars = niyin.variantsBySource?.classical ?? [];
+    expect(
+      clasVars.some(
+        (v) =>
+          v.phones.length === 4 &&
+          v.phones[0].track === TrackPhone.N &&
+          v.phones[1].track === TrackPhone.I &&
+          v.phones[2].track === TrackPhone.I &&
+          v.phones[3].track === TrackPhone.N
+      )
+    ).toBe(true);
+
+    const yaSandhi = compileSyllablePronunciation(
+      {
+        iastRaw: 'ya',
+        modernCoreChars: [],
+        modernSubChars: [],
+        modernRaw: '雅',
+        classicalChars: ['姪'],
+        prevIastCoda: 'd',
+      },
+      getMandarinPinyinsForChar
+    );
+    const iastVars = yaSandhi.variantsBySource?.iast ?? [];
+    expect(
+      iastVars.some((v) => v.phones.some((p) => p.track === TrackPhone.ZH || p.track === TrackPhone.J))
+    ).toBe(true);
   });
 });

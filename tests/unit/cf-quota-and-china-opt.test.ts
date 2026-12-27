@@ -196,7 +196,7 @@ describe('Plan 1 + Plan 2 Cloudflare Worker Offloading & Mainland China Optimiza
 
   it('upgrades public/sw.js to v90 with navigationPreload, Cache-First support for /ort-static/, /models-static/, and multi-origin hedged failover', () => {
     const sw = fs.readFileSync(path.join(ROOT, 'public/sw.js'), 'utf8');
-    expect(sw).toContain("const SW_VERSION = 'v91'");
+    expect(sw).toContain("const SW_VERSION = 'v93'");
     expect(sw).toContain('navigationPreload');
     expect(sw).toContain("pathname.startsWith('/ort-static/')");
     expect(sw).toContain("pathname.startsWith('/models-static/')");
