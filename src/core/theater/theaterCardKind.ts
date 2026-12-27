@@ -124,33 +124,91 @@ export function buildLightweightCanonCardEntry(item: CanonCatalogItem): DharaniE
 }
 
 /**
- * Checks whether an entry is associated with real manuscript or iconography image folios
- * (IIIF manifests, SAT Zuzoubu plates, Kokusho/RMDA/UTokyo/CUDL/IDP/OTDO scans).
+ * Extracts a synchronous Frame-0 cover image preview from catalog stub metadata or inline URLs
+ * without waiting for remote IIIF manifest waterfalls.
+ */
+export function getInstantCoverPreview(entry: DharaniEntry): {
+  imageUrl: string;
+  folioCount: number;
+} | null {
+  const stub = getCatalogStubHint(entry);
+  if (stub?.coverImageUrl && /^https?:\/\//i.test(stub.coverImageUrl)) {
+    return {
+      imageUrl: stub.coverImageUrl,
+      folioCount: Math.max(1, stub.folioCount ?? 1),
+    };
+  }
+  const rawUrl = entry.provenance?.gretilRawUrl || '';
+  if (/\.(?:jpe?g|png|webp)(?:$|[?#])/i.test(rawUrl) || /\/default\.jpg(?:$|[?#])/i.test(rawUrl)) {
+    return { imageUrl: rawUrl, folioCount: Math.max(1, stub?.folioCount ?? 1) };
+  }
+  return null;
+}
+
+/**
+ * Checks whether an entry is associated with real, loadable manuscript or iconography image folios
+ * (IIIF manifests, SAT Zuzoubu plates, Kokusho/RMDA/Toyo Bunko Kanjur/UTokyo/CUDL/OTDO Gallica scans).
+ * Strictly excludes text-only catalog XML (DB11 IDP), non-digitized union catalogs, PDFs, and
+ * rights-reserved/link-only records so 图卷画册 never shows empty placeholder cards.
  */
 export function hasAssociatedImageFolios(entry: DharaniEntry): boolean {
+  const stub = getCatalogStubHint(entry);
+  if (stub?.coverImageUrl || (stub?.folioCount && stub.folioCount > 0)) {
+    return true;
+  }
+
   const dbId = resolveEntryDatabaseId(entry);
   const id = entry.id || '';
-  const rawUrl = entry.provenance?.gretilRawUrl || '';
+  const rawUrl = entry.provenance?.gretilRawUrl || stub?.manifestUrl || '';
   const onlineUrl = entry.provenance?.cbetaOnlineUrl || '';
   const badge = entry.provenance?.databaseBadgeZh || '';
 
-  if (dbId === 'db24_jp_iiif_manuscripts') return true;
-  if (dbId === 'db14_utokyo_skt') return true;
+  if (dbId === 'db24_jp_iiif_manuscripts') {
+    if (
+      id.startsWith('db24-kokusho-catalog-') ||
+      id.startsWith('db24-rmda-cseas-') ||
+      id.startsWith('db24-tb-taisho-') ||
+      id.startsWith('db24-tb-repo-') ||
+      id.startsWith('db24-ryukoku-')
+    ) {
+      return false;
+    }
+    return (
+      /^db24-kokusho-\d+/.test(id) ||
+      id.startsWith('db24-rmda-RB') ||
+      id.startsWith('db24-tb-kanjur-') ||
+      id.startsWith('db24-tb-dsr-') ||
+      /manifest|iiif/i.test(rawUrl)
+    );
+  }
+  if (dbId === 'db14_utokyo_skt') {
+    return id.startsWith('db14-utokyo-ms-') || id.startsWith('cat5-db14-ms-') || /iiif|skt2020|manifest/i.test(rawUrl);
+  }
   if (dbId === 'db23_sat_iconography_hbg') {
     if (id.startsWith('db23-hbg-') || id.startsWith('db23-inbuds-')) return false;
-    return id.startsWith('db23-zuzo-') || /zuzoubu|图像部|図像部|SATi/i.test(`${rawUrl} ${onlineUrl} ${badge} ${entry.titleZh}`);
+    return (
+      id.startsWith('db23-zuzo-') ||
+      id.startsWith('db23-omeka-') ||
+      /zuzoubu|manifest|iiif/i.test(`${rawUrl} ${onlineUrl}`)
+    );
   }
   if (dbId === 'db13_jp_mikkyo_siddham') {
-    return /zuzoubu|zuzo|图像部|図像部/i.test(`${id} ${rawUrl} ${badge} ${entry.titleZh}`);
+    return id.startsWith('db13-sat-zuzo-vol-') || /zuzoubu|zuzo|图像部|図像部/i.test(`${id} ${rawUrl} ${badge} ${entry.titleZh}`);
   }
   if (dbId === 'db7_cudl_hidas') {
-    return id.startsWith('db7-cudl-') || /cudl\.lib\.cam/i.test(`${rawUrl} ${onlineUrl}`);
+    return id.startsWith('db7-cudl-ms-') || /cudl\.lib\.cam\/iiif|images\.lib\.cam/i.test(`${rawUrl} ${onlineUrl}`);
   }
   if (dbId === 'db27_otdo_dunhuang') {
-    return /iiif|gallica|otdo|idp/i.test(`${rawUrl} ${onlineUrl} ${entry.provenance?.rawSnippet || ''}`);
+    if (id === 'db27-otdo-full-catalog-438' || id.startsWith('db27-otdo-insc_')) {
+      return false;
+    }
+    return /gallica\.bnf\.fr|data\.idp\.bl\.uk|manifest|\/iiif/i.test(
+      `${rawUrl} ${onlineUrl} ${entry.provenance?.rawSnippet || ''}`
+    );
   }
   if (dbId === 'db11_idp_dunhuang') {
-    return /idp|iiif|gallica/i.test(`${rawUrl} ${onlineUrl}`) || id.startsWith('db11-idp-');
+    // DB11 IDP records contain diplomatic transliteration XML without image URLs; only treat as image-folio if an explicit IIIF/image URL exists
+    return IMAGE_URL_HINT_RE.test(rawUrl);
   }
   return IMAGE_URL_HINT_RE.test(rawUrl);
 }

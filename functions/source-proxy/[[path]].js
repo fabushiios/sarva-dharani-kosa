@@ -30,6 +30,7 @@ const ALLOWED_HOSTS = new Set([
   'cetom.univie.ac.at',
   'services.cudl.lib.cam.ac.uk',
   'cudl.lib.cam.ac.uk',
+  'images.lib.cam.ac.uk',
   'ochs-database.netlify.app',
   'dzkimgs.l.u-tokyo.ac.jp',
   '21dzk.l.u-tokyo.ac.jp',
@@ -51,6 +52,7 @@ const ALLOWED_HOSTS = new Set([
   'gandhari.org',
   'sanskritdocuments.org',
   'kokusho.nijl.ac.jp',
+  'kotenseki.nijl.ac.jp',
   'www.dl.ndl.go.jp',
   'dl.ndl.go.jp',
   'rmda.kulib.kyoto-u.ac.jp',
@@ -243,9 +245,12 @@ export async function onRequest(context) {
 
     const respHeaders = new Headers(upstreamResp.headers);
     respHeaders.delete('set-cookie');
+    respHeaders.delete('cross-origin-resource-policy');
+    respHeaders.delete('x-frame-options');
     for (const [k, v] of Object.entries(CORS_HEADERS)) {
       respHeaders.set(k, v);
     }
+    respHeaders.set('Cross-Origin-Resource-Policy', 'cross-origin');
     respHeaders.set('Content-Security-Policy', "default-src 'none'; sandbox");
     respHeaders.set('X-Content-Type-Options', 'nosniff');
     if (upstreamResp.ok) {

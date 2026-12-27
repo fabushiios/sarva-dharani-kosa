@@ -845,6 +845,16 @@ function decodeCatalogIndexToEntries(payload: CatalogIndexV1Payload): DharaniEnt
     const existing = existingHydratedById.get(id);
     if (existing && existing.verses.length >= r.vc) {
       hydratedEntryIds.add(id);
+      if (r.im || r.mf || (r.ic && r.ic > 0)) {
+        registerCatalogStubHint(existing, {
+          verseCount: Math.max(existing.verses.length, r.vc),
+          hasSanskrit: r.ch === 1,
+          shardFile: shardFile || undefined,
+          coverImageUrl: r.im,
+          manifestUrl: r.mf,
+          folioCount: r.ic,
+        });
+      }
       out[i] = existing;
       continue;
     }
@@ -877,17 +887,21 @@ function decodeCatalogIndexToEntries(payload: CatalogIndexV1Payload): DharaniEnt
         databaseBadgeZh,
         cbetaId,
         gretilFile,
+        gretilRawUrl: r.mf || undefined,
         editionCitation: databaseBadgeZh || '',
         manuscriptNotesZh: '',
         rawSnippet: sn || undefined,
       },
       verses: existing ? existing.verses : [],
     };
-    if (r.vc > 0 || r.ch === 1) {
+    if (r.vc > 0 || r.ch === 1 || r.im || r.mf || (r.ic && r.ic > 0)) {
       registerCatalogStubHint(stub, {
         verseCount: r.vc,
         hasSanskrit: r.ch === 1,
         shardFile: shardFile || undefined,
+        coverImageUrl: r.im,
+        manifestUrl: r.mf,
+        folioCount: r.ic,
       });
     }
     out[i] = stub;

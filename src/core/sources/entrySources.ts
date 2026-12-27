@@ -6,6 +6,7 @@
  * and curated entries. Guarantees every database entry exposes directly viewable original content.
  */
 import type { DharaniEntry } from '../../types/kosaTypes';
+import { getCatalogStubHint } from '../corpus/catalogIndexTypes';
 import {
   cbetaOnlineUrl,
   cbetaXmlUrl,
@@ -445,7 +446,35 @@ export function collectEntrySources(entry: DharaniEntry): EntrySourceRef[] {
       });
     }
 
-    const g = entry.provenance.gretilRawUrl;
+    const stubHint = getCatalogStubHint(entry);
+    const g = entry.provenance.gretilRawUrl || stubHint?.manifestUrl || (() => {
+      if (entry.id.startsWith('db23-zuzo-')) return `inline://zuzoubu/${entry.id}`;
+      if (entry.id.startsWith('db13-sat-zuzo-vol-')) {
+        const vol = entry.id.replace(/^db13-sat-zuzo-vol-/, '');
+        return `https://dzkimgs.l.u-tokyo.ac.jp/iiif/zuzoubu/${vol}/manifestm3.json`;
+      }
+      if (entry.id.startsWith('db24-kokusho-') && /^db24-kokusho-\d+$/.test(entry.id)) {
+        const bid = entry.id.replace(/^db24-kokusho-/, '');
+        return `https://kokusho.nijl.ac.jp/biblio/${bid}/manifest`;
+      }
+      if (entry.id.startsWith('db24-rmda-RB')) {
+        const rbId = entry.id.replace(/^db24-rmda-/, '');
+        return `https://rmda.kulib.kyoto-u.ac.jp/iiif/metadata_manifest/${rbId}/manifest.json`;
+      }
+      if (entry.id.startsWith('db24-tb-kanjur-')) {
+        const omekaId = entry.id.replace(/^db24-tb-kanjur-/, '');
+        return `https://app.toyobunko-lab.jp/iiif/2/${omekaId}/manifest`;
+      }
+      if (entry.id.startsWith('db14-utokyo-ms-') || entry.id.startsWith('cat5-db14-ms-')) {
+        const num = entry.id.replace(/^(?:db14-utokyo-ms-|cat5-db14-ms-)/, '');
+        return `https://dzkimgs.l.u-tokyo.ac.jp/iiif/skt2020/${num}/manifest.json`;
+      }
+      if (entry.id.startsWith('db7-cudl-ms-')) {
+        const cudlId = entry.id.replace(/^db7-cudl-ms-/, '');
+        return `https://cudl.lib.cam.ac.uk/iiif/${cudlId}`;
+      }
+      return undefined;
+    })();
     if (g) {
       const classified = classifyExternalRawUrl(g, entry);
       add({

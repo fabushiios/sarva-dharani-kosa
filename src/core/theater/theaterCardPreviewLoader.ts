@@ -10,7 +10,11 @@
  */
 
 import type { DharaniEntry } from '../../types/kosaTypes';
-import { hasAssociatedImageFolios } from './theaterCardKind';
+import {
+  getInstantCoverPreview,
+  hasAssociatedImageFolios,
+} from './theaterCardKind';
+import { toProxiedSourceUrl } from '../sources/entrySources';
 
 export interface CardFolioPreview {
   imageUrl: string;
@@ -18,8 +22,8 @@ export interface CardFolioPreview {
   folioCount: number;
 }
 
-const MAX_CACHE_ENTRIES = 240;
-const MAX_CONCURRENT = 3;
+const MAX_CACHE_ENTRIES = 320;
+const MAX_CONCURRENT = 5;
 
 const previewCache = new Map<string, CardFolioPreview | null>();
 const inflightMap = new Map<string, Promise<CardFolioPreview | null>>();
@@ -55,19 +59,60 @@ function releaseSlot(): void {
   if (next) next();
 }
 
-export function getCachedCardFolioPreview(entryId: string): CardFolioPreview | null | undefined {
-  return previewCache.get(entryId);
+/**
+ * Returns a same-origin `/source-proxy/?url=...` fallback URL when a direct third-party
+ * IIIF image fails to load (e.g. due to strict Referer policy or regional network routing).
+ */
+export function toFallbackProxiedImageUrl(rawUrl: string): string | null {
+  if (!rawUrl || rawUrl.startsWith('/') || rawUrl.startsWith('data:')) return null;
+  if (!/^https?:\/\//i.test(rawUrl)) return null;
+  return toProxiedSourceUrl(rawUrl);
+}
+
+/**
+ * Synchronously resolves an instant Frame-0 cover image preview from cache or catalog stub metadata.
+ */
+export function getCachedCardFolioPreview(
+  entryId: string,
+  entry?: DharaniEntry
+): CardFolioPreview | null | undefined {
+  if (previewCache.has(entryId)) {
+    return previewCache.get(entryId);
+  }
+  if (entry) {
+    const instant = getInstantCoverPreview(entry);
+    if (instant) {
+      return {
+        imageUrl: instant.imageUrl,
+        label: entry.titleZh,
+        folioCount: instant.folioCount,
+      };
+    }
+  }
+  return undefined;
 }
 
 /**
  * Resolves the cover thumbnail image (and total folio count) for an image-bearing entry.
- * Safe to invoke on client IntersectionObserver; returns null immediately in SSR or for non-image entries.
+ * Safe to invoke on client IntersectionObserver; returns synchronously from stub metadata when
+ * available, and falls back to concurrency-bounded IIIF manifest loading otherwise.
  */
 export async function resolveCardFolioPreview(
   entry: DharaniEntry
 ): Promise<CardFolioPreview | null> {
   if (typeof window === 'undefined' || !entry?.id) return null;
   if (!hasAssociatedImageFolios(entry)) return null;
+
+  const instant = getInstantCoverPreview(entry);
+  if (instant) {
+    const res: CardFolioPreview = {
+      imageUrl: instant.imageUrl,
+      label: entry.titleZh,
+      folioCount: instant.folioCount,
+    };
+    setBoundedPreview(entry.id, res);
+    return res;
+  }
 
   if (previewCache.has(entry.id)) {
     return previewCache.get(entry.id) ?? null;
@@ -107,7 +152,7 @@ export async function resolveCardFolioPreview(
       setBoundedPreview(entry.id, res);
       return res;
     } catch {
-      setBoundedPreview(entry.id, null);
+      // Do not permanently cache transient network errors so scrolling back can retry
       return null;
     } finally {
       inflightMap.delete(entry.id);

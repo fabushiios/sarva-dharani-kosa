@@ -241,17 +241,17 @@ function parseIiifManifestFolios(
               : '';
       const rawResId = typeof res?.['@id'] === 'string' ? res['@id'] : '';
       const imageUrl =
-        thumbUrl && /^https?:\/\//i.test(thumbUrl)
-          ? thumbUrl
-          : serviceId
-            ? buildSafeIiifUrl(serviceId, 400)
+        serviceId
+          ? buildSafeIiifUrl(serviceId, 680)
+          : thumbUrl && /^https?:\/\//i.test(thumbUrl)
+            ? thumbUrl.replace(/\/full\/\d+,\//, '/full/680,/')
             : rawResId && /^https?:\/\//i.test(rawResId)
-              ? rawResId.replace(/\/full\/full\//, '/full/400,/')
+              ? rawResId.replace(/\/full\/full\//, '/full/680,/')
               : '';
       const fullImageUrl = serviceId
-        ? buildSafeIiifUrl(serviceId, 1400)
+        ? buildSafeIiifUrl(serviceId, 1600)
         : rawResId && /^https?:\/\//i.test(rawResId)
-          ? rawResId.replace(/\/full\/full\//, '/full/1400,/')
+          ? rawResId.replace(/\/full\/full\//, '/full/1600,/')
           : imageUrl;
       if (imageUrl) {
         out.push({
@@ -283,14 +283,14 @@ function parseIiifManifestFolios(
       const rawBodyId = typeof body?.id === 'string' ? body.id : '';
       const imageUrl =
         serviceId
-          ? buildSafeIiifUrl(serviceId, 400)
+          ? buildSafeIiifUrl(serviceId, 680)
           : thumbUrl && /^https?:\/\//i.test(thumbUrl)
-            ? thumbUrl.replace(/\/full\/\d+,\//, '/full/400,/')
+            ? thumbUrl.replace(/\/full\/\d+,\//, '/full/680,/')
             : rawBodyId && /^https?:\/\//i.test(rawBodyId)
-              ? rawBodyId.replace(/\/full\/![0-9,]+\//, '/full/400,/')
+              ? rawBodyId.replace(/\/full\/![0-9,]+\//, '/full/680,/')
               : '';
       const fullImageUrl = serviceId
-        ? buildSafeIiifUrl(serviceId, 1400)
+        ? buildSafeIiifUrl(serviceId, 1600)
         : rawBodyId && /^https?:\/\//i.test(rawBodyId)
           ? rawBodyId
           : imageUrl;
@@ -1512,8 +1512,8 @@ async function loadSpecificSource(
             const nameLabel = ann.n || ann.c || '密教图相';
             folios.push({
               label: `${nameLabel}（${ann.c || '图相'} · 巻${ann.v} 图版 ${ann.p}）`,
-              imageUrl: buildSatZuzoImageUrl(ann.v, ann.p, ann.b, '400,'),
-              fullImageUrl: buildSatZuzoImageUrl(ann.v, ann.p, ann.b, '1200,'),
+              imageUrl: buildSatZuzoImageUrl(ann.v, ann.p, ann.b, '680,'),
+              fullImageUrl: buildSatZuzoImageUrl(ann.v, ann.p, ann.b, '1400,'),
               viewerUrl,
               captionZh: [ann.a ? ann.a.slice(0, 96) : '', ann.by ? `标注：${ann.by}` : '']
                 .filter(Boolean)
@@ -1529,8 +1529,8 @@ async function loadSpecificSource(
           const [v, p] = vp.split('/');
           folios.push({
             label: `全幅原版图版（大正图像部 巻${v} · 第 ${p} 页）`,
-            imageUrl: buildSatZuzoImageUrl(v, p, 'full', '480,'),
-            fullImageUrl: buildSatZuzoImageUrl(v, p, 'full', '1400,'),
+            imageUrl: buildSatZuzoImageUrl(v, p, 'full', '760,'),
+            fullImageUrl: buildSatZuzoImageUrl(v, p, 'full', '1600,'),
             viewerUrl,
             captionZh: '东京大学 SAT 大正图像部整页原版扫描（CC BY-SA 4.0）',
           });
@@ -2134,13 +2134,15 @@ async function loadSpecificSource(
         }>;
       }>('/data/tier5/db27_otdo_dunhuang.json');
       const otdoId = entry.id.replace(/^db27-otdo-/, '');
-      const rec = db27?.witnessRecords?.find((w) => w.id === otdoId);
+      const rec = db27?.witnessRecords?.find(
+        (w) => w.id === otdoId || w.id.replace(/[^a-zA-Z0-9_-]+/g, '_') === otdoId
+      );
       if (rec) {
         const folios: FolioPreviewItem[] = (rec.iiifFolios || []).slice(0, 24).map((f, i) => {
           const base = f.iiifImageServiceUrl.replace(/\/+$/, '');
           const isGallica = /gallica\.bnf\.fr/i.test(base);
-          const suffix = isGallica ? '/full/400,/0/native.jpg' : '/full/400,/0/default.jpg';
-          const fullSuffix = isGallica ? '/full/1400,/0/native.jpg' : '/full/1400,/0/default.jpg';
+          const suffix = isGallica ? '/full/680,/0/native.jpg' : '/full/680,/0/default.jpg';
+          const fullSuffix = isGallica ? '/full/1600,/0/native.jpg' : '/full/1600,/0/default.jpg';
           return {
             label: `${rec.id} · 第 ${i + 1} 叶${f.startLineId ? ` (${f.startLineId}–${f.endLineId || ''})` : ''}`,
             imageUrl: `${base}${suffix}`,

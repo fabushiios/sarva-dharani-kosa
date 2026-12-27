@@ -210,9 +210,9 @@ describe('Tier 5 Platform Integration (M6: F22–F26)', () => {
       const ditenRef = collectEntrySources(diten!)[0];
       const loadedDiten = await loadUniversalOriginalSource(ditenRef, diten!);
       expect(loadedDiten.folios && loadedDiten.folios.length).toBeGreaterThanOrEqual(2);
-      expect(loadedDiten.folios![0].imageUrl).toContain('09/0680.tif/1329,1446,4076,4193/400,/0/default.jpg');
-      expect(loadedDiten.folios![0].fullImageUrl).toContain('/1200,/0/default.jpg');
-      expect(loadedDiten.folios![1].imageUrl).toContain('09/0680.tif/full/480,/0/default.jpg');
+      expect(loadedDiten.folios![0].imageUrl).toContain('09/0680.tif/1329,1446,4076,4193/680,/0/default.jpg');
+      expect(loadedDiten.folios![0].fullImageUrl).toContain('/1400,/0/default.jpg');
+      expect(loadedDiten.folios![1].imageUrl).toContain('09/0680.tif/full/760,/0/default.jpg');
       const ditenText = loadedDiten.paragraphs.map((p) => p.text).join('\n');
       expect(ditenText).toContain('山型宝冠');
       expect(ditenText).toContain('持物: 盛花');

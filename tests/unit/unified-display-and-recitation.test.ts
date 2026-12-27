@@ -613,4 +613,106 @@ describe('Unified Per-Syllable Display, Hover Meaning, Desktop Multi-Column Togg
     expect(bankPhoneticOnlyHtml).not.toContain('data-phonetic-parens="true"');
     expect(bankPhoneticOnlyHtml).not.toContain('recite-unified-sub-paren');
   });
+
+  it('renders pure Classical Chinese scriptures (e.g. Diamond Sutra) in 1 intact unit with Sanskrit-scale unified focal typography, level ruby bases, and 1:1 unified ghost lines', () => {
+    const diamondVerse = {
+      verseIndex: 1,
+      iast: '',
+      classicalTranslitZh: '爾時，世尊食時，著衣持鉢，',
+      modernPhoneticZh: '',
+      meaningZh: '',
+      syllables: [],
+    };
+    const diamondDisplay = resolveTheaterVerseDisplay(diamondVerse, false);
+    const hanLayers: TheaterStageLayerFlags = {
+      showSiddham: false,
+      showIast: false,
+      showClassicalZh: true,
+      showModernPhoneticZh: false,
+      showDevanagari: false,
+      showMeaningZh: false,
+    };
+
+    // 1. Interlinear plan MUST NOT chop single-layer Classical Chinese mid-word ("食 | 時")
+    const plan = buildTheaterInterlinearPlan(diamondVerse, diamondDisplay, hanLayers);
+    expect(plan.units).toHaveLength(1);
+    expect(plan.units[0].plainClassical).toBe('爾時，世尊食時，著衣持鉢，');
+
+    // 2. Focal verse renders with unified Classical Chinese styling + baseline-locked .theater-han-base + Buddhist ruby on 著
+    const focalHtml = renderToStaticMarkup(
+      React.createElement(TheaterLiveFocalVerse, {
+        verse: diamondVerse,
+        display: diamondDisplay,
+        layers: hanLayers,
+        isPlaying: false,
+        layoutMode: 'stacked',
+        showRainbowLineGuide: true,
+        hanRubyMode: 'overrides',
+      })
+    );
+    expect(focalHtml).toContain('data-unified-mode="true"');
+    expect(focalHtml).toContain('data-han-unified="true"');
+    expect(focalHtml).toContain('is-han-unified-focal');
+    expect(focalHtml).toContain('is-han-unified-cell');
+    expect(focalHtml).toContain('theater-han-base');
+    expect(focalHtml).toContain('theater-han-ruby');
+    expect(focalHtml).toContain('<rt>zhuó</rt>');
+
+    // 3. Fullscreen Classical Chinese sutra renders 1:1 unified ghost lines (prev & next) matching focal scale
+    const diamondEntry = {
+      ...FIRST_SCREEN_CORPUS[0],
+      id: 'canon-scripture-T08n0235',
+      titleZh: '金剛般若波羅蜜經',
+      taishoNo: 'T08n0235',
+      verses: [
+        {
+          verseIndex: 0,
+          iast: '',
+          classicalTranslitZh: '與大比丘眾千二百五十人俱。',
+          modernPhoneticZh: '',
+          meaningZh: '',
+          syllables: [],
+        },
+        diamondVerse,
+        {
+          verseIndex: 2,
+          iast: '',
+          classicalTranslitZh: '入舍衛大城乞食。',
+          modernPhoneticZh: '',
+          meaningZh: '',
+          syllables: [],
+        },
+      ],
+    };
+    const stageHtml = renderToStaticMarkup(
+      React.createElement(DouyinMantraTheater, {
+        activeEntry: diamondEntry,
+        allEntries: [diamondEntry],
+        canonCatalog: [],
+        dbCounts: { cbeta_canon: 1 },
+        activeDatabaseId: 'cbeta_canon',
+        onSelectDatabaseId: () => {},
+        onSelectEntry: () => {},
+        bookmarkedIds: new Set<string>(),
+        onToggleBookmark: () => {},
+        scriptConfig: DEFAULT_SCRIPT_CONFIG,
+        onScriptConfigChange: () => {},
+        playbackState: IDLE_PLAYBACK,
+        onStopPlayback: () => {},
+        onPlaySingleSyllable: () => {},
+        onRequestShare: () => {},
+        onSelectSearchSuggestion: () => {},
+        onSubmitFullSearch: () => {},
+        onSwitchToScriptorium: () => {},
+        onAskBuddhistAiFull: () => {},
+        theme: 'dark',
+        onToggleTheme: () => {},
+        initialViewMode: 'fullscreen',
+      })
+    );
+    expect(stageHtml).toContain('data-han-unified="true"');
+    expect(stageHtml).toContain('data-han-unified-ghost="true"');
+    expect(stageHtml).toContain('is-han-unified-ghost');
+  });
 });
+

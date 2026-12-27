@@ -255,4 +255,124 @@ describe('Universal All-Database Douyin Video Cards (32 Databases: Mantra + Han 
     const starterVerses = buildStarterTheaterVerses(t19n1008, 'han-sutra');
     expect(starterVerses).toEqual([]);
   });
+
+  it('strictly excludes imageless text-only DB11 IDP, DB24 catalog/PDF/rights-reserved, and DB27 inscription entries from image-folio galleries', () => {
+    const base = FIRST_SCREEN_CORPUS[0];
+    const makeStub = (
+      id: string,
+      databaseId: DatabaseGroupId,
+      extraProv: Record<string, unknown> = {}
+    ) => ({
+      ...base,
+      id,
+      titleZh: `Test Entry ${id}`,
+      taishoNo: id,
+      sutraSourceZh: '',
+      verses: [],
+      provenance: {
+        sourceType: 'catalog',
+        databaseId,
+        editionCitation: id,
+        ...extraProv,
+      },
+    });
+
+    // Imageless text-only records MUST NOT be marked as image-folio!
+    const imagelessCases: Array<[string, DatabaseGroupId]> = [
+      ['db11-idp-IOL_San_913', 'db11_idp_dunhuang'],
+      ['db11-idp-IOL_Tib_J_100', 'db11_idp_dunhuang'],
+      ['db24-kokusho-catalog-200012345', 'db24_jp_iiif_manuscripts'],
+      ['db24-rmda-cseas-RB00009999', 'db24_jp_iiif_manuscripts'],
+      ['db24-tb-taisho-T0001', 'db24_jp_iiif_manuscripts'],
+      ['db24-tb-repo-001', 'db24_jp_iiif_manuscripts'],
+      ['db24-ryukoku-001', 'db24_jp_iiif_manuscripts'],
+      ['db27-otdo-full-catalog-438', 'db27_otdo_dunhuang'],
+      ['db27-otdo-insc_0001', 'db27_otdo_dunhuang'],
+      ['db27-otdo-Pt_1287_no_manifest', 'db27_otdo_dunhuang'],
+    ];
+    for (const [id, dbId] of imagelessCases) {
+      const entry = makeStub(id, dbId);
+      expect(hasAssociatedImageFolios(entry), `${id} should NOT be treated as image-folio`).toBe(false);
+    }
+
+    // Verified IIIF manuscript / iconography records MUST be classified as image-folio
+    const realFolioCases = [
+      makeStub('db23-zuzo-zuzo-01-r3', 'db23_sat_iconography_hbg'),
+      makeStub('db13-sat-zuzo-vol-01', 'db13_jp_mikkyo_siddham'),
+      makeStub('db7-cudl-ms-add-1464', 'db7_cudl_hidas'),
+      makeStub('db24-rmda-RB00000123', 'db24_jp_iiif_manuscripts'),
+      makeStub('db24-tb-kanjur-001', 'db24_jp_iiif_manuscripts'),
+      makeStub('db24-kokusho-100001406', 'db24_jp_iiif_manuscripts'),
+      makeStub('db14-utokyo-ms-0003', 'db14_utokyo_skt'),
+      makeStub('db27-otdo-Pt_1287', 'db27_otdo_dunhuang', {
+        gretilRawUrl: 'https://gallica.bnf.fr/iiif/ark:/12148/btv1b8300938s/manifest.json',
+      }),
+    ];
+    for (const entry of realFolioCases) {
+      expect(hasAssociatedImageFolios(entry), `${entry.id} MUST have associated image folios`).toBe(true);
+    }
+  });
+
+  it('renders Douyin Photo Mode photo-stack badges on Discovery cards, full-bleed Douyin Photo Carousel fullscreen, and valid /source-proxy/ fallback URLs', async () => {
+    const { toFallbackProxiedImageUrl } = await import(
+      '../../src/core/theater/theaterCardPreviewLoader'
+    );
+    const camUrl = 'https://images.lib.cam.ac.uk/iiif/MS-ADD-01464-000-00001.jp2/full/640,/0/default.jpg';
+    const kokushoUrl = 'https://kotenseki.nijl.ac.jp/api/iiif/100001406/manifest.json';
+    expect(toFallbackProxiedImageUrl(camUrl)).toBe(`/source-proxy/?url=${encodeURIComponent(camUrl)}`);
+    expect(toFallbackProxiedImageUrl(kokushoUrl)).toBe(`/source-proxy/?url=${encodeURIComponent(kokushoUrl)}`);
+    expect(toFallbackProxiedImageUrl('/source-proxy/?url=already')).toBeNull();
+
+    const satZuzo = FIRST_SCREEN_CORPUS.find((e) => resolveEntryDatabaseId(e) === 'db23_sat_iconography_hbg')!;
+    const cardHtml = renderToStaticMarkup(
+      React.createElement(TheaterDiscoveryHome, {
+        basePlaylist: [satZuzo],
+        allEntries: [satZuzo],
+        canonCatalog: [],
+        classicIds: new Set(),
+        category: 'kind_image_folio',
+        onCategoryChange: () => {},
+        bookmarkedIds: new Set(),
+        onToggleBookmark: () => {},
+        onOpenCardFullscreen: () => {},
+      })
+    );
+    expect(cardHtml).toContain('th-card-photo-stack-badge');
+    expect(cardHtml).toContain('图文');
+    expect(cardHtml).not.toContain('th-card-hover-play');
+
+    const dbCounts = new Map<DatabaseGroupId, number>(
+      DATABASE_CATALOG_LIST.map((d) => [d.id, 10])
+    );
+    const stageHtml = renderToStaticMarkup(
+      React.createElement(DouyinMantraTheater, {
+        activeEntry: satZuzo,
+        allEntries: FIRST_SCREEN_CORPUS,
+        canonCatalog: [...CBETA_THEATER_STARTER_ITEMS],
+        dbCounts,
+        activeDatabaseId: 'db23_sat_iconography_hbg',
+        onSelectDatabaseId: () => {},
+        onSelectEntry: () => {},
+        bookmarkedIds: new Set(),
+        onToggleBookmark: () => {},
+        scriptConfig: DEFAULT_SCRIPTS,
+        onScriptConfigChange: () => {},
+        playbackState: IDLE_PLAYBACK,
+        onStopPlayback: () => {},
+        onPlaySingleSyllable: () => {},
+        onRequestShare: () => {},
+        onSwitchToScriptorium: () => {},
+        onAskBuddhistAiFull: () => {},
+        theme: 'dark',
+        onToggleTheme: () => {},
+        initialViewMode: 'fullscreen',
+      })
+    );
+    expect(stageHtml).toContain('is-douyin-photo-stage-card');
+    expect(stageHtml).toContain('is-douyin-photo-mode');
+    expect(stageHtml).toContain('data-douyin-photo-carousel="true"');
+    expect(stageHtml).toContain('th-dy-photo-viewport');
+    expect(stageHtml).toContain('th-dy-top-hud');
+  });
 });
+

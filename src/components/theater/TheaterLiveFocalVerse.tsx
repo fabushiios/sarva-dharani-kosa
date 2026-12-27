@@ -782,7 +782,7 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
           return (
             <span
               key={`${keyPrefix}-h-${i}`}
-              className={buildTokenClass('classical', rbIdx, isSpoken, isPast, false, false)}
+              className={`${buildTokenClass('classical', rbIdx, isSpoken, isPast, false, false)}${showRuby ? ' has-han-char-ruby' : ''}`}
               data-rb-color={rbIdx}
               data-han-char-idx={globalTokIdx}
               data-prosody={
@@ -796,11 +796,11 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
             >
               {showRuby ? (
                 <ruby className={`theater-han-ruby ${tok.isBuddhistOverride ? 'is-override' : ''}`}>
-                  {tok.char}
+                  <span className="theater-han-base">{tok.char}</span>
                   <rt>{tok.pinyinMarked}</rt>
                 </ruby>
               ) : (
-                tok.char
+                <span className="theater-han-base">{tok.char}</span>
               )}
             </span>
           );
@@ -2158,8 +2158,14 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
 
   // Strict Single-Line Guarantee: every aligned script column renders on ONE horizontal line
   // with zero wrapping and zero clipping across 1..6 columns, drawer open/closed, and font load.
+  const isPureHanStackedCandidate =
+    !hasAlignedSyllables &&
+    Boolean(hanClassicalTokens && hanClassicalTokens.length > 0) &&
+    stackLayers.length === 1 &&
+    stackLayers[0] === 'classical';
+
   useIsomorphicLayoutEffect(() => {
-    if (!isSingleLinePhrase) return;
+    if (!isSingleLinePhrase && !isPureHanStackedCandidate) return;
     let rafId = 0;
     let disposed = false;
 
@@ -2198,9 +2204,14 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
       if (flow.classList.contains('is-multiwrap-line')) return;
       const avail = host.clientWidth - 12;
       if (avail <= 48) return;
-      const needed = flow.scrollWidth;
+      const firstChild = flow.firstElementChild as HTMLElement | null;
+      const childWidth = firstChild
+        ? Math.max(firstChild.scrollWidth, firstChild.getBoundingClientRect().width)
+        : 0;
+      const needed = Math.max(flow.scrollWidth, childWidth);
       if (needed > avail + 1) {
-        const ratio = Math.max(0.58, (avail / needed) * 0.965);
+        const minScale = flow.classList.contains('is-han-unified-flow') ? 0.28 : 0.58;
+        const ratio = Math.max(minScale, (avail / needed) * 0.96);
         flow.style.setProperty('--th-stacked-fit', ratio.toFixed(3));
       }
     };
@@ -2240,6 +2251,7 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
     };
   }, [
     isSingleLinePhrase,
+    isPureHanStackedCandidate,
     layoutMode,
     verse.id,
     segment?.key,
@@ -2621,13 +2633,22 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
     );
   };
 
+  const useUnifiedHan =
+    !useUnifiedAtoms &&
+    !unifiedHierarchy.meaningAsPrimary &&
+    Boolean(hanClassicalTokens && hanClassicalTokens.length > 0) &&
+    nonIastStackLayers.length === 1 &&
+    nonIastStackLayers[0] === 'classical';
+  const isUnifiedVisualStage = useUnifiedAtoms || useUnifiedHan;
+
   return (
     <div
-      className={`theater-verse-focal ${isSingleLinePhrase ? 'is-single-line-phrase' : ''} ${hasRainbowVisual ? 'is-rainbow-correspondence' : ''} ${hasKaraokeVisual ? 'is-live-karaoke' : ''} ${isChantingFollow ? 'is-chanting-follow' : ''} is-interlinear-focal ${useUnifiedAtoms ? 'is-unified-stacked-focal' : ''} is-density-${plan.density}`}
+      className={`theater-verse-focal ${isSingleLinePhrase ? 'is-single-line-phrase' : ''} ${hasRainbowVisual ? 'is-rainbow-correspondence' : ''} ${hasKaraokeVisual ? 'is-live-karaoke' : ''} ${isChantingFollow ? 'is-chanting-follow' : ''} is-interlinear-focal ${isUnifiedVisualStage ? 'is-unified-stacked-focal' : ''} ${useUnifiedHan ? 'is-han-unified-focal' : ''} is-density-${plan.density}`}
       data-verse-id={verse.id}
       data-layout-mode="stacked"
-      data-unified-mode={useUnifiedAtoms ? 'true' : undefined}
-      data-unified-primary={unifiedHierarchy.primaryLayer ?? undefined}
+      data-unified-mode={isUnifiedVisualStage ? 'true' : undefined}
+      data-han-unified={useUnifiedHan ? 'true' : undefined}
+      data-unified-primary={useUnifiedHan ? 'classical' : (unifiedHierarchy.primaryLayer ?? undefined)}
       data-meaning-on-hover={unifiedHierarchy.meaningOnHover ? 'true' : undefined}
       data-density={plan.density}
       data-active-layers={plan.activeAllLayers.join(',')}
@@ -2667,6 +2688,24 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
             data-unified-bottom={unifiedHierarchy.bottomLayers.join(',')}
           >
             {unifiedModel.atoms.map((atom, aIdx) => renderUnifiedAtom(atom, aIdx))}
+          </div>
+        ) : useUnifiedHan ? (
+          <div
+            ref={stackedFlowRef}
+            className="theater-interlinear-flow is-unified-glyph-flow is-han-unified-flow is-stack-1"
+            data-stack-depth={1}
+            data-han-unified="true"
+          >
+            <div
+              className="theater-il-cell is-unified-main is-classical is-han-unified-cell theater-focal-classical"
+              data-layer="classical"
+            >
+              <span className="theater-il-cell-inner">
+                {isChantingFollow
+                  ? renderChantingPlainChars(display.classicalZh, 'classical')
+                  : renderPureHanTokens(hanClassicalTokens!, `${verse.id}-uhan`)}
+              </span>
+            </div>
           </div>
         ) : unifiedHierarchy.meaningAsPrimary && display.meaningZh ? (
           <div

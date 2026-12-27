@@ -1579,10 +1579,40 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     let cancelled = false;
     setOwnMeritProfile(null);
     const cbetaId = currentEntry.provenance.cbetaId || undefined;
+    const isCanonSutra = currentEntry.id.startsWith('canon-scripture-');
     void loadMeritsEntry(currentEntry.id, cbetaId)
-      .then((directProfile) => {
-        if (!cancelled && directProfile?.hasMerits) {
+      .then(async (directProfile) => {
+        if (cancelled) return;
+        if (directProfile?.hasMerits) {
           setOwnMeritProfile(directProfile);
+        }
+        if (cbetaId && (isCanonSutra || directProfile?.hasMerits)) {
+          try {
+            const [{ loadCanonText }, { SHARED_COMPENDIUM_CIDS, extractBareCbetaId, extractLiveScriptureMeritProfile }] =
+              await Promise.all([
+                import('../../services/canon/canonLibraryService'),
+                import('../../core/merits/programmaticMeritEngine'),
+              ]);
+            if (cancelled) return;
+            const bare = extractBareCbetaId(cbetaId);
+            if (!bare || (!isCanonSutra && SHARED_COMPENDIUM_CIDS.has(bare))) return;
+            const col = bare.match(/^([A-Z]+)/)?.[1] || 'T';
+            const canonDoc = await loadCanonText({ id: bare, collection: col });
+            if (cancelled || !canonDoc?.paragraphs?.length) return;
+            const liveProf = extractLiveScriptureMeritProfile(canonDoc.paragraphs, {
+              sourceId: bare,
+              title: canonDoc.title || currentEntry.titleZh,
+              collection: col,
+              dharaniCount: currentEntry.verses.length,
+              sourceLang: 'lzh',
+              staticProfile: directProfile,
+            });
+            if (!cancelled && liveProf.hasMerits) {
+              setOwnMeritProfile(liveProf);
+            }
+          } catch {
+            // keep static profile if offline
+          }
         }
       })
       .catch(() => {});
@@ -2385,15 +2415,15 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
         ev.preventDefault();
         goPrevRef.current();
       } else if (ev.key === ' ') {
-        if (drawerTab) return;
+        if (drawerTab || isUniversalMediaStageActive) return;
         ev.preventDefault();
         togglePlayPause();
       } else if (ev.key === 'ArrowRight') {
-        if (drawerTab) return;
+        if (drawerTab || isUniversalMediaStageActive) return;
         ev.preventDefault();
         stepVerse(1);
       } else if (ev.key === 'ArrowLeft') {
-        if (drawerTab) return;
+        if (drawerTab || isUniversalMediaStageActive) return;
         ev.preventDefault();
         stepVerse(-1);
       }
@@ -2404,6 +2434,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     viewMode,
     recitationMode,
     chantingMode,
+    isUniversalMediaStageActive,
     completedChantRecording,
     handleToggleChantingMode,
     drawerTab,
@@ -2432,7 +2463,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       const target = e.target as HTMLElement | null;
       if (
         target?.closest(
-          '#theater-comments-drawer, #theater-acoustic-popover, #theater-rate-popover, #theater-rainbow-verse-rail, .theater-stage-merit-card, #recitation-flashcard-stage, #chant-export-modal, .th-univ-zoom-backdrop, .th-univ-folio-filmstrip'
+          '#theater-comments-drawer, #theater-acoustic-popover, #theater-rate-popover, #theater-rainbow-verse-rail, .theater-stage-merit-card, #recitation-flashcard-stage, #chant-export-modal, .th-univ-zoom-backdrop, .th-univ-folio-filmstrip, .th-dy-filmstrip-tray'
         )
       ) {
         return;
@@ -2646,7 +2677,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       const target = e.target as HTMLElement | null;
       if (
         target?.closest(
-          'button, a, input, select, .theater-fs-top-overlay, .theater-right-rail, #theater-cinema-dock, #theater-video-scrubber, #theater-layer-switches-rail, #theater-rainbow-verse-rail, #theater-rate-popover, .theater-acoustic-popover, #chant-settings-popover, #recite-settings-popover, .theater-parallel-header-shell, #recitation-flashcard-stage, #chant-bottom-dock, #chant-export-modal'
+          'button, a, input, select, .theater-fs-top-overlay, .theater-right-rail, #theater-cinema-dock, #theater-video-scrubber, #theater-layer-switches-rail, #theater-rainbow-verse-rail, #theater-rate-popover, .theater-acoustic-popover, #chant-settings-popover, #recite-settings-popover, .theater-parallel-header-shell, #recitation-flashcard-stage, #chant-bottom-dock, #chant-export-modal, .th-dy-filmstrip-tray, .th-univ-zoom-backdrop'
         )
       ) {
         return;
@@ -2728,13 +2759,13 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       return;
     }
 
-    if (start.locked === 'horizontal' && typeof window !== 'undefined') {
+    if (!isUniversalMediaStageActive && start.locked === 'horizontal' && typeof window !== 'undefined') {
       const safeFromEdges = start.x > 28 && start.x < window.innerWidth - 28;
       if (safeFromEdges && Math.abs(dx) >= 56) {
         stepVerse(dx < 0 ? 1 : -1);
       }
     }
-  }, [goNext, goPrev, stepVerse]);
+  }, [goNext, goPrev, stepVerse, isUniversalMediaStageActive]);
 
   // Single tap -> play/pause (or instant Start/Stop in recitation/chanting mode); Double tap -> ❤️ heart/bookmark burst
   const handleStageTap = useCallback(
@@ -3825,9 +3856,14 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
         if (!host) return;
         const avail = host.clientWidth - 16;
         if (avail <= 48) return;
-        const needed = flow.scrollWidth;
+        const firstChild = flow.firstElementChild as HTMLElement | null;
+        const childWidth = firstChild
+          ? Math.max(firstChild.scrollWidth, firstChild.getBoundingClientRect().width)
+          : 0;
+        const needed = Math.max(flow.scrollWidth, childWidth);
         if (needed > avail + 1) {
-          const ratio = Math.max(0.56, (avail / needed) * 0.965);
+          const minRatio = flow.classList.contains('is-han-unified-ghost-flow') ? 0.28 : 0.56;
+          const ratio = Math.max(minRatio, (avail / needed) * 0.96);
           flow.style.setProperty('--th-ghost-fit', ratio.toFixed(3));
         }
       });
@@ -5343,7 +5379,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
               ref={stageRef}
               id="theater-video-stage"
               data-stage-layout={stageLayoutMode}
-              className={`theater-stage-card is-fullscreen-stage is-stage-${stageLayoutMode} ${isWideDesktopUnified ? 'is-wide-desktop-unified' : ''} ${slideAnim ? `is-slide-${slideAnim}` : ''} ${isMvDragging ? 'is-mv-dragging' : ''}`}
+              className={`theater-stage-card is-fullscreen-stage is-stage-${stageLayoutMode} ${isWideDesktopUnified ? 'is-wide-desktop-unified' : ''} ${isUniversalMediaStageActive ? 'is-douyin-photo-stage-card' : ''} ${slideAnim ? `is-slide-${slideAnim}` : ''} ${isMvDragging ? 'is-mv-dragging' : ''}`}
               onTouchStart={handleTouchStart}
               onTouchMove={handleTouchMove}
               onTouchEnd={handleTouchEnd}
@@ -5755,7 +5791,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
 
               {/* Center Douyin Video Card Stage: IIIF Image Folio Gallery OR Unified Native Lyrics Stage (Mantra + Classical Han + Multilingual Primary Source) */}
               <div
-                className={`theater-stage-center-viewport ${isParallelDesktop ? 'is-parallel-desktop' : ''} ${isUniversalMediaStageActive ? 'is-universal-stage' : ''}`}
+                className={`theater-stage-center-viewport ${isParallelDesktop ? 'is-parallel-desktop' : ''} ${isUniversalMediaStageActive ? 'is-universal-stage is-douyin-photo-mode' : ''}`}
                 data-stage-layout={stageLayoutMode}
                 data-card-kind={activeCardKind}
                 style={
@@ -6244,14 +6280,22 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                             const fallbackGhostLines = ghostModel.hierarchy.meaningOnHover
                               ? ghostLines.filter((l) => l.layerId !== 'meaning')
                               : ghostLines;
+                            const useUnifiedHanGhost =
+                              !useUnifiedGhost &&
+                              !ghostModel.hierarchy.meaningAsPrimary &&
+                              fallbackGhostLines.length === 1 &&
+                              fallbackGhostLines[0].layerId === 'classical' &&
+                              /[\u3400-\u9FFF\uF900-\uFAFF]/.test(fallbackGhostLines[0].text);
+                            const isUnifiedAnyGhost = useUnifiedGhost || useUnifiedHanGhost;
 
                             return (
                               <button
                                 key={`${currentEntry.id}-ghost-${seg.key}`}
                                 type="button"
-                                className={`theater-verse-ghost ${useUnifiedGhost ? 'is-unified-ghost' : ''} ${item.distance < 0 ? 'is-prev' : 'is-next'} is-dist-${Math.min(3, absDist)} ${isSameVerse ? 'is-same-verse-seg' : ''} ${isReciteDone ? 'is-recite-completed' : ''}`}
+                                className={`theater-verse-ghost ${isUnifiedAnyGhost ? 'is-unified-ghost' : ''} ${useUnifiedHanGhost ? 'is-han-unified-ghost' : ''} ${item.distance < 0 ? 'is-prev' : 'is-next'} is-dist-${Math.min(3, absDist)} ${isSameVerse ? 'is-same-verse-seg' : ''} ${isReciteDone ? 'is-recite-completed' : ''}`}
                                 data-ghost-layers={ghostLines.map((l) => l.layerId).join(',')}
-                                data-unified-ghost={useUnifiedGhost ? 'true' : undefined}
+                                data-unified-ghost={isUnifiedAnyGhost ? 'true' : undefined}
+                                data-han-unified-ghost={useUnifiedHanGhost ? 'true' : undefined}
                                 data-verse-idx={seg.verseIdx}
                                 data-segment-idx={seg.segmentIdx}
                                 data-segment-count={seg.segmentCount}
@@ -6390,6 +6434,18 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                                         </span>
                                       );
                                     })}
+                                  </div>
+                                ) : useUnifiedHanGhost ? (
+                                  <div
+                                    className="theater-ghost-unified-flow is-han-unified-ghost-flow"
+                                    data-unified-primary="classical"
+                                  >
+                                    <span
+                                      className="theater-ghost-unified-main is-layer-classical is-han-unified-main"
+                                      data-layer="classical"
+                                    >
+                                      {fallbackGhostLines[0].text}
+                                    </span>
                                   </div>
                                 ) : (
                                   fallbackGhostLines.map((line) =>

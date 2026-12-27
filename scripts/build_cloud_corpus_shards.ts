@@ -642,6 +642,198 @@ function main() {
   const deTbl = makeInternTable();
   const shardTbl = makeInternTable();
 
+  // Pre-compute direct cover image URLs, IIIF manifest URLs, and folio counts for image-bearing entries
+  // so Discovery Home `图卷画册` renders real photographs immediately on Frame 1 without waiting for manifests.
+  const imageMetaByEntryId = new Map<
+    string,
+    { im?: string; mf?: string; ic?: number }
+  >();
+  const registerImageMeta = (
+    id: string,
+    meta: { im?: string; mf?: string; ic?: number }
+  ) => {
+    const prev = imageMetaByEntryId.get(id) || {};
+    imageMetaByEntryId.set(id, {
+      im: meta.im || prev.im,
+      mf: meta.mf || prev.mf,
+      ic: Math.max(meta.ic || 0, prev.ic || 0) || undefined,
+    });
+  };
+  const readPublicJsonSafe = <T,>(relPath: string): T | null => {
+    try {
+      const full = path.join(ROOT_DIR, 'public', relPath);
+      if (!fs.existsSync(full)) return null;
+      return JSON.parse(fs.readFileSync(full, 'utf8')) as T;
+    } catch {
+      return null;
+    }
+  };
+
+  // 1. DB23 SAT Taishō Zuzō (326 treatises + 12 DB13 volumes) -> direct UTokyo IIIF plate & crop URLs
+  const satVolCoverMap = new Map<string, { im: string; ic: number }>();
+  for (const partNo of [1, 2, 3, 4]) {
+    const part = readPublicJsonSafe<{
+      treatises?: Array<{ id: string; vol: string; canvasCount?: number; annotatedCanvases?: number }>;
+      annotations?: Array<{ v: string; p: string; t: string; b?: string; c?: string }>;
+    }>(`data/tier5/db23_sat_zuzo_p${partNo}.json`);
+    if (!part) continue;
+    const countByTreatise = new Map<string, number>();
+    const bestCropByTreatise = new Map<string, { v: string; p: string; b: string; score: number }>();
+    for (const ann of part.annotations || []) {
+      countByTreatise.set(ann.t, (countByTreatise.get(ann.t) || 0) + 1);
+      if (ann.v && ann.p) {
+        const hasBox = Boolean(ann.b && /^\d+(?:\.\d+)?,\d+(?:\.\d+)?,\d+(?:\.\d+)?,\d+(?:\.\d+)?$/.test(ann.b));
+        const isIcon = Boolean(ann.c && ann.c !== '翻刻');
+        let areaScore = hasBox ? 10 : 1;
+        if (hasBox && ann.b) {
+          const [, , wStr, hStr] = ann.b.split(',');
+          const w = Number(wStr) || 0;
+          const h = Number(hStr) || 0;
+          const aspect = w > 0 && h > 0 ? Math.min(w, h) / Math.max(w, h) : 0;
+          areaScore = (isIcon ? 100 : 10) + (w * h > 300_000 ? 40 : 0) + Math.round(aspect * 30);
+        }
+        const prev = bestCropByTreatise.get(ann.t);
+        if (!prev || areaScore > prev.score) {
+          bestCropByTreatise.set(ann.t, {
+            v: ann.v,
+            p: ann.p,
+            b: hasBox && ann.b ? ann.b : 'full',
+            score: areaScore,
+          });
+        }
+        if (!satVolCoverMap.has(ann.v) && isIcon) {
+          satVolCoverMap.set(ann.v, {
+            im: `https://dzkimgs.l.u-tokyo.ac.jp/iiifimgs/zuzoubu/${ann.v}/${ann.p}.tif/full/640,/0/default.jpg`,
+            ic: 18,
+          });
+        }
+      }
+    }
+    for (const tr of part.treatises || []) {
+      const best = bestCropByTreatise.get(tr.id);
+      const count = countByTreatise.get(tr.id) || tr.annotatedCanvases || tr.canvasCount || 1;
+      if (best) {
+        registerImageMeta(`db23-zuzo-${tr.id}`, {
+          im: `https://dzkimgs.l.u-tokyo.ac.jp/iiifimgs/zuzoubu/${best.v}/${best.p}.tif/${best.b}/640,/0/default.jpg`,
+          ic: Math.min(48, Math.max(1, count)),
+        });
+      }
+    }
+  }
+  for (const [vol, info] of satVolCoverMap.entries()) {
+    registerImageMeta(`db13-sat-zuzo-vol-${vol}`, {
+      im: info.im,
+      mf: `https://dzkimgs.l.u-tokyo.ac.jp/iiif/zuzoubu/${vol}/manifestm3.json`,
+      ic: info.ic,
+    });
+  }
+
+  // 2. DB7 Cambridge CUDL palm-leaf manuscripts (69 items with direct images.lib.cam.ac.uk IIIF URLs)
+  const db7Data = readPublicJsonSafe<{
+    manuscripts?: Array<{
+      cudlId: string;
+      numberOfPages?: number;
+      iiifManifestUrl?: string;
+      sampleFolioImageUrls?: string[];
+    }>;
+  }>('data/tier23/db7_cudl_hidas.json');
+  for (const ms of db7Data?.manuscripts || []) {
+    const img0 = ms.sampleFolioImageUrls?.[0];
+    if (img0 || ms.iiifManifestUrl) {
+      registerImageMeta(`db7-cudl-ms-${ms.cudlId}`, {
+        im: img0,
+        mf: ms.iiifManifestUrl,
+        ic: ms.sampleFolioImageUrls?.length || ms.numberOfPages || 1,
+      });
+    }
+  }
+
+  // 3. DB24 Japan IIIF Manuscripts (Kyoto RMDA direct thumbnails, Toyo Bunko Kanjur direct thumbnails, Kokusho & DSR manifests)
+  const db24Data = readPublicJsonSafe<{
+    kokushoRecords?: Array<{ bid: string; manifestUrl?: string; canvasCount?: number }>;
+    kyotoRmdaRecords?: Array<{ rbId: string; isOpenLicense?: boolean; thumbnailUrl?: string; manifestUrl?: string; canvasCount?: number }>;
+    toyoBunkoKanjurRecords?: Array<{ omekaId: number | string; thumbnailUrl?: string; manifestV2Url?: string; mediaCount?: number }>;
+    toyoBunkoDsrRecords?: Array<{ shelfmark: string; volume: string; manifestUrl?: string; canvasCount?: number }>;
+  }>('data/tier5/db24_jp_iiif_manuscripts.json');
+  for (const rec of db24Data?.kyotoRmdaRecords || []) {
+    if (!rec.isOpenLicense) continue;
+    const hiThumb = rec.thumbnailUrl
+      ? rec.thumbnailUrl.replace(/\/full\/\d+,\//, '/full/640,/')
+      : undefined;
+    registerImageMeta(`db24-rmda-${rec.rbId}`, {
+      im: hiThumb,
+      mf: rec.manifestUrl,
+      ic: rec.canvasCount || 1,
+    });
+  }
+  for (const rec of db24Data?.toyoBunkoKanjurRecords || []) {
+    registerImageMeta(`db24-tb-kanjur-${rec.omekaId}`, {
+      im: rec.thumbnailUrl,
+      mf: rec.manifestV2Url,
+      ic: rec.mediaCount || 1,
+    });
+  }
+  for (const rec of db24Data?.kokushoRecords || []) {
+    if (rec.manifestUrl) {
+      registerImageMeta(`db24-kokusho-${rec.bid}`, {
+        mf: rec.manifestUrl,
+        ic: rec.canvasCount || 1,
+      });
+    }
+  }
+  for (const rec of db24Data?.toyoBunkoDsrRecords || []) {
+    if (rec.manifestUrl) {
+      registerImageMeta(`db24-tb-dsr-${rec.shelfmark}-${rec.volume}`, {
+        mf: rec.manifestUrl,
+        ic: rec.canvasCount || 1,
+      });
+    }
+  }
+
+  // 4. DB27 OTDO Dunhuang Old Tibetan (27 witness records with real Gallica / BL IDP IIIF image services)
+  const db27Data = readPublicJsonSafe<{
+    witnessRecords?: Array<{
+      id: string;
+      iiifManifestUrl?: string;
+      iiifFolios?: Array<{ iiifImageServiceUrl: string; provider?: string }>;
+    }>;
+  }>('data/tier5/db27_otdo_dunhuang.json');
+  for (const rec of db27Data?.witnessRecords || []) {
+    const folios = rec.iiifFolios || [];
+    if (folios.length === 0 && !rec.iiifManifestUrl) continue;
+    const f0 = folios[0];
+    let coverUrl: string | undefined;
+    if (f0?.iiifImageServiceUrl) {
+      const base = f0.iiifImageServiceUrl.replace(/\/+$/, '');
+      const isGallica = /gallica\.bnf\.fr/i.test(base);
+      coverUrl = `${base}${isGallica ? '/full/640,/0/native.jpg' : '/full/640,/0/default.jpg'}`;
+    }
+    const sanitized = rec.id.replace(/[^a-zA-Z0-9_-]+/g, '_');
+    registerImageMeta(`db27-otdo-${sanitized}`, {
+      im: coverUrl,
+      mf: rec.iiifManifestUrl,
+      ic: Math.max(1, folios.length),
+    });
+  }
+
+  // 5. DB14 UTokyo Sanskrit Palm-Leaf MSS (baseline + cat5)
+  const db14Base = readPublicJsonSafe<{
+    manuscripts?: Array<{ id: string; manifestUrl?: string }>;
+  }>('data/tier4/db14_utokyo_skt.json');
+  for (const ms of db14Base?.manuscripts || []) {
+    if (ms.manifestUrl) {
+      registerImageMeta(`db14-${ms.id}`, { mf: ms.manifestUrl });
+    }
+  }
+  const db14Ext = readPublicJsonSafe<{
+    entries?: Array<{ id: string; manifestUrl?: string; canvasCount?: number }>;
+  }>('data/tier5/cat5_db14_utokyo_ext.json');
+  for (const ms of db14Ext?.entries || []) {
+    if (ms.manifestUrl) {
+      registerImageMeta(ms.id, { mf: ms.manifestUrl, ic: ms.canvasCount || undefined });
+    }
+  }
+
   const catalogRows: CompactCatalogEntryRow[] = orderedAllEntries.map((e) => {
     const prov = e.provenance;
     const hasChantable = e.verses.some((v) => Boolean(v.iast && v.iast.trim()));
@@ -663,6 +855,12 @@ function main() {
       if (pTuple.length < 4) pTuple[3] = undefined;
       pTuple[4] = prov.gretilFile;
     }
+    const imgMeta = imageMetaByEntryId.get(e.id);
+    const manifestHint =
+      imgMeta?.mf ||
+      (prov.gretilRawUrl && /manifest|\/iiif\//i.test(prov.gretilRawUrl)
+        ? prov.gretilRawUrl
+        : undefined);
     const row: CompactCatalogEntryRow = {
       i: e.id,
       t: e.titleZh,
@@ -679,6 +877,9 @@ function main() {
       ch: hasChantable ? 1 : 0,
       sh: shardTbl.intern(entryShardFileMap.get(e.id) || ''),
       ...(compactSnip ? { sn: compactSnip } : {}),
+      ...(imgMeta?.im ? { im: imgMeta.im } : {}),
+      ...(manifestHint ? { mf: manifestHint } : {}),
+      ...(imgMeta?.ic && imgMeta.ic > 0 ? { ic: imgMeta.ic } : {}),
     };
     return row;
   });
