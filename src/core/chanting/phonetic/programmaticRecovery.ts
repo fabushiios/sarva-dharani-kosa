@@ -42,7 +42,9 @@ export function recoverProgress(tokens: Float32Array, speech: Float32Array,
     const phones = s.variants[0]?.phones ?? [];
     let nucleus = phones.findIndex(p => p.cls >= C.A && p.cls <= C.U);
     if (phones[nucleus]?.cls === C.I && phones[nucleus + 1]?.cls === C.A) nucleus++;
-    return { onset: phones[0]?.cls, vowel: phones[nucleus]?.cls, nucleus };
+    // An akṣara may attach the preceding liquid coda to this onset (rva).
+    const onset = nucleus > 1 && phones[0]?.cls === C.L ? phones[1].cls : phones[0]?.cls;
+    return { onset, vowel: phones[nucleus]?.cls, nucleus };
   });
   const match = (k: number, j: number, floor: number) => {
     const s = shapes[k];
@@ -78,6 +80,6 @@ export function recoverProgress(tokens: Float32Array, speech: Float32Array,
       if (a + b >= (same ? 1.6 : 0.65) && (!same || b >= 0.65)) return 2;
     }
   }
-  if (!atStart && match(0, last, 0) >= (shapes[0]?.onset === C.S ? 0.7 : 0.9)) return 1;
+  if (!atStart && shapes[0]?.onset !== C.M && match(0, last, 0) >= (shapes[0]?.onset === C.S ? 0.7 : 0.9)) return 1;
   return 0;
 }
