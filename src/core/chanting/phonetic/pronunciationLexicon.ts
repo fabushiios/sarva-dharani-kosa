@@ -72,6 +72,14 @@ export interface LexiconOptions {
   pinyinRankCost: number;
   /** Maximum distinct variants per syllable (all columns) */
   maxVariants: number;
+  /**
+   * True ONLY for non-initial syllables (`idx > 0`) inside a multi-syllable line (`line.length >= 2`),
+   * allowing phrase-final/phrase-internal nasalized `oṃ` / `唵` (`tad ya thā oṃ` -> `[oː/uː/a]`)
+   * without ever weakening standalone 1-syllable `oṃ` lines.
+   */
+  allowNonInitialZeroOnsetNasalDrop?: boolean;
+  /** True on multi-syllable lines (`line.length >= 2`) so `嗡 (weng)` assimilates before `玛 (ma)` while 1-syl `oṃ/嗡` stays strict */
+  allowMultiSylMedialNasalDrop?: boolean;
 }
 
 export const DEFAULT_LEXICON_OPTIONS: LexiconOptions = {
@@ -79,9 +87,11 @@ export const DEFAULT_LEXICON_OPTIONS: LexiconOptions = {
   maxPinyinAlts: 3,
   pinyinRankCost: 0.45,
   maxVariants: 18,
+  allowNonInitialZeroOnsetNasalDrop: false,
+  allowMultiSylMedialNasalDrop: false,
 };
 
-const MAX_VARIANTS_PER_SOURCE = 12;
+const MAX_VARIANTS_PER_SOURCE = 14;
 
 // ---------------------------------------------------------------------------------------------
 // Slot expansion helpers
@@ -102,7 +112,7 @@ function expandSlots(slots: Slot[], limit: number): { phones: PhoneSpec[]; cost:
       }
     }
     next.sort((x, y) => x.cost - y.cost);
-    acc = next.slice(0, Math.max(limit * 4, 32));
+    acc = next.slice(0, Math.max(limit * 4, 36));
   }
   return acc;
 }
@@ -171,6 +181,7 @@ const one = (...alts: [PhoneSpec[], number][]): Slot => ({
 
 const IAST_MULTI = ['kh', 'gh', 'ch', 'jh', 'ṭh', 'ḍh', 'th', 'dh', 'ph', 'bh', 'ai', 'au'];
 const IAST_VOWELS = new Set(['a', 'ā', 'i', 'ī', 'u', 'ū', 'ṛ', 'ṝ', 'ḷ', 'ḹ', 'e', 'ai', 'o', 'au']);
+const CORONAL_STOPS = new Set(['t', 'th', 'd', 'dh', 'ṭ', 'ṭh', 'ḍ', 'ḍh']);
 
 export function tokenizeIast(raw: string): string[] {
   const s = (raw || '')
@@ -229,7 +240,7 @@ function sanskritPhoneSlot(p: string): Slot | null {
     case 'e':
       return one([[ph(E, 'e', 'eɛ', { long: true })], 0], [[ph(I, 'e', 'eɪ')], 1.1]);
     case 'o':
-      return one([[ph(O, 'o', 'oɔ', { long: true })], 0], [[ph(U, 'o', 'oʊ')], 1.1]);
+      return one([[ph(O, 'o', 'oɔ', { long: true })], 0], [[ph(U, 'o', 'oʊ')], 0.45]);
     case 'ai':
       return one([[ph(A, 'ai', 'aɐ'), ph(I, 'ai', 'iɪ')], 0], [[ph(E, 'ai', 'ɛe')], 0.9]);
     case 'au':
@@ -331,7 +342,7 @@ function sanskritPhoneSlot(p: string): Slot | null {
     case 's':
       return one([[ph(PhoneClass.S, 's', 's')], 0]);
     case 'h':
-      return one([[ph(PhoneClass.H, 'h', 'hɦ')], 0]);
+      return one([[ph(PhoneClass.H, 'h', 'hɦx')], 0]);
     default:
       return null;
   }
@@ -349,11 +360,18 @@ export function extractTrailingIastCoda(iastRaw: string): string | null {
 }
 
 /** Compiles one IAST syllable (e.g. `tāṃ`, `srot`, `pan`) into pronunciation variants. */
-export function compileIastSyllable(iastRaw: string, prevIastCoda?: string | null): PronVariant[] {
+export function compileIastSyllable(
+  iastRaw: string,
+  prevIastCoda?: string | null,
+  allowZeroOnsetNasalDrop = false
+): PronVariant[] {
   const phonemes = tokenizeIast(iastRaw);
   if (phonemes.length === 0) return [];
   const nucleusIdx = phonemes.findIndex((p) => IAST_VOWELS.has(p));
   const slots: Slot[] = [];
+  const hasCoronalYPalatalSandhi =
+    Boolean(prevIastCoda && CORONAL_STOPS.has(prevIastCoda)) && phonemes[0] === 'y';
+
   if (prevIastCoda) {
     // Allow akṣara-aligned onset carry-over (e.g. `pa` + `ñca`, `ska` + `ndhās`) when prosody
     // placed the nasal/stop coda on the preceding metrical syllable (`pañ` + `ca`, `skan` + `dhās`).
@@ -371,15 +389,17 @@ export function compileIastSyllable(iastRaw: string, prevIastCoda?: string | nul
   }
   phonemes.forEach((p, idx) => {
     if (p === 'ṃ') {
-      // Never emit a bare single-vowel variant for zero-onset anusvāra syllables (`oṃ`, `aṃ`, `uṃ`):
-      // a bare `[o]` / `[a]` / `[u]` matches trailing vowels/exhales of the preceding line and skips `oṃ`.
-      if (nucleusIdx === 0 && phonemes.length <= 2) {
+      // Standalone 1-syllable `oṃ`/`aṃ`/`uṃ` NEVER drops its nasal coda (prevents trailing vowels
+      // from triggering a standalone `oṃ` line). Phrase-internal/phrase-final `oṃ` in multi-syllable
+      // lines (`tad ya thā oṃ`) frequently coalesces into nasalized `[oː]` / `[uː]`.
+      if (nucleusIdx === 0 && phonemes.length <= 2 && !allowZeroOnsetNasalDrop) {
         slots.push(
           one([[ph(PhoneClass.M, 'ṃ', 'mŋn')], 0], [[ph(PhoneClass.N, 'ṃ', 'ŋnm')], 0])
         );
       } else {
+        const dropCost = nucleusIdx === 0 && phonemes.length <= 2 ? 0.75 : 0.7;
         slots.push(
-          one([[ph(PhoneClass.M, 'ṃ', 'mŋn')], 0], [[ph(PhoneClass.N, 'ṃ', 'ŋnm')], 0], [[], 0.7])
+          one([[ph(PhoneClass.M, 'ṃ', 'mŋn')], 0], [[ph(PhoneClass.N, 'ṃ', 'ŋnm')], 0], [[], dropCost])
         );
       }
       return;
@@ -390,6 +410,20 @@ export function compileIastSyllable(iastRaw: string, prevIastCoda?: string | nul
     }
     const slot = sanskritPhoneSlot(p);
     if (!slot) return;
+    // Sanskrit palatal Sandhi: coronal stop coda + `y` (`tad + ya -> tədʒa / tədʒi`)
+    if (idx === 0 && p === 'y' && hasCoronalYPalatalSandhi) {
+      slot.alts.push(
+        { seq: [ph(PhoneClass.S, 'y', 'ʒʑʃɕ', { voiced: true })], cost: 0.35 },
+        { seq: [ph(PhoneClass.C, 'y', 'ɟc', { voiced: true })], cost: 0.35 }
+      );
+    }
+    if (idx === 1 && (p === 'a' || p === 'ā') && hasCoronalYPalatalSandhi) {
+      slot.alts.push({ seq: [ph(I, p, 'iɪ')], cost: 0.45 });
+    }
+    // Post-rhotic velar/glottal fortition (`ar + ha -> aɾxa / aɾkʰa`)
+    if (idx === 0 && p === 'h' && prevIastCoda === 'r') {
+      slot.alts.push({ seq: [ph(PhoneClass.K, 'h', 'k', { aspirated: true })], cost: 0.85 });
+    }
     const isCoda = nucleusIdx >= 0 && idx > nucleusIdx && !IAST_VOWELS.has(p);
     if (isCoda) {
       // Coda consonants (e.g. `ar`, `pan`, `sat`) are frequently swallowed into the next onset.
@@ -412,12 +446,16 @@ export function compileIastSyllable(iastRaw: string, prevIastCoda?: string | nul
 
 const PINYIN_INITIALS = ['zh', 'ch', 'sh', 'b', 'p', 'm', 'f', 'd', 't', 'n', 'l', 'g', 'k', 'h', 'j', 'q', 'x', 'r', 'z', 'c', 's'];
 
-function affricate(label: string, stopFine: string, fricFine: string): Slot {
-  return one(
+function affricate(label: string, stopFine: string, fricFine: string, allowFastStop = false): Slot {
+  const s = one(
     [[ph(PhoneClass.T, label, stopFine), ph(PhoneClass.S, label, fricFine)], 0],
     [[ph(PhoneClass.C, label, 'cɟ')], 0],
     [[ph(PhoneClass.S, label, fricFine)], 1.2]
   );
+  if (allowFastStop) {
+    s.alts.push({ seq: [ph(PhoneClass.T, label, stopFine)], cost: 1.65 });
+  }
+  return s;
 }
 
 function mandarinInitialSlot(ini: string): Slot | null {
@@ -435,9 +473,9 @@ function mandarinInitialSlot(ini: string): Slot | null {
     case 't':
       return one([[ph(PhoneClass.T, 't', 't')], 0]);
     case 'n':
-      return one([[ph(PhoneClass.N, 'n', 'n')], 0], [[ph(PhoneClass.L, 'n', 'l')], 1.6]);
+      return one([[ph(PhoneClass.N, 'n', 'n')], 0], [[ph(PhoneClass.L, 'n', 'l')], 0.55]);
     case 'l':
-      return one([[ph(PhoneClass.L, 'l', 'lɾ')], 0], [[ph(PhoneClass.N, 'l', 'n')], 1.6]);
+      return one([[ph(PhoneClass.L, 'l', 'lɾ')], 0], [[ph(PhoneClass.N, 'l', 'n')], 0.55]);
     case 'g':
       return one([[ph(PhoneClass.K, 'g', 'kg')], 0]);
     case 'k':
@@ -455,7 +493,8 @@ function mandarinInitialSlot(ini: string): Slot | null {
         [[ph(PhoneClass.T, 'zh', 'ʈt'), ph(PhoneClass.S, 'zh', 'ʂʃ')], 0],
         [[ph(PhoneClass.T, 'zh', 't'), ph(PhoneClass.S, 'zh', 's')], 0.25],
         [[ph(PhoneClass.C, 'zh', 'cɟ')], 0],
-        [[ph(PhoneClass.S, 'zh', 'ʂʃs')], 1.2]
+        [[ph(PhoneClass.S, 'zh', 'ʂʃs')], 1.2],
+        [[ph(PhoneClass.T, 'zh', 'ʈt')], 1.65]
       );
     case 'ch':
       return one(
@@ -469,7 +508,7 @@ function mandarinInitialSlot(ini: string): Slot | null {
     case 'r':
       return one([[ph(PhoneClass.S, 'r', 'ʐʒ')], 0], [[ph(PhoneClass.L, 'r', 'ɻɹrl')], 0]);
     case 'z':
-      return affricate('z', 't', 's');
+      return affricate('z', 't', 's', true);
     case 'c':
       return affricate('c', 't', 's');
     case 's':
@@ -492,19 +531,35 @@ const C_N = (l: string) => ph(PhoneClass.N, l, l === 'ng' ? 'ŋn' : 'nŋ');
 
 /**
  * Optional final nasal (`-n` / `-ng`).
- * - Zero-onset finals without a medial (`ong`, `an`, `en`, `ang`, `eng`, `in`, `ing`, `vn`) MUST keep
- *   their nasal coda so they never degenerate into a bare single vowel (`[u]`, `[o]`, `[a]`) that
- *   falsely triggers 1-syllable lines like `oṃ` / `唵` on a trailing vowel from the preceding line.
- * - Zero-onset finals with a medial (`weng` = `ueng`) penalize nasal drop heavily (`2.2`).
+ * - Standalone zero-onset finals without a medial (`ong`, `an`, `en`, `ang`, `eng`, `in`, `ing`, `vn`)
+ *   keep their nasal coda by default so 1-syllable `oṃ` / `唵` never degenerates into a bare single
+ *   vowel (`[u]`, `[o]`, `[a]`), except when `allowZeroOnsetDrop` is enabled on non-initial syllables
+ *   of a multi-syllable line (`怛姪他唵`).
+ * - Zero-onset finals WITH a medial (`weng = ueng`, `wang`, `yan`) still retain their 2-phone glide+vowel
+ *   core (`[W, O/E]`, `[W, A]`, `[Y, E/A]`) when the nasal assimilates into a following nasal (`嗡玛 -> wɔ ma`).
  */
-const nasalCoda = (l: string, zeroOnset = false, hasMedial = false): Slot =>
-  zeroOnset && !hasMedial
+const nasalCoda = (
+  l: string,
+  zeroOnset = false,
+  hasMedial = false,
+  allowZeroOnsetDrop = false,
+  allowMedialZeroDrop = false
+): Slot =>
+  zeroOnset && !hasMedial && !allowZeroOnsetDrop
     ? one([[C_N(l)], 0])
-    : one([[C_N(l)], 0], [[], zeroOnset ? 2.2 : 0.8]);
+    : one(
+        [[C_N(l)], 0],
+        [[], zeroOnset ? (hasMedial ? (allowMedialZeroDrop ? 0.75 : 2.2) : 0.85) : 0.75]
+      );
 /** Medial glide that fast chanting often drops (`duo` -> `do`), except when it is the syllable's only onset (`ya`, `wa`). */
 const medial = (p: PhoneSpec, zeroOnset = false): Slot => (zeroOnset ? one([[p], 0]) : one([[p], 0], [[], 0.8]));
 
-function mandarinFinalSlots(final: string, initial: string): Slot[] | null {
+function mandarinFinalSlots(
+  final: string,
+  initial: string,
+  allowZeroOnsetDrop = false,
+  allowMedialZeroDrop = false
+): Slot[] | null {
   const apicalInitial = ['z', 'c', 's', 'zh', 'ch', 'sh', 'r'].includes(initial);
   const labialInitial = ['b', 'p', 'm', 'f'].includes(initial);
   const zeroOnset = initial === '';
@@ -551,15 +606,15 @@ function mandarinFinalSlots(final: string, initial: string): Slot[] | null {
     case 'ou':
       return [one([[V_O('ou'), V_U('ou')], 0], [[V_O('ou')], 0.5], [[V_E_SCHWA('ou'), V_U('ou')], 0.5])];
     case 'an':
-      return [one([[V_A('an')], 0]), nasalCoda('n', zeroOnset)];
+      return [one([[V_A('an')], 0]), nasalCoda('n', zeroOnset, false, allowZeroOnsetDrop)];
     case 'en':
-      return [one([[V_E_SCHWA('en')], 0], [[V_A('en')], 1.0]), nasalCoda('n', zeroOnset)];
+      return [one([[V_E_SCHWA('en')], 0], [[V_A('en')], 1.0]), nasalCoda('n', zeroOnset, false, allowZeroOnsetDrop)];
     case 'ang':
-      return [one([[V_A('ang')], 0]), nasalCoda('ng', zeroOnset)];
+      return [one([[V_A('ang')], 0]), nasalCoda('ng', zeroOnset, false, allowZeroOnsetDrop)];
     case 'eng':
-      return [one([[V_E_SCHWA('eng')], 0], [[V_O('eng')], 1.0]), nasalCoda('ng', zeroOnset)];
+      return [one([[V_E_SCHWA('eng')], 0], [[V_O('eng')], 1.0]), nasalCoda('ng', zeroOnset, false, allowZeroOnsetDrop)];
     case 'ong':
-      return [one([[V_U('ong')], 0], [[V_O('ong')], 0]), nasalCoda('ng', zeroOnset)];
+      return [one([[V_U('ong')], 0], [[V_O('ong')], 0]), nasalCoda('ng', zeroOnset, false, allowZeroOnsetDrop)];
     case 'ia':
       return [medialI(), one([[V_A('a')], 0])];
     case 'ie':
@@ -572,11 +627,11 @@ function mandarinFinalSlots(final: string, initial: string): Slot[] | null {
     case 'ian':
       return [medialI(), one([[V_E_FRONT('a')], 0], [[V_A('a')], 0]), nasalCoda('n', zeroOnset, true)];
     case 'in':
-      return [one([[V_I('in')], 0]), nasalCoda('n', zeroOnset)];
+      return [one([[V_I('in')], 0]), nasalCoda('n', zeroOnset, false, allowZeroOnsetDrop)];
     case 'iang':
       return [medialI(), one([[V_A('ang')], 0]), nasalCoda('ng', zeroOnset, true)];
     case 'ing':
-      return [one([[V_I('ing')], 0]), nasalCoda('ng', zeroOnset)];
+      return [one([[V_I('ing')], 0]), nasalCoda('ng', zeroOnset, false, allowZeroOnsetDrop)];
     case 'iong':
       return [medialI(), one([[V_U('ong')], 0], [[V_O('ong')], 0]), nasalCoda('ng', zeroOnset, true)];
     case 'ua':
@@ -584,7 +639,16 @@ function mandarinFinalSlots(final: string, initial: string): Slot[] | null {
         ? [one([[G_W('u'), V_A('a')], 0], [[G_W('u'), V_O('a')], 0.55])]
         : [medialU(), one([[V_A('a')], 0])];
     case 'uo':
-      return [medialU(), one([[V_O('o')], 0], [[V_E_SCHWA('o')], 1.1])];
+      return zeroOnset
+        ? [medialU(), one([[V_O('o')], 0], [[V_E_SCHWA('o')], 1.1])]
+        : [
+            one(
+              [[V_U('u'), V_O('o')], 0],
+              [[V_O('o')], 0.8],
+              [[V_U('u')], 0.95],
+              [[V_U('u'), V_E_SCHWA('o')], 1.1]
+            ),
+          ];
     case 'uai':
       return [medialU(), one([[V_A('ai'), V_I('ai')], 0])];
     case 'ui':
@@ -598,14 +662,18 @@ function mandarinFinalSlots(final: string, initial: string): Slot[] | null {
     case 'uang':
       return [medialU(), one([[V_A('ang')], 0]), nasalCoda('ng', zeroOnset, true)];
     case 'ueng':
-      return [medialU(), one([[V_E_SCHWA('eng')], 0]), nasalCoda('ng', zeroOnset, true)];
+      return [
+        medialU(),
+        one([[V_E_SCHWA('eng')], 0], [[V_O('eng')], 0.25]),
+        nasalCoda('ng', zeroOnset, true, false, allowMedialZeroDrop),
+      ];
     case 've':
     case 'ue':
       return [medial(V_Y('ü'), zeroOnset), one([[V_E_FRONT('e')], 0])];
     case 'van':
       return [medial(V_Y('ü'), zeroOnset), one([[V_E_FRONT('a')], 0], [[V_A('a')], 0]), nasalCoda('n', zeroOnset, true)];
     case 'vn':
-      return [one([[V_Y('ün')], 0]), nasalCoda('n', zeroOnset)];
+      return [one([[V_Y('ün')], 0]), nasalCoda('n', zeroOnset, false, allowZeroOnsetDrop)];
     default:
       return null;
   }
@@ -645,7 +713,11 @@ function canonicalPinyin(raw: string): { initial: string; final: string } | null
 }
 
 /** Compiles one toneless pinyin syllable into slots (null if unparseable). */
-export function pinyinToSlots(raw: string): Slot[] | null {
+export function pinyinToSlots(
+  raw: string,
+  allowZeroOnsetDrop = false,
+  allowMedialZeroDrop = false
+): Slot[] | null {
   const parsed = canonicalPinyin(raw);
   if (!parsed) return null;
   const { initial, final } = parsed;
@@ -658,7 +730,7 @@ export function pinyinToSlots(raw: string): Slot[] | null {
     if (!iniSlot) return null;
     slots.push(iniSlot);
   }
-  const finalSlots = mandarinFinalSlots(final, initial);
+  const finalSlots = mandarinFinalSlots(final, initial, allowZeroOnsetDrop, allowMedialZeroDrop);
   if (!finalSlots) return null;
   slots.push(...finalSlots);
   return slots;
@@ -704,15 +776,47 @@ function compileCharSequence(
   const slots: Slot[] = [];
   const textParts: string[] = [];
   let missingCore = 0;
+  const coreItems = items.filter((it) => !it.sub);
+  const allowZeroDrop = Boolean(opts.allowNonInitialZeroOnsetNasalDrop) && coreItems.length === 1;
+  const allowMedialZeroDrop = Boolean(opts.allowMultiSylMedialNasalDrop) && coreItems.length === 1;
+  let coreOrdinal = 0;
+
   for (const { ch, sub } of items) {
     if (!sub) {
+      const isFirstOfMultiCore = coreItems.length >= 2 && coreOrdinal === 0;
+      const isLastOfMultiCore = coreItems.length >= 2 && coreOrdinal === coreItems.length - 1;
+      coreOrdinal += 1;
       const pys = lookup(ch).slice(0, opts.maxPinyinAlts);
       const alts: { seq: PhoneSpec[]; cost: number }[] = [];
       pys.forEach((py, rank) => {
-        const s = pinyinToSlots(py);
+        const s = pinyinToSlots(py, allowZeroDrop || coreOrdinal > 1, allowMedialZeroDrop || coreOrdinal > 1);
         if (!s) return;
         for (const v of expandSlots(s, 6).slice(0, 6)) {
-          alts.push({ seq: v.phones, cost: v.cost * opts.costScale + opts.pinyinRankCost * rank });
+          alts.push({
+            seq: mergeAdjacentSameClass(v.phones),
+            cost: v.cost * opts.costScale + opts.pinyinRankCost * rank,
+          });
+        }
+        // Fast-chanting 2-char onset-cluster reduction (e.g. `克哩` -> `kli`, `訖哩` -> `qli`, `斯洛` -> `slo`)
+        if (isFirstOfMultiCore && rank === 0) {
+          const iniOnly = pinyinInitialOnlySlots(py);
+          for (const iv of expandSlots(iniOnly, 2)) {
+            if (iv.phones.length > 0) {
+              alts.push({ seq: iv.phones, cost: (iv.cost + 0.55) * opts.costScale });
+            }
+          }
+        }
+        // Fast-chanting 2-char coda reduction (e.g. `达德` -> `tad` `[T, A, T]`)
+        if (isLastOfMultiCore && rank === 0) {
+          const parsed = canonicalPinyin(py);
+          if (parsed && parsed.final === 'e' && ['d', 't', 'k', 'g', 'b', 'p'].includes(parsed.initial)) {
+            const codaOnly = pinyinInitialOnlySlots(py);
+            for (const cv of expandSlots(codaOnly, 2)) {
+              if (cv.phones.length > 0) {
+                alts.push({ seq: cv.phones, cost: (cv.cost + 0.45) * opts.costScale });
+              }
+            }
+          }
         }
       });
       if (alts.length === 0) {
@@ -758,12 +862,38 @@ function compileCharSequence(
     return [];
   }
   const missingPen = missingCore * 1.6;
-  return expandSlots(slots, MAX_VARIANTS_PER_SOURCE).map((v) => ({
-    phones: mergeAdjacentSameClass(v.phones),
-    cost: v.cost + missingPen,
-    source,
-    text: textParts.join(' '),
-  }));
+  const text = textParts.join(' ');
+  const expanded = expandSlots(slots, MAX_VARIANTS_PER_SOURCE);
+  const out: PronVariant[] = [];
+  for (const v of expanded) {
+    if (coreItems.length >= 2) {
+      // Preserve distinct per-character vowel peaks (e.g. `膩寅` = `n i <blk> i n`)
+      out.push({
+        phones: v.phones,
+        cost: v.cost + missingPen,
+        source,
+        text,
+      });
+      const coalesced = mergeAdjacentSameClass(v.phones);
+      if (coalesced.length < v.phones.length) {
+        out.push({
+          phones: coalesced,
+          cost: v.cost + missingPen + 0.2 * opts.costScale,
+          source,
+          text,
+        });
+      }
+    } else {
+      out.push({
+        phones: mergeAdjacentSameClass(v.phones),
+        cost: v.cost + missingPen,
+        source,
+        text,
+      });
+    }
+  }
+  out.sort((a, b) => a.cost - b.cost);
+  return out;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -811,7 +941,7 @@ export interface TrackGraphVariant {
  */
 export function collectTrackVariants(
   pron: SyllablePronunciation,
-  maxVariants = 22
+  maxVariants = 24
 ): TrackGraphVariant[] {
   const all: PronVariant[] = pron.variantsBySource
     ? [
@@ -865,7 +995,11 @@ export function compileSyllablePronunciation(
         ...syl.modernCoreChars.map((ch) => ({ ch, sub: false })),
         ...syl.modernSubChars.map((ch) => ({ ch, sub: true })),
       ];
-  const iastRawVars = compileIastSyllable(syl.iastRaw, syl.prevIastCoda)
+  const iastRawVars = compileIastSyllable(
+    syl.iastRaw,
+    syl.prevIastCoda,
+    Boolean(opts.allowNonInitialZeroOnsetNasalDrop)
+  )
     .slice(0, MAX_VARIANTS_PER_SOURCE)
     .map((v) => (opts.costScale === 1 ? v : { ...v, cost: v.cost * opts.costScale }));
   const phoneticRawVars = compileCharSequence(modernItems, lookup, 'phonetic', opts).slice(

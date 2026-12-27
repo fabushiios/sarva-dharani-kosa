@@ -307,6 +307,7 @@ export class PhoneticChantSession {
   }
 
   private compileLineSyllables(line: LexiconSyllableInput[]): SyllablePronunciation[] {
+    const isMultiSylLine = line.length >= 2;
     return line.map((syl, i) => {
       const prevCoda =
         syl.prevIastCoda !== undefined
@@ -316,7 +317,11 @@ export class PhoneticChantSession {
             : undefined;
       return compileSyllablePronunciation(
         prevCoda ? { ...syl, prevIastCoda: prevCoda } : syl,
-        this.lookup
+        this.lookup,
+        {
+          allowNonInitialZeroOnsetNasalDrop: isMultiSylLine && i > 0,
+          allowMultiSylMedialNasalDrop: isMultiSylLine,
+        }
       );
     });
   }
@@ -356,7 +361,7 @@ export class PhoneticChantSession {
     const multiColumn = this.opts.standard === 'auto' || this.opts.standard === 'any-column';
     const dec: DecoderSyllable[] = this.pronunciations.map((p) => {
       if (multiColumn) {
-        const trackVars = collectTrackVariants(p, 22);
+        const trackVars = collectTrackVariants(p, 24);
         return {
           variants:
             trackVars.length > 0
