@@ -96,14 +96,14 @@ describe('Programmatic weak-onset recovery', () => {
   const ending = words.slice(-2).map(([iastRaw, modernRaw]) =>
     compileSyllablePronunciation({ iastRaw, modernRaw, modernCoreChars: [],
       modernSubChars: [], classicalChars: [] }, getMandarinPinyinsForChar));
-  function progress(symbols: string, speech = 1) {
+  function progress(symbols: string, speech = 1, targets = ending) {
     const size = symbols.length * 3;
     const lp = new Float32Array(size * ZIPA_VOCAB_SIZE).fill(-15);
     for (let f = 0; f < size; f++) {
       const id = f % 3 === 0 ? tokenId(symbols[f / 3]) : 0;
       lp[f * ZIPA_VOCAB_SIZE + id] = -0.01;
     }
-    return recoverProgress(lp, new Float32Array(size).fill(speech), ending, true);
+    return recoverProgress(lp, new Float32Array(size).fill(speech), targets, true);
   }
   it('accepts distinct vowel nuclei separated by a stop even when the first onset was lost', () => {
     expect(progress('uka')).toBe(2);
@@ -114,5 +114,12 @@ describe('Programmatic weak-onset recovery', () => {
     expect(progress('aku')).toBe(0);
     expect(progress('puuuu')).toBe(0);
     expect(progress('puta', 0)).toBe(0);
+  });
+  it('preserves a voiced glide after a weak stop in quiet recitation', () => {
+    const targets = ['tve', 'bhyaḥ'].map(iastRaw => compileSyllablePronunciation({
+      iastRaw, modernCoreChars: [], modernSubChars: [], classicalChars: [],
+    }, getMandarinPinyinsForChar));
+    expect(progress('ʋeia', 1, targets)).toBe(2);
+    expect(progress('ʋeia', 0, targets)).toBe(0);
   });
 });

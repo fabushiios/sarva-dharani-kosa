@@ -44,7 +44,9 @@ export function recoverProgress(tokens: Float32Array, speech: Float32Array,
     if (phones[nucleus]?.cls === C.I && phones[nucleus + 1]?.cls === C.A) nucleus++;
     // An akṣara may attach the preceding liquid coda to this onset (rva).
     const onset = nucleus > 1 && phones[0]?.cls === C.L ? phones[1].cls : phones[0]?.cls;
-    return { onset, vowel: phones[nucleus]?.cls, nucleus };
+    return { onset, vowel: phones[nucleus]?.cls, nucleus,
+      glide: nucleus > 1 && phones[nucleus - 1]?.cls === C.V,
+      palatal: nucleus > 1 && phones[nucleus - 1]?.cls === C.I };
   });
   const match = (k: number, j: number, floor: number) => {
     const s = shapes[k];
@@ -53,7 +55,10 @@ export function recoverProgress(tokens: Float32Array, speech: Float32Array,
     let score = 0;
     for (let i = j - 1; i >= floor && p.frame - peaks[i].end <= 10; i--) {
       score = Math.max(score, onsetScore(s.onset, peaks[i].cls));
-      if (peaks[i].cls <= C.U && !(s.onset === C.V && peaks[i].cls === C.O)) break;
+      if (s.glide && (peaks[i].cls === C.V || peaks[i].cls === C.U)) score = Math.max(score, 0.95);
+      if (s.palatal && peaks[i].cls === C.I) score = Math.max(score, 0.95);
+      if (s.onset === C.T && s.vowel === C.I && peaks[i].cls === C.L) score = Math.max(score, 0.7);
+      if (peaks[i].cls <= C.U && !((s.onset === C.V && peaks[i].cls === C.O) || (s.onset === C.S && peaks[i].cls === C.U))) break;
     }
     return score;
   };
