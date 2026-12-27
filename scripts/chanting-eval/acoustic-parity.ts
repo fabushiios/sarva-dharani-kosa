@@ -93,7 +93,7 @@ for(const speaker of ['chaowen','xiao_ya']) {
         },{standard:'auto',tracker:{advanceMarginNats:margin}});
         for(const [i,c] of group[0].chunks.entries()){
           const lp=c.tokenLogProbs.slice();
-          const d=group[1].chunks[i];
+          const d=group[1].chunks[i] ?? c;
           for(let f=0;f<c.numFrames;f++){
             const off=f*127,off1=(c.startFrame+f-d.startFrame)*127;
             const amount=off1>=0 && off1<d.tokenLogProbs.length ? mix:0;

@@ -405,7 +405,18 @@ export function compileIastSyllable(
       return;
     }
     if (p === 'ḥ') {
-      slots.push(one([[ph(PhoneClass.H, 'ḥ', 'hɦ')], 0], [[], 0.5]));
+      // A released visarga may echo the preceding vowel (maḥ -> ma-ha).
+      // Keep the release inside this syllable, and still require the /h/ before an echo.
+      const release = ph(PhoneClass.H, 'ḥ', 'hɦx');
+      const coda = one([[release], 0], [[], 0.5]);
+      const vowel = phonemes[idx - 1];
+      if (idx === phonemes.length - 1 && IAST_VOWELS.has(vowel)) {
+        const echo = sanskritPhoneSlot(vowel)?.alts[0]?.seq;
+        if (echo?.length === 1 && isTrackVowel(echo[0].track)) {
+          coda.alts.push({ seq: [release, { ...echo[0], long: false }], cost: 0.2 });
+        }
+      }
+      slots.push(coda);
       return;
     }
     const slot = sanskritPhoneSlot(p);
@@ -829,12 +840,17 @@ function compileCharSequence(
       const pys = lookup(ch);
       if (pys.length === 0) continue;
       const alts: { seq: PhoneSpec[]; cost: number }[] = [];
-      const seen = new Set<string>();
+      const byTrack = new Map<string, { seq: PhoneSpec[]; cost: number }>();
       const pushAlt = (seq: PhoneSpec[], cost: number) => {
-        const sig = seq.map((p) => p.cls).join(',');
-        if (seen.has(sig)) return;
-        seen.add(sig);
-        alts.push({ seq, cost });
+        const sig = seq.map((p) => p.track).join(',');
+        const existing = byTrack.get(sig);
+        if (existing) {
+          if (cost < existing.cost) Object.assign(existing, { seq, cost });
+          return;
+        }
+        const alt = { seq, cost };
+        byTrack.set(sig, alt);
+        alts.push(alt);
       };
       // 1. Vowelless initial consonant (e.g. `₍斯₎干` -> `skan`, `₍普₎啦` -> `pla`, `阿₍尔₎` -> `ar`)
       const initialSlots = pinyinInitialOnlySlots(pys[0]);
@@ -842,12 +858,17 @@ function compileCharSequence(
         if (v.phones.length > 0) pushAlt(v.phones, v.cost * opts.costScale);
       }
       // 2. Full Mandarin syllable (practitioners naturally read `斯干` as `sī gān`, `达斯` as `dá sī`, `普啦` as `pǔ lā`)
-      const fullSlots = pinyinToSlots(pys[0]);
-      if (fullSlots) {
+      // Subscripts use the same ranked dictionary as the main text. E.g. 赫 has
+      // both he and ha. Taking only the first reading penalized a valid 玛₍赫₎.
+      pys.slice(0, opts.maxPinyinAlts).forEach((py, rank) => {
+        const fullSlots = pinyinToSlots(py);
+        if (!fullSlots) return;
         for (const v of expandSlots(fullSlots, 4).slice(0, 4)) {
-          if (v.phones.length > 0) pushAlt(v.phones, (v.cost + 0.15) * opts.costScale);
+          if (v.phones.length > 0) {
+            pushAlt(v.phones, (v.cost + 0.15) * opts.costScale + rank * opts.pinyinRankCost);
+          }
         }
-      }
+      });
       // 3. Omitted subscript (fast chanting often drops weak subscript consonants)
       pushAlt([], 0.45 * opts.costScale);
       if (alts.length <= 1) continue;
