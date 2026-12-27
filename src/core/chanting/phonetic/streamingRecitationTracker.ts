@@ -1014,11 +1014,50 @@ export class StreamingRecitationTracker {
       // completes cleanly while genuinely wrong consonants/vowels or hidden-classical homophones are NEVER overridden).
       let allowed = lat.good[bestState];
       let usedSilentTail = false;
-      const isLineFinalSyl =
+      const curLs = this.lineStartOfSyl[this.displayedCompleted] ?? 0;
+      const atMultiSylLineEnd =
+        bestCompleted > this.displayedCompleted &&
+        this.displayedCompleted >= curLs + 1 &&
+        this.isLineStart[bestCompleted] === 1;
+      // If Gate 2 already accepted every syllable through the end of a multi-syllable line
+      // (`allowed >= bestCompleted`), allow a >=160 ms silent pause to settle a polyphone/short
+      // line-final margin (`>= 0.20` nats) so valid line-ending syllables never hang at K-1/K.
+      if (
+        decided < bestCompleted &&
+        atMultiSylLineEnd &&
+        allowed >= bestCompleted &&
+        this.chatterFrames < CHATTER_BREAKER_FRAMES &&
+        lat.lastSylHasVowel[bestState] === 1 &&
+        lat.lastSylWorstPhone[bestState] >= -1.65 &&
+        lat.lastSylExtra[bestState] <= 1.6 &&
+        lat.sylVoicedFrames[bestState] >= 1 &&
+        latest - this.store.firstFrame >= 8
+      ) {
+        let endSilent = true;
+        for (let f = latest - 8; f < latest; f++) {
+          const { arr, off } = this.store.view(f);
+          if (arr[off] < -0.7) {
+            endSilent = false;
+            break;
+          }
+        }
+        const below = bestCompleted - kLo - 1 >= startI ? prefixMax[bestCompleted - kLo - 1] : NEG_INF;
+        if (endSilent && best - below >= 0.20) {
+          decided = bestCompleted;
+          usedSilentTail = true;
+        }
+      }
+      const isLineFinalOneGap =
         bestCompleted === allowed + 1 &&
         allowed >= 1 &&
         this.isLineStart[allowed] === 0 &&
         this.isLineStart[bestCompleted] === 1;
+      const isLineFinalPenultRecovery =
+        atMultiSylLineEnd &&
+        allowed >= curLs + 2 &&
+        lat.run[bestState] >= 1 &&
+        bestCompleted === allowed + 2;
+      const isLineFinalSyl = isLineFinalOneGap || isLineFinalPenultRecovery;
       const reqSilentFrames = isLineFinalSyl ? 8 : 10; // 160 ms at line end vs 200 ms mid-line
       const maxChatterForTail = isLineFinalSyl ? CHATTER_BREAKER_FRAMES : 25;
       const minVoicedForTail = isLineFinalSyl ? 1 : 2;
@@ -1028,14 +1067,14 @@ export class StreamingRecitationTracker {
         lat.lastSylHasVowel[bestState] === 1 &&
         lat.lastSylScore[bestState] >= -(this.params.acceptThreshold + 0.65) &&
         lat.lastSylWorstPhone[bestState] >= -2.1 &&
-        lat.lastSylExtra[bestState] <= 1.5;
+        lat.lastSylExtra[bestState] <= 1.65;
       if (
         lastSylAcousticallyOk &&
         this.chatterFrames < maxChatterForTail &&
         decided > allowed &&
         allowed >= 1 &&
         this.isLineStart[allowed] === 0 &&
-        bestCompleted === allowed + 1 &&
+        (bestCompleted === allowed + 1 || isLineFinalPenultRecovery) &&
         latest - tailStart >= reqSilentFrames
       ) {
         let silentTail = true;

@@ -8,6 +8,7 @@
  */
 
 import {
+  advanceMonotonicChantingProgress,
   buildProgressFromCount,
   createInitialLineProgress,
   type ChantingEnginePreference,
@@ -387,34 +388,31 @@ export class LiveChantingController {
         if (p.lineTag !== this.currentTarget.segmentKey) return;
         const total = this.currentTarget.units.length;
         if (total === 0) return;
-        const confirmedCount = Math.max(
-          this.currentProgress.confirmedCount ?? 0,
-          Math.min(total, p.completedInLine)
+        const nextProgress = advanceMonotonicChantingProgress(
+          this.currentTarget,
+          this.currentProgress,
+          p,
+          this.recognizedSnippet
         );
-        const hasActive = p.activeFill > 0.05 && confirmedCount < total;
-        const count = hasActive ? Math.min(total, confirmedCount + 1) : confirmedCount;
-        const fill = hasActive
-          ? Math.max(0.18, p.activeFill)
-          : confirmedCount > 0
-            ? 1
-            : 0;
+        const count = nextProgress.completedCount;
+        const confirmedCount = nextProgress.confirmedCount ?? 0;
+        const fill = nextProgress.activeSyllableFill;
         if (
+          this.currentProgress.segmentKey === this.currentTarget.segmentKey &&
           count === this.currentProgress.completedCount &&
           confirmedCount === (this.currentProgress.confirmedCount ?? 0) &&
           Math.abs(fill - this.lastEmittedFill) < 0.02
         ) {
           return;
         }
-        const nextProgress: ChantingLineProgressState = {
-          ...buildProgressFromCount(this.currentTarget, count, {
-            confirmedCount,
-            activeSyllableFill: fill,
-            matchedSnippet: this.recognizedSnippet,
-          }),
-          lineCompleted: false,
-        };
-        const prevCount = this.currentProgress.completedCount;
-        const prevConfirmed = this.currentProgress.confirmedCount ?? 0;
+        const prevCount =
+          this.currentProgress.segmentKey === this.currentTarget.segmentKey
+            ? this.currentProgress.completedCount
+            : 0;
+        const prevConfirmed =
+          this.currentProgress.segmentKey === this.currentTarget.segmentKey
+            ? (this.currentProgress.confirmedCount ?? 0)
+            : 0;
         this.currentProgress = nextProgress;
         this.lastEmittedFill = fill;
         if (count > prevCount || confirmedCount > prevConfirmed) {
@@ -531,7 +529,7 @@ export class LiveChantingController {
         : opts.target
           ? [opts.target]
           : [];
-    this.currentProgress = createInitialLineProgress();
+    this.currentProgress = createInitialLineProgress(this.currentTarget?.segmentKey);
     this.totalLinesCount = Math.max(1, opts.totalLinesCount);
     this.dharaniTitle = opts.dharaniTitle;
     this.pcmChunks = [];
@@ -773,9 +771,14 @@ export class LiveChantingController {
       this.currentTarget = nextTargetObj;
       this.lineAdvanceLocked = false;
       this.recognizedSnippet = '';
-      this.currentProgress = createInitialLineProgress();
+      this.currentProgress = createInitialLineProgress(this.currentTarget?.segmentKey);
       this.lastEmittedFill = 0;
       resetAcousticLineTracking(this.acousticState);
+      if (instantAdvance) {
+        // Synchronously reset stage highlight in the same React 18 batch as focusVerseIdx/focusSegmentIdx
+        // so the newly entered line never flashes the previous line's completedCount!
+        this.callbacks.onProgressUpdate(this.currentProgress);
+      }
     } else {
       this.lineAdvanceLocked = true;
       this.currentProgress = finalized;
@@ -960,7 +963,7 @@ export class LiveChantingController {
 
     this.currentTarget = target;
     this.upcomingTargets = queue;
-    this.currentProgress = createInitialLineProgress();
+    this.currentProgress = createInitialLineProgress(this.currentTarget?.segmentKey);
     this.lineAdvanceLocked = false;
     this.lastEmittedFill = 0;
     this.recognizedSnippet = '';

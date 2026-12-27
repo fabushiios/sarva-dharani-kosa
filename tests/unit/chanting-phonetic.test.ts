@@ -537,10 +537,11 @@ describe('streaming frontend speed, incremental fbank exactness, hangover, right
   it('adaptively compacts windowSec on slow inference and skips stale intermediate hops with zero frame gaps', async () => {
     const { ZipaStreamingFrontend } = await import('../../src/core/chanting/phonetic/streamingFrontend');
     let delayMs = 155;
+    const origDesc = Object.getOwnPropertyDescriptor(performance, 'now');
     const origNow = performance.now.bind(performance);
     let fakeClock = 1000;
     const spyNow = () => fakeClock;
-    (performance as unknown as { now: () => number }).now = spyNow;
+    Object.defineProperty(performance, 'now', { value: spyNow, configurable: true, writable: true });
     try {
       const fe = new ZipaStreamingFrontend(async (_feats, numFeatFrames) => {
         fakeClock += delayMs;
@@ -570,7 +571,11 @@ describe('streaming frontend speed, incremental fbank exactness, hangover, right
       }
       expect(fe.activeWindowSec).toBeCloseTo(0.96, 2);
     } finally {
-      (performance as unknown as { now: () => number }).now = origNow;
+      if (origDesc) {
+        Object.defineProperty(performance, 'now', origDesc);
+      } else {
+        Object.defineProperty(performance, 'now', { value: origNow, configurable: true, writable: true });
+      }
     }
   });
 

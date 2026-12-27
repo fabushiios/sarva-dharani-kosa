@@ -76,7 +76,7 @@ export interface LexiconOptions {
 
 export const DEFAULT_LEXICON_OPTIONS: LexiconOptions = {
   costScale: 1,
-  maxPinyinAlts: 2,
+  maxPinyinAlts: 3,
   pinyinRankCost: 0.45,
   maxVariants: 18,
 };
@@ -563,7 +563,7 @@ function mandarinFinalSlots(final: string, initial: string): Slot[] | null {
     case 'ia':
       return [medialI(), one([[V_A('a')], 0])];
     case 'ie':
-      return [medialI(), one([[V_E_FRONT('e')], 0])];
+      return [medialI(), one([[V_E_FRONT('e')], 0], [[V_I('ie')], 0.5])];
     case 'iao':
       return [medialI(), one([[V_A('ao'), V_U('ao')], 0], [[V_A('ao'), V_O('ao')], 0], [[V_A('ao')], 0.9])];
     case 'iu':

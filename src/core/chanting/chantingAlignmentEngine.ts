@@ -198,8 +198,20 @@ const BUDDHIST_EXTRA_PINYINS: Record<string, readonly string[]> = {
   馱: ['tuo', 'duo', 'da'],
   陀: ['tuo', 'duo', 'da'],
   怛: ['da', 'dan', 'ta'],
+  姪: ['ju', 'zhi'],
   吒: ['zha', 'ta', 'cha'],
-  唵: ['ong', 'weng', 'om', 'an'],
+  唵: ['an', 'ong', 'weng', 'om'],
+  塞: ['se', 'sai'],
+  訖: ['qi'],
+  讫: ['qi'],
+  曷: ['he', 'ge'],
+  誐: ['e', 'ga', 'qie'],
+  弭: ['mi'],
+  尒: ['er', 'ji', 'ni'],
+  攞: ['luo', 'la'],
+  膩: ['ni'],
+  腻: ['ni'],
+  寅: ['yin'],
   嗡: ['weng', 'ong', 'om'],
   吽: ['hong', 'hou', 'hum'],
   揭: ['jie', 'ge', 'ga'],
@@ -1102,6 +1114,8 @@ export function scoreSpokenTokenAgainstTarget(
 }
 
 export interface ChantingLineProgressState {
+  /** Optional segmentKey binding this progress snapshot to its exact active stage line */
+  segmentKey?: string;
   /** Highlight cursor count (`0..target.units.length`, includes currently voicing syllable) */
   completedCount: number;
   /** Strictly confirmed syllable count (`0..target.units.length`, excludes unconfirmed voicing syllable) */
@@ -1126,8 +1140,9 @@ export interface ChantingLineProgressState {
   matchedSnippet: string;
 }
 
-export function createInitialLineProgress(): ChantingLineProgressState {
+export function createInitialLineProgress(segmentKey?: string): ChantingLineProgressState {
   return {
+    ...(segmentKey ? { segmentKey } : {}),
     completedCount: 0,
     confirmedCount: 0,
     chantedUpToSylIndex: 0,
@@ -1164,7 +1179,7 @@ export function buildProgressFromCount(
       : clamped;
   if (total === 0 || clamped === 0) {
     return {
-      ...createInitialLineProgress(),
+      ...createInitialLineProgress(target.segmentKey),
       confirmedCount: confirmed,
       activeSyllableFill: extra?.activeSyllableFill ?? 0,
       consumedChars: extra?.consumedChars ?? 0,
@@ -1185,6 +1200,7 @@ export function buildProgressFromCount(
 
   if (target.trackingMode === 'syllable') {
     return {
+      segmentKey: target.segmentKey,
       completedCount: clamped,
       confirmedCount: confirmed,
       chantedUpToSylIndex: lastDoneUnit.sylIndex,
@@ -1200,6 +1216,7 @@ export function buildProgressFromCount(
   }
 
   return {
+    segmentKey: target.segmentKey,
     completedCount: clamped,
     confirmedCount: confirmed,
     chantedUpToSylIndex: 0,
@@ -1211,6 +1228,61 @@ export function buildProgressFromCount(
     consumedChars: extra?.consumedChars ?? 0,
     confidence: extra?.confidence ?? 1,
     matchedSnippet: extra?.matchedSnippet ?? '',
+  };
+}
+
+/**
+ * Pure monotonic visual progress reducer for both `model` and `programmatic` streaming updates.
+ * Guarantees zero backward jumps in `completedCount`, `activeSylIndex`, and intra-syllable
+ * `activeSyllableFill` across junction blanks, stop closures, and sliding-window revisions:
+ *  - Tentative syllable `confirmedCount + 1` lights up only on genuine voiced evidence (`isVoiced && activeFill >= 0.22`).
+ *  - Once visual `completedCount` reaches `M` on `target.segmentKey`, it never drops below `M`,
+ *    and intra-syllable `activeSyllableFill` on syllable `M` is monotonically latched until `M` confirms (`fill = 1`)
+ *    or `M + 1` begins.
+ */
+export function advanceMonotonicChantingProgress(
+  target: ChantingLineTarget,
+  prev: ChantingLineProgressState,
+  update: { completedInLine: number; activeFill: number; isVoiced: boolean },
+  matchedSnippet = ''
+): ChantingLineProgressState {
+  const total = target.units.length;
+  if (total === 0) return createInitialLineProgress(target.segmentKey);
+
+  const sameLine = !prev.segmentKey || prev.segmentKey === target.segmentKey;
+  const prevConfirmed = sameLine ? Math.max(0, Math.min(total, prev.confirmedCount ?? 0)) : 0;
+  const prevCount = sameLine ? Math.max(prevConfirmed, Math.min(total, prev.completedCount)) : 0;
+  const prevFill = sameLine ? Math.max(0, Math.min(1, prev.activeSyllableFill)) : 0;
+
+  const confirmedCount = Math.max(
+    prevConfirmed,
+    Math.min(total, Math.max(0, Math.round(update.completedInLine)))
+  );
+  const canEnterNextActive =
+    update.isVoiced && update.activeFill >= 0.22 && confirmedCount < total;
+  const rawCount = canEnterNextActive ? Math.min(total, confirmedCount + 1) : confirmedCount;
+  const count = Math.min(total, Math.max(prevCount, rawCount));
+
+  let fill = 0;
+  if (count === 0) {
+    fill = 0;
+  } else if (count <= confirmedCount) {
+    fill = 1;
+  } else if (count > prevCount) {
+    fill = Math.min(0.95, Math.max(0.22, update.activeFill));
+  } else {
+    const candidate =
+      update.activeFill > 0.05 ? Math.min(0.95, Math.max(0.22, update.activeFill)) : prevFill;
+    fill = Math.min(0.95, Math.max(0.22, prevFill, candidate));
+  }
+
+  return {
+    ...buildProgressFromCount(target, count, {
+      confirmedCount,
+      activeSyllableFill: fill,
+      matchedSnippet,
+    }),
+    lineCompleted: false,
   };
 }
 
