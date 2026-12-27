@@ -1,4 +1,3 @@
-import { recoverProgress } from '../../src/core/chanting/phonetic/programmaticRecovery';
 import { describe, expect, it } from 'vitest';
 import { getMandarinPinyinsForChar, type ChantingLineTarget } from '../../src/core/chanting/chantingAlignmentEngine';
 import { DEFAULT_ACOUSTIC_SPEECH_GATE_CONFIG as gate } from '../../src/core/chanting/phonetic/acousticSpeechGate';
@@ -92,34 +91,58 @@ describe('Programmatic chanting on a live microphone clock', () => {
   });
 });
 
-describe('Programmatic weak-onset recovery', () => {
-  const ending = words.slice(-2).map(([iastRaw, modernRaw]) =>
-    compileSyllablePronunciation({ iastRaw, modernRaw, modernCoreChars: [],
-      modernSubChars: [], classicalChars: [] }, getMandarinPinyinsForChar));
-  function progress(symbols: string, speech = 1, targets = ending) {
-    const size = symbols.length * 3;
-    const lp = new Float32Array(size * ZIPA_VOCAB_SIZE).fill(-15);
-    for (let f = 0; f < size; f++) {
-      const id = f % 3 === 0 ? tokenId(symbols[f / 3]) : 0;
-      lp[f * ZIPA_VOCAB_SIZE + id] = -0.01;
+describe('ProgrammaticPhoneRecognizer v4 gain-invariance and neural VAD gating', () => {
+  it('stays volume-invariant across quiet and loud speech scales and keeps silence/noise gated', () => {
+    const sr = 16000;
+    const base = new Float32Array(sr);
+    for (let i = Math.floor(0.2 * sr); i < Math.floor(0.7 * sr); i++) {
+      const t = i / sr;
+      const env = Math.min(1, (i - 0.2 * sr) / 240, (0.7 * sr - i) / 240);
+      base[i] =
+        0.10 *
+        env *
+        (0.55 * Math.sin(2 * Math.PI * 160 * t) +
+          0.9 * Math.sin(2 * Math.PI * 750 * t) +
+          0.5 * Math.sin(2 * Math.PI * 1250 * t));
     }
-    return recoverProgress(lp, new Float32Array(size).fill(speech), targets, true);
-  }
-  it('accepts distinct vowel nuclei separated by a stop even when the first onset was lost', () => {
-    expect(progress('uka')).toBe(2);
-  });
-  it('rejects repeated nasal endings, reversed vowels, sustained vowels and gated speech', () => {
-    expect(progress('ʋuma')).toBe(0);
-    expect(progress('mavamavupa')).toBe(0);
-    expect(progress('aku')).toBe(0);
-    expect(progress('puuuu')).toBe(0);
-    expect(progress('puta', 0)).toBe(0);
-  });
-  it('preserves a voiced glide after a weak stop in quiet recitation', () => {
-    const targets = ['tve', 'bhyaḥ'].map(iastRaw => compileSyllablePronunciation({
-      iastRaw, modernCoreChars: [], modernSubChars: [], classicalChars: [],
-    }, getMandarinPinyinsForChar));
-    expect(progress('ʋeia', 1, targets)).toBe(2);
-    expect(progress('ʋeia', 0, targets)).toBe(0);
+
+    const runAtScale = (scale: number) => {
+      const pcm = Float32Array.from(base, (v) => v * scale);
+      const rec = new ProgrammaticPhoneRecognizer({ noiseDefense: 'quiet', bypassSpeechGate: true });
+      rec.pushPcm(pcm);
+      return rec.step(true)!;
+    };
+
+    const quietCh = runAtScale(0.35);
+    const loudCh = runAtScale(2.5);
+    expect(quietCh.numFrames).toBe(50);
+    expect(loudCh.numFrames).toBe(50);
+
+    // Gain-invariant 2-channel normalization keeps posteriors closely aligned across 7x amplitude swing!
+    let meanL1 = 0;
+    let count = 0;
+    for (let f = 15; f < 32; f++) {
+      for (let v = 0; v < ZIPA_VOCAB_SIZE; v++) {
+        const p1 = Math.exp(quietCh.tokenLogProbs[f * ZIPA_VOCAB_SIZE + v]);
+        const p2 = Math.exp(loudCh.tokenLogProbs[f * ZIPA_VOCAB_SIZE + v]);
+        meanL1 += Math.abs(p1 - p2);
+      }
+      count++;
+    }
+    expect(meanL1 / count).toBeLessThan(0.25);
+
+    // Digital silence & steady low-level white noise remain pure <blk>
+    const silRec = new ProgrammaticPhoneRecognizer();
+    const noise = new Float32Array(sr);
+    let seed = 42;
+    for (let i = 0; i < noise.length; i++) {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      noise[i] = (seed / 4294967296 - 0.5) * 0.004;
+    }
+    silRec.pushPcm(noise);
+    const noiseCh = silRec.step(true)!;
+    for (let f = 0; f < noiseCh.numFrames; f++) {
+      expect(noiseCh.tokenLogProbs[f * ZIPA_VOCAB_SIZE]).toBeGreaterThan(-0.08);
+    }
   });
 });

@@ -123,7 +123,7 @@ describe('Monotonic Chanting Visual Cursor & Anti-Backward-Jump Guarantees', () 
   });
 });
 
-describe('Distilled ProgrammaticPhoneRecognizer v3 (Spliced-480 6-Block Int8-QAT) & Theoretical-Limit Lexicon', () => {
+describe('Distilled ProgrammaticPhoneRecognizer v4 (Conv2d-GRU-ConvNeXt Int8-QAT + Neural VAD) & Theoretical-Limit Lexicon', () => {
   it('committed streaming log-posteriors across 40ms hops match full-utterance inference bit-for-bit and reject clicks/coughs', () => {
     const sr = 16000;
     const durSamples = sr * 1; // 1.0 s = 50 output frames

@@ -1581,6 +1581,9 @@ export default defineConfig({
           if (normId.includes('/node_modules/')) {
             return 'vendor';
           }
+          if (normId.includes('/src/core/chanting/phonetic/programmaticAcousticWeights')) {
+            return 'chanting-acoustic-weights';
+          }
           if (
             normId.includes('/src/core/sanskrit/sanskritLexicon') ||
             normId.includes('/src/core/sanskrit/wordGlossBuilder') ||

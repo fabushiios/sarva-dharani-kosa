@@ -5,9 +5,10 @@
  *
  *   mic PCM (48 kHz / 44.1 kHz / 16 kHz)
  *     -> StreamingResampler16k (16 kHz)
- *     -> ProgrammaticPhoneRecognizer (embedded 6-block Int8 TCN
- *        + 80-bin Kaldi Log-Mel + Soft RMS Leveler + AcousticSpeechGate + ProgrammaticSpeakerGuard)
- *     -> FrontendChunk (calibrated 127-dim IPA log-posteriors on 20 ms frame grid)
+ *     -> ProgrammaticPhoneRecognizer (embedded Int8-QAT Conv2d + Causal GRU + 6 ConvNeXt-GLU
+ *        + 2-ch gain-invariant Kaldi Log-Mel + Silero-distilled Neural VAD + AcousticSpeechGate
+ *        + multi-prototype ProgrammaticSpeakerGuard)
+ *     -> FrontendChunk (calibrated 127-dim IPA log-posteriors + neural VAD on 20 ms frame grid)
  *     -> PhoneticChantSession (37-phone PanPhon WFST Viterbi + Gate-2 GOP + Bayesian style lock
  *        + post-line Sanskrit/Mandarin pronunciation scoring)
  *
@@ -101,7 +102,6 @@ export class ProgrammaticChantingEngine {
       },
       {
         standard: this.standard,
-        programmatic: true,
         practiceMode: this.practiceMode,
         noiseDefense: this.noiseDefense,
         visibleSources: this.visibleSources,

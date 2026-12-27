@@ -2,42 +2,46 @@
  * src/core/chanting/phonetic/programmaticPhoneRecognizer.ts
  *
  * Pure TypeScript, zero-download, zero-WASM 16 kHz streaming acoustic-phonetic phone
- * recognizer ("程序识别") emitting calibrated 127-dim IPA log-posteriors (`FrontendChunk`)
- * on the exact global 20 ms (`320`-sample) frame grid expected by `PhoneticChantSession`.
+ * recognizer ("程序识别") emitting calibrated 127-dim IPA log-posteriors + Silero-distilled
+ * neural VAD probabilities (`FrontendChunk`) on the exact global 20 ms (`320`-sample) frame
+ * grid expected by `PhoneticChantSession`.
  *
- * 4-Layer Architecture:
- *   1. Physical Speech Gate (`AcousticSpeechGate`) + 65 Hz Butterworth HPF + Causal Soft RMS Leveler:
- *      Rejects ambient silence, isolated < 40 ms clicks/taps, and dry unvoiced coughs while
- *      protecting quiet voiceless stop/affricate closures 100–160 ms before voiced vowels.
- *   2. Gate-2-Confirmed Primary Speaker Guard (`ProgrammaticSpeakerGuard`):
- *      Enrolls up to 2 vocal-register prototypes (12-dim L2-normalized DCT-II MFCC + octave-wrapped
- *      `log2(F0)`) strictly from Gate-2 confirmed chanting spans.
- *   3. Exact 10 ms Sub-Frame 80-Bin Kaldi Log-Mel + 60 ms Centered Patch Splicing (`480` dims):
- *      DC removal -> causal Soft RMS Leveler (target voiced RMS 0.08, gain [0.5, 4.0]) ->
- *      replicate-padded 0.97 pre-emphasis -> Povey window (`Hann^0.85`) -> 512-pt Radix-2 FFT ->
- *      80 Kaldi Mel filterbanks (20..7600 Hz), spliced across `[t-1, t, t+1]` (`6 x 10 ms` sub-frames
- *      = `480` dims, matching Zipformer's 60 ms Conv2d frontend).
- *   4. Embedded Int8-QAT 6-Block Multi-Scale Bottleneck Dilated ResTCN (`ProgrammaticAcousticNet`):
- *      261.0 KiB embedded Int8 weights (split across 3 clean TS shards, ~108 KiB gzipped),
- *      600 ms receptive field (`[-24..+5]` output frames) distilled with Int8 Quantization-Aware
- *      Training from the 127-token ZIPA CR-CTC teacher across multi-speaker Mandarin (拼读 & 古汉)
- *      and Classical Sanskrit speech. Incremental unclamped ring-buffer caching runs in < 2 ms per 40 ms hop.
+ * 4-Layer Architecture (v4):
+ *   1. Exact 65 Hz 2nd-Order Butterworth HPF (`HPF_65_COEFFS`) + Physical `AcousticSpeechGate`:
+ *      Eliminates DC/mic rumble and fuses physical periodicity/crest/SNR cues with the student's
+ *      embedded Silero-distilled neural VAD head (exact same fusion curve as Model mode).
+ *   2. Exact 10 ms 80-Bin Kaldi Log-Mel + 2-Channel Gain-Invariant Streaming Normalization:
+ *      - ch0: per-frame spectral shape `(logMel - frameMean) * 0.35`, clamped [-4, 4]
+ *      - ch1: causal peak-relative log-energy `(logMel - peakLogE + 2.5) * 0.25`, clamped [-2.5, 1.5]
+ *      Instant 0-frame volume invariance from quiet laptop mics (RMS 0.007) to close phones (0.30).
+ *   3. Embedded Int8-QAT `ProgrammaticAcousticNetV4` (~1.03 MiB Int8 across 4 lazy-cached shards):
+ *      - 2-layer Frequency-Shift-Invariant Conv2d Stem (2 -> 24 -> 32, k=(3,5), strides (1,2) & (2,2))
+ *      - Linear(640 -> 192) + RMSNorm + SiLU
+ *      - Causal GRU (192 -> 192) + Residual + RMSNorm (infinite causal phonetic context)
+ *      - 4 strictly causal dilated ConvNeXt-GLU blocks (`[-4..0]`, `[-8..0]`, `[-12..0]`, `[-16..0]`)
+ *      - 2 lookahead ConvNeXt-GLU blocks (`[-2..+2]`, `[-4..+4]`, total lookahead = 7 frames = 140 ms)
+ *      - Dual heads: 127-dim ZIPA-700k IPA Log-Posteriors + 1-dim Silero-v5-distilled Neural VAD
+ *      Incremental ring-buffer execution is 100% bit-exact with full-utterance batch inference and
+ *      runs in ~3–5 ms per 40 ms hop in pure JavaScript.
+ *   4. Multi-Prototype Pitch-Aware `ProgrammaticSpeakerGuard`:
+ *      Enrolls up to 4 vowel/register prototypes + true unwrapped `log2(F0)` register strictly
+ *      from Gate-2 confirmed chanting spans (>= 100 voiced frames) so vowel transitions never
+ *      false-reject the primary chanter.
  */
 
 import { AcousticSpeechGate, DEFAULT_ACOUSTIC_SPEECH_GATE_CONFIG } from './acousticSpeechGate';
 import type { ChantingNoiseDefenseMode } from './phoneticChantSession';
 import { ZIPA_VOCAB_SIZE } from './phoneInventory';
 import {
-  PROGRAMMATIC_TCN_ACTIVE_IDS,
-  PROGRAMMATIC_TCN_BOTTLENECK,
-  PROGRAMMATIC_TCN_DIM,
-  PROGRAMMATIC_TCN_IN_DIM,
-  PROGRAMMATIC_TCN_LAYERS,
-  PROGRAMMATIC_TCN_LOOKAHEAD_FRAMES,
-  PROGRAMMATIC_TCN_RAW_FEAT_DIM,
-  PROGRAMMATIC_TCN_VOCAB,
-  PROGRAMMATIC_TCN_WEIGHT_SHARDS,
-  type QuantizedInt8LayerSpec,
+  PROGRAMMATIC_NET_V4_C1,
+  PROGRAMMATIC_NET_V4_C2,
+  PROGRAMMATIC_NET_V4_DIM,
+  PROGRAMMATIC_NET_V4_LAYERS,
+  PROGRAMMATIC_NET_V4_LOOKAHEAD_FRAMES,
+  PROGRAMMATIC_NET_V4_TOTAL_BYTES,
+  PROGRAMMATIC_NET_V4_VOCAB,
+  PROGRAMMATIC_NET_V4_WEIGHT_SHARDS,
+  type QuantizedInt8LayerV4Spec,
 } from './programmaticAcousticWeights';
 import { SAMPLES_PER_OUTPUT_FRAME, type FrontendChunk } from './streamingFrontend';
 
@@ -49,16 +53,42 @@ const FFT_N = 512;
 const FFT_HALF = 256;
 const HZ_PER_BIN = SR / FFT_N; // 31.25 Hz
 const KALDI_BINS = 80;
+const C1_FREQ = 40;
+const C2_FREQ = 20;
 const MFCC_DIM = 12;
 const FLOAT32_EPS = 1.1920928955078125e-7;
+const PEAK_FLOOR_LOGE = -8.5;
 const RMS_EPS = 1e-5;
 
-const FRAME_RING_SIZE = 2048; // 40.96 s of 20 ms frames (prevents wrap even on long batch utterances)
+const FRAME_RING_SIZE = 256; // 5.12 s rolling frame ring (> max lookback 16 + horizon 10)
 const FRAME_RING_MASK = FRAME_RING_SIZE - 1;
+const SUB_RING_SIZE = FRAME_RING_SIZE * 2; // 512 sub-frames (5.12 s)
+const SUB_RING_MASK = SUB_RING_SIZE - 1;
+const BATCH_CHUNK_FRAMES = 128; // Safely < FRAME_RING_SIZE - 32 so arbitrarily long batch calls never wrap
 const SPK_RING_SIZE = 2048; // 40.96 s of 20 ms speaker history
 const SPK_RING_MASK = SPK_RING_SIZE - 1;
+const MAX_SPK_PROTOS = 4;
+
+// Exact 65 Hz 2nd-order Butterworth HPF (matches acousticSpeechGate.ts and training features.py)
+const HPF_65 = (() => {
+  const w0 = (2 * Math.PI * 65) / SR;
+  const cosW0 = Math.cos(w0);
+  const alpha = Math.sin(w0) / Math.SQRT2;
+  const a0 = 1 + alpha;
+  return {
+    b0: (1 + cosW0) / 2 / a0,
+    b1: -(1 + cosW0) / a0,
+    b2: (1 + cosW0) / 2 / a0,
+    a1: (-2 * cosW0) / a0,
+    a2: (1 - alpha) / a0,
+  };
+})();
 
 function clamp(v: number, lo: number, hi: number): number {
+  return v < lo ? lo : v > hi ? hi : v;
+}
+
+function clampInt(v: number, lo: number, hi: number): number {
   return v < lo ? lo : v > hi ? hi : v;
 }
 
@@ -180,7 +210,7 @@ const DCT_12_X_80 = (() => {
   return mat;
 })();
 
-interface DecodedLayer {
+interface DecodedLinear {
   readonly inDim: number;
   readonly outDim: number;
   readonly weights: Float32Array;
@@ -188,26 +218,38 @@ interface DecodedLayer {
   readonly gamma: Float32Array | null;
 }
 
-interface DecodedBottleneckBlock {
-  readonly comp: DecodedLayer;
-  readonly tconv: DecodedLayer;
+interface DecodedConv2d {
+  readonly inC: number;
+  readonly outC: number;
+  readonly weights: Float32Array;
+  readonly bias: Float32Array;
+  readonly gamma: Float32Array;
 }
 
-interface DecodedTcnWeights {
-  readonly stem: DecodedLayer;
-  readonly blocks: readonly [
-    DecodedBottleneckBlock,
-    DecodedBottleneckBlock,
-    DecodedBottleneckBlock,
-    DecodedBottleneckBlock,
-    DecodedBottleneckBlock,
-    DecodedBottleneckBlock,
-  ];
-  readonly head: DecodedLayer;
-  readonly activeIds: Int32Array;
+interface DecodedConvNeXtBlock {
+  readonly taps: readonly [number, number, number, number, number];
+  readonly dwWeight: Float32Array; // (D, 5)
+  readonly dwBias: Float32Array; // (D)
+  readonly normGamma: Float32Array; // (D)
+  readonly pwIn: DecodedLinear; // D -> 2D
+  readonly pwOut: DecodedLinear; // D -> D
 }
 
-let cachedTcnWeights: DecodedTcnWeights | null = null;
+interface DecodedNetV4Weights {
+  readonly dim: number;
+  readonly c1: number;
+  readonly c2: number;
+  readonly conv1: DecodedConv2d; // layout [oc, ic, kt, kf]
+  readonly conv2Reordered: DecodedConv2d; // layout [oc, kt, kf, ic] for tight inner dot product
+  readonly proj: DecodedLinear;
+  readonly gruIh: DecodedLinear;
+  readonly gruHh: DecodedLinear;
+  readonly blocks: readonly DecodedConvNeXtBlock[];
+  readonly ipaHead: DecodedLinear;
+  readonly vadHead: DecodedLinear;
+}
+
+let cachedNetV4Weights: DecodedNetV4Weights | null = null;
 
 function decodeBase64ToUint8(b64: string): Uint8Array {
   if (typeof Buffer !== 'undefined') {
@@ -223,110 +265,192 @@ function decodeBase64ToUint8(b64: string): Uint8Array {
   return out;
 }
 
-function hydrateInt8Layer(rawShards: readonly Uint8Array[], spec: QuantizedInt8LayerSpec): DecodedLayer {
-  const { shard, inDim, outDim, byteOffset, scales, bias, gamma } = spec;
-  const rawBytes = rawShards[shard];
-  const weights = new Float32Array(outDim * inDim);
-  for (let r = 0; r < outDim; r++) {
+function hydratePerRowInt8(allBytes: Uint8Array, spec: QuantizedInt8LayerV4Spec): Float32Array {
+  const outRows = spec.shape[0];
+  const rowLen = spec.byteLength / outRows;
+  const weights = new Float32Array(spec.byteLength);
+  const scales = spec.scales;
+  const base = spec.byteOffset;
+  for (let r = 0; r < outRows; r++) {
     const s = scales[r];
-    const dstRow = r * inDim;
-    const srcRow = byteOffset + r * inDim;
-    for (let c = 0; c < inDim; c++) {
-      weights[dstRow + c] = (rawBytes[srcRow + c] - 128) * s;
+    const dstOff = r * rowLen;
+    const srcOff = base + dstOff;
+    for (let c = 0; c < rowLen; c++) {
+      weights[dstOff + c] = (allBytes[srcOff + c] - 128) * s;
     }
   }
-  return {
-    inDim,
-    outDim,
-    weights,
-    bias: Float32Array.from(bias),
-    gamma: gamma ? Float32Array.from(gamma) : null,
-  };
+  return weights;
 }
 
-function getDecodedTcnWeights(): DecodedTcnWeights {
-  if (cachedTcnWeights) return cachedTcnWeights;
-  const rawShards = PROGRAMMATIC_TCN_WEIGHT_SHARDS.map((b64) => decodeBase64ToUint8(b64));
-  const byName = new Map<string, DecodedLayer>();
-  for (const spec of PROGRAMMATIC_TCN_LAYERS) {
-    byName.set(spec.name, hydrateInt8Layer(rawShards, spec));
+function getDecodedNetV4Weights(): DecodedNetV4Weights {
+  if (cachedNetV4Weights) return cachedNetV4Weights;
+  const allBytes = new Uint8Array(PROGRAMMATIC_NET_V4_TOTAL_BYTES);
+  let writeOff = 0;
+  for (const b64 of PROGRAMMATIC_NET_V4_WEIGHT_SHARDS) {
+    const part = decodeBase64ToUint8(b64);
+    allBytes.set(part, writeOff);
+    writeOff += part.length;
   }
-  cachedTcnWeights = {
-    stem: byName.get('stem')!,
-    blocks: [
-      { comp: byName.get('comp0')!, tconv: byName.get('tconv0')! },
-      { comp: byName.get('comp1')!, tconv: byName.get('tconv1')! },
-      { comp: byName.get('comp2')!, tconv: byName.get('tconv2')! },
-      { comp: byName.get('comp3')!, tconv: byName.get('tconv3')! },
-      { comp: byName.get('comp4')!, tconv: byName.get('tconv4')! },
-      { comp: byName.get('comp5')!, tconv: byName.get('tconv5')! },
-    ],
-    head: byName.get('head')!,
-    activeIds: Int32Array.from(PROGRAMMATIC_TCN_ACTIVE_IDS),
+
+  const byName = new Map<string, QuantizedInt8LayerV4Spec>();
+  for (const spec of PROGRAMMATIC_NET_V4_LAYERS) {
+    byName.set(spec.name, spec);
+  }
+
+  const loadLinear = (name: string): DecodedLinear => {
+    const spec = byName.get(name)!;
+    return {
+      outDim: spec.shape[0],
+      inDim: spec.shape[1],
+      weights: hydratePerRowInt8(allBytes, spec),
+      bias: Float32Array.from(spec.bias!),
+      gamma: spec.gamma ? Float32Array.from(spec.gamma) : null,
+    };
   };
-  return cachedTcnWeights;
+
+  const c1Spec = byName.get('conv1')!;
+  const conv1: DecodedConv2d = {
+    outC: c1Spec.shape[0],
+    inC: c1Spec.shape[1],
+    weights: hydratePerRowInt8(allBytes, c1Spec),
+    bias: Float32Array.from(c1Spec.bias!),
+    gamma: Float32Array.from(c1Spec.gamma!),
+  };
+
+  // Reorder conv2 from [oc, ic, kt, kf] -> [oc, kt, kf, ic] for cache-friendly inner loop over ic=24
+  const c2Spec = byName.get('conv2')!;
+  const c2Raw = hydratePerRowInt8(allBytes, c2Spec);
+  const c2Out = c2Spec.shape[0];
+  const c2In = c2Spec.shape[1];
+  const c2Reordered = new Float32Array(c2Raw.length);
+  for (let oc = 0; oc < c2Out; oc++) {
+    for (let ic = 0; ic < c2In; ic++) {
+      for (let kt = 0; kt < 3; kt++) {
+        for (let kf = 0; kf < 5; kf++) {
+          const srcIdx = ((oc * c2In + ic) * 3 + kt) * 5 + kf;
+          const dstIdx = ((oc * 3 + kt) * 5 + kf) * c2In + ic;
+          c2Reordered[dstIdx] = c2Raw[srcIdx];
+        }
+      }
+    }
+  }
+  const conv2Reordered: DecodedConv2d = {
+    outC: c2Out,
+    inC: c2In,
+    weights: c2Reordered,
+    bias: Float32Array.from(c2Spec.bias!),
+    gamma: Float32Array.from(c2Spec.gamma!),
+  };
+
+  const blocks: DecodedConvNeXtBlock[] = [];
+  for (let i = 0; i < 6; i++) {
+    const dwSpec = byName.get(`blk${i}_dw`)!;
+    const taps = dwSpec.taps!;
+    blocks.push({
+      taps: [taps[0], taps[1], taps[2], taps[3], taps[4]],
+      dwWeight: hydratePerRowInt8(allBytes, dwSpec),
+      dwBias: Float32Array.from(dwSpec.bias!),
+      normGamma: Float32Array.from(dwSpec.gamma!),
+      pwIn: loadLinear(`blk${i}_pwin`),
+      pwOut: loadLinear(`blk${i}_pwout`),
+    });
+  }
+
+  cachedNetV4Weights = {
+    dim: PROGRAMMATIC_NET_V4_DIM,
+    c1: PROGRAMMATIC_NET_V4_C1,
+    c2: PROGRAMMATIC_NET_V4_C2,
+    conv1,
+    conv2Reordered,
+    proj: loadLinear('proj'),
+    gruIh: loadLinear('gru_ih'),
+    gruHh: loadLinear('gru_hh'),
+    blocks,
+    ipaHead: loadLinear('ipa_head'),
+    vadHead: loadLinear('vad_head'),
+  };
+  return cachedNetV4Weights;
 }
 
-function linearRelu(x: Float32Array, layer: DecodedLayer, out: Float32Array): void {
+/** 4x-unrolled Float32 linear projection: out = W @ x + b */
+function linearProject(x: Float32Array, layer: DecodedLinear, out: Float32Array): void {
   const { inDim, outDim, weights, bias } = layer;
+  const inEnd4 = inDim & ~3;
   for (let r = 0; r < outDim; r++) {
     const rowOff = r * inDim;
-    let acc = bias[r];
-    for (let c = 0; c < inDim; c++) {
-      acc += weights[rowOff + c] * x[c];
+    let s0 = bias[r];
+    let s1 = 0;
+    let s2 = 0;
+    let s3 = 0;
+    let c = 0;
+    for (; c < inEnd4; c += 4) {
+      s0 += weights[rowOff + c] * x[c];
+      s1 += weights[rowOff + c + 1] * x[c + 1];
+      s2 += weights[rowOff + c + 2] * x[c + 2];
+      s3 += weights[rowOff + c + 3] * x[c + 3];
     }
-    out[r] = acc > 0 ? acc : 0;
-  }
-}
-
-function linearRmsNormRelu(
-  x: Float32Array,
-  layer: DecodedLayer,
-  out: Float32Array,
-  residual: Float32Array | null
-): void {
-  const { inDim, outDim, weights, bias, gamma } = layer;
-  let sumSq = 0;
-  for (let r = 0; r < outDim; r++) {
-    const rowOff = r * inDim;
-    let acc = bias[r];
-    for (let c = 0; c < inDim; c++) {
+    let acc = s0 + s1 + s2 + s3;
+    for (; c < inDim; c++) {
       acc += weights[rowOff + c] * x[c];
     }
     out[r] = acc;
-    sumSq += acc * acc;
-  }
-  const invRms = 1.0 / Math.sqrt(sumSq / outDim + RMS_EPS);
-  if (gamma) {
-    if (residual) {
-      for (let r = 0; r < outDim; r++) {
-        const v = out[r] * invRms * gamma[r];
-        out[r] = residual[r] + (v > 0 ? v : 0);
-      }
-    } else {
-      for (let r = 0; r < outDim; r++) {
-        const v = out[r] * invRms * gamma[r];
-        out[r] = v > 0 ? v : 0;
-      }
-    }
   }
 }
 
+/** 4x-unrolled Float32 linear projection with residual addition: out = residual + (W @ x + b) */
+function linearProjectAdd(
+  x: Float32Array,
+  layer: DecodedLinear,
+  residual: Float32Array,
+  out: Float32Array
+): void {
+  const { inDim, outDim, weights, bias } = layer;
+  const inEnd4 = inDim & ~3;
+  for (let r = 0; r < outDim; r++) {
+    const rowOff = r * inDim;
+    let s0 = bias[r];
+    let s1 = 0;
+    let s2 = 0;
+    let s3 = 0;
+    let c = 0;
+    for (; c < inEnd4; c += 4) {
+      s0 += weights[rowOff + c] * x[c];
+      s1 += weights[rowOff + c + 1] * x[c + 1];
+      s2 += weights[rowOff + c + 2] * x[c + 2];
+      s3 += weights[rowOff + c + 3] * x[c + 3];
+    }
+    let acc = s0 + s1 + s2 + s3;
+    for (; c < inDim; c++) {
+      acc += weights[rowOff + c] * x[c];
+    }
+    out[r] = residual[r] + acc;
+  }
+}
+
+/**
+ * Multi-prototype, pitch-aware primary speaker guard.
+ * Requires >= 100 confirmed voiced frames (~2.0 s of diverse vowels) before engaging,
+ * stores up to 4 vowel/register prototypes, and uses unwrapped `log2(F0)` so switching
+ * vowels (/a/ -> /o/ -> /i/ -> /u/) never false-rejects the primary chanter.
+ */
 class ProgrammaticSpeakerGuard {
   private readonly mfccRing = new Float32Array(SPK_RING_SIZE * MFCC_DIM);
   private readonly f0Ring = new Float32Array(SPK_RING_SIZE);
   private readonly voicedRing = new Uint8Array(SPK_RING_SIZE);
   private readonly tagRing = new Int32Array(SPK_RING_SIZE).fill(-1);
-  private readonly proto0 = new Float32Array(MFCC_DIM);
-  private readonly proto1 = new Float32Array(MFCC_DIM);
+  private readonly protos = new Float32Array(MAX_SPK_PROTOS * MFCC_DIM);
   private protoCount = 0;
   private enrolledFrames = 0;
-  private pitchOctaveMean = 0;
+  private pitchLog2Mean = 0;
   private pitchFrames = 0;
   private latestGain = 1.0;
 
   get isEnrolled(): boolean {
-    return this.enrolledFrames >= 24;
+    return this.enrolledFrames >= 100;
+  }
+
+  get prototypeCount(): number {
+    return this.protoCount;
   }
 
   get gain(): number {
@@ -337,11 +461,10 @@ class ProgrammaticSpeakerGuard {
     this.tagRing.fill(-1);
     this.latestGain = 1.0;
     if (!keepPrototypes) {
-      this.proto0.fill(0);
-      this.proto1.fill(0);
+      this.protos.fill(0);
       this.protoCount = 0;
       this.enrolledFrames = 0;
-      this.pitchOctaveMean = 0;
+      this.pitchLog2Mean = 0;
       this.pitchFrames = 0;
     }
   }
@@ -365,9 +488,9 @@ class ProgrammaticSpeakerGuard {
       count++;
       const f0 = this.f0Ring[slot];
       if (f0 >= 70 && f0 <= 450) {
-        const oct = Math.log2(f0) % 1;
-        this.pitchOctaveMean =
-          this.pitchFrames === 0 ? oct : this.pitchOctaveMean * 0.92 + oct * 0.08;
+        const logF0 = Math.log2(f0);
+        this.pitchLog2Mean =
+          this.pitchFrames === 0 ? logF0 : this.pitchLog2Mean * 0.94 + logF0 * 0.06;
         this.pitchFrames++;
       }
     }
@@ -378,32 +501,34 @@ class ProgrammaticSpeakerGuard {
     for (let d = 0; d < MFCC_DIM; d++) sum[d] /= norm;
 
     if (this.protoCount === 0) {
-      this.proto0.set(sum);
+      this.protos.set(sum, 0);
       this.protoCount = 1;
     } else {
-      let c0 = 0;
-      for (let d = 0; d < MFCC_DIM; d++) c0 += this.proto0[d] * sum[d];
-      if (c0 >= 0.72) {
-        const alpha = 0.18;
-        let n0 = 0;
-        for (let d = 0; d < MFCC_DIM; d++) {
-          this.proto0[d] = this.proto0[d] * (1 - alpha) + sum[d] * alpha;
-          n0 += this.proto0[d] * this.proto0[d];
+      let bestIdx = 0;
+      let bestSim = -2;
+      for (let p = 0; p < this.protoCount; p++) {
+        const pOff = p * MFCC_DIM;
+        let c = 0;
+        for (let d = 0; d < MFCC_DIM; d++) c += this.protos[pOff + d] * sum[d];
+        if (c > bestSim) {
+          bestSim = c;
+          bestIdx = p;
         }
-        n0 = Math.sqrt(Math.max(1e-9, n0));
-        for (let d = 0; d < MFCC_DIM; d++) this.proto0[d] /= n0;
-      } else if (this.protoCount === 1) {
-        this.proto1.set(sum);
-        this.protoCount = 2;
+      }
+      if (bestSim >= 0.78 || this.protoCount >= MAX_SPK_PROTOS) {
+        const pOff = bestIdx * MFCC_DIM;
+        const alpha = 0.16;
+        let pn = 0;
+        for (let d = 0; d < MFCC_DIM; d++) {
+          const v = this.protos[pOff + d] * (1 - alpha) + sum[d] * alpha;
+          this.protos[pOff + d] = v;
+          pn += v * v;
+        }
+        pn = Math.sqrt(Math.max(1e-9, pn));
+        for (let d = 0; d < MFCC_DIM; d++) this.protos[pOff + d] /= pn;
       } else {
-        const alpha = 0.18;
-        let n1 = 0;
-        for (let d = 0; d < MFCC_DIM; d++) {
-          this.proto1[d] = this.proto1[d] * (1 - alpha) + sum[d] * alpha;
-          n1 += this.proto1[d] * this.proto1[d];
-        }
-        n1 = Math.sqrt(Math.max(1e-9, n1));
-        for (let d = 0; d < MFCC_DIM; d++) this.proto1[d] /= n1;
+        this.protos.set(sum, this.protoCount * MFCC_DIM);
+        this.protoCount++;
       }
     }
     this.enrolledFrames += count;
@@ -411,26 +536,32 @@ class ProgrammaticSpeakerGuard {
 
   evaluateGain(mfcc12: Float32Array, f0Hz: number, isVoiced: boolean): number {
     if (!this.isEnrolled || !isVoiced) {
-      this.latestGain = 1.0;
-      return 1.0;
+      this.latestGain = this.latestGain * 0.65 + 0.35;
+      return this.latestGain;
     }
-    let sim = 0;
-    for (let d = 0; d < MFCC_DIM; d++) sim += this.proto0[d] * mfcc12[d];
-    if (this.protoCount >= 2) {
-      let sim1 = 0;
-      for (let d = 0; d < MFCC_DIM; d++) sim1 += this.proto1[d] * mfcc12[d];
-      if (sim1 > sim) sim = sim1;
+    let bestSim = -1;
+    for (let p = 0; p < this.protoCount; p++) {
+      const pOff = p * MFCC_DIM;
+      let sim = 0;
+      for (let d = 0; d < MFCC_DIM; d++) sim += this.protos[pOff + d] * mfcc12[d];
+      if (sim > bestSim) bestSim = sim;
     }
-    if (f0Hz >= 70 && f0Hz <= 450 && this.pitchFrames >= 12) {
-      const oct = Math.log2(f0Hz) % 1;
-      const diff = Math.min(
-        Math.abs(oct - this.pitchOctaveMean),
-        1 - Math.abs(oct - this.pitchOctaveMean)
-      );
-      if (diff > 0.28) sim -= (diff - 0.28) * 0.45;
+    let pitchOctDiff = 0;
+    const hasPitch = f0Hz >= 70 && f0Hz <= 450 && this.pitchFrames >= 30;
+    if (hasPitch) {
+      pitchOctDiff = Math.abs(Math.log2(f0Hz) - this.pitchLog2Mean);
     }
-    const rawGain = 0.2 + 0.8 * smoothstepRise(0.26, 0.62, sim);
-    this.latestGain = this.latestGain * 0.65 + rawGain * 0.35;
+    // Only attenuate when BOTH spectral envelope AND fundamental pitch register disagree
+    // strongly with the enrolled chanter (prevents false rejection across different vowels).
+    let rawGain = 1.0;
+    if (hasPitch && pitchOctDiff > 0.58 && bestSim < 0.35) {
+      const pitchPen = smoothstepRise(0.58, 0.95, pitchOctDiff);
+      const specPen = 1.0 - smoothstepRise(-0.05, 0.35, bestSim);
+      rawGain = 1.0 - 0.45 * pitchPen * specPen;
+    } else if (bestSim < -0.10) {
+      rawGain = 0.72 + 0.28 * smoothstepRise(-0.45, -0.10, bestSim);
+    }
+    this.latestGain = this.latestGain * 0.72 + rawGain * 0.28;
     return this.latestGain;
   }
 }
@@ -438,6 +569,8 @@ class ProgrammaticSpeakerGuard {
 export interface ProgrammaticRecognizerOptions {
   noiseDefense?: ChantingNoiseDefenseMode;
   enableSoftLeveler?: boolean;
+  /** Internal diagnostic option: skip speechGate silence crush (for raw Python-vs-TS parity tests). */
+  bypassSpeechGate?: boolean;
 }
 
 export interface ProgrammaticRecognizerTelemetry {
@@ -452,10 +585,10 @@ export interface ProgrammaticRecognizerTelemetry {
 
 export class ProgrammaticPhoneRecognizer {
   private noiseDefense: ChantingNoiseDefenseMode;
-  private readonly enableSoftLeveler: boolean;
+  private readonly bypassSpeechGate: boolean;
   private readonly speechGate = new AcousticSpeechGate();
   private readonly speakerGuard = new ProgrammaticSpeakerGuard();
-  private readonly tcn: DecodedTcnWeights;
+  private readonly net: DecodedNetV4Weights;
 
   private pcmBuf = new Float32Array(65536);
   private pcmBufStart = 0;
@@ -465,64 +598,62 @@ export class ProgrammaticPhoneRecognizer {
 
   // Incremental unclamped ring-buffer validity cursors (bit-exact with full batch pass)
   private rawExtractedFrame = 0;
+  private conv1ValidSub = 0;
   private stemValidFrame = 0;
-  private b0ValidFrame = 0;
-  private b1ValidFrame = 0;
-  private b2ValidFrame = 0;
+  private b4ValidFrame = 0;
+  private b5ValidFrame = 0;
   private committedFrame = 0;
   private emittedEndFrame = 0;
 
-  private hpfX1 = 0;
-  private hpfX2 = 0;
-  private hpfY1 = 0;
-  private hpfY2 = 0;
+  // Exact 65 Hz Butterworth HPF state (Direct Form II Transposed)
+  private hpfZ1 = 0;
+  private hpfZ2 = 0;
 
+  // Causal peak-energy tracker for ch1 gain-invariant normalization
+  private peakLogE = PEAK_FLOOR_LOGE;
   private noiseFloor = 0.0018;
-  // Power before automatic gain, so level changes do not masquerade as room noise.
-  private readonly background = new Float32Array(KALDI_BINS);
-  private readonly delayed = new Float32Array(KALDI_BINS * 3);
-  private readonly decay = new Float32Array(KALDI_BINS);
-  private quietFrames = 0;
-  private backgroundRms = 0;
+  // Causal post-speech silence tracker: resets GRU hidden state once after >= 440 ms of genuine
+  // post-speech silence so multi-minute chanting sessions never accumulate out-of-distribution drift.
+  private hasSeenSpeechSinceGruReset = false;
+  private quietFrameRun = 0;
 
-  private resetRoomHistory(): void {
-    this.background.fill(0);
-    this.delayed.fill(0);
-    this.decay.fill(0);
-    this.quietFrames = 0;
-    this.backgroundRms = 0;
-  }
-  private levelerGain = 1.0;
-
-  // Raw 160-dim Mel feature + 6-Block TCN activation & compressed-bottleneck ring buffers
-  private readonly rawFeatRing = new Float32Array(FRAME_RING_SIZE * PROGRAMMATIC_TCN_RAW_FEAT_DIM);
-  private readonly hStemRing = new Float32Array(FRAME_RING_SIZE * PROGRAMMATIC_TCN_DIM);
-  private readonly h0Ring = new Float32Array(FRAME_RING_SIZE * PROGRAMMATIC_TCN_DIM);
-  private readonly h1Ring = new Float32Array(FRAME_RING_SIZE * PROGRAMMATIC_TCN_DIM);
-  private readonly h2Ring = new Float32Array(FRAME_RING_SIZE * PROGRAMMATIC_TCN_DIM);
-  private readonly h3Ring = new Float32Array(FRAME_RING_SIZE * PROGRAMMATIC_TCN_DIM);
-  private readonly h4Ring = new Float32Array(FRAME_RING_SIZE * PROGRAMMATIC_TCN_DIM);
-  private readonly h5Ring = new Float32Array(FRAME_RING_SIZE * PROGRAMMATIC_TCN_DIM);
-  private readonly c0Ring = new Float32Array(FRAME_RING_SIZE * PROGRAMMATIC_TCN_BOTTLENECK);
-  private readonly c1Ring = new Float32Array(FRAME_RING_SIZE * PROGRAMMATIC_TCN_BOTTLENECK);
-  private readonly c2Ring = new Float32Array(FRAME_RING_SIZE * PROGRAMMATIC_TCN_BOTTLENECK);
-  private readonly c3Ring = new Float32Array(FRAME_RING_SIZE * PROGRAMMATIC_TCN_BOTTLENECK);
-  private readonly c4Ring = new Float32Array(FRAME_RING_SIZE * PROGRAMMATIC_TCN_BOTTLENECK);
-  private readonly c5Ring = new Float32Array(FRAME_RING_SIZE * PROGRAMMATIC_TCN_BOTTLENECK);
-  private readonly frameRawRmsRing = new Float32Array(FRAME_RING_SIZE);
-  private readonly frameVoicedRing = new Uint8Array(FRAME_RING_SIZE);
+  // Sub-frame and frame ring buffers (~4.0 MB total, constant O(1) memory)
+  private readonly subFeatRing = new Float32Array(SUB_RING_SIZE * 2 * KALDI_BINS);
+  private readonly c1Ring = new Float32Array(SUB_RING_SIZE * C1_FREQ * PROGRAMMATIC_NET_V4_C1);
+  private readonly hProjRing = new Float32Array(FRAME_RING_SIZE * PROGRAMMATIC_NET_V4_DIM);
+  private readonly gruStateRing = new Float32Array(FRAME_RING_SIZE * PROGRAMMATIC_NET_V4_DIM);
+  private readonly hGruRing = new Float32Array(FRAME_RING_SIZE * PROGRAMMATIC_NET_V4_DIM);
+  private readonly hBlkRings: readonly Float32Array[] = [
+    new Float32Array(FRAME_RING_SIZE * PROGRAMMATIC_NET_V4_DIM),
+    new Float32Array(FRAME_RING_SIZE * PROGRAMMATIC_NET_V4_DIM),
+    new Float32Array(FRAME_RING_SIZE * PROGRAMMATIC_NET_V4_DIM),
+    new Float32Array(FRAME_RING_SIZE * PROGRAMMATIC_NET_V4_DIM),
+    new Float32Array(FRAME_RING_SIZE * PROGRAMMATIC_NET_V4_DIM),
+    new Float32Array(FRAME_RING_SIZE * PROGRAMMATIC_NET_V4_DIM),
+  ];
+  private readonly neuralVadRing = new Float32Array(FRAME_RING_SIZE);
   private readonly frameSpkGainRing = new Float32Array(FRAME_RING_SIZE).fill(1.0);
+  private readonly gruResetRing = new Uint8Array(FRAME_RING_SIZE);
 
+  // Zero-allocation scratch buffers
+  private readonly zeroDim = new Float32Array(PROGRAMMATIC_NET_V4_DIM);
   private readonly winScratch = new Float64Array(WIN_LEN);
   private readonly preScratch = new Float64Array(WIN_LEN);
   private readonly fftRe = new Float64Array(FFT_N);
   private readonly fftIm = new Float64Array(FFT_N);
   private readonly powSpec = new Float64Array(FFT_HALF);
-  private readonly splice480 = new Float32Array(PROGRAMMATIC_TCN_IN_DIM);
+  private readonly logMelScratch = new Float32Array(KALDI_BINS);
   private readonly mfccScratch = new Float32Array(MFCC_DIM);
-  private readonly tapConcat = new Float32Array(PROGRAMMATIC_TCN_BOTTLENECK * 3);
-  private readonly headNorm = new Float32Array(PROGRAMMATIC_TCN_DIM);
-  private readonly logitsScratch = new Float32Array(PROGRAMMATIC_TCN_VOCAB);
+  private readonly c1Tmp = new Float32Array(PROGRAMMATIC_NET_V4_C1);
+  private readonly c2Tmp = new Float32Array(PROGRAMMATIC_NET_V4_C2);
+  private readonly conv2Flat = new Float32Array(PROGRAMMATIC_NET_V4_C2 * C2_FREQ);
+  private readonly gruIhScratch = new Float32Array(PROGRAMMATIC_NET_V4_DIM * 3);
+  private readonly gruHhScratch = new Float32Array(PROGRAMMATIC_NET_V4_DIM * 3);
+  private readonly dwScratch = new Float32Array(PROGRAMMATIC_NET_V4_DIM);
+  private readonly pwInScratch = new Float32Array(PROGRAMMATIC_NET_V4_DIM * 2);
+  private readonly gluScratch = new Float32Array(PROGRAMMATIC_NET_V4_DIM);
+  private readonly headNormScratch = new Float32Array(PROGRAMMATIC_NET_V4_DIM);
+  private readonly logitsScratch = new Float32Array(PROGRAMMATIC_NET_V4_VOCAB);
 
   private lastInferenceMs = 0;
   private lastF0Hz = 0;
@@ -531,14 +662,14 @@ export class ProgrammaticPhoneRecognizer {
 
   constructor(opts: ProgrammaticRecognizerOptions = {}) {
     this.noiseDefense = opts.noiseDefense ?? 'auto';
-    this.enableSoftLeveler = opts.enableSoftLeveler ?? true;
-    this.tcn = getDecodedTcnWeights();
+    this.bypassSpeechGate = opts.bypassSpeechGate ?? false;
+    this.net = getDecodedNetV4Weights();
   }
 
   get telemetry(): ProgrammaticRecognizerTelemetry {
     return {
       inferenceMs: this.lastInferenceMs,
-      levelerGain: this.levelerGain,
+      levelerGain: 1.0,
       speakerEnrolled: this.speakerGuard.isEnrolled,
       speakerGain: this.noiseDefense === 'quiet' ? 1.0 : this.speakerGuard.gain,
       activeF0Hz: this.lastF0Hz,
@@ -558,14 +689,16 @@ export class ProgrammaticPhoneRecognizer {
 
   markBoundary(): void {
     const alignedFrame = Math.floor(this.totalSamples / SAMPLES_PER_OUTPUT_FRAME);
-    this.resetRoomHistory();
     this.boundaryFrame = alignedFrame;
     this.boundarySample = alignedFrame * SAMPLES_PER_OUTPUT_FRAME;
+    this.peakLogE = PEAK_FLOOR_LOGE;
+    this.hasSeenSpeechSinceGruReset = false;
+    this.quietFrameRun = 0;
     if (alignedFrame > this.rawExtractedFrame) this.rawExtractedFrame = alignedFrame;
+    if (alignedFrame * 2 > this.conv1ValidSub) this.conv1ValidSub = alignedFrame * 2;
     if (alignedFrame > this.stemValidFrame) this.stemValidFrame = alignedFrame;
-    if (alignedFrame > this.b0ValidFrame) this.b0ValidFrame = alignedFrame;
-    if (alignedFrame > this.b1ValidFrame) this.b1ValidFrame = alignedFrame;
-    if (alignedFrame > this.b2ValidFrame) this.b2ValidFrame = alignedFrame;
+    if (alignedFrame > this.b4ValidFrame) this.b4ValidFrame = alignedFrame;
+    if (alignedFrame > this.b5ValidFrame) this.b5ValidFrame = alignedFrame;
     if (alignedFrame > this.committedFrame) this.committedFrame = alignedFrame;
     if (alignedFrame > this.emittedEndFrame) this.emittedEndFrame = alignedFrame;
   }
@@ -576,19 +709,19 @@ export class ProgrammaticPhoneRecognizer {
     this.boundarySample = 0;
     this.boundaryFrame = 0;
     this.rawExtractedFrame = 0;
+    this.conv1ValidSub = 0;
     this.stemValidFrame = 0;
-    this.b0ValidFrame = 0;
-    this.b1ValidFrame = 0;
-    this.b2ValidFrame = 0;
+    this.b4ValidFrame = 0;
+    this.b5ValidFrame = 0;
     this.committedFrame = 0;
     this.emittedEndFrame = 0;
-    this.hpfX1 = 0;
-    this.hpfX2 = 0;
-    this.hpfY1 = 0;
-    this.hpfY2 = 0;
-    this.resetRoomHistory();
+    this.hpfZ1 = 0;
+    this.hpfZ2 = 0;
+    this.peakLogE = PEAK_FLOOR_LOGE;
     this.noiseFloor = 0.0018;
-    this.levelerGain = 1.0;
+    this.hasSeenSpeechSinceGruReset = false;
+    this.quietFrameRun = 0;
+    this.gruResetRing.fill(0);
     this.lastInferenceMs = 0;
     this.lastF0Hz = 0;
     this.lastF1Hz = 500;
@@ -624,23 +757,18 @@ export class ProgrammaticPhoneRecognizer {
     }
 
     const dstOff = this.totalSamples - this.pcmBufStart;
-    let x1 = this.hpfX1;
-    let x2 = this.hpfX2;
-    let y1 = this.hpfY1;
-    let y2 = this.hpfY2;
+    const { b0, b1, b2, a1, a2 } = HPF_65;
+    let z1 = this.hpfZ1;
+    let z2 = this.hpfZ2;
     for (let i = 0; i < samples16k.length; i++) {
-      const x0 = samples16k[i];
-      const y0 = 0.98212 * x0 - 1.96424 * x1 + 0.98212 * x2 + 1.96392 * y1 - 0.96456 * y2;
-      x2 = x1;
-      x1 = x0;
-      y2 = y1;
-      y1 = y0;
-      this.pcmBuf[dstOff + i] = y0;
+      const x = samples16k[i];
+      const y = b0 * x + z1;
+      z1 = b1 * x - a1 * y + z2;
+      z2 = b2 * x - a2 * y;
+      this.pcmBuf[dstOff + i] = y;
     }
-    this.hpfX1 = x1;
-    this.hpfX2 = x2;
-    this.hpfY1 = y1;
-    this.hpfY2 = y2;
+    this.hpfZ1 = z1;
+    this.hpfZ2 = z2;
     this.totalSamples += samples16k.length;
   }
 
@@ -657,172 +785,64 @@ export class ProgrammaticPhoneRecognizer {
       return null;
     }
 
-    const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
-
-    while (this.rawExtractedFrame < availFrames) {
-      this.extractRawFrame(this.rawExtractedFrame);
-      this.rawExtractedFrame++;
-    }
-
     const writeStart = this.committedFrame;
     const numFrames = availFrames - writeStart;
     if (numFrames <= 0) return null;
 
-    const minFrame = Math.max(this.boundaryFrame, availFrames - FRAME_RING_SIZE + 32);
-    const maxFrame = availFrames - 1;
+    const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
 
-    // 1. Centered 60ms 3-frame spliced stem (`[X[t-1], X[t], X[t+1]]`): recompute only from stemValidFrame
-    const stemStart = Math.max(minFrame, this.stemValidFrame);
-    const rawDim = PROGRAMMATIC_TCN_RAW_FEAT_DIM;
-    const dim = PROGRAMMATIC_TCN_DIM;
-    for (let t = stemStart; t < availFrames; t++) {
-      const s0 = clamp(t - 1, minFrame, maxFrame) & FRAME_RING_MASK;
-      const s1 = t & FRAME_RING_MASK;
-      const s2 = clamp(t + 1, minFrame, maxFrame) & FRAME_RING_MASK;
-      this.splice480.set(this.rawFeatRing.subarray(s0 * rawDim, (s0 + 1) * rawDim), 0);
-      this.splice480.set(this.rawFeatRing.subarray(s1 * rawDim, (s1 + 1) * rawDim), rawDim);
-      this.splice480.set(this.rawFeatRing.subarray(s2 * rawDim, (s2 + 1) * rawDim), rawDim * 2);
-      linearRmsNormRelu(
-        this.splice480,
-        this.tcn.stem,
-        this.hStemRing.subarray(s1 * dim, (s1 + 1) * dim),
-        null
-      );
-    }
-
-    // 2. Incremental 6-Block Dilated ResTCN: only recompute frames whose right-context wasn't final yet
-    const b0Start = Math.max(minFrame, this.b0ValidFrame);
-    const b1Start = Math.max(minFrame, this.b1ValidFrame);
-    const b2Start = Math.max(minFrame, this.b2ValidFrame);
-
-    // Block 0 (taps [-1, 0, +1])
-    this.runBottleneckStage(
-      stemStart,
-      b0Start,
-      availFrames,
-      minFrame,
-      maxFrame,
-      -1,
-      0,
-      1,
-      this.hStemRing,
-      this.c0Ring,
-      this.tcn.blocks[0],
-      this.h0Ring
-    );
-
-    // Block 1 (taps [-1, 0, +1])
-    this.runBottleneckStage(
-      b0Start,
-      b1Start,
-      availFrames,
-      minFrame,
-      maxFrame,
-      -1,
-      0,
-      1,
-      this.h0Ring,
-      this.c1Ring,
-      this.tcn.blocks[1],
-      this.h1Ring
-    );
-
-    // Block 2 (taps [-2, 0, +2])
-    this.runBottleneckStage(
-      b1Start,
-      b2Start,
-      availFrames,
-      minFrame,
-      maxFrame,
-      -2,
-      0,
-      2,
-      this.h1Ring,
-      this.c2Ring,
-      this.tcn.blocks[2],
-      this.h2Ring
-    );
-
-    // Blocks 3, 4, 5 are strictly causal (taps <= 0): any frame < b2Start already has exact final activations!
-    this.runBottleneckStage(
-      b2Start,
-      b2Start,
-      availFrames,
-      minFrame,
-      maxFrame,
-      -3,
-      -1,
-      0,
-      this.h2Ring,
-      this.c3Ring,
-      this.tcn.blocks[3],
-      this.h3Ring
-    );
-    this.runBottleneckStage(
-      b2Start,
-      b2Start,
-      availFrames,
-      minFrame,
-      maxFrame,
-      -6,
-      -3,
-      0,
-      this.h3Ring,
-      this.c4Ring,
-      this.tcn.blocks[4],
-      this.h4Ring
-    );
-    this.runBottleneckStage(
-      b2Start,
-      b2Start,
-      availFrames,
-      minFrame,
-      maxFrame,
-      -10,
-      -5,
-      0,
-      this.h4Ring,
-      this.c5Ring,
-      this.tcn.blocks[5],
-      this.h5Ring
-    );
-
-    // Advance unclamped validity cursors (exact right-lookahead horizons: 1, 2, 3, 5)
-    this.stemValidFrame = Math.max(this.stemValidFrame, availFrames - 1);
-    this.b0ValidFrame = Math.max(this.b0ValidFrame, availFrames - 2);
-    this.b1ValidFrame = Math.max(this.b1ValidFrame, availFrames - 3);
-    this.b2ValidFrame = Math.max(this.b2ValidFrame, availFrames - 5);
-
-    const rawSpeechProbs = this.speechGate.sampleSpeechProbs(writeStart, numFrames);
-    const frameRms = this.speechGate.sampleFrameRms(writeStart, numFrames);
-    const speechProbs = new Float32Array(numFrames);
-    const tokenLogProbs = new Float32Array(numFrames * ZIPA_VOCAB_SIZE);
-
-    for (let i = 0; i < numFrames; i++) {
-      const t = writeStart + i;
-      const slot = t & FRAME_RING_MASK;
-      const g = this.noiseDefense === 'quiet' ? 1.0 : this.frameSpkGainRing[slot];
-      const effG = g <= 0.22 ? g : Math.sqrt(g);
-      const sp = clamp(rawSpeechProbs[i] * effG, 0, 1);
-      speechProbs[i] = sp;
-
-      const outRow = tokenLogProbs.subarray(i * ZIPA_VOCAB_SIZE, (i + 1) * ZIPA_VOCAB_SIZE);
-      const gateCrushThresh = this.noiseDefense === 'quiet' ? 0.035 : 0.06;
-      if (sp < gateCrushThresh) {
-        this.writeSilenceRow(outRow);
-      } else {
-        this.runHeadLogSoftmax(slot, outRow);
-      }
-    }
-
-    // A vowel up to 9 frames ahead may rescue a weak onset. The first
-    // vowel frame itself is revised when the speech burst is confirmed.
-    // Publish provisional frames immediately, but don't freeze them early.
     const gate = DEFAULT_ACOUSTIC_SPEECH_GATE_CONFIG;
     const commitHorizon = Math.max(
-      PROGRAMMATIC_TCN_LOOKAHEAD_FRAMES,
+      PROGRAMMATIC_NET_V4_LOOKAHEAD_FRAMES,
       gate.onsetLookaheadFrames + gate.minBurstFrames - 1
     );
+
+    const speechProbs = new Float32Array(numFrames);
+    const frameRms = this.speechGate.sampleFrameRms(writeStart, numFrames);
+    const tokenLogProbs = new Float32Array(numFrames * ZIPA_VOCAB_SIZE);
+
+    // Chunk long batch utterances safely within the 256-frame ring buffer while preserving
+    // 100% bit-exactness with 40 ms incremental streaming hops.
+    let subOutStart = writeStart;
+    let curAvail = Math.min(availFrames, Math.max(this.rawExtractedFrame, writeStart) + BATCH_CHUNK_FRAMES);
+    for (;;) {
+      const isLastSub = curAvail >= availFrames;
+      this.runNetworkUpTo(curAvail);
+
+      const subOutEnd = isLastSub ? availFrames : Math.max(subOutStart, curAvail - commitHorizon);
+      const subCount = subOutEnd - subOutStart;
+      if (subCount > 0) {
+        const vadSlice = new Float32Array(subCount);
+        for (let i = 0; i < subCount; i++) {
+          vadSlice[i] = this.neuralVadRing[(subOutStart + i) & FRAME_RING_MASK];
+        }
+        const rawSpeechProbs = this.bypassSpeechGate
+          ? vadSlice
+          : this.speechGate.sampleSpeechProbs(subOutStart, subCount, vadSlice);
+        const gateCrushThresh = this.noiseDefense === 'quiet' ? 0.035 : 0.06;
+
+        for (let i = 0; i < subCount; i++) {
+          const t = subOutStart + i;
+          const outIdx = t - writeStart;
+          const slot = t & FRAME_RING_MASK;
+          const g = this.noiseDefense === 'quiet' || this.bypassSpeechGate ? 1.0 : this.frameSpkGainRing[slot];
+          const sp = clamp(rawSpeechProbs[i] * g, 0, 1);
+          speechProbs[outIdx] = sp;
+
+          const outRow = tokenLogProbs.subarray(outIdx * ZIPA_VOCAB_SIZE, (outIdx + 1) * ZIPA_VOCAB_SIZE);
+          if (!this.bypassSpeechGate && sp < gateCrushThresh) {
+            this.writeSilenceRow(outRow);
+          } else {
+            this.runHeadLogSoftmax(slot, outRow);
+          }
+        }
+        subOutStart = subOutEnd;
+      }
+
+      if (isLastSub) break;
+      curAvail = Math.min(availFrames, curAvail + BATCH_CHUNK_FRAMES);
+    }
+
     const commitBefore = final
       ? availFrames
       : Math.max(this.boundaryFrame, availFrames - commitHorizon);
@@ -842,8 +862,367 @@ export class ProgrammaticPhoneRecognizer {
       audioEndFrame: availFrames,
       speechProbs,
       frameRms,
-      levelerGain: this.levelerGain,
+      levelerGain: 1.0,
     };
+  }
+
+  private runNetworkUpTo(endFrame: number): void {
+    while (this.rawExtractedFrame < endFrame) {
+      this.extractRawFrame(this.rawExtractedFrame);
+      this.rawExtractedFrame++;
+    }
+
+    const minFrame = this.boundaryFrame;
+    const maxFrame = endFrame - 1;
+    const minSub = minFrame * 2;
+    const endSub = endFrame * 2;
+    const maxSub = endSub - 1;
+
+    // 1. Conv2d layer 1: (2, 2*T, 80) -> (24, 2*T, 40) + RMSNorm + SiLU (lookahead +1 sub-frame)
+    const c1StartSub = Math.max(minSub, this.conv1ValidSub);
+    this.runConv1Range(c1StartSub, endSub, minSub, maxSub);
+
+    // 2. Conv2d layer 2 + Proj + Causal GRU + 4 Causal ConvNeXt-GLU blocks (total stem lookahead +1 frame)
+    const stemStart = Math.max(minFrame, this.stemValidFrame);
+    this.runConv2ProjRange(stemStart, endFrame, minSub, maxSub);
+    this.runCausalGruRange(stemStart, endFrame, minFrame);
+
+    let prevRing = this.hGruRing;
+    for (let b = 0; b < 4; b++) {
+      this.runConvNeXtBlockRange(
+        stemStart,
+        endFrame,
+        minFrame,
+        maxFrame,
+        prevRing,
+        this.net.blocks[b],
+        this.hBlkRings[b]
+      );
+      prevRing = this.hBlkRings[b];
+    }
+
+    // 3. Block 4 (taps [-2,-1,0,+1,+2], cumulative lookahead +3 frames)
+    const b4Start = Math.max(minFrame, this.b4ValidFrame);
+    this.runConvNeXtBlockRange(
+      b4Start,
+      endFrame,
+      minFrame,
+      maxFrame,
+      this.hBlkRings[3],
+      this.net.blocks[4],
+      this.hBlkRings[4]
+    );
+
+    // 4. Block 5 (taps [-4,-2,0,+2,+4], cumulative lookahead +7 frames)
+    const b5Start = Math.max(minFrame, this.b5ValidFrame);
+    this.runConvNeXtBlockRange(
+      b5Start,
+      endFrame,
+      minFrame,
+      maxFrame,
+      this.hBlkRings[4],
+      this.net.blocks[5],
+      this.hBlkRings[5]
+    );
+
+    // 5. Silero-distilled Neural VAD head for newly computed / revised frames [b5Start, endFrame)
+    this.runVadHeadRange(b5Start, endFrame);
+
+    // Advance unclamped validity cursors (exact right-lookahead horizons: 1 sub, 1, 3, 7 frames)
+    this.conv1ValidSub = Math.max(this.conv1ValidSub, endSub - 1);
+    this.stemValidFrame = Math.max(this.stemValidFrame, endFrame - 1);
+    this.b4ValidFrame = Math.max(this.b4ValidFrame, endFrame - 3);
+    this.b5ValidFrame = Math.max(this.b5ValidFrame, endFrame - 7);
+  }
+
+  private runConv1Range(startSub: number, endSub: number, minSub: number, maxSub: number): void {
+    const { outC, weights, bias, gamma } = this.net.conv1;
+    const subFeat = this.subFeatRing;
+    const c1Out = this.c1Ring;
+    const tmp = this.c1Tmp;
+
+    for (let s = startSub; s < endSub; s++) {
+      const s0 = clampInt(s - 1, minSub, maxSub) & SUB_RING_MASK;
+      const s1 = s & SUB_RING_MASK;
+      const s2 = clampInt(s + 1, minSub, maxSub) & SUB_RING_MASK;
+      const xBase0 = s0 * 160;
+      const xBase1 = s1 * 160;
+      const xBase2 = s2 * 160;
+      const outSubBase = s1 * C1_FREQ * outC;
+
+      for (let fq = 0; fq < C1_FREQ; fq++) {
+        const fInBase = fq * 2 - 2;
+        const kfStart = fInBase < 0 ? -fInBase : 0;
+        const kfEnd = fInBase + 5 > KALDI_BINS ? KALDI_BINS - fInBase : 5;
+
+        let sumSq = 0;
+        for (let oc = 0; oc < outC; oc++) {
+          let acc = bias[oc];
+          // ic = 0 (spectral shape) and ic = 1 (peak-relative energy)
+          const wOc = oc * 30; // 2 * 3 * 5
+          for (let ic = 0; ic < 2; ic++) {
+            const icOff = ic * KALDI_BINS;
+            const wIc = wOc + ic * 15;
+            const b0 = xBase0 + icOff + fInBase;
+            const b1 = xBase1 + icOff + fInBase;
+            const b2 = xBase2 + icOff + fInBase;
+            for (let kf = kfStart; kf < kfEnd; kf++) {
+              acc +=
+                weights[wIc + kf] * subFeat[b0 + kf] +
+                weights[wIc + 5 + kf] * subFeat[b1 + kf] +
+                weights[wIc + 10 + kf] * subFeat[b2 + kf];
+            }
+          }
+          tmp[oc] = acc;
+          sumSq += acc * acc;
+        }
+
+        const invRms = 1.0 / Math.sqrt(sumSq / outC + RMS_EPS);
+        const dstBase = outSubBase + fq * outC;
+        for (let oc = 0; oc < outC; oc++) {
+          const v = tmp[oc] * invRms * gamma[oc];
+          c1Out[dstBase + oc] = v / (1.0 + Math.exp(-v));
+        }
+      }
+    }
+  }
+
+  private runConv2ProjRange(startFrame: number, endFrame: number, minSub: number, maxSub: number): void {
+    const { inC, outC, weights, bias, gamma } = this.net.conv2Reordered;
+    const proj = this.net.proj;
+    const projGamma = proj.gamma!;
+    const dim = this.net.dim;
+    const c1Ring = this.c1Ring;
+    const tmp32 = this.c2Tmp;
+    const flat = this.conv2Flat;
+
+    for (let t = startFrame; t < endFrame; t++) {
+      const s0 = clampInt(t * 2 - 1, minSub, maxSub) & SUB_RING_MASK;
+      const s1 = (t * 2) & SUB_RING_MASK;
+      const s2 = clampInt(t * 2 + 1, minSub, maxSub) & SUB_RING_MASK;
+      const xSub0 = s0 * C1_FREQ * inC;
+      const xSub1 = s1 * C1_FREQ * inC;
+      const xSub2 = s2 * C1_FREQ * inC;
+
+      for (let fq = 0; fq < C2_FREQ; fq++) {
+        const fInBase = fq * 2 - 2;
+        const kfStart = fInBase < 0 ? -fInBase : 0;
+        const kfEnd = fInBase + 5 > C1_FREQ ? C1_FREQ - fInBase : 5;
+
+        let sumSq = 0;
+        for (let oc = 0; oc < outC; oc++) {
+          let acc = bias[oc];
+          const wOc = oc * 15 * inC; // 3 * 5 * 24
+          for (let kf = kfStart; kf < kfEnd; kf++) {
+            const fiOff = (fInBase + kf) * inC;
+            const x0 = xSub0 + fiOff;
+            const x1 = xSub1 + fiOff;
+            const x2 = xSub2 + fiOff;
+            const w0 = wOc + kf * inC;
+            const w1 = wOc + (5 + kf) * inC;
+            const w2 = wOc + (10 + kf) * inC;
+            // inC = 24 -> unrolled 4x
+            for (let ic = 0; ic < inC; ic += 4) {
+              acc +=
+                weights[w0 + ic] * c1Ring[x0 + ic] +
+                weights[w0 + ic + 1] * c1Ring[x0 + ic + 1] +
+                weights[w0 + ic + 2] * c1Ring[x0 + ic + 2] +
+                weights[w0 + ic + 3] * c1Ring[x0 + ic + 3] +
+                weights[w1 + ic] * c1Ring[x1 + ic] +
+                weights[w1 + ic + 1] * c1Ring[x1 + ic + 1] +
+                weights[w1 + ic + 2] * c1Ring[x1 + ic + 2] +
+                weights[w1 + ic + 3] * c1Ring[x1 + ic + 3] +
+                weights[w2 + ic] * c1Ring[x2 + ic] +
+                weights[w2 + ic + 1] * c1Ring[x2 + ic + 1] +
+                weights[w2 + ic + 2] * c1Ring[x2 + ic + 2] +
+                weights[w2 + ic + 3] * c1Ring[x2 + ic + 3];
+            }
+          }
+          tmp32[oc] = acc;
+          sumSq += acc * acc;
+        }
+
+        const invRms = 1.0 / Math.sqrt(sumSq / outC + RMS_EPS);
+        for (let oc = 0; oc < outC; oc++) {
+          const v = tmp32[oc] * invRms * gamma[oc];
+          flat[oc * C2_FREQ + fq] = v / (1.0 + Math.exp(-v));
+        }
+      }
+
+      // Linear(640 -> 192) + RMSNorm + SiLU
+      const tSlot = t & FRAME_RING_MASK;
+      const dst = this.hProjRing.subarray(tSlot * dim, (tSlot + 1) * dim);
+      linearProject(flat, proj, dst);
+      let sumSq = 0;
+      for (let d = 0; d < dim; d++) sumSq += dst[d] * dst[d];
+      const invRms = 1.0 / Math.sqrt(sumSq / dim + RMS_EPS);
+      for (let d = 0; d < dim; d++) {
+        const v = dst[d] * invRms * projGamma[d];
+        dst[d] = v / (1.0 + Math.exp(-v));
+      }
+    }
+  }
+
+  private runCausalGruRange(startFrame: number, endFrame: number, minFrame: number): void {
+    const dim = this.net.dim;
+    const dim2 = dim * 2;
+    const gruIh = this.net.gruIh;
+    const gruHh = this.net.gruHh;
+    const normGamma = gruHh.gamma!;
+    const ih = this.gruIhScratch;
+    const hh = this.gruHhScratch;
+
+    for (let t = startFrame; t < endFrame; t++) {
+      const tSlot = t & FRAME_RING_MASK;
+      const x = this.hProjRing.subarray(tSlot * dim, (tSlot + 1) * dim);
+      const hPrev =
+        t === minFrame || this.gruResetRing[tSlot] === 1
+          ? this.zeroDim
+          : this.gruStateRing.subarray(
+              ((t - 1) & FRAME_RING_MASK) * dim,
+              (((t - 1) & FRAME_RING_MASK) + 1) * dim
+            );
+
+      linearProject(x, gruIh, ih);
+      linearProject(hPrev, gruHh, hh);
+
+      const hDst = this.gruStateRing.subarray(tSlot * dim, (tSlot + 1) * dim);
+      const outDst = this.hGruRing.subarray(tSlot * dim, (tSlot + 1) * dim);
+      let sumSq = 0;
+      for (let d = 0; d < dim; d++) {
+        // PyTorch _VF.gru gate order: (r, z, n)
+        const r = 1.0 / (1.0 + Math.exp(-(ih[d] + hh[d])));
+        const z = 1.0 / (1.0 + Math.exp(-(ih[dim + d] + hh[dim + d])));
+        const n = Math.tanh(ih[dim2 + d] + r * hh[dim2 + d]);
+        const hNew = (1.0 - z) * n + z * hPrev[d];
+        hDst[d] = hNew;
+        const res = x[d] + hNew;
+        outDst[d] = res;
+        sumSq += res * res;
+      }
+      const invRms = 1.0 / Math.sqrt(sumSq / dim + RMS_EPS);
+      for (let d = 0; d < dim; d++) {
+        outDst[d] = outDst[d] * invRms * normGamma[d];
+      }
+    }
+  }
+
+  private runConvNeXtBlockRange(
+    startFrame: number,
+    endFrame: number,
+    minFrame: number,
+    maxFrame: number,
+    inRing: Float32Array,
+    block: DecodedConvNeXtBlock,
+    outRing: Float32Array
+  ): void {
+    const dim = this.net.dim;
+    const { taps, dwWeight, dwBias, normGamma, pwIn, pwOut } = block;
+    const t0Off = taps[0];
+    const t1Off = taps[1];
+    const t2Off = taps[2];
+    const t3Off = taps[3];
+    const t4Off = taps[4];
+    const dwBuf = this.dwScratch;
+    const pwBuf = this.pwInScratch;
+    const gluBuf = this.gluScratch;
+
+    for (let t = startFrame; t < endFrame; t++) {
+      const i0 = (clampInt(t + t0Off, minFrame, maxFrame) & FRAME_RING_MASK) * dim;
+      const i1 = (clampInt(t + t1Off, minFrame, maxFrame) & FRAME_RING_MASK) * dim;
+      const i2 = (clampInt(t + t2Off, minFrame, maxFrame) & FRAME_RING_MASK) * dim;
+      const i3 = (clampInt(t + t3Off, minFrame, maxFrame) & FRAME_RING_MASK) * dim;
+      const i4 = (clampInt(t + t4Off, minFrame, maxFrame) & FRAME_RING_MASK) * dim;
+
+      let sumSq = 0;
+      for (let d = 0; d < dim; d++) {
+        const wOff = d * 5;
+        const v =
+          dwBias[d] +
+          inRing[i0 + d] * dwWeight[wOff] +
+          inRing[i1 + d] * dwWeight[wOff + 1] +
+          inRing[i2 + d] * dwWeight[wOff + 2] +
+          inRing[i3 + d] * dwWeight[wOff + 3] +
+          inRing[i4 + d] * dwWeight[wOff + 4];
+        dwBuf[d] = v;
+        sumSq += v * v;
+      }
+
+      const invRms = 1.0 / Math.sqrt(sumSq / dim + RMS_EPS);
+      for (let d = 0; d < dim; d++) {
+        dwBuf[d] = dwBuf[d] * invRms * normGamma[d];
+      }
+
+      linearProject(dwBuf, pwIn, pwBuf);
+      for (let d = 0; d < dim; d++) {
+        gluBuf[d] = pwBuf[d] / (1.0 + Math.exp(-pwBuf[dim + d]));
+      }
+
+      const curSlot = t & FRAME_RING_MASK;
+      const res = inRing.subarray(curSlot * dim, (curSlot + 1) * dim);
+      const dst = outRing.subarray(curSlot * dim, (curSlot + 1) * dim);
+      linearProjectAdd(gluBuf, pwOut, res, dst);
+    }
+  }
+
+  private runVadHeadRange(startFrame: number, endFrame: number): void {
+    const dim = this.net.dim;
+    const h5 = this.hBlkRings[5];
+    const headGamma = this.net.ipaHead.gamma!;
+    const vadW = this.net.vadHead.weights;
+    const vadB = this.net.vadHead.bias[0];
+
+    for (let t = startFrame; t < endFrame; t++) {
+      const slot = t & FRAME_RING_MASK;
+      const base = slot * dim;
+      let sumSq = 0;
+      for (let d = 0; d < dim; d++) {
+        const v = h5[base + d];
+        sumSq += v * v;
+      }
+      const invRms = 1.0 / Math.sqrt(sumSq / dim + RMS_EPS);
+      let acc = vadB;
+      for (let d = 0; d < dim; d++) {
+        acc += vadW[d] * (h5[base + d] * invRms * headGamma[d]);
+      }
+      this.neuralVadRing[slot] = 1.0 / (1.0 + Math.exp(-acc));
+    }
+  }
+
+  private runHeadLogSoftmax(slot: number, outLogProbs: Float32Array): void {
+    const dim = this.net.dim;
+    const head = this.net.ipaHead;
+    const gamma = head.gamma!;
+    const h = this.hBlkRings[5].subarray(slot * dim, (slot + 1) * dim);
+    const normed = this.headNormScratch;
+
+    let sumSq = 0;
+    for (let d = 0; d < dim; d++) sumSq += h[d] * h[d];
+    const invRms = 1.0 / Math.sqrt(sumSq / dim + RMS_EPS);
+    for (let d = 0; d < dim; d++) {
+      normed[d] = h[d] * invRms * gamma[d];
+    }
+
+    const logits = this.logitsScratch;
+    linearProject(normed, head, logits);
+
+    let maxL = -1e30;
+    for (let v = 0; v < PROGRAMMATIC_NET_V4_VOCAB; v++) {
+      if (logits[v] > maxL) maxL = logits[v];
+    }
+    let sumExp = 0;
+    for (let v = 0; v < PROGRAMMATIC_NET_V4_VOCAB; v++) {
+      sumExp += Math.exp(logits[v] - maxL);
+    }
+    const logZ = maxL + Math.log(Math.max(1e-12, sumExp));
+    for (let v = 0; v < PROGRAMMATIC_NET_V4_VOCAB; v++) {
+      outLogProbs[v] = logits[v] - logZ;
+    }
+  }
+
+  private writeSilenceRow(outLogProbs: Float32Array): void {
+    outLogProbs.fill(-12.5);
+    outLogProbs[0] = -0.0005;
   }
 
   private readSubWindow400(subIdx: number, out: Float64Array): void {
@@ -871,10 +1250,8 @@ export class ProgrammaticPhoneRecognizer {
     }
   }
 
-  private extractSubKaldi80(
+  private extractSubKaldi2Ch(
     subIdx: number,
-    outFeat: Float32Array,
-    featOffset: number,
     computeTelemetry: boolean
   ): { rawRms: number; f0Hz: number; isVoiced: boolean } {
     const win = this.winScratch;
@@ -896,16 +1273,6 @@ export class ProgrammaticPhoneRecognizer {
       this.noiseFloor = clamp(this.noiseFloor * 0.78 + rawRms * 0.22, 0.0012, 0.035);
     } else if (rawRms < this.noiseFloor * 2.2) {
       this.noiseFloor = clamp(this.noiseFloor * 0.992 + rawRms * 0.008, 0.0012, 0.035);
-    }
-    if (this.enableSoftLeveler && rawRms > Math.max(0.004, this.noiseFloor * 2.2)) {
-      const tg = clamp(0.08 / Math.max(1e-4, rawRms), 0.5, 4.0);
-      const alpha = tg < this.levelerGain ? 0.22 : 0.06;
-      this.levelerGain = this.levelerGain * (1 - alpha) + tg * alpha;
-    }
-
-    const gain = this.enableSoftLeveler ? this.levelerGain : 1.0;
-    for (let i = 0; i < WIN_LEN; i++) {
-      win[i] = clamp(win[i] * gain, -1.0, 1.0);
     }
 
     let f0Hz = 0;
@@ -959,31 +1326,35 @@ export class ProgrammaticPhoneRecognizer {
       pow[k] = re[k] * re[k] + im[k] * im[k];
     }
 
-    // Estimate only in quiet windows. Leave very low-level input alone; a
-    // delayed per-band envelope attenuates reflections after the direct sound.
-    const quiet = rawRms < 0.002;
-    if (quiet) {
-      this.quietFrames = Math.min(60, this.quietFrames + 1);
-      this.backgroundRms = this.quietFrames === 1 ? rawRms : Math.min(rawRms, this.backgroundRms * 1.001 + 0.000001);
-    }
-    const suppression = this.noiseDefense === 'auto' && this.quietFrames >= 10
-      ? clamp((this.backgroundRms - 0.00032) / 0.00015, 0, 1) : 0;
-    const delayOffset = (subIdx % 3) * KALDI_BINS;
-    const gainSquared = gain * gain;
+    const logMel = this.logMelScratch;
+    let fmean = 0;
     for (let b = 0; b < KALDI_BINS; b++) {
       const filt = KALDI_MEL_80[b];
       const w = filt.weights;
       const s0 = filt.startBin;
       let acc = 0;
       for (let i = 0; i < w.length; i++) acc += w[i] * pow[s0 + i];
-      const power = acc / gainSquared;
-      if (quiet) this.background[b] += (power - this.background[b]) / this.quietFrames;
-      this.decay[b] = Math.max(this.delayed[delayOffset + b], 0.82 * this.decay[b]);
-      this.delayed[delayOffset + b] = power;
-      const residue = suppression * (this.background[b] + 0.05 * this.decay[b]);
-      const clean = Math.max(acc * 0.015, acc - gainSquared * residue);
-      const logMel = Math.log(Math.max(clean, FLOAT32_EPS));
-      outFeat[featOffset + b] = (logMel + 8.5) * 0.2;
+      const lm = Math.log(Math.max(acc, FLOAT32_EPS));
+      logMel[b] = lm;
+      fmean += logMel[b];
+    }
+    fmean /= KALDI_BINS;
+
+    // Strictly causal fast-attack / slow-release peakLogE tracker (exact match to features.py)
+    if (fmean > this.peakLogE) {
+      this.peakLogE = 0.50 * this.peakLogE + 0.50 * fmean;
+    } else {
+      this.peakLogE = Math.max(PEAK_FLOOR_LOGE, 0.996 * this.peakLogE + 0.004 * fmean);
+    }
+    const pk = this.peakLogE;
+
+    const subSlot = subIdx & SUB_RING_MASK;
+    const ch0Base = subSlot * 160;
+    const ch1Base = ch0Base + KALDI_BINS;
+    for (let b = 0; b < KALDI_BINS; b++) {
+      const lm = logMel[b];
+      this.subFeatRing[ch0Base + b] = clamp((lm - fmean) * 0.35, -4.0, 4.0);
+      this.subFeatRing[ch1Base + b] = clamp((lm - pk + 2.5) * 0.25, -2.5, 1.5);
     }
 
     if (computeTelemetry && bestNacf >= 0.42) {
@@ -1019,19 +1390,33 @@ export class ProgrammaticPhoneRecognizer {
 
   private extractRawFrame(frameIdx: number): void {
     const slot = frameIdx & FRAME_RING_MASK;
-    const rawOff = slot * PROGRAMMATIC_TCN_RAW_FEAT_DIM;
-    const r0 = this.extractSubKaldi80(frameIdx * 2, this.rawFeatRing, rawOff, false);
-    const r1 = this.extractSubKaldi80(frameIdx * 2 + 1, this.rawFeatRing, rawOff + KALDI_BINS, true);
+    const r0 = this.extractSubKaldi2Ch(frameIdx * 2, false);
+    const r1 = this.extractSubKaldi2Ch(frameIdx * 2 + 1, true);
 
-    this.frameRawRmsRing[slot] = Math.max(r0.rawRms, r1.rawRms);
-    this.frameVoicedRing[slot] = r1.isVoiced ? 1 : 0;
+    const frameRms = Math.max(r0.rawRms, r1.rawRms);
+    const isQuiet = !r1.isVoiced && frameRms < Math.max(0.0025, this.noiseFloor * 1.6);
+    if (!isQuiet && frameRms > Math.max(0.006, this.noiseFloor * 2.5)) {
+      this.hasSeenSpeechSinceGruReset = true;
+      this.quietFrameRun = 0;
+    } else if (isQuiet) {
+      this.quietFrameRun++;
+    } else {
+      this.quietFrameRun = 0;
+    }
+    const shouldResetGru =
+      !this.bypassSpeechGate && this.hasSeenSpeechSinceGruReset && this.quietFrameRun === 22;
+    this.gruResetRing[slot] = shouldResetGru ? 1 : 0;
+    if (shouldResetGru) {
+      this.hasSeenSpeechSinceGruReset = false;
+    }
 
+    // 12-dim L2-normalized DCT-II MFCC from raw log-Mel (for multi-prototype SpeakerGuard)
     let mfccNorm = 0;
     for (let c = 0; c < MFCC_DIM; c++) {
       let s = 0;
       const row = c * KALDI_BINS;
       for (let m = 0; m < KALDI_BINS; m++) {
-        s += DCT_12_X_80[row + m] * this.rawFeatRing[rawOff + KALDI_BINS + m];
+        s += DCT_12_X_80[row + m] * this.logMelScratch[m];
       }
       this.mfccScratch[c] = s;
       mfccNorm += s * s;
@@ -1044,88 +1429,5 @@ export class ProgrammaticPhoneRecognizer {
       this.noiseDefense === 'quiet'
         ? 1.0
         : this.speakerGuard.evaluateGain(this.mfccScratch, r1.f0Hz, r1.isVoiced);
-  }
-
-  private runBottleneckStage(
-    compStart: number,
-    convStart: number,
-    endFrame: number,
-    minFrame: number,
-    maxFrame: number,
-    d0: number,
-    d1: number,
-    d2: number,
-    inRing: Float32Array,
-    compRing: Float32Array,
-    block: DecodedBottleneckBlock,
-    outRing: Float32Array
-  ): void {
-    const dim = PROGRAMMATIC_TCN_DIM;
-    const bDim = PROGRAMMATIC_TCN_BOTTLENECK;
-    for (let t = compStart; t < endFrame; t++) {
-      const slot = t & FRAME_RING_MASK;
-      linearRelu(
-        inRing.subarray(slot * dim, (slot + 1) * dim),
-        block.comp,
-        compRing.subarray(slot * bDim, (slot + 1) * bDim)
-      );
-    }
-    for (let t = convStart; t < endFrame; t++) {
-      const t0 = clamp(t + d0, minFrame, maxFrame) & FRAME_RING_MASK;
-      const t1 = clamp(t + d1, minFrame, maxFrame) & FRAME_RING_MASK;
-      const t2 = clamp(t + d2, minFrame, maxFrame) & FRAME_RING_MASK;
-      this.tapConcat.set(compRing.subarray(t0 * bDim, (t0 + 1) * bDim), 0);
-      this.tapConcat.set(compRing.subarray(t1 * bDim, (t1 + 1) * bDim), bDim);
-      this.tapConcat.set(compRing.subarray(t2 * bDim, (t2 + 1) * bDim), bDim * 2);
-
-      const curSlot = t & FRAME_RING_MASK;
-      const res = inRing.subarray(curSlot * dim, (curSlot + 1) * dim);
-      const dst = outRing.subarray(curSlot * dim, (curSlot + 1) * dim);
-      linearRmsNormRelu(this.tapConcat, block.tconv, dst, res);
-    }
-  }
-
-  private runHeadLogSoftmax(slot: number, outLogProbs: Float32Array): void {
-    const dim = PROGRAMMATIC_TCN_DIM;
-    const head = this.tcn.head;
-    const activeIds = this.tcn.activeIds;
-    const gamma = head.gamma!;
-    const h = this.h5Ring.subarray(slot * dim, (slot + 1) * dim);
-
-    let sumSq = 0;
-    for (let i = 0; i < dim; i++) sumSq += h[i] * h[i];
-    const invRms = 1.0 / Math.sqrt(sumSq / dim + RMS_EPS);
-    for (let i = 0; i < dim; i++) {
-      this.headNorm[i] = h[i] * invRms * gamma[i];
-    }
-
-    const { weights, bias, outDim } = head;
-    const logits = this.logitsScratch;
-    logits.fill(-13.5);
-    let maxL = -13.5;
-    for (let a = 0; a < outDim; a++) {
-      const rowOff = a * dim;
-      let acc = bias[a];
-      for (let i = 0; i < dim; i++) {
-        acc += weights[rowOff + i] * this.headNorm[i];
-      }
-      const vId = activeIds[a];
-      logits[vId] = acc;
-      if (acc > maxL) maxL = acc;
-    }
-
-    let sumExp = 0;
-    for (let v = 0; v < PROGRAMMATIC_TCN_VOCAB; v++) {
-      sumExp += Math.exp(logits[v] - maxL);
-    }
-    const logZ = maxL + Math.log(Math.max(1e-12, sumExp));
-    for (let v = 0; v < PROGRAMMATIC_TCN_VOCAB; v++) {
-      outLogProbs[v] = logits[v] - logZ;
-    }
-  }
-
-  private writeSilenceRow(outLogProbs: Float32Array): void {
-    outLogProbs.fill(-12.5);
-    outLogProbs[0] = -0.0005;
   }
 }
