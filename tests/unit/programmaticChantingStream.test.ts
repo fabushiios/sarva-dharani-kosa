@@ -110,6 +110,7 @@ describe('Programmatic weak-onset recovery', () => {
   });
   it('rejects repeated nasal endings, reversed vowels, sustained vowels and gated speech', () => {
     expect(progress('ʋuma')).toBe(0);
+    expect(progress('mavamavupa')).toBe(0);
     expect(progress('aku')).toBe(0);
     expect(progress('puuuu')).toBe(0);
     expect(progress('puta', 0)).toBe(0);
