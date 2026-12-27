@@ -5,8 +5,8 @@
  *
  *   mic PCM (48 kHz / 44.1 kHz / 16 kHz)
  *     -> StreamingResampler16k (16 kHz)
- *     -> ProgrammaticPhoneRecognizer (18-order LPC formants + 80-bin Kaldi Mel + sub-frame bursts
- *        + Bark/VTLN speaker normalization + AcousticSpeechGate + ProgrammaticSpeakerGuard)
+ *     -> ProgrammaticPhoneRecognizer (embedded 50.8 KiB Int4-QAT 4-Block Bottleneck Dilated TCN
+ *        + 80-bin Kaldi Log-Mel + Soft RMS Leveler + AcousticSpeechGate + ProgrammaticSpeakerGuard)
  *     -> FrontendChunk (calibrated 127-dim IPA log-posteriors on 20 ms frame grid)
  *     -> PhoneticChantSession (37-phone PanPhon WFST Viterbi + Gate-2 GOP + Bayesian style lock
  *        + post-line Sanskrit/Mandarin pronunciation scoring)

@@ -1,47 +1,58 @@
 /**
  * src/core/chanting/phonetic/programmaticPhoneRecognizer.ts
  *
- * Pure TypeScript, zero-download, zero-WASM deterministic 16 kHz acoustic-phonetic phone
+ * Pure TypeScript, zero-download, zero-WASM 16 kHz streaming acoustic-phonetic phone
  * recognizer ("程序识别") emitting calibrated 127-dim IPA log-posteriors (`FrontendChunk`)
  * on the exact global 20 ms (`320`-sample) frame grid expected by `PhoneticChantSession`.
  *
  * 4-Layer Architecture:
- *   1. Physical Speech Gate + 65 Hz Butterworth HPF + Soft RMS Leveler:
- *      Rejects ambient silence, isolated < 40 ms clicks/taps, high-crest-factor coughs,
- *      while protecting voiceless consonant onsets (`s, ś, ṣ, t, k, p`) via ±40 ms lookaround.
+ *   1. Physical Speech Gate (`AcousticSpeechGate`) + 65 Hz Butterworth HPF + Causal Soft RMS Leveler:
+ *      Rejects ambient silence, isolated < 40 ms clicks/taps, and dry unvoiced coughs while
+ *      protecting quiet voiceless stop/affricate closures 100–160 ms before voiced vowels.
  *   2. Gate-2-Confirmed Primary Speaker Guard (`ProgrammaticSpeakerGuard`):
- *      Enrolls up to 2 vocal-register prototypes (12-dim L2-normalized DCT-II MFCC `c1..c12`
- *      + octave-wrapped `log2(F0)`) strictly from Gate-2 confirmed chanting spans.
- *   3. 10 ms Sub-Frame Acoustic Analyzer:
- *      512-pt Radix-2 FFT + 40-bin Log-Mel filterbank + centered-block NACF F0 (`72.7–457 Hz`)
- *      + 18-order Levinson-Durbin LPC all-pole formant tracker (`F1, F2, F3`, `BW1, BW2`,
- *      Fant `+6.5 * log2(f/f1)` cascade tilt-compensated oral `F2` prominence, lateral valley,
- *      rhotic `F3` lowering) + online VTLN speaker vocal-tract normalization.
- *   4. Calibrated 127-Token IPA Posterior Classifier:
- *      Dual-lag (`10 ms` / `20 ms`) plosive burst & +40 ms VOT window, oral-vowel locus memory
- *      for humming codas (`oṃ`, `hūṃ`), Sanskrit length (`ː`) & aspiration (`ʰ`), and prolonged
- *      melodic hold equilibrium (`blankLogit = bestLogit + 0.48` after 5 steady frames so
- *      sustained monotone vowels never trigger CTC blank-collapse or chatter-debt stalls).
+ *      Enrolls up to 2 vocal-register prototypes (12-dim L2-normalized DCT-II MFCC + octave-wrapped
+ *      `log2(F0)`) strictly from Gate-2 confirmed chanting spans.
+ *   3. Exact 10 ms Sub-Frame 80-Bin Kaldi Log-Mel Extractor:
+ *      DC removal -> causal Soft RMS Leveler (target voiced RMS 0.08, gain [0.5, 4.0]) ->
+ *      replicate-padded 0.97 pre-emphasis -> Povey window (`Hann^0.85`) -> 512-pt Radix-2 FFT ->
+ *      80 Kaldi Mel filterbanks (20..7600 Hz), stacked `[sub(2t), sub(2t+1)]` = 160 dims per 20 ms frame.
+ *   4. Embedded Int4-QAT 4-Block Bottleneck Dilated Temporal ConvNet (`ProgrammaticAcousticNet`):
+ *      50.8 KiB embedded Int4 weights, 340 ms receptive field (`[-13..+3]` output frames)
+ *      distilled directly from the 127-token ZIPA CR-CTC teacher across multi-speaker Mandarin
+ *      (拼读 & 古汉) and Classical Sanskrit speech. Zero network requests, ~1.5 ms per 40 ms hop.
  */
 
+import { AcousticSpeechGate } from './acousticSpeechGate';
 import type { ChantingNoiseDefenseMode } from './phoneticChantSession';
-import { ZIPA_VOCAB_SIZE, tokenId } from './phoneInventory';
+import { ZIPA_VOCAB_SIZE } from './phoneInventory';
+import {
+  PROGRAMMATIC_TCN_ACTIVE_IDS,
+  PROGRAMMATIC_TCN_BOTTLENECK,
+  PROGRAMMATIC_TCN_DIM,
+  PROGRAMMATIC_TCN_IN_DIM,
+  PROGRAMMATIC_TCN_LAYERS,
+  PROGRAMMATIC_TCN_LOOKAHEAD_FRAMES,
+  PROGRAMMATIC_TCN_VOCAB,
+  PROGRAMMATIC_TCN_WEIGHTS_B64,
+  type QuantizedInt4LayerSpec,
+} from './programmaticAcousticWeights';
 import { SAMPLES_PER_OUTPUT_FRAME, type FrontendChunk } from './streamingFrontend';
 
 const SR = 16000;
 const SUB_SHIFT = 160; // 10 ms @ 16 kHz (2 sub-frames per 20 ms output frame)
 const WIN_LEN = 400; // 25 ms @ 16 kHz
+const PAD_LEFT = 120; // (400 - 160) / 2
 const FFT_N = 512;
-const FFT_HALF = 256; // 0..8000 Hz, 31.25 Hz / bin
+const FFT_HALF = 256;
 const HZ_PER_BIN = SR / FFT_N; // 31.25 Hz
-const MEL_BINS = 40;
+const KALDI_BINS = 80;
 const MFCC_DIM = 12;
-const LPC_ORDER = 18;
-const LOOKAHEAD_FRAMES = 2; // 40 ms causal lookahead for VOT & onset protection
+const FLOAT32_EPS = 1.1920928955078125e-7;
+const RMS_EPS = 1e-5;
 
-const SUB_RING_SIZE = 512;
-const SUB_RING_MASK = SUB_RING_SIZE - 1;
-const SPK_RING_SIZE = 2048; // ~40.96 s of 20 ms speaker history
+const FRAME_RING_SIZE = 512; // 10.24 s of 20 ms frames
+const FRAME_RING_MASK = FRAME_RING_SIZE - 1;
+const SPK_RING_SIZE = 2048; // 40.96 s of 20 ms speaker history
 const SPK_RING_MASK = SPK_RING_SIZE - 1;
 
 function clamp(v: number, lo: number, hi: number): number {
@@ -55,86 +66,11 @@ function smoothstepRise(edge0: number, edge1: number, x: number): number {
   return t * t * (3 - 2 * t);
 }
 
-function smoothstepFall(fullBelow: number, zeroAbove: number, x: number): number {
-  return 1 - smoothstepRise(fullBelow, zeroAbove, x);
-}
-
-function gaussScore(val: number, center: number, sigma: number): number {
-  const z = (val - center) / Math.max(1e-3, sigma);
-  return -0.5 * z * z;
-}
-
-function hzToMel(hz: number): number {
-  return 2595 * Math.log10(1 + hz / 700);
-}
-
-function melToHz(mel: number): number {
-  return 700 * (Math.pow(10, mel / 2595) - 1);
-}
-
-function safeTokId(sym: string): number {
-  try {
-    const id = tokenId(sym);
-    return typeof id === 'number' && id > 0 && id < ZIPA_VOCAB_SIZE ? id : -1;
-  } catch {
-    return -1;
-  }
-}
-
-const TOK = {
-  a: safeTokId('a'),
-  e: safeTokId('e'),
-  eps: safeTokId('ɛ'),
-  schwa: safeTokId('ə'),
-  ibar: safeTokId('ɨ'),
-  i: safeTokId('i'),
-  icap: safeTokId('ɪ'),
-  o: safeTokId('o'),
-  openo: safeTokId('ɔ'),
-  u: safeTokId('u'),
-  ucap: safeTokId('ʊ'),
-  long: safeTokId('ː'),
-  asp: safeTokId('ʰ'),
-  p: safeTokId('p'),
-  b: safeTokId('b'),
-  t: safeTokId('t'),
-  d: safeTokId('d'),
-  rt: safeTokId('ʈ'),
-  rd: safeTokId('ɖ'),
-  c: safeTokId('c'),
-  jpal: safeTokId('ɟ'),
-  k: safeTokId('k'),
-  g: safeTokId('g'),
-  m: safeTokId('m'),
-  n: safeTokId('n'),
-  rn: safeTokId('ɳ'),
-  ny: safeTokId('ɲ'),
-  ng: safeTokId('ŋ'),
-  s: safeTokId('s'),
-  z: safeTokId('z'),
-  sh: safeTokId('ʃ'),
-  tc: safeTokId('ɕ'),
-  rsh: safeTokId('ʂ'),
-  zh: safeTokId('ʒ'),
-  rzh: safeTokId('ʐ'),
-  f: safeTokId('f'),
-  v: safeTokId('v'),
-  x: safeTokId('x'),
-  h: safeTokId('h'),
-  hv: safeTokId('ɦ'),
-  l: safeTokId('l'),
-  r: safeTokId('r'),
-  rapprox: safeTokId('ɹ'),
-  flap: safeTokId('ɾ'),
-  j: safeTokId('j'),
-  w: safeTokId('w'),
-} as const;
-
-// Precomputed DSP tables (allocated once per process)
-const HAMMING_400 = (() => {
-  const w = new Float32Array(WIN_LEN);
+const POVEY_400 = (() => {
+  const w = new Float64Array(WIN_LEN);
   for (let i = 0; i < WIN_LEN; i++) {
-    w[i] = 0.54 - 0.46 * Math.cos((2 * Math.PI * i) / (WIN_LEN - 1));
+    const hann = 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / (WIN_LEN - 1));
+    w[i] = Math.pow(hann, 0.85);
   }
   return w;
 })();
@@ -153,15 +89,15 @@ const BIT_REV_512 = (() => {
   return rev;
 })();
 
-const FFT_COS = new Float32Array(FFT_N / 2);
-const FFT_SIN = new Float32Array(FFT_N / 2);
+const FFT_COS = new Float64Array(FFT_N / 2);
+const FFT_SIN = new Float64Array(FFT_N / 2);
 for (let i = 0; i < FFT_N / 2; i++) {
   const ang = (-2 * Math.PI * i) / FFT_N;
   FFT_COS[i] = Math.cos(ang);
   FFT_SIN[i] = Math.sin(ang);
 }
 
-function radix2Fft512(re: Float32Array, im: Float32Array): void {
+function radix2Fft512(re: Float64Array, im: Float64Array): void {
   for (let i = 0; i < FFT_N; i++) {
     const j = BIT_REV_512[i];
     if (j > i) {
@@ -194,74 +130,184 @@ function radix2Fft512(re: Float32Array, im: Float32Array): void {
   }
 }
 
-interface MelFilterSpec {
+interface KaldiMelFilter {
   startBin: number;
-  weights: Float32Array;
+  weights: Float64Array;
 }
 
-const MEL_BANK_40: readonly MelFilterSpec[] = (() => {
-  const loMel = hzToMel(60);
-  const hiMel = hzToMel(7600);
-  const pts = new Float32Array(MEL_BINS + 2);
-  for (let m = 0; m < MEL_BINS + 2; m++) {
-    const mel = loMel + ((hiMel - loMel) * m) / (MEL_BINS + 1);
-    pts[m] = melToHz(mel) / HZ_PER_BIN;
-  }
-  const bank: MelFilterSpec[] = [];
-  for (let m = 0; m < MEL_BINS; m++) {
-    const left = pts[m];
-    const center = pts[m + 1];
-    const right = pts[m + 2];
-    const b0 = Math.max(1, Math.floor(left));
-    const b1 = Math.min(FFT_HALF - 1, Math.ceil(right));
-    const w = new Float32Array(Math.max(1, b1 - b0 + 1));
-    for (let b = b0; b <= b1; b++) {
-      let v = 0;
-      if (b >= left && b <= center) {
-        v = (b - left) / Math.max(1e-5, center - left);
-      } else if (b > center && b <= right) {
-        v = (right - b) / Math.max(1e-5, right - center);
+const KALDI_MEL_80: readonly KaldiMelFilter[] = (() => {
+  const lin2mel = (f: number) => 1127.0 * Math.log(1 + f / 700);
+  const melLow = lin2mel(20);
+  const melHigh = lin2mel(7600);
+  const delta = (melHigh - melLow) / (KALDI_BINS + 1);
+  const bank: KaldiMelFilter[] = [];
+  for (let b = 0; b < KALDI_BINS; b++) {
+    const left = melLow + b * delta;
+    const center = melLow + (b + 1) * delta;
+    const right = melLow + (b + 2) * delta;
+    let first = -1;
+    const row: number[] = [];
+    for (let k = 0; k < FFT_HALF; k++) {
+      const mel = lin2mel(HZ_PER_BIN * k);
+      const up = (mel - left) / (center - left);
+      const down = (right - mel) / (right - center);
+      const v = Math.max(0, Math.min(up, down));
+      if (v > 0) {
+        if (first < 0) first = k;
+        row.length = k - first + 1;
+        row[k - first] = v;
       }
-      w[b - b0] = Math.max(0, v);
     }
-    bank.push({ startBin: b0, weights: w });
+    const w = new Float64Array(row.length);
+    for (let i = 0; i < row.length; i++) w[i] = row[i] ?? 0;
+    bank.push({ startBin: Math.max(0, first), weights: w });
   }
   return bank;
 })();
 
-const DCT_12_X_40 = (() => {
-  const mat = new Float32Array(MFCC_DIM * MEL_BINS);
-  const scale = Math.sqrt(2 / MEL_BINS);
+const DCT_12_X_80 = (() => {
+  const mat = new Float32Array(MFCC_DIM * KALDI_BINS);
+  const scale = Math.sqrt(2 / KALDI_BINS);
   for (let c = 0; c < MFCC_DIM; c++) {
-    const k = c + 1; // c1..c12 (exclude c0 energy for gain-invariant timbre matching)
-    for (let m = 0; m < MEL_BINS; m++) {
-      mat[c * MEL_BINS + m] = scale * Math.cos((Math.PI * k * (m + 0.5)) / MEL_BINS);
+    const k = c + 1;
+    for (let m = 0; m < KALDI_BINS; m++) {
+      mat[c * KALDI_BINS + m] = scale * Math.cos((Math.PI * k * (m + 0.5)) / KALDI_BINS);
     }
   }
   return mat;
 })();
 
-const LPC_COS_TABLE = (() => {
-  const tbl = new Float32Array(FFT_HALF * (LPC_ORDER + 1));
-  for (let b = 0; b < FFT_HALF; b++) {
-    const omega = (Math.PI * b) / FFT_HALF;
-    for (let k = 0; k <= LPC_ORDER; k++) {
-      tbl[b * (LPC_ORDER + 1) + k] = Math.cos(omega * k);
-    }
-  }
-  return tbl;
-})();
+interface DecodedLayer {
+  readonly inDim: number;
+  readonly outDim: number;
+  readonly weights: Float32Array;
+  readonly bias: Float32Array;
+  readonly gamma: Float32Array | null;
+}
 
-const LPC_SIN_TABLE = (() => {
-  const tbl = new Float32Array(FFT_HALF * (LPC_ORDER + 1));
-  for (let b = 0; b < FFT_HALF; b++) {
-    const omega = (Math.PI * b) / FFT_HALF;
-    for (let k = 0; k <= LPC_ORDER; k++) {
-      tbl[b * (LPC_ORDER + 1) + k] = Math.sin(omega * k);
+interface DecodedBottleneckBlock {
+  readonly comp: DecodedLayer;
+  readonly tconv: DecodedLayer;
+}
+
+interface DecodedTcnWeights {
+  readonly stem: DecodedLayer;
+  readonly blocks: readonly [
+    DecodedBottleneckBlock,
+    DecodedBottleneckBlock,
+    DecodedBottleneckBlock,
+    DecodedBottleneckBlock,
+  ];
+  readonly head: DecodedLayer;
+  readonly activeIds: Int32Array;
+}
+
+let cachedTcnWeights: DecodedTcnWeights | null = null;
+
+function decodeBase64ToUint8(b64: string): Uint8Array {
+  if (typeof Buffer !== 'undefined') {
+    const buf = Buffer.from(b64, 'base64');
+    return new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
+  }
+  const binStr = atob(b64);
+  const len = binStr.length;
+  const out = new Uint8Array(len);
+  for (let i = 0; i < len; i++) {
+    out[i] = binStr.charCodeAt(i) & 0xff;
+  }
+  return out;
+}
+
+function hydrateInt4Layer(rawBytes: Uint8Array, spec: QuantizedInt4LayerSpec): DecodedLayer {
+  const { inDim, outDim, byteOffset, scales, bias, gamma } = spec;
+  const halfIn = inDim >> 1;
+  const weights = new Float32Array(outDim * inDim);
+  for (let r = 0; r < outDim; r++) {
+    const s = scales[r];
+    const dstRow = r * inDim;
+    const srcRow = byteOffset + r * halfIn;
+    for (let c2 = 0; c2 < halfIn; c2++) {
+      const packed = rawBytes[srcRow + c2];
+      const q0 = (packed & 0x0f) - 8;
+      const q1 = ((packed >> 4) & 0x0f) - 8;
+      weights[dstRow + c2 * 2] = q0 * s;
+      weights[dstRow + c2 * 2 + 1] = q1 * s;
     }
   }
-  return tbl;
-})();
+  return {
+    inDim,
+    outDim,
+    weights,
+    bias: Float32Array.from(bias),
+    gamma: gamma ? Float32Array.from(gamma) : null,
+  };
+}
+
+function getDecodedTcnWeights(): DecodedTcnWeights {
+  if (cachedTcnWeights) return cachedTcnWeights;
+  const raw = decodeBase64ToUint8(PROGRAMMATIC_TCN_WEIGHTS_B64);
+  const byName = new Map<string, DecodedLayer>();
+  for (const spec of PROGRAMMATIC_TCN_LAYERS) {
+    byName.set(spec.name, hydrateInt4Layer(raw, spec));
+  }
+  cachedTcnWeights = {
+    stem: byName.get('stem')!,
+    blocks: [
+      { comp: byName.get('comp0')!, tconv: byName.get('tconv0')! },
+      { comp: byName.get('comp1')!, tconv: byName.get('tconv1')! },
+      { comp: byName.get('comp2')!, tconv: byName.get('tconv2')! },
+      { comp: byName.get('comp3')!, tconv: byName.get('tconv3')! },
+    ],
+    head: byName.get('head')!,
+    activeIds: Int32Array.from(PROGRAMMATIC_TCN_ACTIVE_IDS),
+  };
+  return cachedTcnWeights;
+}
+
+function linearRelu(x: Float32Array, layer: DecodedLayer, out: Float32Array): void {
+  const { inDim, outDim, weights, bias } = layer;
+  for (let r = 0; r < outDim; r++) {
+    const rowOff = r * inDim;
+    let acc = bias[r];
+    for (let c = 0; c < inDim; c++) {
+      acc += weights[rowOff + c] * x[c];
+    }
+    out[r] = acc > 0 ? acc : 0;
+  }
+}
+
+function linearRmsNormRelu(
+  x: Float32Array,
+  layer: DecodedLayer,
+  out: Float32Array,
+  residual: Float32Array | null
+): void {
+  const { inDim, outDim, weights, bias, gamma } = layer;
+  let sumSq = 0;
+  for (let r = 0; r < outDim; r++) {
+    const rowOff = r * inDim;
+    let acc = bias[r];
+    for (let c = 0; c < inDim; c++) {
+      acc += weights[rowOff + c] * x[c];
+    }
+    out[r] = acc;
+    sumSq += acc * acc;
+  }
+  const invRms = 1.0 / Math.sqrt(sumSq / outDim + RMS_EPS);
+  if (gamma) {
+    if (residual) {
+      for (let r = 0; r < outDim; r++) {
+        const v = out[r] * invRms * gamma[r];
+        out[r] = residual[r] + (v > 0 ? v : 0);
+      }
+    } else {
+      for (let r = 0; r < outDim; r++) {
+        const v = out[r] * invRms * gamma[r];
+        out[r] = v > 0 ? v : 0;
+      }
+    }
+  }
+}
 
 class ProgrammaticSpeakerGuard {
   private readonly mfccRing = new Float32Array(SPK_RING_SIZE * MFCC_DIM);
@@ -318,9 +364,7 @@ class ProgrammaticSpeakerGuard {
       if (f0 >= 70 && f0 <= 450) {
         const oct = Math.log2(f0) % 1;
         this.pitchOctaveMean =
-          this.pitchFrames === 0
-            ? oct
-            : this.pitchOctaveMean * 0.92 + oct * 0.08;
+          this.pitchFrames === 0 ? oct : this.pitchOctaveMean * 0.92 + oct * 0.08;
         this.pitchFrames++;
       }
     }
@@ -376,67 +420,16 @@ class ProgrammaticSpeakerGuard {
     }
     if (f0Hz >= 70 && f0Hz <= 450 && this.pitchFrames >= 12) {
       const oct = Math.log2(f0Hz) % 1;
-      const diff = Math.min(Math.abs(oct - this.pitchOctaveMean), 1 - Math.abs(oct - this.pitchOctaveMean));
+      const diff = Math.min(
+        Math.abs(oct - this.pitchOctaveMean),
+        1 - Math.abs(oct - this.pitchOctaveMean)
+      );
       if (diff > 0.28) sim -= (diff - 0.28) * 0.45;
     }
-    const rawGain = 0.2 + 0.8 * smoothstepRise(0.28, 0.64, sim);
+    const rawGain = 0.2 + 0.8 * smoothstepRise(0.26, 0.62, sim);
     this.latestGain = this.latestGain * 0.65 + rawGain * 0.35;
     return this.latestGain;
   }
-}
-
-interface SubFrameFeatures {
-  rawRms: number;
-  leveledRms: number;
-  logE: number;
-  crest: number;
-  zcr: number;
-  nacf: number;
-  f0Hz: number;
-  lowMurmurShare: number;
-  vocalCoreShare: number;
-  palatalSibShare: number;
-  alveolarSibShare: number;
-  centroidHz: number;
-  flatness: number;
-  spectralFlux: number;
-  f1Hz: number;
-  f2Hz: number;
-  f3Hz: number;
-  bw1Hz: number;
-  bw2Hz: number;
-  f2TiltPromDb: number;
-  lateralValleyDb: number;
-  rawSpeechProb: number;
-  mfcc12: Float32Array;
-}
-
-function createEmptySubFrame(): SubFrameFeatures {
-  return {
-    rawRms: 0,
-    leveledRms: 0,
-    logE: -18,
-    crest: 1,
-    zcr: 0,
-    nacf: 0,
-    f0Hz: 0,
-    lowMurmurShare: 0,
-    vocalCoreShare: 0,
-    palatalSibShare: 0,
-    alveolarSibShare: 0,
-    centroidHz: 0,
-    flatness: 0,
-    spectralFlux: 0,
-    f1Hz: 500,
-    f2Hz: 1500,
-    f3Hz: 2500,
-    bw1Hz: 200,
-    bw2Hz: 250,
-    f2TiltPromDb: 0,
-    lateralValleyDb: 0,
-    rawSpeechProb: 0,
-    mfcc12: new Float32Array(MFCC_DIM),
-  };
 }
 
 export interface ProgrammaticRecognizerOptions {
@@ -457,49 +450,52 @@ export interface ProgrammaticRecognizerTelemetry {
 export class ProgrammaticPhoneRecognizer {
   private noiseDefense: ChantingNoiseDefenseMode;
   private readonly enableSoftLeveler: boolean;
+  private readonly speechGate = new AcousticSpeechGate();
   private readonly speakerGuard = new ProgrammaticSpeakerGuard();
+  private readonly tcn: DecodedTcnWeights;
 
-  // Streaming PCM ring/buffer in 16 kHz sample coordinates
   private pcmBuf = new Float32Array(65536);
   private pcmBufStart = 0;
   private totalSamples = 0;
   private boundarySample = 0;
-  private extractedSubFrame = 0;
-  private processedFrame = 0;
+  private boundaryFrame = 0;
 
-  // 65 Hz 2nd-order Butterworth HPF state (fc = 65 Hz @ 16 kHz)
+  private extractedStemFrame = 0;
+  private committedFrame = 0;
+  private emittedEndFrame = 0;
+
   private hpfX1 = 0;
   private hpfX2 = 0;
   private hpfY1 = 0;
   private hpfY2 = 0;
 
-  // Adaptive ambient floor & soft leveler
   private noiseFloor = 0.0018;
   private levelerGain = 1.0;
 
-  // Online vocal-tract length normalization (VTLN scale ~1.0 male/neutral, ~0.86 high female)
-  private vtlnScale = 1.0;
-  private lastOralVowelF2 = 1550;
-  private holdTokenId = -1;
-  private holdSteadyFrames = 0;
+  // TCN activation & compressed-bottleneck ring buffers
+  private readonly hStemRing = new Float32Array(FRAME_RING_SIZE * PROGRAMMATIC_TCN_DIM);
+  private readonly h0Ring = new Float32Array(FRAME_RING_SIZE * PROGRAMMATIC_TCN_DIM);
+  private readonly h1Ring = new Float32Array(FRAME_RING_SIZE * PROGRAMMATIC_TCN_DIM);
+  private readonly h2Ring = new Float32Array(FRAME_RING_SIZE * PROGRAMMATIC_TCN_DIM);
+  private readonly h3Ring = new Float32Array(FRAME_RING_SIZE * PROGRAMMATIC_TCN_DIM);
+  private readonly c0Ring = new Float32Array(FRAME_RING_SIZE * PROGRAMMATIC_TCN_BOTTLENECK);
+  private readonly c1Ring = new Float32Array(FRAME_RING_SIZE * PROGRAMMATIC_TCN_BOTTLENECK);
+  private readonly c2Ring = new Float32Array(FRAME_RING_SIZE * PROGRAMMATIC_TCN_BOTTLENECK);
+  private readonly c3Ring = new Float32Array(FRAME_RING_SIZE * PROGRAMMATIC_TCN_BOTTLENECK);
+  private readonly frameRawRmsRing = new Float32Array(FRAME_RING_SIZE);
+  private readonly frameVoicedRing = new Uint8Array(FRAME_RING_SIZE);
+  private readonly frameSpkGainRing = new Float32Array(FRAME_RING_SIZE).fill(1.0);
 
-  // Scratch buffers
-  private readonly subRing: SubFrameFeatures[] = Array.from({ length: SUB_RING_SIZE }, createEmptySubFrame);
-  private readonly subTag = new Int32Array(SUB_RING_SIZE).fill(-1);
-  private readonly rawWin = new Float32Array(WIN_LEN);
-  private readonly leveledWin = new Float32Array(WIN_LEN);
-  private readonly preWin = new Float32Array(WIN_LEN);
-  private readonly fftRe = new Float32Array(FFT_N);
-  private readonly fftIm = new Float32Array(FFT_N);
-  private readonly powSpec = new Float32Array(FFT_HALF);
-  private readonly logMel = new Float32Array(MEL_BINS);
-  private readonly prevLogMel = new Float32Array(MEL_BINS);
-  private hasPrevMel = false;
-  private readonly lpcR = new Float64Array(LPC_ORDER + 1);
-  private readonly lpcA = new Float64Array(LPC_ORDER + 1);
-  private readonly lpcPrev = new Float64Array(LPC_ORDER + 1);
-  private readonly lpcEnvDb = new Float32Array(FFT_HALF);
-  private readonly logitsScratch = new Float32Array(ZIPA_VOCAB_SIZE);
+  private readonly winScratch = new Float64Array(WIN_LEN);
+  private readonly preScratch = new Float64Array(WIN_LEN);
+  private readonly fftRe = new Float64Array(FFT_N);
+  private readonly fftIm = new Float64Array(FFT_N);
+  private readonly powSpec = new Float64Array(FFT_HALF);
+  private readonly feat160 = new Float32Array(PROGRAMMATIC_TCN_IN_DIM);
+  private readonly mfccScratch = new Float32Array(MFCC_DIM);
+  private readonly tapConcat = new Float32Array(PROGRAMMATIC_TCN_BOTTLENECK * 3);
+  private readonly headNorm = new Float32Array(PROGRAMMATIC_TCN_DIM);
+  private readonly logitsScratch = new Float32Array(PROGRAMMATIC_TCN_VOCAB);
 
   private lastInferenceMs = 0;
   private lastF0Hz = 0;
@@ -509,6 +505,7 @@ export class ProgrammaticPhoneRecognizer {
   constructor(opts: ProgrammaticRecognizerOptions = {}) {
     this.noiseDefense = opts.noiseDefense ?? 'auto';
     this.enableSoftLeveler = opts.enableSoftLeveler ?? true;
+    this.tcn = getDecodedTcnWeights();
   }
 
   get telemetry(): ProgrammaticRecognizerTelemetry {
@@ -533,50 +530,46 @@ export class ProgrammaticPhoneRecognizer {
   }
 
   markBoundary(): void {
-    this.boundarySample = this.totalSamples;
-    const boundaryFrame = Math.floor(this.totalSamples / SAMPLES_PER_OUTPUT_FRAME);
-    if (boundaryFrame > this.processedFrame) {
-      this.processedFrame = boundaryFrame;
-    }
-    this.extractedSubFrame = Math.max(
-      this.extractedSubFrame,
-      Math.floor(this.totalSamples / SUB_SHIFT)
-    );
-    this.hasPrevMel = false;
-    this.holdTokenId = -1;
-    this.holdSteadyFrames = 0;
+    const alignedFrame = Math.floor(this.totalSamples / SAMPLES_PER_OUTPUT_FRAME);
+    this.boundaryFrame = alignedFrame;
+    this.boundarySample = alignedFrame * SAMPLES_PER_OUTPUT_FRAME;
+    if (alignedFrame > this.extractedStemFrame) this.extractedStemFrame = alignedFrame;
+    if (alignedFrame > this.committedFrame) this.committedFrame = alignedFrame;
+    if (alignedFrame > this.emittedEndFrame) this.emittedEndFrame = alignedFrame;
   }
 
   reset(): void {
     this.pcmBufStart = 0;
     this.totalSamples = 0;
     this.boundarySample = 0;
-    this.extractedSubFrame = 0;
-    this.processedFrame = 0;
+    this.boundaryFrame = 0;
+    this.extractedStemFrame = 0;
+    this.committedFrame = 0;
+    this.emittedEndFrame = 0;
     this.hpfX1 = 0;
     this.hpfX2 = 0;
     this.hpfY1 = 0;
     this.hpfY2 = 0;
     this.noiseFloor = 0.0018;
     this.levelerGain = 1.0;
-    this.vtlnScale = 1.0;
-    this.lastOralVowelF2 = 1550;
-    this.holdTokenId = -1;
-    this.holdSteadyFrames = 0;
-    this.hasPrevMel = false;
-    this.subTag.fill(-1);
+    this.lastInferenceMs = 0;
+    this.lastF0Hz = 0;
+    this.lastF1Hz = 500;
+    this.lastF2Hz = 1500;
+    this.speechGate.reset();
     this.speakerGuard.reset(false);
   }
 
   pushPcm(samples16k: Float32Array): void {
     if (samples16k.length === 0) return;
+    this.speechGate.pushPcm(samples16k);
+
     const curLen = this.totalSamples - this.pcmBufStart;
     const needed = curLen + samples16k.length;
     if (needed > this.pcmBuf.length) {
-      // Compact consumed history older than 1.5 s (24000 samples)
       const keepFrom = Math.max(
         this.pcmBufStart,
-        Math.min(this.processedFrame * SAMPLES_PER_OUTPUT_FRAME, this.totalSamples) - 4096
+        Math.min(this.committedFrame * SAMPLES_PER_OUTPUT_FRAME, this.totalSamples) - 8192
       );
       const drop = keepFrom - this.pcmBufStart;
       if (drop > 0) {
@@ -585,13 +578,14 @@ export class ProgrammaticPhoneRecognizer {
       }
       const afterLen = this.totalSamples - this.pcmBufStart;
       if (afterLen + samples16k.length > this.pcmBuf.length) {
-        const grown = new Float32Array(Math.max(this.pcmBuf.length * 2, afterLen + samples16k.length + 8192));
+        const grown = new Float32Array(
+          Math.max(this.pcmBuf.length * 2, afterLen + samples16k.length + 8192)
+        );
         grown.set(this.pcmBuf.subarray(0, afterLen));
         this.pcmBuf = grown;
       }
     }
 
-    // 65 Hz 2nd-order Butterworth HPF (b0=0.98212, b1=-1.96424, b2=0.98212, a1=-1.96392, a2=0.96456)
     const dstOff = this.totalSamples - this.pcmBufStart;
     let x1 = this.hpfX1;
     let x2 = this.hpfX2;
@@ -614,70 +608,144 @@ export class ProgrammaticPhoneRecognizer {
   }
 
   step(final = false): FrontendChunk | null {
-    const availFrames = Math.floor(this.totalSamples / SAMPLES_PER_OUTPUT_FRAME);
-    const targetEndFrame = final ? availFrames : availFrames - LOOKAHEAD_FRAMES;
-    if (targetEndFrame <= this.processedFrame) return null;
+    const availFrames = final
+      ? Math.floor(this.totalSamples / SAMPLES_PER_OUTPUT_FRAME)
+      : Math.max(
+          this.boundaryFrame,
+          Math.floor((this.totalSamples - PAD_LEFT) / SAMPLES_PER_OUTPUT_FRAME)
+        );
 
-    const t0 = performance.now();
-    const maxSubNeeded = Math.min(
-      Math.floor(this.totalSamples / SUB_SHIFT),
-      targetEndFrame * 2 + LOOKAHEAD_FRAMES * 2 + 1
-    );
-    const firstSub = Math.max(
-      this.extractedSubFrame,
-      Math.max(0, this.processedFrame * 2 - 4)
-    );
-    if (this.extractedSubFrame < firstSub) {
-      this.extractedSubFrame = firstSub;
-    }
-    while (this.extractedSubFrame < maxSubNeeded) {
-      this.extractAndStoreSubFrame(this.extractedSubFrame);
-      this.extractedSubFrame++;
+    if (!final && availFrames <= this.emittedEndFrame) return null;
+    if (final && availFrames <= this.committedFrame && availFrames <= this.emittedEndFrame) {
+      return null;
     }
 
-    const startFrame = this.processedFrame;
-    const numFrames = targetEndFrame - startFrame;
-    const tokenLogProbs = new Float32Array(numFrames * ZIPA_VOCAB_SIZE);
+    const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
+
+    while (this.extractedStemFrame < availFrames) {
+      this.extractFrameAndStem(this.extractedStemFrame);
+      this.extractedStemFrame++;
+    }
+
+    const writeStart = this.committedFrame;
+    const numFrames = availFrames - writeStart;
+    if (numFrames <= 0) return null;
+
+    const minFrame = Math.max(this.boundaryFrame, availFrames - FRAME_RING_SIZE + 16);
+    const maxFrame = availFrames - 1;
+
+    // Block 0 (taps [-1, 0, +1]): compress needed on [writeStart - 3 .. availFrames)
+    this.runBottleneckStage(
+      Math.max(minFrame, writeStart - 3),
+      Math.max(minFrame, writeStart - 2),
+      availFrames,
+      minFrame,
+      maxFrame,
+      -1,
+      0,
+      1,
+      this.hStemRing,
+      this.c0Ring,
+      this.tcn.blocks[0],
+      this.h0Ring
+    );
+
+    // Block 1 (taps [-2, 0, +2]): compress needed on [writeStart - 4 .. availFrames)
+    this.runBottleneckStage(
+      Math.max(minFrame, writeStart - 4),
+      writeStart,
+      availFrames,
+      minFrame,
+      maxFrame,
+      -2,
+      0,
+      2,
+      this.h0Ring,
+      this.c1Ring,
+      this.tcn.blocks[1],
+      this.h1Ring
+    );
+
+    // Block 2 (causal taps [-4, -2, 0]): compress needed on [writeStart - 4 .. availFrames)
+    this.runBottleneckStage(
+      Math.max(minFrame, writeStart - 4),
+      writeStart,
+      availFrames,
+      minFrame,
+      maxFrame,
+      -4,
+      -2,
+      0,
+      this.h1Ring,
+      this.c2Ring,
+      this.tcn.blocks[2],
+      this.h2Ring
+    );
+
+    // Block 3 (causal taps [-6, -3, 0]): compress needed on [writeStart - 6 .. availFrames)
+    this.runBottleneckStage(
+      Math.max(minFrame, writeStart - 6),
+      writeStart,
+      availFrames,
+      minFrame,
+      maxFrame,
+      -6,
+      -3,
+      0,
+      this.h2Ring,
+      this.c3Ring,
+      this.tcn.blocks[3],
+      this.h3Ring
+    );
+
+    const rawSpeechProbs = this.speechGate.sampleSpeechProbs(writeStart, numFrames);
+    const frameRms = this.speechGate.sampleFrameRms(writeStart, numFrames);
     const speechProbs = new Float32Array(numFrames);
-    const frameRms = new Float32Array(numFrames);
+    const tokenLogProbs = new Float32Array(numFrames * ZIPA_VOCAB_SIZE);
 
     for (let i = 0; i < numFrames; i++) {
-      const globalFrame = startFrame + i;
-      this.classifyOutputFrame(
-        globalFrame,
-        tokenLogProbs.subarray(i * ZIPA_VOCAB_SIZE, (i + 1) * ZIPA_VOCAB_SIZE),
-        speechProbs,
-        frameRms,
-        i
-      );
+      const t = writeStart + i;
+      const slot = t & FRAME_RING_MASK;
+      const g = this.noiseDefense === 'quiet' ? 1.0 : this.frameSpkGainRing[slot];
+      const effG = g <= 0.22 ? g : Math.sqrt(g);
+      const sp = clamp(rawSpeechProbs[i] * effG, 0, 1);
+      speechProbs[i] = sp;
+
+      const outRow = tokenLogProbs.subarray(i * ZIPA_VOCAB_SIZE, (i + 1) * ZIPA_VOCAB_SIZE);
+      const gateCrushThresh = this.noiseDefense === 'quiet' ? 0.035 : 0.06;
+      if (sp < gateCrushThresh) {
+        this.writeSilenceRow(outRow);
+      } else {
+        this.runHeadLogSoftmax(slot, outRow);
+      }
     }
 
-    this.processedFrame = targetEndFrame;
-    const inferenceMs = performance.now() - t0;
+    const commitHorizon = Math.max(PROGRAMMATIC_TCN_LOOKAHEAD_FRAMES, 8);
+    const commitBefore = final
+      ? availFrames
+      : Math.max(this.boundaryFrame, availFrames - commitHorizon);
+
+    this.committedFrame = Math.max(this.committedFrame, commitBefore);
+    this.emittedEndFrame = availFrames;
+
+    const inferenceMs = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0;
     this.lastInferenceMs = inferenceMs;
 
     return {
-      startFrame,
+      startFrame: writeStart,
       numFrames,
       tokenLogProbs,
-      commitBefore: targetEndFrame,
+      commitBefore,
       inferenceMs,
-      audioEndFrame: targetEndFrame,
+      audioEndFrame: availFrames,
       speechProbs,
       frameRms,
       levelerGain: this.levelerGain,
     };
   }
 
-  private getSub(subIdx: number): SubFrameFeatures | null {
-    if (subIdx < 0) return null;
-    const slot = subIdx & SUB_RING_MASK;
-    return this.subTag[slot] === subIdx ? this.subRing[slot] : null;
-  }
-
-  private readWindow400(subIdx: number, out: Float32Array): void {
-    const center = subIdx * SUB_SHIFT + (SUB_SHIFT >> 1);
-    const start = center - (WIN_LEN >> 1);
+  private readSubWindow400(subIdx: number, out: Float64Array): void {
+    const start = subIdx * SUB_SHIFT - PAD_LEFT;
     const lo = Math.max(this.pcmBufStart, this.boundarySample);
     const hi = this.totalSamples;
     const avail = hi - lo;
@@ -686,7 +754,8 @@ export class ProgrammaticPhoneRecognizer {
       return;
     }
     if (start >= lo && start + WIN_LEN <= hi) {
-      out.set(this.pcmBuf.subarray(start - this.pcmBufStart, start + WIN_LEN - this.pcmBufStart));
+      const base = start - this.pcmBufStart;
+      for (let i = 0; i < WIN_LEN; i++) out[i] = this.pcmBuf[base + i];
       return;
     }
     for (let i = 0; i < WIN_LEN; i++) {
@@ -700,67 +769,60 @@ export class ProgrammaticPhoneRecognizer {
     }
   }
 
-  private extractAndStoreSubFrame(subIdx: number): void {
-    const raw = this.rawWin;
-    this.readWindow400(subIdx, raw);
+  private extractSubKaldi80(
+    subIdx: number,
+    outFeat: Float32Array,
+    featOffset: number,
+    computeTelemetry: boolean
+  ): { rawRms: number; f0Hz: number; isVoiced: boolean } {
+    const win = this.winScratch;
+    this.readSubWindow400(subIdx, win);
 
     let mean = 0;
-    for (let i = 0; i < WIN_LEN; i++) mean += raw[i];
+    for (let i = 0; i < WIN_LEN; i++) mean += win[i];
     mean /= WIN_LEN;
 
     let sumSq = 0;
-    let peak = 0;
-    let zc = 0;
-    let prevS = raw[0] - mean;
     for (let i = 0; i < WIN_LEN; i++) {
-      const s = raw[i] - mean;
-      raw[i] = s;
-      sumSq += s * s;
-      const a = Math.abs(s);
-      if (a > peak) peak = a;
-      if (i > 0 && ((prevS < 0 && s >= 0) || (prevS >= 0 && s < 0))) zc++;
-      prevS = s;
+      const v = win[i] - mean;
+      win[i] = v;
+      sumSq += v * v;
     }
     const rawRms = Math.sqrt(sumSq / WIN_LEN);
-    const crest = peak / Math.max(1e-5, rawRms);
-    const zcr = zc / (WIN_LEN - 1);
 
-    // Update soft RMS leveler on voiced-level signals only
+    if (rawRms < this.noiseFloor) {
+      this.noiseFloor = clamp(this.noiseFloor * 0.78 + rawRms * 0.22, 0.0012, 0.035);
+    } else if (rawRms < this.noiseFloor * 2.2) {
+      this.noiseFloor = clamp(this.noiseFloor * 0.992 + rawRms * 0.008, 0.0012, 0.035);
+    }
     if (this.enableSoftLeveler && rawRms > Math.max(0.004, this.noiseFloor * 2.2)) {
-      const targetGain = clamp(0.08 / Math.max(1e-4, rawRms), 0.5, 4.0);
-      const alpha = targetGain < this.levelerGain ? 0.22 : 0.06;
-      this.levelerGain = this.levelerGain * (1 - alpha) + targetGain * alpha;
+      const tg = clamp(0.08 / Math.max(1e-4, rawRms), 0.5, 4.0);
+      const alpha = tg < this.levelerGain ? 0.22 : 0.06;
+      this.levelerGain = this.levelerGain * (1 - alpha) + tg * alpha;
     }
-    const gain = this.enableSoftLeveler ? this.levelerGain : 1.0;
-    const lev = this.leveledWin;
-    let levSq = 0;
-    for (let i = 0; i < WIN_LEN; i++) {
-      const v = raw[i] * gain;
-      lev[i] = v;
-      levSq += v * v;
-    }
-    const leveledRms = Math.sqrt(levSq / WIN_LEN);
-    const logE = Math.log(Math.max(1e-8, levSq / WIN_LEN));
 
-    // Centered-block [40..180) NACF pitch tracker (lags 35..220 => 72.7..457 Hz)
-    // Minimum block-energy guard prevents 1-sample left-edge onset singularity.
+    const gain = this.enableSoftLeveler ? this.levelerGain : 1.0;
+    for (let i = 0; i < WIN_LEN; i++) {
+      win[i] = clamp(win[i] * gain, -1.0, 1.0);
+    }
+
+    let f0Hz = 0;
     let bestNacf = 0;
-    let bestLag = 0;
-    const minBlockE = Math.max(1e-7, 0.06 * levSq);
-    if (rawRms > 0.0015) {
+    if (computeTelemetry && rawRms > Math.max(0.0025, this.noiseFloor * 1.6)) {
       let e0 = 0;
-      for (let i = 40; i < 180; i++) e0 += lev[i] * lev[i];
-      if (e0 >= minBlockE) {
-        for (let lag = 35; lag <= 220; lag++) {
+      for (let i = 40; i < 168; i += 2) e0 += win[i] * win[i];
+      if (e0 > 1e-7) {
+        let bestLag = 0;
+        for (let lag = 36; lag <= 216; lag += 2) {
           let corr = 0;
           let ek = 0;
-          for (let i = 40; i < 180; i++) {
-            const a = lev[i];
-            const b = lev[i + lag];
+          for (let i = 40; i < 168; i += 2) {
+            const a = win[i];
+            const b = win[i + lag];
             corr += a * b;
             ek += b * b;
           }
-          if (ek >= minBlockE) {
+          if (ek > 1e-7) {
             const r = corr / Math.sqrt(e0 * ek);
             if (r > bestNacf) {
               bestNacf = r;
@@ -768,634 +830,188 @@ export class ProgrammaticPhoneRecognizer {
             }
           }
         }
-      }
-    }
-    const f0Hz = bestNacf >= 0.34 && bestLag > 0 ? SR / bestLag : 0;
-
-    // Adaptive ambient noise floor update
-    if (rawRms < this.noiseFloor) {
-      this.noiseFloor = clamp(this.noiseFloor * 0.78 + rawRms * 0.22, 0.0012, 0.035);
-    } else if (bestNacf < 0.28 && rawRms < this.noiseFloor * 2.5) {
-      this.noiseFloor = clamp(this.noiseFloor * 0.992 + rawRms * 0.008, 0.0012, 0.035);
-    }
-
-    // Online vocal-tract scale adaptation from median F0
-    if (f0Hz >= 85 && f0Hz <= 360 && bestNacf >= 0.55) {
-      const targetScale = clamp(Math.pow(f0Hz / 135, 0.24), 0.88, 1.24);
-      this.vtlnScale = this.vtlnScale * 0.96 + targetScale * 0.04;
-    }
-
-    // 512-pt FFT power spectrum on Hamming-windowed signal
-    this.fftRe.fill(0);
-    this.fftIm.fill(0);
-    for (let i = 0; i < WIN_LEN; i++) {
-      this.fftRe[i] = lev[i] * HAMMING_400[i];
-    }
-    radix2Fft512(this.fftRe, this.fftIm);
-
-    let totalPow = 1e-10;
-    let lowMurmurPow = 0;
-    let vocalCorePow = 0;
-    let palatalSibPow = 0;
-    let alveolarSibPow = 0;
-    let weightedFreq = 0;
-    let logPowSum = 0;
-    const specBins = FFT_HALF - 1;
-    for (let b = 1; b < FFT_HALF; b++) {
-      const p = this.fftRe[b] * this.fftRe[b] + this.fftIm[b] * this.fftIm[b] + 1e-12;
-      this.powSpec[b] = p;
-      const hz = b * HZ_PER_BIN;
-      totalPow += p;
-      weightedFreq += hz * p;
-      logPowSum += Math.log(p);
-      if (hz >= 80 && hz <= 420) lowMurmurPow += p;
-      if (hz >= 280 && hz <= 2700) vocalCorePow += p;
-      if (hz >= 2200 && hz <= 4500) palatalSibPow += p;
-      if (hz >= 4200 && hz <= 7600) alveolarSibPow += p;
-    }
-
-    const centroidHz = weightedFreq / totalPow;
-    const flatness = clamp(Math.exp(logPowSum / specBins) / (totalPow / specBins), 0, 1);
-
-    // 40-bin log-Mel + spectral flux + 12-dim L2-normalized DCT-II MFCC
-    let flux = 0;
-    for (let m = 0; m < MEL_BINS; m++) {
-      const filt = MEL_BANK_40[m];
-      const w = filt.weights;
-      const b0 = filt.startBin;
-      let e = 1e-10;
-      for (let k = 0; k < w.length; k++) e += this.powSpec[b0 + k] * w[k];
-      const lm = Math.log(e);
-      this.logMel[m] = lm;
-      if (this.hasPrevMel) {
-        const d = lm - this.prevLogMel[m];
-        if (d > 0) flux += d;
-      }
-      this.prevLogMel[m] = lm;
-    }
-    this.hasPrevMel = true;
-    flux /= MEL_BINS;
-
-    const slot = subIdx & SUB_RING_MASK;
-    const dst = this.subRing[slot];
-    let mfccNorm = 0;
-    for (let c = 0; c < MFCC_DIM; c++) {
-      let s = 0;
-      const row = c * MEL_BINS;
-      for (let m = 0; m < MEL_BINS; m++) s += DCT_12_X_40[row + m] * this.logMel[m];
-      dst.mfcc12[c] = s;
-      mfccNorm += s * s;
-    }
-    mfccNorm = Math.sqrt(Math.max(1e-9, mfccNorm));
-    for (let c = 0; c < MFCC_DIM; c++) dst.mfcc12[c] /= mfccNorm;
-
-    // 18-order Levinson-Durbin LPC on 0.97 pre-emphasized Hamming window
-    this.preWin[0] = lev[0] * HAMMING_400[0];
-    for (let i = 1; i < WIN_LEN; i++) {
-      this.preWin[i] = (lev[i] - 0.97 * lev[i - 1]) * HAMMING_400[i];
-    }
-    this.extractLpcFormants(dst);
-
-    // Physical per-subframe speech probability (SNR + RMS + periodicity/sibilance - crest impulse veto)
-    const snr = rawRms / Math.max(1e-5, this.noiseFloor);
-    const rmsGate =
-      this.noiseDefense === 'quiet'
-        ? smoothstepRise(0.0018, 0.0055, rawRms)
-        : smoothstepRise(0.0032, 0.0095, rawRms);
-    const snrGate =
-      this.noiseDefense === 'quiet'
-        ? smoothstepRise(1.35, 2.4, snr)
-        : smoothstepRise(1.65, 3.1, snr);
-    const voicedCue = smoothstepRise(0.24, 0.52, bestNacf) * smoothstepRise(0.22, 0.52, vocalCorePow / totalPow);
-    const fricCue =
-      smoothstepRise(0.25, 0.58, (palatalSibPow + alveolarSibPow) / totalPow) *
-      smoothstepRise(0.14, 0.28, zcr) *
-      smoothstepFall(5.2, 7.8, crest);
-    const impulsePenalty = smoothstepFall(5.4, 8.2, crest);
-
-    dst.rawRms = rawRms;
-    dst.leveledRms = leveledRms;
-    dst.logE = logE;
-    dst.crest = crest;
-    dst.zcr = zcr;
-    dst.nacf = bestNacf;
-    dst.f0Hz = f0Hz;
-    dst.lowMurmurShare = lowMurmurPow / totalPow;
-    dst.vocalCoreShare = vocalCorePow / totalPow;
-    dst.palatalSibShare = palatalSibPow / totalPow;
-    dst.alveolarSibShare = alveolarSibPow / totalPow;
-    dst.centroidHz = centroidHz;
-    dst.flatness = flatness;
-    dst.spectralFlux = flux;
-    dst.rawSpeechProb = clamp(
-      rmsGate * snrGate * impulsePenalty * Math.max(voicedCue, fricCue * 0.88, snrGate * 0.32),
-      0,
-      1
-    );
-    this.subTag[slot] = subIdx;
-  }
-
-  private extractLpcFormants(dst: SubFrameFeatures): void {
-    const x = this.preWin;
-    for (let k = 0; k <= LPC_ORDER; k++) {
-      let acc = 0;
-      const lim = WIN_LEN - k;
-      for (let i = 0; i < lim; i++) acc += x[i] * x[i + k];
-      this.lpcR[k] = acc;
-    }
-    if (this.lpcR[0] <= 1e-10) {
-      dst.f1Hz = 500;
-      dst.f2Hz = 1500;
-      dst.f3Hz = 2500;
-      dst.bw1Hz = 220;
-      dst.bw2Hz = 260;
-      dst.f2TiltPromDb = 0;
-      dst.lateralValleyDb = 0;
-      return;
-    }
-
-    // White-noise diagonal loading prevents singular LPC matrices on pure sinusoids
-    this.lpcR[0] *= 1.0005;
-    this.lpcA.fill(0);
-    this.lpcPrev.fill(0);
-    this.lpcA[0] = 1;
-    let err = this.lpcR[0];
-    for (let i = 1; i <= LPC_ORDER; i++) {
-      let acc = this.lpcR[i];
-      for (let j = 1; j < i; j++) acc += this.lpcPrev[j] * this.lpcR[i - j];
-      const rc = clamp(-acc / Math.max(1e-12, err), -0.995, 0.995);
-      this.lpcA[i] = rc;
-      for (let j = 1; j < i; j++) {
-        this.lpcA[j] = this.lpcPrev[j] + rc * this.lpcPrev[i - j];
-      }
-      err *= 1 - rc * rc;
-      for (let j = 1; j <= i; j++) this.lpcPrev[j] = this.lpcA[j];
-    }
-
-    const gainDb = 10 * Math.log10(Math.max(1e-12, err));
-    for (let b = 0; b < FFT_HALF; b++) {
-      const row = b * (LPC_ORDER + 1);
-      let re = 1;
-      let im = 0;
-      for (let k = 1; k <= LPC_ORDER; k++) {
-        const ak = this.lpcA[k];
-        re += ak * LPC_COS_TABLE[row + k];
-        im -= ak * LPC_SIN_TABLE[row + k];
-      }
-      this.lpcEnvDb[b] = gainDb - 10 * Math.log10(Math.max(1e-10, re * re + im * im));
-    }
-
-    // Pick local maxima in [220..3800 Hz] (bins 7..122)
-    const peaksBin: number[] = [];
-    const peaksDb: number[] = [];
-    for (let b = 7; b <= 122; b++) {
-      const v = this.lpcEnvDb[b];
-      if (v > this.lpcEnvDb[b - 1] && v >= this.lpcEnvDb[b + 1]) {
-        // Parabolic interpolation
-        const l = this.lpcEnvDb[b - 1];
-        const r = this.lpcEnvDb[b + 1];
-        const denom = l - 2 * v + r;
-        const delta = Math.abs(denom) > 1e-5 ? clamp((0.5 * (l - r)) / denom, -0.5, 0.5) : 0;
-        peaksBin.push(b + delta);
-        peaksDb.push(v - 0.25 * (l - r) * delta);
-      }
-    }
-
-    const estimateBw = (binCenter: number, peakVal: number): number => {
-      const b0 = clamp(Math.round(binCenter), 2, FFT_HALF - 3);
-      const target = peakVal - 3;
-      let left = b0;
-      while (left > 2 && this.lpcEnvDb[left] > target && b0 - left < 16) left--;
-      let right = b0;
-      while (right < FFT_HALF - 3 && this.lpcEnvDb[right] > target && right - b0 < 16) right++;
-      return Math.max(50, (right - left) * HZ_PER_BIN);
-    };
-
-    let f1 = 500;
-    let f2 = 1500;
-    let f3 = 2550;
-    let f1Db = this.lpcEnvDb[16];
-    let f2Db = this.lpcEnvDb[48];
-    let bw1 = 180;
-    let bw2 = 220;
-
-    let idx = 0;
-    while (idx < peaksBin.length && peaksBin[idx] * HZ_PER_BIN < 220) idx++;
-    if (idx < peaksBin.length && peaksBin[idx] * HZ_PER_BIN <= 1050) {
-      f1 = peaksBin[idx] * HZ_PER_BIN;
-      f1Db = peaksDb[idx];
-      bw1 = estimateBw(peaksBin[idx], f1Db);
-      idx++;
-    }
-    // Find strongest F2 candidate >= max(720, f1 + 260) and <= 2950 Hz
-    let bestF2Idx = -1;
-    let bestF2Score = -1e9;
-    for (let k = idx; k < peaksBin.length; k++) {
-      const hz = peaksBin[k] * HZ_PER_BIN;
-      if (hz < Math.max(680, f1 + 240)) continue;
-      if (hz > 2980) break;
-      // Fant cascade tilt compensation (+6.5 dB / octave) so high front F2 (~2300 Hz) isn't overshadowed
-      const comp = peaksDb[k] + 6.5 * Math.log2(Math.max(1, hz / Math.max(220, f1)));
-      if (comp > bestF2Score) {
-        bestF2Score = comp;
-        bestF2Idx = k;
-      }
-    }
-    if (bestF2Idx >= 0) {
-      f2 = peaksBin[bestF2Idx] * HZ_PER_BIN;
-      f2Db = peaksDb[bestF2Idx];
-      bw2 = estimateBw(peaksBin[bestF2Idx], f2Db);
-      for (let k = bestF2Idx + 1; k < peaksBin.length; k++) {
-        const hz = peaksBin[k] * HZ_PER_BIN;
-        if (hz >= f2 + 260 && hz <= 3900) {
-          f3 = hz;
-          break;
+        if (bestNacf >= 0.42 && bestLag > 0) {
+          f0Hz = SR / bestLag;
         }
       }
     }
 
-    // Fant cascade tilt-compensated F2 prominence over F1 separates oral vowels [i/u] from nasal zeroes
-    const f2TiltPromDb = f2Db - f1Db + 6.5 * Math.log2(Math.max(1, f2 / Math.max(220, f1)));
-
-    // Lateral ~1900-2300 Hz anti-resonance valley depth relative to F1/F3 line
-    let minMidDb = 1e9;
-    for (let b = 56; b <= 74; b++) {
-      if (this.lpcEnvDb[b] < minMidDb) minMidDb = this.lpcEnvDb[b];
+    const pre = this.preScratch;
+    pre[0] = win[0] * 0.03;
+    for (let i = 1; i < WIN_LEN; i++) {
+      pre[i] = win[i] - 0.97 * win[i - 1];
     }
-    const f3Bin = clamp(Math.round(f3 / HZ_PER_BIN), 60, 124);
-    const refMidDb = 0.5 * (f1Db + this.lpcEnvDb[f3Bin]);
-    const lateralValleyDb = Math.max(0, refMidDb - minMidDb);
 
-    dst.f1Hz = f1;
-    dst.f2Hz = f2;
-    dst.f3Hz = f3;
-    dst.bw1Hz = bw1;
-    dst.bw2Hz = bw2;
-    dst.f2TiltPromDb = f2TiltPromDb;
-    dst.lateralValleyDb = lateralValleyDb;
+    const re = this.fftRe;
+    const im = this.fftIm;
+    for (let i = 0; i < WIN_LEN; i++) {
+      re[i] = pre[i] * POVEY_400[i];
+      im[i] = 0;
+    }
+    re.fill(0, WIN_LEN, FFT_N);
+    im.fill(0, WIN_LEN, FFT_N);
+    radix2Fft512(re, im);
+
+    const pow = this.powSpec;
+    for (let k = 0; k < FFT_HALF; k++) {
+      pow[k] = re[k] * re[k] + im[k] * im[k];
+    }
+
+    for (let b = 0; b < KALDI_BINS; b++) {
+      const filt = KALDI_MEL_80[b];
+      const w = filt.weights;
+      const s0 = filt.startBin;
+      let acc = 0;
+      for (let i = 0; i < w.length; i++) acc += w[i] * pow[s0 + i];
+      const logMel = Math.log(Math.max(acc, FLOAT32_EPS));
+      outFeat[featOffset + b] = (logMel + 8.5) * 0.2;
+    }
+
+    if (computeTelemetry && bestNacf >= 0.42) {
+      let p1Bin = 16;
+      let p1Val = -1;
+      for (let k = 8; k <= 30; k++) {
+        if (pow[k] > p1Val) {
+          p1Val = pow[k];
+          p1Bin = k;
+        }
+      }
+      let p2Bin = 48;
+      let p2Val = -1;
+      const k2Start = Math.max(26, p1Bin + 7);
+      for (let k = k2Start; k <= 88; k++) {
+        const comp = pow[k] * (k * 0.04);
+        if (comp > p2Val) {
+          p2Val = comp;
+          p2Bin = k;
+        }
+      }
+      this.lastF0Hz = f0Hz;
+      this.lastF1Hz = p1Bin * HZ_PER_BIN;
+      this.lastF2Hz = p2Bin * HZ_PER_BIN;
+    }
+
+    return {
+      rawRms,
+      f0Hz,
+      isVoiced: bestNacf >= 0.45 && rawRms > Math.max(0.003, this.noiseFloor * 1.8),
+    };
   }
 
-  private classifyOutputFrame(
-    globalFrame: number,
-    outLogProbs: Float32Array,
-    speechProbs: Float32Array,
-    frameRms: Float32Array,
-    outOffset: number
-  ): void {
-    const s0 = this.getSub(globalFrame * 2);
-    const s1 = this.getSub(globalFrame * 2 + 1) ?? s0;
-    if (!s0 || !s1) {
-      this.writeSilenceRow(outLogProbs);
-      speechProbs[outOffset] = 0;
-      frameRms[outOffset] = 0;
-      return;
+  private extractFrameAndStem(frameIdx: number): void {
+    const r0 = this.extractSubKaldi80(frameIdx * 2, this.feat160, 0, false);
+    const r1 = this.extractSubKaldi80(frameIdx * 2 + 1, this.feat160, KALDI_BINS, true);
+
+    const slot = frameIdx & FRAME_RING_MASK;
+    this.frameRawRmsRing[slot] = Math.max(r0.rawRms, r1.rawRms);
+    this.frameVoicedRing[slot] = r1.isVoiced ? 1 : 0;
+
+    let mfccNorm = 0;
+    for (let c = 0; c < MFCC_DIM; c++) {
+      let s = 0;
+      const row = c * KALDI_BINS;
+      for (let m = 0; m < KALDI_BINS; m++) {
+        s += DCT_12_X_80[row + m] * this.feat160[KALDI_BINS + m];
+      }
+      this.mfccScratch[c] = s;
+      mfccNorm += s * s;
     }
+    mfccNorm = Math.sqrt(Math.max(1e-9, mfccNorm));
+    for (let c = 0; c < MFCC_DIM; c++) this.mfccScratch[c] /= mfccNorm;
 
-    const rawRms = Math.max(s0.rawRms, s1.rawRms);
-    frameRms[outOffset] = rawRms;
-
-    // ±2 frame (40 ms) causal lookaround speech gate: rejects isolated <40 ms clicks while
-    // preserving voiceless plosive bursts & sibilant onsets preceding a voiced vowel.
-    const rawSp = Math.max(s0.rawSpeechProb, s1.rawSpeechProb);
-    let neighborActive = 0;
-    let upcomingVoiced = 0;
-    for (let d = -4; d <= 4; d++) {
-      if (d === 0 || d === 1) continue;
-      const nb = this.getSub(globalFrame * 2 + d);
-      if (!nb) continue;
-      if (nb.rawSpeechProb >= 0.36) neighborActive++;
-      if (d >= 2 && nb.nacf >= 0.45 && nb.rawSpeechProb >= 0.42) upcomingVoiced = 1;
-    }
-
-    let speechProb = rawSp;
-    if (neighborActive === 0 && rawSp < 0.72) {
-      // Isolated < 20-30 ms transient impulse -> suppress
-      speechProb *= 0.18;
-    } else if (upcomingVoiced && rawRms > this.noiseFloor * 1.5 && Math.max(s0.crest, s1.crest) < 7.2) {
-      // Voiceless consonant release / aspiration right before a vowel
-      speechProb = Math.max(speechProb, 0.56);
-    }
-
-    const isVoiced = Math.max(s0.nacf, s1.nacf) >= 0.42 && speechProb >= 0.25;
-    const f0Hz = s1.f0Hz > 0 ? s1.f0Hz : s0.f0Hz;
-    this.speakerGuard.recordFrame(globalFrame, s1.mfcc12, f0Hz, isVoiced);
-    const spkGain =
+    this.speakerGuard.recordFrame(frameIdx, this.mfccScratch, r1.f0Hz, r1.isVoiced);
+    this.frameSpkGainRing[slot] =
       this.noiseDefense === 'quiet'
         ? 1.0
-        : this.speakerGuard.evaluateGain(s1.mfcc12, f0Hz, isVoiced);
-    speechProb = clamp(speechProb * spkGain, 0, 1);
-    speechProbs[outOffset] = speechProb;
+        : this.speakerGuard.evaluateGain(this.mfccScratch, r1.f0Hz, r1.isVoiced);
 
-    if (speechProb < 0.16 || rawRms < this.noiseFloor * 1.22) {
-      this.holdTokenId = -1;
-      this.holdSteadyFrames = 0;
-      this.writeSilenceRow(outLogProbs);
-      return;
-    }
-
-    // Dual-lag (10 ms & 20 ms) closure-to-burst step detector
-    const prev1 = this.getSub(globalFrame * 2 - 1);
-    const prev2 = this.getSub(globalFrame * 2 - 2);
-    const curLogE = Math.max(s0.logE, s1.logE);
-    const dLogE1 = prev1 ? curLogE - prev1.logE : 0;
-    const dLogE2 = prev2 ? curLogE - prev2.logE : dLogE1;
-    const dLogE = Math.max(dLogE1, dLogE2);
-    const flux = Math.max(s0.spectralFlux, s1.spectralFlux);
-    const burstStrength = clamp(
-      smoothstepRise(1.1, 3.4, dLogE) * 0.65 + smoothstepRise(0.45, 1.35, flux) * 0.35,
-      0,
-      1
+    const dst = this.hStemRing.subarray(
+      slot * PROGRAMMATIC_TCN_DIM,
+      (slot + 1) * PROGRAMMATIC_TCN_DIM
     );
+    linearRmsNormRelu(this.feat160, this.tcn.stem, dst, null);
+  }
 
-    // +40 ms (4 sub-frames) VOT / upcoming vowel F2 locus lookahead
-    let votToVowelSub = 99;
-    let upcomingVowelF2 = s1.f2Hz;
-    let upcomingVowelF3 = s1.f3Hz;
-    let sibilantHoldCount = 0;
-    for (let k = 0; k <= 4; k++) {
-      const fSub = this.getSub(globalFrame * 2 + k);
-      if (!fSub) continue;
-      if (fSub.palatalSibShare + fSub.alveolarSibShare >= 0.38 && fSub.nacf < 0.42) {
-        sibilantHoldCount++;
-      }
-      if (votToVowelSub === 99 && fSub.nacf >= 0.48 && fSub.vocalCoreShare >= 0.45) {
-        votToVowelSub = k;
-        upcomingVowelF2 = fSub.f2Hz;
-        upcomingVowelF3 = fSub.f3Hz;
-      }
+  private runBottleneckStage(
+    compStart: number,
+    convStart: number,
+    endFrame: number,
+    minFrame: number,
+    maxFrame: number,
+    d0: number,
+    d1: number,
+    d2: number,
+    inRing: Float32Array,
+    compRing: Float32Array,
+    block: DecodedBottleneckBlock,
+    outRing: Float32Array
+  ): void {
+    const dim = PROGRAMMATIC_TCN_DIM;
+    const bDim = PROGRAMMATIC_TCN_BOTTLENECK;
+    for (let t = compStart; t < endFrame; t++) {
+      const slot = t & FRAME_RING_MASK;
+      linearRelu(
+        inRing.subarray(slot * dim, (slot + 1) * dim),
+        block.comp,
+        compRing.subarray(slot * bDim, (slot + 1) * bDim)
+      );
+    }
+    for (let t = convStart; t < endFrame; t++) {
+      const t0 = clamp(t + d0, minFrame, maxFrame) & FRAME_RING_MASK;
+      const t1 = clamp(t + d1, minFrame, maxFrame) & FRAME_RING_MASK;
+      const t2 = clamp(t + d2, minFrame, maxFrame) & FRAME_RING_MASK;
+      this.tapConcat.set(compRing.subarray(t0 * bDim, (t0 + 1) * bDim), 0);
+      this.tapConcat.set(compRing.subarray(t1 * bDim, (t1 + 1) * bDim), bDim);
+      this.tapConcat.set(compRing.subarray(t2 * bDim, (t2 + 1) * bDim), bDim * 2);
+
+      const curSlot = t & FRAME_RING_MASK;
+      const res = inRing.subarray(curSlot * dim, (curSlot + 1) * dim);
+      const dst = outRing.subarray(curSlot * dim, (curSlot + 1) * dim);
+      linearRmsNormRelu(this.tapConcat, block.tconv, dst, res);
+    }
+  }
+
+  private runHeadLogSoftmax(slot: number, outLogProbs: Float32Array): void {
+    const dim = PROGRAMMATIC_TCN_DIM;
+    const head = this.tcn.head;
+    const activeIds = this.tcn.activeIds;
+    const gamma = head.gamma!;
+    const h = this.h3Ring.subarray(slot * dim, (slot + 1) * dim);
+
+    let sumSq = 0;
+    for (let i = 0; i < dim; i++) sumSq += h[i] * h[i];
+    const invRms = 1.0 / Math.sqrt(sumSq / dim + RMS_EPS);
+    for (let i = 0; i < dim; i++) {
+      this.headNorm[i] = h[i] * invRms * gamma[i];
     }
 
-    // Speaker-normalized formant frequencies (divided by online VTLN scale)
-    const invScale = 1 / this.vtlnScale;
-    const f1 = (0.45 * s0.f1Hz + 0.55 * s1.f1Hz) * invScale;
-    const f2 = (0.45 * s0.f2Hz + 0.55 * s1.f2Hz) * invScale;
-    const f3 = (0.45 * s0.f3Hz + 0.55 * s1.f3Hz) * invScale;
-    const nextF2Norm = upcomingVowelF2 * invScale;
-    const nextF3Norm = upcomingVowelF3 * invScale;
-    const nacf = Math.max(s0.nacf, s1.nacf);
-    const lowMurmur = 0.5 * (s0.lowMurmurShare + s1.lowMurmurShare);
-    const vocalCore = 0.5 * (s0.vocalCoreShare + s1.vocalCoreShare);
-    const palSib = Math.max(s0.palatalSibShare, s1.palatalSibShare);
-    const alvSib = Math.max(s0.alveolarSibShare, s1.alveolarSibShare);
-    const sibTotal = palSib + alvSib;
-    const centroid = 0.5 * (s0.centroidHz + s1.centroidHz);
-    const flatness = 0.5 * (s0.flatness + s1.flatness);
-    const zcr = Math.max(s0.zcr, s1.zcr);
-    const f2Prom = 0.5 * (s0.f2TiltPromDb + s1.f2TiltPromDb);
-    const latValley = 0.5 * (s0.lateralValleyDb + s1.lateralValleyDb);
-    const bw1 = 0.5 * (s0.bw1Hz + s1.bw1Hz);
-
-    this.lastF0Hz = f0Hz;
-    this.lastF1Hz = f1;
-    this.lastF2Hz = f2;
-
+    const { weights, bias, outDim } = head;
     const logits = this.logitsScratch;
-    logits.fill(-11.5);
-    const addLogit = (id: number, val: number) => {
-      if (id > 0 && val > logits[id]) logits[id] = val;
-    };
-
-    // 1. Sibilants & Fricatives (sustained aperiodic noise vs brief plosive burst)
-    const isUnvoicedFric = nacf < 0.44 && (sibTotal >= 0.28 || zcr >= 0.16 || flatness >= 0.18);
-    if (isUnvoicedFric || sibTotal >= 0.34) {
-      const continuantBonus = sibilantHoldCount >= 3 ? 1.8 : votToVowelSub >= 3 ? 0.9 : -0.6;
-      const alvScore =
-        2.2 +
-        continuantBonus +
-        3.2 * smoothstepRise(0.22, 0.55, alvSib) +
-        1.6 * smoothstepRise(3800, 5600, centroid) -
-        1.4 * smoothstepRise(0.32, 0.6, palSib);
-      addLogit(TOK.s, alvScore);
-      addLogit(TOK.z, alvScore - (nacf >= 0.35 ? 0.3 : 1.5));
-
-      const palScore =
-        2.1 +
-        continuantBonus +
-        3.3 * smoothstepRise(0.22, 0.55, palSib) +
-        gaussScore(centroid, 3300, 950) -
-        1.1 * smoothstepRise(5200, 6800, centroid);
-      addLogit(TOK.sh, palScore);
-      addLogit(TOK.tc, palScore + (nextF2Norm >= 1850 ? 0.35 : -0.15));
-      addLogit(TOK.zh, palScore - (nacf >= 0.35 ? 0.35 : 1.6));
-
-      const retroSibScore =
-        palScore + (nextF3Norm < 2380 || f3 < 2380 ? 0.65 : -0.45) + gaussScore(centroid, 2850, 750) * 0.4;
-      addLogit(TOK.rsh, retroSibScore);
-      addLogit(TOK.rzh, retroSibScore - (nacf >= 0.38 ? 0.25 : 1.5));
-
-      // Labiodental [f] & glottal/velar [h / ɦ / x] (diffuse flat spectrum, lower sibilant peak)
-      const diffuseFric =
-        1.6 +
-        2.2 * smoothstepRise(0.16, 0.42, flatness) +
-        1.4 * smoothstepFall(0.42, 0.16, sibTotal);
-      addLogit(TOK.f, diffuseFric + gaussScore(centroid, 2700, 1400) * 0.5);
-      const glotScore =
-        1.8 +
-        2.0 * smoothstepRise(0.12, 0.36, flatness) +
-        1.2 * smoothstepRise(0.25, 0.55, vocalCore) +
-        (votToVowelSub <= 3 ? 0.7 : 0);
-      addLogit(TOK.h, glotScore);
-      addLogit(TOK.hv, glotScore + (nacf >= 0.32 ? 0.5 : -0.6));
-      addLogit(TOK.x, glotScore - 0.3 + gaussScore(centroid, 2100, 900) * 0.5);
-    }
-
-    // 2. Plosive Releases & Affricates (transient burst + short VOT into upcoming vowel)
-    const isPlosiveWindow =
-      (burstStrength >= 0.26 && sibilantHoldCount <= 2) ||
-      (nacf < 0.5 && votToVowelSub >= 1 && votToVowelSub <= 3 && sibTotal < 0.48);
-    if (isPlosiveWindow) {
-      const baseStop = 2.0 + 2.8 * burstStrength + (votToVowelSub <= 3 ? 0.9 : 0);
-      const voicedStopBias = nacf >= 0.36 || lowMurmur >= 0.46 ? 0.55 : -0.55;
-      const aspBonus = votToVowelSub >= 2 && votToVowelSub <= 4 && nacf < 0.36 ? 1.1 : -0.8;
-
-      // Labial [p / b]: low diffuse burst (< 1550 Hz) + falling/low F2 locus
-      const labCue =
-        baseStop +
-        1.5 * smoothstepFall(1750, 2900, centroid) +
-        1.1 * smoothstepFall(1500, 2150, Math.min(f2, nextF2Norm));
-      addLogit(TOK.p, labCue - voicedStopBias * 0.5);
-      addLogit(TOK.b, labCue + voicedStopBias);
-
-      // Dental/Alveolar [t / d]: high-frequency burst (> 2800 Hz) + ~1750 Hz coronal locus
-      const corCue =
-        baseStop +
-        1.6 * smoothstepRise(2400, 4200, centroid) +
-        0.7 * gaussScore(nextF2Norm, 1750, 550);
-      addLogit(TOK.t, corCue - voicedStopBias * 0.5);
-      addLogit(TOK.d, corCue + voicedStopBias);
-
-      // Retroflex [ʈ / ɖ]: mid-high burst with lowered F3 (< 2380 Hz)
-      const retCue = corCue + (nextF3Norm < 2380 || f3 < 2380 ? 0.75 : -0.55);
-      addLogit(TOK.rt, retCue - voicedStopBias * 0.5);
-      addLogit(TOK.rd, retCue + voicedStopBias);
-
-      // Palatal / Affricate [c / ɟ]: strong 2.3-4.2 kHz palatal burst + high front F2
-      const palStopCue =
-        baseStop +
-        1.7 * smoothstepRise(0.18, 0.45, palSib) +
-        0.9 * smoothstepRise(1650, 2250, nextF2Norm);
-      addLogit(TOK.c, palStopCue - voicedStopBias * 0.4);
-      addLogit(TOK.jpal, palStopCue + voicedStopBias);
-
-      // Velar [k / g]: compact mid-frequency burst (1300-2900 Hz) converging with upcoming vowel F2
-      const velCue =
-        baseStop +
-        1.5 * gaussScore(centroid, clamp(nextF2Norm, 1300, 2600), 750) +
-        0.8 * smoothstepFall(0.32, 0.12, alvSib);
-      addLogit(TOK.k, velCue - voicedStopBias * 0.5);
-      addLogit(TOK.g, velCue + voicedStopBias);
-
-      if (aspBonus > 0) {
-        addLogit(TOK.asp, baseStop + aspBonus);
+    logits.fill(-13.5);
+    let maxL = -13.5;
+    for (let a = 0; a < outDim; a++) {
+      const rowOff = a * dim;
+      let acc = bias[a];
+      for (let i = 0; i < dim; i++) {
+        acc += weights[rowOff + i] * this.headNorm[i];
       }
+      const vId = activeIds[a];
+      logits[vId] = acc;
+      if (acc > maxL) maxL = acc;
     }
 
-    // 3. Voiced Sonorants: Vowels, Nasals, Liquids & Approximants
-    if (nacf >= 0.30 || vocalCore >= 0.38) {
-      const voiceStrength = 2.4 + 2.6 * smoothstepRise(0.28, 0.72, nacf);
-
-      // Nasal murmur vs High Oral Vowel discrimination via low-murmur share + Fant tilt-compensated F2 prominence
-      const nasalCue =
-        smoothstepRise(0.46, 0.76, lowMurmur) *
-        smoothstepFall(2.5, 9.5, f2Prom) *
-        smoothstepFall(460, 280, f1);
-
-      if (nasalCue >= 0.22) {
-        const baseNasal = voiceStrength + 2.4 * nasalCue;
-        const locusF2 = this.lastOralVowelF2 * 0.45 + f2 * 0.55;
-        addLogit(TOK.m, baseNasal + 1.2 * smoothstepFall(1280, 1750, locusF2));
-        addLogit(TOK.n, baseNasal + 1.0 + gaussScore(locusF2, 1620, 380) * 0.8);
-        addLogit(TOK.rn, baseNasal + (f3 < 2360 ? 0.9 : -0.4));
-        addLogit(TOK.ny, baseNasal + 1.1 * smoothstepRise(1850, 2300, locusF2));
-        addLogit(
-          TOK.ng,
-          baseNasal +
-            0.9 * smoothstepFall(1450, 950, locusF2) +
-            0.6 * smoothstepFall(450, 280, Math.abs(f3 - f2))
-        );
-      }
-
-      // Liquids & Semivowels [l, r/ɹ/ɾ, j, w/v]
-      const latScore =
-        voiceStrength -
-        0.5 +
-        1.9 * smoothstepRise(3.5, 9.5, latValley) +
-        gaussScore(f1, 390, 130) * 0.7 +
-        gaussScore(f2, 1520, 420) * 0.5;
-      addLogit(TOK.l, latScore);
-
-      const rhoticScore =
-        voiceStrength -
-        0.4 +
-        2.3 * smoothstepFall(2380, 1850, f3) +
-        0.8 * smoothstepFall(700, 350, f3 - f2);
-      addLogit(TOK.r, rhoticScore);
-      addLogit(TOK.rapprox, rhoticScore + 0.15);
-      if (dLogE1 < -0.6 || dLogE1 > 0.8) {
-        addLogit(TOK.flap, rhoticScore + 0.45);
-      }
-
-      // Palatal glide [j] (very low F1 < 340, very high F2 > 2150) & Labial-velar [w/v] (low F1, low F2 < 980)
-      const glideJ =
-        voiceStrength - 0.3 + 1.6 * smoothstepFall(380, 250, f1) + 1.8 * smoothstepRise(2050, 2500, f2);
-      addLogit(TOK.j, glideJ);
-
-      const glideW =
-        voiceStrength - 0.3 + 1.5 * smoothstepFall(420, 270, f1) + 1.8 * smoothstepFall(1080, 720, f2);
-      addLogit(TOK.w, glideW);
-      addLogit(TOK.v, glideW + (zcr >= 0.08 ? 0.45 : -0.15));
-
-      // Oral Vowels in normalized (F1, F2) space
-      const oralBoost =
-        voiceStrength +
-        1.5 * smoothstepRise(0.35, 0.72, vocalCore) +
-        0.9 * smoothstepRise(-2.0, 5.5, f2Prom) -
-        1.6 * nasalCue +
-        0.4 * smoothstepFall(320, 140, bw1);
-
-      const scoreA = oralBoost + 1.35 * (gaussScore(f1, 730, 165) + gaussScore(f2, 1240, 280));
-      const scoreE = oralBoost + 1.3 * (gaussScore(f1, 475, 115) + gaussScore(f2, 1980, 310));
-      const scoreEps = oralBoost + 1.25 * (gaussScore(f1, 585, 120) + gaussScore(f2, 1820, 300));
-      const scoreSchwa = oralBoost + 1.15 * (gaussScore(f1, 510, 130) + gaussScore(f2, 1480, 290));
-      const scoreIbar = oralBoost + 1.2 * (gaussScore(f1, 360, 105) + gaussScore(f2, 1560, 280));
-      const scoreI = oralBoost + 1.4 * (gaussScore(f1, 305, 95) + gaussScore(f2, 2320, 340));
-      const scoreO = oralBoost + 1.35 * (gaussScore(f1, 485, 115) + gaussScore(f2, 880, 235));
-      const scoreU = oralBoost + 1.4 * (gaussScore(f1, 330, 100) + gaussScore(f2, 790, 235));
-
-      addLogit(TOK.a, scoreA);
-      addLogit(TOK.e, scoreE);
-      addLogit(TOK.eps, scoreEps);
-      addLogit(TOK.schwa, scoreSchwa);
-      addLogit(TOK.ibar, scoreIbar);
-      addLogit(TOK.i, scoreI);
-      addLogit(TOK.icap, scoreI - 0.35);
-      addLogit(TOK.o, scoreO);
-      addLogit(TOK.openo, scoreO - 0.25);
-      addLogit(TOK.u, scoreU);
-      addLogit(TOK.ucap, scoreU - 0.3);
-
-      if (nacf >= 0.52 && nasalCue < 0.35 && vocalCore >= 0.48) {
-        this.lastOralVowelF2 = this.lastOralVowelF2 * 0.6 + f2 * 0.4;
-      }
-    }
-
-    // Find winning phone token & calibrate blank equilibrium for prolonged melodic chanting holds
-    let bestId = 1;
-    let bestLogit = -11.5;
-    for (let id = 1; id < ZIPA_VOCAB_SIZE; id++) {
-      if (logits[id] > bestLogit) {
-        bestLogit = logits[id];
-        bestId = id;
-      }
-    }
-
-    if (bestId === this.holdTokenId && flux < 0.65) {
-      this.holdSteadyFrames++;
-    } else {
-      this.holdTokenId = bestId;
-      this.holdSteadyFrames = 1;
-    }
-
-    // Emit Sanskrit vowel length companion (`ː`) on sustained steady vowels (>= 6 frames = 120 ms)
-    const isVowelWinner =
-      bestId === TOK.a ||
-      bestId === TOK.e ||
-      bestId === TOK.eps ||
-      bestId === TOK.i ||
-      bestId === TOK.o ||
-      bestId === TOK.u;
-    if (isVowelWinner && this.holdSteadyFrames >= 6 && TOK.long > 0) {
-      logits[TOK.long] = Math.max(logits[TOK.long], bestLogit - 0.55);
-    }
-
-    // Melodic hold equilibrium: during initial attack (frames 1..4), phone dominates strongly over <blk>;
-    // on prolonged steady holds (>= 5 frames), raise <blk> to `bestLogit + 0.48` so `logP(blank) >= -0.68`
-    // (zero chatter-debt false trips!) while keeping the phone posterior strong (zero blank-collapse!).
-    if (this.holdSteadyFrames >= 5) {
-      const ramp = smoothstepRise(4, 8, this.holdSteadyFrames);
-      logits[0] = bestLogit + (-1.6 * (1 - ramp) + 0.48 * ramp);
-    } else {
-      logits[0] = bestLogit - 1.85 + (1 - speechProb) * 2.2;
-    }
-
-    // Log-softmax normalization across all 127 tokens
-    let maxL = logits[0];
-    for (let id = 1; id < ZIPA_VOCAB_SIZE; id++) {
-      if (logits[id] > maxL) maxL = logits[id];
-    }
     let sumExp = 0;
-    for (let id = 0; id < ZIPA_VOCAB_SIZE; id++) {
-      sumExp += Math.exp(logits[id] - maxL);
+    for (let v = 0; v < PROGRAMMATIC_TCN_VOCAB; v++) {
+      sumExp += Math.exp(logits[v] - maxL);
     }
     const logZ = maxL + Math.log(Math.max(1e-12, sumExp));
-    for (let id = 0; id < ZIPA_VOCAB_SIZE; id++) {
-      outLogProbs[id] = logits[id] - logZ;
+    for (let v = 0; v < PROGRAMMATIC_TCN_VOCAB; v++) {
+      outLogProbs[v] = logits[v] - logZ;
     }
   }
 
   private writeSilenceRow(outLogProbs: Float32Array): void {
     outLogProbs.fill(-12.5);
-    // log(1 - 126 * exp(-12.5)) ≈ -0.00047
     outLogProbs[0] = -0.0005;
   }
 }
