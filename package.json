@@ -5,6 +5,7 @@
   "type": "module",
   "description": "梵音宝典 · Sarva-Dhāraṇī-Kośa — Pan-Buddhist Sanskrit Dhāraṇī, Siddhaṃ Phonetics, 12-Database Esoteric Literature & MITRA-Qwen3.5 Buddhist Sutra AI Platform",
   "scripts": {
+    "postinstall": "node scripts/postinstall-merits-v5.mjs",
     "dev": "vite",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
@@ -19,6 +20,7 @@
     "fetch:tier5:silkroad-pali": "node scripts/fetch-tier5-silkroad-pali.mjs",
     "fetch:cat5": "node scripts/fetch-category5-deep-expansion.mjs",
     "build:corpus": "tsx scripts/build_cloud_corpus_shards.ts",
+    "build:merits": "tsx scripts/rebuild_merits_programmatic.ts",
     "build:seo": "tsx scripts/build_seo_geo_assets.ts",
     "build:brand": "python3 scripts/generate_brand_assets.py",
     "seo:indexnow": "node scripts/submit_indexnow.mjs",
