@@ -1,0 +1,35 @@
+name: Chanting acoustic comparison
+on:
+  push:
+    branches: [fix/chanting-acoustic-parity]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            src
+            scripts/chanting-eval
+            tests/unit
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Install test runner and CPU inference
+        run: npm install --ignore-scripts --no-save --no-audit --no-fund onnxruntime-node@1.22.0
+      - name: Fetch public test voices and ZIPA reference
+        run: |
+          for voice in chaowen xiao_ya; do
+            curl -fLsS --retry 2 "https://huggingface.co/csukuangfj2/vits-piper-zh_CN-${voice}-medium-int8/resolve/main/zh_CN-${voice}-medium.onnx" -o "/tmp/${voice}.onnx"
+          done
+          curl -fLsS --retry 2 "https://huggingface.co/anyspeech/zipa-small-crctc-ns-700k/resolve/main/model.int8.onnx" -o /tmp/zipa.onnx
+          echo 'c0a74847edb1224f90a5a1d20c501f81d841439e0692f8e32d1fe6bd94beaa77  /tmp/zipa.onnx' | sha256sum -c -
+      - name: Compare on identical streaming audio
+        run: npx tsx scripts/chanting-eval/acoustic-parity.ts
+      - name: Run recognition regression tests
+        if: always()
+        run: npx vitest run --no-file-parallelism --maxWorkers=1 tests/unit/chantingMonotonicAndProgrammatic.test.ts tests/unit/chantingRecitationAccuracy.test.ts
