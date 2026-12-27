@@ -55,7 +55,7 @@ interface InitMsg {
 }
 
 export interface WorkerTelemetry {
-  backend: 'webgpu' | 'wasm';
+  backend: 'programmatic' | 'webgpu' | 'wasm';
   vadReady: boolean;
   svReady: boolean;
   svEnrolled: boolean;

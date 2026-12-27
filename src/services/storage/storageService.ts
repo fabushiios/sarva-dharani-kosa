@@ -334,6 +334,7 @@ const CHANTING_SETTINGS_KEY = 'sarva_chanting_settings_v1';
 
 export interface StoredChantingSettings {
   engine: 'auto' | 'asr-zh' | 'asr-sa' | 'acoustic';
+  recognitionMode?: 'programmatic' | 'model';
   sensitivity: 'gentle' | 'balanced' | 'sensitive';
   pronunciationStandard: 'auto' | 'any-column' | 'sanskrit-strict' | 'iast' | 'modern' | 'classical';
   practiceMode?: 'flow' | 'coach';
@@ -345,6 +346,7 @@ export interface StoredChantingSettings {
 
 const DEFAULT_STORED_CHANTING_SETTINGS: StoredChantingSettings = {
   engine: 'auto',
+  recognitionMode: 'programmatic',
   sensitivity: 'balanced',
   pronunciationStandard: 'auto',
   practiceMode: 'flow',
@@ -357,7 +359,10 @@ const DEFAULT_STORED_CHANTING_SETTINGS: StoredChantingSettings = {
 export function loadChantingSettings(): StoredChantingSettings {
   try {
     const raw = getLocalStorageSafe()?.getItem(CHANTING_SETTINGS_KEY);
-    if (!raw) return { ...DEFAULT_STORED_CHANTING_SETTINGS };
+    if (!raw) {
+      notifyChantingModeSync(DEFAULT_STORED_CHANTING_SETTINGS.recognitionMode, false);
+      return { ...DEFAULT_STORED_CHANTING_SETTINGS };
+    }
     const parsed: unknown = JSON.parse(raw);
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
       return { ...DEFAULT_STORED_CHANTING_SETTINGS };
@@ -365,6 +370,10 @@ export function loadChantingSettings(): StoredChantingSettings {
     const rec = parsed as Partial<StoredChantingSettings>;
     // Always use unified on-device follow-along ('auto'); legacy mode selections are retired.
     const engine: StoredChantingSettings['engine'] = 'auto';
+    const recognitionMode: StoredChantingSettings['recognitionMode'] =
+      rec.recognitionMode === 'model' || rec.recognitionMode === 'programmatic'
+        ? rec.recognitionMode
+        : DEFAULT_STORED_CHANTING_SETTINGS.recognitionMode;
     const sensitivity =
       rec.sensitivity === 'gentle' ||
       rec.sensitivity === 'balanced' ||
@@ -402,8 +411,10 @@ export function loadChantingSettings(): StoredChantingSettings {
       typeof rec.autoAdvance === 'boolean'
         ? rec.autoAdvance
         : DEFAULT_STORED_CHANTING_SETTINGS.autoAdvance;
+    notifyChantingModeSync(recognitionMode, false);
     return {
       engine,
+      recognitionMode,
       sensitivity,
       pronunciationStandard,
       practiceMode,
@@ -417,7 +428,27 @@ export function loadChantingSettings(): StoredChantingSettings {
   }
 }
 
+type ChantingModeSyncHook = (mode: 'programmatic' | 'model', fromSave: boolean) => void;
+const chantingModeSyncHooks = new Set<ChantingModeSyncHook>();
+
+export function registerChantingModeSyncHook(hook: ChantingModeSyncHook): () => void {
+  chantingModeSyncHooks.add(hook);
+  return () => chantingModeSyncHooks.delete(hook);
+}
+
+function notifyChantingModeSync(mode: 'programmatic' | 'model' | undefined, fromSave: boolean): void {
+  const resolved = mode === 'model' ? 'model' : 'programmatic';
+  for (const h of chantingModeSyncHooks) {
+    try {
+      h(resolved, fromSave);
+    } catch {
+      // ignore hook errors
+    }
+  }
+}
+
 export function saveChantingSettings(settings: StoredChantingSettings): void {
+  notifyChantingModeSync(settings.recognitionMode, true);
   try {
     getLocalStorageSafe()?.setItem(CHANTING_SETTINGS_KEY, JSON.stringify(settings));
   } catch {
@@ -448,8 +479,3 @@ export function saveTheaterParallelColumns(enabled: boolean): void {
     // ignore storage errors
   }
 }
-
-
-
-
-

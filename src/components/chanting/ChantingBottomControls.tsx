@@ -1,5 +1,5 @@
 import '../../styles/mobileProgressBar.css';
-import React, { useCallback, useMemo } from 'react';
+import React, { useCallback, useEffect, useMemo } from 'react';
 import {
   CheckCircle2,
   ChevronLeft,
@@ -24,12 +24,18 @@ import {
   type ChantingNoiseDefenseMode,
   type ChantingPracticeMode,
   type ChantingPronunciationStandard,
+  type ChantingRecognitionMode,
   type ChantingSettings,
   type ChantingVideoAspect,
 } from '../../core/chanting/chantingAlignmentEngine';
 import type { DharaniVerse } from '../../types/kosaTypes';
 import { formatChantingDuration } from '../../services/chanting/chantingVideoRecorder';
-import type { PhoneRecognizerStatus } from '../../services/chanting/phoneticChantingEngine';
+import {
+  getNeuralPhoneRecognizerStatus,
+  primeChantingRecognitionMode,
+  setActiveChantingRecognitionMode,
+  type PhoneRecognizerStatus,
+} from '../../services/chanting/phoneticChantingEngine';
 import { TheaterBottomRainbowScrubber } from '../theater/TheaterBottomRainbowScrubber';
 
 const EMPTY_CHANT_VERSES: readonly DharaniVerse[] = [];
@@ -183,25 +189,45 @@ export const ChantingBottomControls: React.FC<ChantingBottomControlsProps> = ({
     [totalVerses, onSeekVerse, focusVerseIdx, canStepPrev, canStepNext, onStepPrev, onStepNext]
   );
 
-  const modelReady = phoneModelStatus?.state === 'ready';
-  const modelError = phoneModelStatus?.state === 'error';
-  const modelWaiting = !isListening && !isPaused && !modelReady && !modelError;
+  const effectiveRecMode: ChantingRecognitionMode =
+    settings.recognitionMode === 'model' ? 'model' : 'programmatic';
+  primeChantingRecognitionMode(effectiveRecMode);
+  useEffect(() => {
+    setActiveChantingRecognitionMode(effectiveRecMode);
+  }, [effectiveRecMode]);
+
+  const isModelMode = effectiveRecMode === 'model';
+  const effectiveModelSt = isModelMode
+    ? phoneModelStatus ?? getNeuralPhoneRecognizerStatus()
+    : undefined;
+  const modelReady = !isModelMode || effectiveModelSt?.state === 'ready';
+  const modelError = isModelMode && effectiveModelSt?.state === 'error';
+  const modelWaiting = isModelMode && !isListening && !isPaused && !modelReady && !modelError;
 
   const modelDownloadPct =
-    phoneModelStatus?.state === 'loading' && phoneModelStatus.total > 0
-      ? Math.min(100, Math.round((phoneModelStatus.loaded / phoneModelStatus.total) * 100))
+    isModelMode && effectiveModelSt?.state === 'loading' && effectiveModelSt.total > 0
+      ? Math.min(100, Math.round((effectiveModelSt.loaded / effectiveModelSt.total) * 100))
       : null;
   const modelInitializing =
-    phoneModelStatus?.state === 'loading' &&
-    phoneModelStatus.total > 0 &&
-    phoneModelStatus.loaded >= phoneModelStatus.total;
+    isModelMode &&
+    effectiveModelSt?.state === 'loading' &&
+    effectiveModelSt.total > 0 &&
+    effectiveModelSt.loaded >= effectiveModelSt.total;
   const modelLoadedMb =
-    phoneModelStatus?.state === 'loading' && phoneModelStatus.loaded > 0
-      ? `${Math.round(phoneModelStatus.loaded / (1024 * 1024))}MB`
+    isModelMode && effectiveModelSt?.state === 'loading' && effectiveModelSt.loaded > 0
+      ? `${Math.round(effectiveModelSt.loaded / (1024 * 1024))}MB`
       : null;
 
   const modelStatusMeta = (() => {
-    const st = phoneModelStatus;
+    if (!isModelMode) {
+      return {
+        cls: 'is-ready',
+        label: '程序精准',
+        shortLabel: '设置',
+        title: '纯程序零等待精准识音已就绪（点开即念）· 点击调整识别方式、发音标准与双色高亮',
+      };
+    }
+    const st = effectiveModelSt;
     if (!st || st.state === 'idle') {
       return {
         cls: 'is-loading',
@@ -514,6 +540,29 @@ export const ChantingBottomControls: React.FC<ChantingBottomControlsProps> = ({
                 </button>
               )}
             </div>
+          </div>
+
+          <div className="theater-mode-popover-section is-inline-row">
+            <div className="theater-popover-label">识别方式</div>
+            <button
+              id="chant-recognition-mode-toggle-btn"
+              type="button"
+              className="chant-aspect-segmented-btn"
+              onClick={() => {
+                const nextMode: ChantingRecognitionMode =
+                  settings.recognitionMode === 'model' ? 'programmatic' : 'model';
+                setActiveChantingRecognitionMode(nextMode);
+                onUpdateSettings({ recognitionMode: nextMode });
+              }}
+              title="程序识别：纯程序声学共振峰精准追踪，无需下载模型，点开即念；模型识别：使用端侧神经网络音素模型识音"
+            >
+              <span className={settings.recognitionMode !== 'model' ? 'is-active' : ''}>
+                程序识别
+              </span>
+              <span className={settings.recognitionMode === 'model' ? 'is-active' : ''}>
+                模型识别
+              </span>
+            </button>
           </div>
 
           <div className="theater-mode-popover-section is-inline-row">
