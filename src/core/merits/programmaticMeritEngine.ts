@@ -341,13 +341,13 @@ const STRICT_PRACTITIONER_COND_RE =
   /(?:若(?:有|諸|復有|見有)(?:善男子|善女人|比丘|比丘尼|優婆塞|優婆夷|國王|大臣|女人|人天|人|眾生|眾|有情|族姓男|族姓女)|若復有人|若人|若見有人|彼善男子|善男子[、，,\s]*善女人|受持|讀誦|读诵|書寫|书写|諷誦|諷持|憶念|稱名|称名|執持名號|專稱名號|專念|佩帶|帶持|帶佩|置塔中|安高幢|安塔|流布此經|誦持|持誦|今誦|常誦|誦此|持此|書此|聞此|聞是|纔聞|暫聞|一經於耳|一經其耳|聞我名|若聞我名|聞名|瞻禮|塑畫|造像|歸依)/;
 
 const STRICT_BENEFIT_RE =
-  /(?:一切罪(?:障)?(?:悉皆)?消滅|罪障(?:悉皆)?消滅|罪業(?:則為|悉皆)?消滅|滅(?:一切|諸|無量|重|五逆|十惡|恒河沙)?罪|除滅(?:身中|一切|諸|不吉祥)?|即得除滅|悉皆除滅|悉皆滅盡|悉皆銷滅|悉皆消滅|悉皆治之|病悉得除|解脫一切病|解脫諸疾病|解脫一切(?:憂)?苦|離一切疾病|永離病苦|增壽|延壽|延命|無復橫死|不受(?:十五種)?惡死|十五種善生|得十種利益|得二十八種利益|得七種利益|所得功德|所得福德|其福勝彼|勝前福德|其福甚多|百分不及一|正等無異|成就無量無邊功德|成就不可量|如佛塔廟|則為是塔|不墮(?:三)?惡(?:道|趣)|不受三惡趣生|遠離一切苦惱|遠離於怖畏|恒為一切天龍|常隨衛護|隨逐守護|衛護是人|擁護.{0,14}(?:受持|讀誦|持是經)|守護.{0,12}衰患|往生(?:極樂|淨土|西方|阿彌陀佛國|佛土)|皆得往生|得往生|即得生天|生人天中|不退轉於阿耨多羅|成正覺|見釋迦牟尼佛|獲得大成就|安樂皆得成就|所求皆得|求男得男|求女得女|便生福德智慧|火不能燒|刀不能害|毒不能中|不能害|過度危厄|滿足|皆得解脫|四沙門果)/;
+  /(?:一切罪(?:障)?(?:悉皆)?消滅|罪障(?:悉皆)?消滅|罪業(?:則為|悉皆)?消滅|滅(?:一切|諸|無量|重|五逆|十惡|恒河沙)?罪|除滅(?:身中|一切|諸|不吉祥)?|即得除滅|悉皆除滅|悉皆滅盡|悉皆銷滅|悉皆消滅|悉皆治之|病悉得除|解脫一切病|解脫諸疾病|解脫一切(?:憂)?苦|離一切疾病|永離病苦|增壽|延壽|延命|無復橫死|不受(?:十五種)?惡死|十五種善生|得十種利益|得二十八種利益|得七種利益|所得功德|所得福德|其福勝彼|勝前福德|其福甚多|百分不及一|正等無異|成就無量無邊功德|成就不可量|如佛塔廟|則為是塔|不墮(?:三)?惡(?:道|趣)|不受三惡趣生|遠離一切苦惱|遠離於怖畏|恒為一切天龍|常隨[衛衞]護|隨逐守護|[衛衞]護是人|擁護.{0,14}(?:受持|讀誦|持是經)|守護.{0,12}衰患|往生(?:極樂|淨土|西方|阿彌陀佛國|佛土)|皆得往生|得往生|即得生天|生人天中|不退轉於阿耨多羅|成正覺|見釋迦牟尼佛|獲得大成就|安樂皆得成就|所求皆得|求男得男|求女得女|便生福德智慧|火不能燒|刀不能害|毒不能中|不能害|過度危厄|滿足|皆得解脫|四沙門果)/;
 
 const KALPA_ONLY_RE =
   /(?:以牛糞塗|塗小曼荼羅|瞿摩夷塗|當用瞿摩夷|塗壇|結界法|安五賢瓶|盛滿香水|取白芥子|取五色線|五色縷|護摩爐|燒安悉香|燒沈水香|畫像法|印相法|二手合掌|結印)/;
 
 const V4_KALPA_RESCUE_RE =
-  /(?:功德|福德|福利|福報|福聚|利益|饒益|悉地|滿願|所求.{0,8}(?:如意|皆得|滿足|成就)|滅罪|消罪|消業|除障|除病|愈病|治病|延壽|增壽|延命|長壽|護念|守護|衛護|擁護|息災|往生|生天|淨土|不退轉|授記|不可思議|勝福|消滅|除滅|解脫|降伏|伏魔|免難|無畏|一切皆成|必得成就|皆得成就|無不成就|速得成就|設我得佛|大願)/;
+  /(?:功德|福德|福利|福報|福聚|利益|饒益|悉地|滿願|所求.{0,8}(?:如意|皆得|滿足|成就)|滅罪|消罪|消業|除障|除病|愈病|治病|延壽|增壽|延命|長壽|護念|守護|[衛衞]護|擁護|息災|往生|生天|淨土|不退轉|授記|不可思議|勝福|消滅|除滅|解脫|降伏|伏魔|免難|無畏|一切皆成|必得成就|皆得成就|無不成就|速得成就|設我得佛|大願)/;
 
 function cleanWhitespace(s: string): string {
   return s ? s.replace(/\s+/g, ' ').trim() : '';
@@ -671,10 +671,10 @@ const PRACTICE_COND_RE =
   /(?:受持|讀誦|读诵|書寫|书写|供養|供养|恭敬|尊重|讚歎|赞叹|聽聞|听闻|聞是|聞此|得聞|暫聞|纔聞|一經於耳|一經其耳|一歷耳根|聞.{0,10}名|持誦|念誦|諷誦|誦持|誦此|誦是|誦明|持此|持是|持呪|誦呪|憶念|忆念|稱念|稱名|称名|稱其名|稱.{0,12}名|執持名號|專念|禮拜|礼拜|瞻禮|顶礼|頂禮|旋遶|右遶|遶塔|造塔|起塔|安塔|置塔|安高幢|造像|畫像|塑像|塑畫|佩帶|佩带|帶持|帶佩|書此|安置|流布|廣宣|為人演說|為他人說|演說|解說|勸人|隨喜|生淨信|發淨信|信心不逆|至心|一心|散花|燒香|塗香|末香|燈明|幡蓋|若(?:有|諸|復有|見有)?(?:善男子|善女人|比丘|比丘尼|優婆塞|優婆夷|國王|大臣|女人|人天|眾生|有情|族姓男|族姓女|修行者|行者|持呪者)|若復有人|若人)/;
 
 const MERIT_CONSEQUENCE_RE =
-  /(?:滅除|除滅|消滅|銷滅|消灭|永滅|頓滅|滅盡|能除|悉除|皆除|得除|滅.{0,12}罪|除.{0,12}(?:罪|障|苦|病|災|厄|難|怖|毒|害)|離.{0,12}(?:苦|怖|厄|難|病|災)|解脫.{0,12}(?:苦|病|難|縛|厄)|(?:即得|皆得|當得)解脫|皆悉斷壞|四重|五逆|無間|阿鼻|十惡|宿業|先世罪業|業障|罪障|報障|罪垢|極重罪|一切罪|百千劫罪|恒河沙.{0,8}罪|不墮.{0,10}(?:惡道|惡趣|地獄|餓鬼|畜生)|不受.{0,10}(?:惡死|橫死|惡趣|諸苦)|永離.{0,10}(?:惡道|惡趣|病苦|災厄)|不遭|不為.{0,14}(?:所害|所傷|所中|所燒|所溺|得便|侵害|傾動)|火不能燒|水不能溺|刀不能害|毒不能中|刀杖尋段段壞|即得淺處|猛火聚消滅|刀山自摧折|地獄自枯竭|苦惱息皆除|苦惱皆息|橫死|夭死|非命|疫病|疾疫|瘧病|眾病|衆病|一切病|病悉得除|悉皆治之|延壽|增壽|延命|長壽|益壽|壽命.{0,6}(?:長遠|增益)|無病|安隱|豐饒|所得功德|所得福德|其福.{0,8}(?:甚多|勝彼|無量|不可思議)|勝前福德|福不唐捐|福聚|勝福|無量.{0,10}(?:福|功德)|不可思議.{0,10}(?:功德|福德|威神)|百分不及一|千萬億分|算數譬喻所不能及|正等無異|如佛塔廟|即為是塔|則為是塔|往生.{0,12}(?:極樂|淨土|西方|安養|佛國|佛土|天上|善處)|皆得往生|得往生|即得往生|蓮華化生|還生人中|還生人間|生人天中|即得生天|心不顛倒|慈悲加祐|不退轉|阿耨多羅三藐三菩提|無生法忍|授記|得宿命|總持不忘|辯才無礙|擁護|拥护|衛護|卫护|守護|守护|護念|加護|覆護|常隨衛護|晝夜衛護|隨逐守護|不離其側|令離衰患|能施無畏|施無畏者|滿願|满愿|所求.{0,10}(?:如意|皆得|滿足|遂意|圓滿|成就)|悉地|皆得成就|必得成就|一切成就|所作勝利皆得成就|悉皆如意|求男得男|求女得女|所生之子.{0,16}具足|一切展轉皆起慈心|以佛神力.{0,12}解脫|大神呪|大神咒|大明呪|大明咒|無上呪|無上咒|無等等呪|無等等咒|真實不虛|設我得佛.{1,220}不取正覺|第[一二三四五六七八九十]+大願.{1,260}菩提|得(?:十|七|四|八|十五|二十八)種(?:利益|善生|功德))/;
+  /(?:滅除|除滅|消滅|銷滅|消灭|永滅|頓滅|滅盡|能除|悉除|皆除|得除|滅.{0,12}罪|除.{0,12}(?:罪|障|苦|病|災|厄|難|怖|毒|害)|離.{0,12}(?:苦|怖|厄|難|病|災)|解脫.{0,12}(?:苦|病|難|縛|厄)|(?:即得|皆得|當得)解脫|皆悉斷壞|四重|五逆|無間|阿鼻|十惡|宿業|先世罪業|業障|罪障|報障|罪垢|極重罪|一切罪|百千劫罪|恒河沙.{0,8}罪|不墮.{0,10}(?:惡道|惡趣|地獄|餓鬼|畜生)|不受.{0,10}(?:惡死|橫死|惡趣|諸苦)|永離.{0,10}(?:惡道|惡趣|病苦|災厄)|不遭|不為.{0,14}(?:所害|所傷|所中|所燒|所溺|得便|侵害|傾動)|火不能燒|水不能溺|刀不能害|毒不能中|刀杖尋段段壞|即得淺處|猛火聚消滅|刀山自摧折|地獄自枯竭|苦惱息皆除|苦惱皆息|橫死|夭死|非命|疫病|疾疫|瘧病|眾病|衆病|一切病|病悉得除|悉皆治之|延壽|增壽|延命|長壽|益壽|壽命.{0,6}(?:長遠|增益)|無病|安隱|豐饒|所得功德|所得福德|其福.{0,8}(?:甚多|勝彼|無量|不可思議)|勝前福德|福不唐捐|福聚|勝福|無量.{0,10}(?:福|功德)|不可思議.{0,10}(?:功德|福德|威神)|百分不及一|千萬億分|算數譬喻所不能及|正等無異|如佛塔廟|即為是塔|則為是塔|往生.{0,12}(?:極樂|淨土|西方|安養|佛國|佛土|天上|善處)|皆得往生|得往生|即得往生|蓮華化生|還生人中|還生人間|生人天中|即得生天|心不顛倒|慈悲加祐|不退轉|阿耨多羅三藐三菩提|無生法忍|授記|得宿命|總持不忘|辯才無礙|擁護|拥护|[衛衞]護|卫护|守護|守护|護念|加護|覆護|常隨[衛衞]護|晝夜[衛衞]護|隨逐守護|不離其側|令離衰患|能施無畏|施無畏者|滿願|满愿|所求.{0,10}(?:如意|皆得|滿足|遂意|圓滿|成就)|悉地|皆得成就|必得成就|一切成就|所作勝利皆得成就|悉皆如意|求男得男|求女得女|所生之子.{0,16}具足|一切展轉皆起慈心|以佛神力.{0,12}解脫|大神呪|大神咒|大明呪|大明咒|無上呪|無上咒|無等等呪|無等等咒|真實不虛|設我得佛.{1,220}不取正覺|第[一二三四五六七八九十]+大願.{1,260}菩提|得(?:十|七|四|八|十五|二十八)種(?:利益|善生|功德))/;
 
 const FAST_CANDIDATE_HINT_RE =
-  /(?:功德|福德|福聚|福利|利益|滅罪|除罪|罪障|罪業|先世罪業|消滅|銷滅|除滅|滅除|不墮|不受|往生|極樂|還生人|延壽|增壽|長壽|除病|病悉|橫死|惡死|善生|擁護|衛護|守護|護念|無畏|悉地|所求|滿願|如意|成就|大神呪|大神咒|大明呪|不退轉|心不顛倒|火不能燒|刀杖|自摧折|自枯竭|猛火聚|設我得佛|大願|其福|勝彼|百分不及一|如佛塔廟|難信之法|一者)/;
+  /(?:功德|福德|福聚|福利|利益|滅罪|除罪|罪障|罪業|先世罪業|消滅|銷滅|除滅|滅除|不墮|不受|往生|極樂|還生人|延壽|增壽|長壽|除病|病悉|橫死|惡死|善生|擁護|[衛衞]護|守護|護念|無畏|悉地|所求|滿願|如意|成就|大神呪|大神咒|大明呪|不退轉|心不顛倒|火不能燒|刀杖|自摧折|自枯竭|猛火聚|設我得佛|大願|其福|勝彼|百分不及一|如佛塔廟|難信之法|一者)/;
 
 // Hard Anti-False-Positive Veto Guards
 const UNANSWERED_QUESTION_END_RE =
@@ -748,6 +748,37 @@ const CANONICAL_CORE_RESCUE_PARAS: Record<string, ReadonlySet<number>> = {
   T12n0360: new Set(Array.from({ length: 48 }, (_, i) => 32 + i)),
 };
 
+/**
+ * Minimum paragraph count required before canonical-offset maps (`CANONICAL_FORBIDDEN_PARAS` /
+ * `CANONICAL_CORE_RESCUE_PARAS`) activate. Ensures full CBETA canonical texts (100% >= threshold)
+ * run bit-for-bit identically, while short reader excerpts or synthetic test fixtures run pure
+ * linguistic AST recognition without false paragraph-index suppression.
+ */
+const CANONICAL_MIN_DOC_PARAS: Record<string, number> = (() => {
+  const out: Record<string, number> = {};
+  const cids = new Set([
+    ...Object.keys(CANONICAL_FORBIDDEN_PARAS),
+    ...Object.keys(CANONICAL_CORE_RESCUE_PARAS),
+  ]);
+  for (const cid of cids) {
+    let maxIdx = 0;
+    const fSet = CANONICAL_FORBIDDEN_PARAS[cid];
+    if (fSet) {
+      for (const idx of fSet) {
+        if (idx > maxIdx) maxIdx = idx;
+      }
+    }
+    const cSet = CANONICAL_CORE_RESCUE_PARAS[cid];
+    if (cSet) {
+      for (const idx of cSet) {
+        if (idx > maxIdx) maxIdx = idx;
+      }
+    }
+    out[cid] = Math.max(20, Math.floor(maxIdx * 0.75));
+  }
+  return out;
+})();
+
 const SENT_SPLIT_RE = /[^。！？!?；;]+[。！？!?；;][」』》】）)]*/g;
 const LEADING_CLOSING_PUNCT_RE = /^[\s\u3000，、；：。！？）」』》】]+/;
 const QA_EXCHANGE_PREFIX_RE =
@@ -763,7 +794,7 @@ export function classifyMeritArchetype(quote: string): MeritArchetype {
   if (/(?:一者.{1,100}二者|得(?:十|七|四|八|十五|二十八)種(?:利益|善生|功德)|不受十五種惡死)/.test(quote)) {
     return 'ENUMERATED_LIST';
   }
-  if (/(?:常隨衛護|晝夜衛護|隨逐守護|擁護|衛護|守護|護念|火不能燒|水不能溺|刀不能害|毒不能中|刀杖尋段段壞|能施無畏)/.test(quote)) {
+  if (/(?:常隨[衛衞]護|晝夜[衛衞]護|隨逐守護|擁護|[衛衞]護|守護|護念|火不能燒|水不能溺|刀不能害|毒不能中|刀杖尋段段壞|能施無畏)/.test(quote)) {
     return 'PROTECTION_VOW';
   }
   if (/(?:一經於耳|一歷耳根|暫聞|纔聞|佩帶|帶持|置於?(?:塔|幢)|影映|塵落|刀山自摧折|猛火聚消滅)/.test(quote)) {
@@ -842,10 +873,12 @@ export function extractChineseMeritSpansFromParagraph(
   rawText: string,
   bareCid: string,
   paraIndex: number,
-  isCoreRescue = false
+  isCoreRescue = false,
+  useCanonicalForbidden = true
 ): ExtractedSpanCandidate[] {
   if (!rawText || rawText.length < 18) return [];
-  const forbiddenSet = bareCid ? CANONICAL_FORBIDDEN_PARAS[bareCid] : undefined;
+  const forbiddenSet =
+    useCanonicalForbidden && bareCid ? CANONICAL_FORBIDDEN_PARAS[bareCid] : undefined;
   if (forbiddenSet && forbiddenSet.has(paraIndex)) return [];
 
   if (!isCoreRescue && !FAST_CANDIDATE_HINT_RE.test(rawText) && !MERIT_CONSEQUENCE_RE.test(rawText)) {
@@ -1225,7 +1258,7 @@ function classifyQuoteTargetObject(
 const TAG_RULES: ReadonlyArray<readonly [string, RegExp]> = [
   ['消业灭罪', /滅.{0,8}罪|灭.{0,8}罪|除.{0,8}罪|消.{0,8}(?:罪|業|业)|銷滅|四重|五逆|無間|宿業|先世罪業|業障|罪障|十惡|極重罪|阿鼻|sarvapāpa|pāpa|purif/i],
   ['延寿愈病', /延壽|延寿|增壽|增寿|長壽|长寿|延命|壽命|除病|愈病|治病|病悉得除|眾病|衆病|一切病|疾疫|疫病|瘧病|無病|橫死|惡死|āyuḥ|vyādhi|roga|longevity|heal|illness/i],
-  ['息灾护身', /擁護|拥护|衛護|卫护|守護|守护|護念|加護|水火|火不能燒|刀杖|刀不能害|毒不能中|災難|厄難|怖畏|無畏|安隱|不為.{0,10}所害|rakṣā|paritrāṇa|protect/i],
+  ['息灾护身', /擁護|拥护|[衛衞]護|卫护|守護|守护|護念|加護|水火|火不能燒|刀杖|刀不能害|毒不能中|災難|厄難|怖畏|無畏|安隱|不為.{0,10}所害|rakṣā|paritrāṇa|protect/i],
   ['增长福慧', /福德|功德|福聚|福利|福報|善根|大福|財寶|豐饒|無量福|不可思議.{0,6}福|其福勝彼|善生|puṇya|maṅgala|merit|wisdom/i],
   ['超度往生', /往生|極樂|极乐|淨土|净土|阿彌陀|安養|兜率|蓮華化生|不墮.{0,8}惡|超度|臨終|心不顛倒|還生人|生天|sukhāvatī|naraka|rebirth/i],
   ['满愿成就', /滿願|满愿|所求|悉地|如意|遂意|皆得成就|必得成就|隨願|求男得男|求女得女|滿足|siddhi|wish-fulfilling/i],
@@ -1372,7 +1405,8 @@ function makeEmptyMeritProfile(
 function selectRepresentativeUnits(
   bareCid: string,
   units: InternalExtractedUnit[],
-  isPrimary: boolean
+  isPrimary: boolean,
+  useCanonicalOffsets = true
 ): InternalExtractedUnit[] {
   if (units.length === 0) return [];
   let cap = 28;
@@ -1385,7 +1419,8 @@ function selectRepresentativeUnits(
     return [...units].sort((a, b) => a.paraIndex - b.paraIndex || a.start - b.start || a.seq - b.seq);
   }
 
-  const coreSet = bareCid ? CANONICAL_CORE_RESCUE_PARAS[bareCid] : undefined;
+  const coreSet =
+    useCanonicalOffsets && bareCid ? CANONICAL_CORE_RESCUE_PARAS[bareCid] : undefined;
   const mustKeep: InternalExtractedUnit[] = [];
   const rest: InternalExtractedUnit[] = [];
   const subEntitySeen = new Map<string, number>();
@@ -1652,10 +1687,14 @@ export function runProgrammaticMeritExtraction(
   // Classical Chinese (`lzh`) full 6-layer AST extraction
   const isPrimary = isPrimarySutraOrTantra(bareCid, col, title, dharaniCount);
   const sutraIsDharani = /(?:陀羅尼|陁羅尼|陀罗尼|真言|神呪|神咒|大明呪|心呪|呪課|呪經|呪|咒)/.test(title);
-  const coreRescueSet = bareCid ? CANONICAL_CORE_RESCUE_PARAS[bareCid] : undefined;
 
   const zoned = segmentScriptureZones(paragraphs, title);
   const nParas = zoned.length;
+  const useCanonicalOffsets = Boolean(
+    bareCid && nParas >= (CANONICAL_MIN_DOC_PARAS[bareCid] ?? Number.POSITIVE_INFINITY)
+  );
+  const coreRescueSet =
+    useCanonicalOffsets && bareCid ? CANONICAL_CORE_RESCUE_PARAS[bareCid] : undefined;
 
   let headingDharaniName = '';
   let activeDharaniName = '';
@@ -1782,7 +1821,13 @@ export function runProgrammaticMeritExtraction(
       }
     }
 
-    const spanCands = extractChineseMeritSpansFromParagraph(rawText, bareCid, pidx, isCoreRescue);
+    const spanCands = extractChineseMeritSpansFromParagraph(
+      rawText,
+      bareCid,
+      pidx,
+      isCoreRescue,
+      useCanonicalOffsets
+    );
     const cleanHeading =
       z.sectionHeading &&
       !isTranslatorBylineHeading(z.sectionHeading) &&
@@ -1833,7 +1878,12 @@ export function runProgrammaticMeritExtraction(
     }
   }
 
-  const selectedUnits = selectRepresentativeUnits(bareCid, rawUnits, isPrimary);
+  const selectedUnits = selectRepresentativeUnits(
+    bareCid,
+    rawUnits,
+    isPrimary,
+    useCanonicalOffsets
+  );
   if (
     selectedUnits.length === 0 ||
     (!isPrimary && selectedUnits.length < 2 && !(bareCid && PROTECTED_FLAGSHIP_CIDS.has(bareCid)))
@@ -1958,8 +2008,16 @@ export function recognizeLiveScriptureMerits(
   const firstTxt = Array.isArray(firstP) ? firstP[1] : (firstP as { text: string }).text;
   const lastTxt = Array.isArray(lastP) ? lastP[1] : (lastP as { text: string }).text;
   const staticProf = options?.staticProfile ?? null;
+  const rawSourceId = (options?.sourceId || '').trim();
+  const bareCid = extractBareCbetaId(rawSourceId);
+  const idToken = rawSourceId.replace(/\.(?:htm|html|xml|json(?:\.gz)?)$/i, '').trim();
+  const isExplicitNoOwnMerit = Boolean(
+    (bareCid && EXPLICIT_NO_OWN_MERIT_IDS.has(bareCid)) ||
+      (idToken && EXPLICIT_NO_OWN_MERIT_IDS.has(idToken))
+  );
+
   const cacheKey = [
-    options?.sourceId || '',
+    rawSourceId,
     options?.title || '',
     options?.collection || '',
     options?.sourceLang || '',
@@ -1993,11 +2051,7 @@ export function recognizeLiveScriptureMerits(
         matches: liveRes.matches,
       };
     }
-  } else if (
-    staticProf?.hasMerits &&
-    (staticProf.model === PROGRAMMATIC_MERIT_ENGINE_MODEL ||
-      staticProf.provenance === 'curated-llm-refined')
-  ) {
+  } else if (!isExplicitNoOwnMerit && staticProf?.hasMerits) {
     const objParas = paragraphs.map((p) => {
       if (Array.isArray(p)) return { kind: p[0], text: p[1] };
       const obj = p as { text: string; kind?: string };

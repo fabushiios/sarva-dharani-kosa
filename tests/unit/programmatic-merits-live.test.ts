@@ -75,6 +75,27 @@ describe('Real-Time Load-Time & Full-Corpus Programmatic Merit Recognition Engin
     expect(sampleHeartAndDiamondParas[8][1].slice(s1.start, s1.end)).toBe(s1.text);
     expect(s1.targetObject).toBe('DHARANI');
     expect(s1.archetype).toBe('PRAISE_EXCELLENCE');
+
+    // Short 4-paragraph T20n1153 excerpt (plus 衞護 variant) is live-recognized without canonical-offset suppression
+    const shortExcerpt = recognizeLiveScriptureMerits(
+      [
+        ['h', '大隨求陀羅尼經卷上'],
+        ['t', '爾時佛告大梵天王：若有善男子書寫讀誦受持此陀羅尼者，一切重罪悉皆消滅。'],
+        ['d', '曩謨薩嚩怛他蘗多南唵微補攞孽陛'],
+        ['t', '若有受持此陀羅尼者，四大天王常隨衞護，晝夜安隱。'],
+      ],
+      {
+        sourceId: 'T20n1153',
+        title: '普遍光明清淨熾盛如意寶印心無能勝大明王大隨求陀羅尼經',
+        collection: 'T',
+        dharaniCount: 1,
+        sourceLang: 'lzh',
+        staticProfile: null,
+      }
+    );
+    expect(shortExcerpt.profile.hasMerits).toBe(true);
+    expect(shortExcerpt.matches.orderedParaIndices).toEqual([1, 3]);
+    expect(shortExcerpt.matches.sentences[1].archetype).toBe('PROTECTION_VOW');
   });
 
   it('2. updates CanonLibrary reader UI live on scripture load even when static meritIndex is completely empty', () => {

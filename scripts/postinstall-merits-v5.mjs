@@ -97,7 +97,12 @@ function wireLiveReadersAndVersionBumps() {
     });
   }, [text, item.id, item.title, item.collection, item.dharani, staticMeritProfile]);
 
-  const meritProfile = liveMeritRecognition ? liveMeritRecognition.profile : staticMeritProfile;
+  const meritProfile =
+    liveMeritRecognition &&
+    (liveMeritRecognition.profile.hasMerits ||
+      liveMeritRecognition.profile.provenance === 'rule-non-merit-genre')
+      ? liveMeritRecognition.profile
+      : staticMeritProfile;
   const meritSummaryZh = meritProfile?.shortSummaryZh || meritProfile?.summaryZh || '';
 
   const meritMatches = useMemo(() => {
@@ -112,6 +117,20 @@ function wireLiveReadersAndVersionBumps() {
       { sourceId: item.id, sourceLang: 'lzh' }
     );
   }, [text, liveMeritRecognition, meritProfile, item.id]);`
+    );
+    writeIfChanged('src/components/catalog/CanonLibrary.tsx', cl);
+  } else if (
+    cl &&
+    cl.includes('const meritProfile = liveMeritRecognition ? liveMeritRecognition.profile : staticMeritProfile;')
+  ) {
+    cl = cl.replace(
+      'const meritProfile = liveMeritRecognition ? liveMeritRecognition.profile : staticMeritProfile;',
+      `const meritProfile =
+    liveMeritRecognition &&
+    (liveMeritRecognition.profile.hasMerits ||
+      liveMeritRecognition.profile.provenance === 'rule-non-merit-genre')
+      ? liveMeritRecognition.profile
+      : staticMeritProfile;`
     );
     writeIfChanged('src/components/catalog/CanonLibrary.tsx', cl);
   }
