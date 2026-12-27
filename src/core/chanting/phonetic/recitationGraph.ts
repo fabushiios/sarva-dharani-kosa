@@ -91,6 +91,14 @@ export const NEG_INF = -1e30;
 
 const MAX_REPEAT_VARIANTS = 2;
 
+function isPrefixOrEqualClasses(prefix: readonly number[], target: readonly number[]): boolean {
+  if (prefix.length === 0 || prefix.length > target.length) return false;
+  for (let i = 0; i < prefix.length; i++) {
+    if (prefix[i] !== target[i]) return false;
+  }
+  return true;
+}
+
 export interface RecitationGraph {
   numSyllables: number;
   numStates: number;
@@ -213,9 +221,24 @@ export function buildRecitationGraph(
     // Disfluency self-repeat absorption chains at junction k >= 1:
     // Allows repeating syllable k-1 cleanly (JB_k/JG_k -> repeat_chain(k-1) -> JB_k/JG_k)
     // without moving backward, double-counting, or accumulating garbage/chatter debt.
+    // Reduplication guard: omit repeat chains whose phone sequence matches or prefixes a canonical
+    // variant of the next target syllable `k` (e.g. `gate gate`, `nā nāṃ`), so genuine consecutive
+    // reduplicated mantra syllables are never stolen by self-repeat loops.
     if (enableRepeatArcs && k >= 1) {
+      const nextCanonical =
+        k < K
+          ? syllables[k].variants.filter((nv) => nv.classes.length > 0 && nv.cost <= 1.0)
+          : [];
       const prevVars = syllables[k - 1].variants
-        .filter((v) => v.classes.length > 0)
+        .filter(
+          (v) =>
+            v.classes.length > 0 &&
+            !nextCanonical.some(
+              (nv) =>
+                isPrefixOrEqualClasses(v.classes, nv.classes) ||
+                isPrefixOrEqualClasses(nv.classes, v.classes)
+            )
+        )
         .slice()
         .sort((a, b) => a.cost - b.cost)
         .slice(0, MAX_REPEAT_VARIANTS);

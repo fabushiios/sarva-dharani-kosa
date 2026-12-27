@@ -12,14 +12,16 @@
  *   2. Gate-2-Confirmed Primary Speaker Guard (`ProgrammaticSpeakerGuard`):
  *      Enrolls up to 2 vocal-register prototypes (12-dim L2-normalized DCT-II MFCC + octave-wrapped
  *      `log2(F0)`) strictly from Gate-2 confirmed chanting spans.
- *   3. Exact 10 ms Sub-Frame 80-Bin Kaldi Log-Mel Extractor:
+ *   3. Exact 10 ms Sub-Frame 80-Bin Kaldi Log-Mel + 60 ms Centered Patch Splicing (`480` dims):
  *      DC removal -> causal Soft RMS Leveler (target voiced RMS 0.08, gain [0.5, 4.0]) ->
  *      replicate-padded 0.97 pre-emphasis -> Povey window (`Hann^0.85`) -> 512-pt Radix-2 FFT ->
- *      80 Kaldi Mel filterbanks (20..7600 Hz), stacked `[sub(2t), sub(2t+1)]` = 160 dims per 20 ms frame.
- *   4. Embedded Int4-QAT 4-Block Bottleneck Dilated Temporal ConvNet (`ProgrammaticAcousticNet`):
- *      50.8 KiB embedded Int4 weights, 340 ms receptive field (`[-13..+3]` output frames)
- *      distilled directly from the 127-token ZIPA CR-CTC teacher across multi-speaker Mandarin
- *      (拼读 & 古汉) and Classical Sanskrit speech. Zero network requests, ~1.5 ms per 40 ms hop.
+ *      80 Kaldi Mel filterbanks (20..7600 Hz), spliced across `[t-1, t, t+1]` (`6 x 10 ms` sub-frames
+ *      = `480` dims, matching Zipformer's 60 ms Conv2d frontend).
+ *   4. Embedded Int8-QAT 6-Block Multi-Scale Bottleneck Dilated ResTCN (`ProgrammaticAcousticNet`):
+ *      261.0 KiB embedded Int8 weights (split across 3 clean TS shards, ~108 KiB gzipped),
+ *      600 ms receptive field (`[-24..+5]` output frames) distilled with Int8 Quantization-Aware
+ *      Training from the 127-token ZIPA CR-CTC teacher across multi-speaker Mandarin (拼读 & 古汉)
+ *      and Classical Sanskrit speech. Incremental unclamped ring-buffer caching runs in < 2 ms per 40 ms hop.
  */
 
 import { AcousticSpeechGate } from './acousticSpeechGate';
@@ -32,9 +34,10 @@ import {
   PROGRAMMATIC_TCN_IN_DIM,
   PROGRAMMATIC_TCN_LAYERS,
   PROGRAMMATIC_TCN_LOOKAHEAD_FRAMES,
+  PROGRAMMATIC_TCN_RAW_FEAT_DIM,
   PROGRAMMATIC_TCN_VOCAB,
-  PROGRAMMATIC_TCN_WEIGHTS_B64,
-  type QuantizedInt4LayerSpec,
+  PROGRAMMATIC_TCN_WEIGHT_SHARDS,
+  type QuantizedInt8LayerSpec,
 } from './programmaticAcousticWeights';
 import { SAMPLES_PER_OUTPUT_FRAME, type FrontendChunk } from './streamingFrontend';
 
@@ -50,7 +53,7 @@ const MFCC_DIM = 12;
 const FLOAT32_EPS = 1.1920928955078125e-7;
 const RMS_EPS = 1e-5;
 
-const FRAME_RING_SIZE = 512; // 10.24 s of 20 ms frames
+const FRAME_RING_SIZE = 2048; // 40.96 s of 20 ms frames (prevents wrap even on long batch utterances)
 const FRAME_RING_MASK = FRAME_RING_SIZE - 1;
 const SPK_RING_SIZE = 2048; // 40.96 s of 20 ms speaker history
 const SPK_RING_MASK = SPK_RING_SIZE - 1;
@@ -197,6 +200,8 @@ interface DecodedTcnWeights {
     DecodedBottleneckBlock,
     DecodedBottleneckBlock,
     DecodedBottleneckBlock,
+    DecodedBottleneckBlock,
+    DecodedBottleneckBlock,
   ];
   readonly head: DecodedLayer;
   readonly activeIds: Int32Array;
@@ -218,20 +223,16 @@ function decodeBase64ToUint8(b64: string): Uint8Array {
   return out;
 }
 
-function hydrateInt4Layer(rawBytes: Uint8Array, spec: QuantizedInt4LayerSpec): DecodedLayer {
-  const { inDim, outDim, byteOffset, scales, bias, gamma } = spec;
-  const halfIn = inDim >> 1;
+function hydrateInt8Layer(rawShards: readonly Uint8Array[], spec: QuantizedInt8LayerSpec): DecodedLayer {
+  const { shard, inDim, outDim, byteOffset, scales, bias, gamma } = spec;
+  const rawBytes = rawShards[shard];
   const weights = new Float32Array(outDim * inDim);
   for (let r = 0; r < outDim; r++) {
     const s = scales[r];
     const dstRow = r * inDim;
-    const srcRow = byteOffset + r * halfIn;
-    for (let c2 = 0; c2 < halfIn; c2++) {
-      const packed = rawBytes[srcRow + c2];
-      const q0 = (packed & 0x0f) - 8;
-      const q1 = ((packed >> 4) & 0x0f) - 8;
-      weights[dstRow + c2 * 2] = q0 * s;
-      weights[dstRow + c2 * 2 + 1] = q1 * s;
+    const srcRow = byteOffset + r * inDim;
+    for (let c = 0; c < inDim; c++) {
+      weights[dstRow + c] = (rawBytes[srcRow + c] - 128) * s;
     }
   }
   return {
@@ -245,10 +246,10 @@ function hydrateInt4Layer(rawBytes: Uint8Array, spec: QuantizedInt4LayerSpec): D
 
 function getDecodedTcnWeights(): DecodedTcnWeights {
   if (cachedTcnWeights) return cachedTcnWeights;
-  const raw = decodeBase64ToUint8(PROGRAMMATIC_TCN_WEIGHTS_B64);
+  const rawShards = PROGRAMMATIC_TCN_WEIGHT_SHARDS.map((b64) => decodeBase64ToUint8(b64));
   const byName = new Map<string, DecodedLayer>();
   for (const spec of PROGRAMMATIC_TCN_LAYERS) {
-    byName.set(spec.name, hydrateInt4Layer(raw, spec));
+    byName.set(spec.name, hydrateInt8Layer(rawShards, spec));
   }
   cachedTcnWeights = {
     stem: byName.get('stem')!,
@@ -257,6 +258,8 @@ function getDecodedTcnWeights(): DecodedTcnWeights {
       { comp: byName.get('comp1')!, tconv: byName.get('tconv1')! },
       { comp: byName.get('comp2')!, tconv: byName.get('tconv2')! },
       { comp: byName.get('comp3')!, tconv: byName.get('tconv3')! },
+      { comp: byName.get('comp4')!, tconv: byName.get('tconv4')! },
+      { comp: byName.get('comp5')!, tconv: byName.get('tconv5')! },
     ],
     head: byName.get('head')!,
     activeIds: Int32Array.from(PROGRAMMATIC_TCN_ACTIVE_IDS),
@@ -460,7 +463,12 @@ export class ProgrammaticPhoneRecognizer {
   private boundarySample = 0;
   private boundaryFrame = 0;
 
-  private extractedStemFrame = 0;
+  // Incremental unclamped ring-buffer validity cursors (bit-exact with full batch pass)
+  private rawExtractedFrame = 0;
+  private stemValidFrame = 0;
+  private b0ValidFrame = 0;
+  private b1ValidFrame = 0;
+  private b2ValidFrame = 0;
   private committedFrame = 0;
   private emittedEndFrame = 0;
 
@@ -472,16 +480,21 @@ export class ProgrammaticPhoneRecognizer {
   private noiseFloor = 0.0018;
   private levelerGain = 1.0;
 
-  // TCN activation & compressed-bottleneck ring buffers
+  // Raw 160-dim Mel feature + 6-Block TCN activation & compressed-bottleneck ring buffers
+  private readonly rawFeatRing = new Float32Array(FRAME_RING_SIZE * PROGRAMMATIC_TCN_RAW_FEAT_DIM);
   private readonly hStemRing = new Float32Array(FRAME_RING_SIZE * PROGRAMMATIC_TCN_DIM);
   private readonly h0Ring = new Float32Array(FRAME_RING_SIZE * PROGRAMMATIC_TCN_DIM);
   private readonly h1Ring = new Float32Array(FRAME_RING_SIZE * PROGRAMMATIC_TCN_DIM);
   private readonly h2Ring = new Float32Array(FRAME_RING_SIZE * PROGRAMMATIC_TCN_DIM);
   private readonly h3Ring = new Float32Array(FRAME_RING_SIZE * PROGRAMMATIC_TCN_DIM);
+  private readonly h4Ring = new Float32Array(FRAME_RING_SIZE * PROGRAMMATIC_TCN_DIM);
+  private readonly h5Ring = new Float32Array(FRAME_RING_SIZE * PROGRAMMATIC_TCN_DIM);
   private readonly c0Ring = new Float32Array(FRAME_RING_SIZE * PROGRAMMATIC_TCN_BOTTLENECK);
   private readonly c1Ring = new Float32Array(FRAME_RING_SIZE * PROGRAMMATIC_TCN_BOTTLENECK);
   private readonly c2Ring = new Float32Array(FRAME_RING_SIZE * PROGRAMMATIC_TCN_BOTTLENECK);
   private readonly c3Ring = new Float32Array(FRAME_RING_SIZE * PROGRAMMATIC_TCN_BOTTLENECK);
+  private readonly c4Ring = new Float32Array(FRAME_RING_SIZE * PROGRAMMATIC_TCN_BOTTLENECK);
+  private readonly c5Ring = new Float32Array(FRAME_RING_SIZE * PROGRAMMATIC_TCN_BOTTLENECK);
   private readonly frameRawRmsRing = new Float32Array(FRAME_RING_SIZE);
   private readonly frameVoicedRing = new Uint8Array(FRAME_RING_SIZE);
   private readonly frameSpkGainRing = new Float32Array(FRAME_RING_SIZE).fill(1.0);
@@ -491,7 +504,7 @@ export class ProgrammaticPhoneRecognizer {
   private readonly fftRe = new Float64Array(FFT_N);
   private readonly fftIm = new Float64Array(FFT_N);
   private readonly powSpec = new Float64Array(FFT_HALF);
-  private readonly feat160 = new Float32Array(PROGRAMMATIC_TCN_IN_DIM);
+  private readonly splice480 = new Float32Array(PROGRAMMATIC_TCN_IN_DIM);
   private readonly mfccScratch = new Float32Array(MFCC_DIM);
   private readonly tapConcat = new Float32Array(PROGRAMMATIC_TCN_BOTTLENECK * 3);
   private readonly headNorm = new Float32Array(PROGRAMMATIC_TCN_DIM);
@@ -533,7 +546,11 @@ export class ProgrammaticPhoneRecognizer {
     const alignedFrame = Math.floor(this.totalSamples / SAMPLES_PER_OUTPUT_FRAME);
     this.boundaryFrame = alignedFrame;
     this.boundarySample = alignedFrame * SAMPLES_PER_OUTPUT_FRAME;
-    if (alignedFrame > this.extractedStemFrame) this.extractedStemFrame = alignedFrame;
+    if (alignedFrame > this.rawExtractedFrame) this.rawExtractedFrame = alignedFrame;
+    if (alignedFrame > this.stemValidFrame) this.stemValidFrame = alignedFrame;
+    if (alignedFrame > this.b0ValidFrame) this.b0ValidFrame = alignedFrame;
+    if (alignedFrame > this.b1ValidFrame) this.b1ValidFrame = alignedFrame;
+    if (alignedFrame > this.b2ValidFrame) this.b2ValidFrame = alignedFrame;
     if (alignedFrame > this.committedFrame) this.committedFrame = alignedFrame;
     if (alignedFrame > this.emittedEndFrame) this.emittedEndFrame = alignedFrame;
   }
@@ -543,7 +560,11 @@ export class ProgrammaticPhoneRecognizer {
     this.totalSamples = 0;
     this.boundarySample = 0;
     this.boundaryFrame = 0;
-    this.extractedStemFrame = 0;
+    this.rawExtractedFrame = 0;
+    this.stemValidFrame = 0;
+    this.b0ValidFrame = 0;
+    this.b1ValidFrame = 0;
+    this.b2ValidFrame = 0;
     this.committedFrame = 0;
     this.emittedEndFrame = 0;
     this.hpfX1 = 0;
@@ -622,22 +643,46 @@ export class ProgrammaticPhoneRecognizer {
 
     const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
 
-    while (this.extractedStemFrame < availFrames) {
-      this.extractFrameAndStem(this.extractedStemFrame);
-      this.extractedStemFrame++;
+    while (this.rawExtractedFrame < availFrames) {
+      this.extractRawFrame(this.rawExtractedFrame);
+      this.rawExtractedFrame++;
     }
 
     const writeStart = this.committedFrame;
     const numFrames = availFrames - writeStart;
     if (numFrames <= 0) return null;
 
-    const minFrame = Math.max(this.boundaryFrame, availFrames - FRAME_RING_SIZE + 16);
+    const minFrame = Math.max(this.boundaryFrame, availFrames - FRAME_RING_SIZE + 32);
     const maxFrame = availFrames - 1;
 
-    // Block 0 (taps [-1, 0, +1]): compress needed on [writeStart - 3 .. availFrames)
+    // 1. Centered 60ms 3-frame spliced stem (`[X[t-1], X[t], X[t+1]]`): recompute only from stemValidFrame
+    const stemStart = Math.max(minFrame, this.stemValidFrame);
+    const rawDim = PROGRAMMATIC_TCN_RAW_FEAT_DIM;
+    const dim = PROGRAMMATIC_TCN_DIM;
+    for (let t = stemStart; t < availFrames; t++) {
+      const s0 = clamp(t - 1, minFrame, maxFrame) & FRAME_RING_MASK;
+      const s1 = t & FRAME_RING_MASK;
+      const s2 = clamp(t + 1, minFrame, maxFrame) & FRAME_RING_MASK;
+      this.splice480.set(this.rawFeatRing.subarray(s0 * rawDim, (s0 + 1) * rawDim), 0);
+      this.splice480.set(this.rawFeatRing.subarray(s1 * rawDim, (s1 + 1) * rawDim), rawDim);
+      this.splice480.set(this.rawFeatRing.subarray(s2 * rawDim, (s2 + 1) * rawDim), rawDim * 2);
+      linearRmsNormRelu(
+        this.splice480,
+        this.tcn.stem,
+        this.hStemRing.subarray(s1 * dim, (s1 + 1) * dim),
+        null
+      );
+    }
+
+    // 2. Incremental 6-Block Dilated ResTCN: only recompute frames whose right-context wasn't final yet
+    const b0Start = Math.max(minFrame, this.b0ValidFrame);
+    const b1Start = Math.max(minFrame, this.b1ValidFrame);
+    const b2Start = Math.max(minFrame, this.b2ValidFrame);
+
+    // Block 0 (taps [-1, 0, +1])
     this.runBottleneckStage(
-      Math.max(minFrame, writeStart - 3),
-      Math.max(minFrame, writeStart - 2),
+      stemStart,
+      b0Start,
       availFrames,
       minFrame,
       maxFrame,
@@ -650,53 +695,87 @@ export class ProgrammaticPhoneRecognizer {
       this.h0Ring
     );
 
-    // Block 1 (taps [-2, 0, +2]): compress needed on [writeStart - 4 .. availFrames)
+    // Block 1 (taps [-1, 0, +1])
     this.runBottleneckStage(
-      Math.max(minFrame, writeStart - 4),
-      writeStart,
+      b0Start,
+      b1Start,
       availFrames,
       minFrame,
       maxFrame,
-      -2,
+      -1,
       0,
-      2,
+      1,
       this.h0Ring,
       this.c1Ring,
       this.tcn.blocks[1],
       this.h1Ring
     );
 
-    // Block 2 (causal taps [-4, -2, 0]): compress needed on [writeStart - 4 .. availFrames)
+    // Block 2 (taps [-2, 0, +2])
     this.runBottleneckStage(
-      Math.max(minFrame, writeStart - 4),
-      writeStart,
+      b1Start,
+      b2Start,
       availFrames,
       minFrame,
       maxFrame,
-      -4,
       -2,
       0,
+      2,
       this.h1Ring,
       this.c2Ring,
       this.tcn.blocks[2],
       this.h2Ring
     );
 
-    // Block 3 (causal taps [-6, -3, 0]): compress needed on [writeStart - 6 .. availFrames)
+    // Blocks 3, 4, 5 are strictly causal (taps <= 0): any frame < b2Start already has exact final activations!
     this.runBottleneckStage(
-      Math.max(minFrame, writeStart - 6),
-      writeStart,
+      b2Start,
+      b2Start,
       availFrames,
       minFrame,
       maxFrame,
-      -6,
       -3,
+      -1,
       0,
       this.h2Ring,
       this.c3Ring,
       this.tcn.blocks[3],
       this.h3Ring
     );
+    this.runBottleneckStage(
+      b2Start,
+      b2Start,
+      availFrames,
+      minFrame,
+      maxFrame,
+      -6,
+      -3,
+      0,
+      this.h3Ring,
+      this.c4Ring,
+      this.tcn.blocks[4],
+      this.h4Ring
+    );
+    this.runBottleneckStage(
+      b2Start,
+      b2Start,
+      availFrames,
+      minFrame,
+      maxFrame,
+      -10,
+      -5,
+      0,
+      this.h4Ring,
+      this.c5Ring,
+      this.tcn.blocks[5],
+      this.h5Ring
+    );
+
+    // Advance unclamped validity cursors (exact right-lookahead horizons: 1, 2, 3, 5)
+    this.stemValidFrame = Math.max(this.stemValidFrame, availFrames - 1);
+    this.b0ValidFrame = Math.max(this.b0ValidFrame, availFrames - 2);
+    this.b1ValidFrame = Math.max(this.b1ValidFrame, availFrames - 3);
+    this.b2ValidFrame = Math.max(this.b2ValidFrame, availFrames - 5);
 
     const rawSpeechProbs = this.speechGate.sampleSpeechProbs(writeStart, numFrames);
     const frameRms = this.speechGate.sampleFrameRms(writeStart, numFrames);
@@ -898,11 +977,12 @@ export class ProgrammaticPhoneRecognizer {
     };
   }
 
-  private extractFrameAndStem(frameIdx: number): void {
-    const r0 = this.extractSubKaldi80(frameIdx * 2, this.feat160, 0, false);
-    const r1 = this.extractSubKaldi80(frameIdx * 2 + 1, this.feat160, KALDI_BINS, true);
-
+  private extractRawFrame(frameIdx: number): void {
     const slot = frameIdx & FRAME_RING_MASK;
+    const rawOff = slot * PROGRAMMATIC_TCN_RAW_FEAT_DIM;
+    const r0 = this.extractSubKaldi80(frameIdx * 2, this.rawFeatRing, rawOff, false);
+    const r1 = this.extractSubKaldi80(frameIdx * 2 + 1, this.rawFeatRing, rawOff + KALDI_BINS, true);
+
     this.frameRawRmsRing[slot] = Math.max(r0.rawRms, r1.rawRms);
     this.frameVoicedRing[slot] = r1.isVoiced ? 1 : 0;
 
@@ -911,7 +991,7 @@ export class ProgrammaticPhoneRecognizer {
       let s = 0;
       const row = c * KALDI_BINS;
       for (let m = 0; m < KALDI_BINS; m++) {
-        s += DCT_12_X_80[row + m] * this.feat160[KALDI_BINS + m];
+        s += DCT_12_X_80[row + m] * this.rawFeatRing[rawOff + KALDI_BINS + m];
       }
       this.mfccScratch[c] = s;
       mfccNorm += s * s;
@@ -924,12 +1004,6 @@ export class ProgrammaticPhoneRecognizer {
       this.noiseDefense === 'quiet'
         ? 1.0
         : this.speakerGuard.evaluateGain(this.mfccScratch, r1.f0Hz, r1.isVoiced);
-
-    const dst = this.hStemRing.subarray(
-      slot * PROGRAMMATIC_TCN_DIM,
-      (slot + 1) * PROGRAMMATIC_TCN_DIM
-    );
-    linearRmsNormRelu(this.feat160, this.tcn.stem, dst, null);
   }
 
   private runBottleneckStage(
@@ -976,7 +1050,7 @@ export class ProgrammaticPhoneRecognizer {
     const head = this.tcn.head;
     const activeIds = this.tcn.activeIds;
     const gamma = head.gamma!;
-    const h = this.h3Ring.subarray(slot * dim, (slot + 1) * dim);
+    const h = this.h5Ring.subarray(slot * dim, (slot + 1) * dim);
 
     let sumSq = 0;
     for (let i = 0; i < dim; i++) sumSq += h[i] * h[i];

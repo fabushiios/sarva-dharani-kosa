@@ -299,14 +299,17 @@ function buildSoftNeighbors(mode: SoftConfusionMode): SoftNeighbor[][] {
   link(TrackPhone.M, TrackPhone.N, 2.80);
   link(TrackPhone.M, TrackPhone.NG, 2.80);
 
-  // Liquids & labiodental/labial glides: r/l, v/w (keep p/f, f/h, v/f strictly separated)
+  // Liquids & Southern Mandarin coronal liquid/nasal allophony (`l <-> n` 1-hop; M stays separated!)
   link(TrackPhone.R, TrackPhone.L, 0.50);
+  link(TrackPhone.L, TrackPhone.N, 0.62);
   link(TrackPhone.R, TrackPhone.ZH, 0.50); // Mandarin r [ʐ] <-> [ɻ/r]
   link(TrackPhone.V, TrackPhone.W, 0.22);
   link(TrackPhone.V, TrackPhone.U, 0.45);
   link(TrackPhone.V, TrackPhone.F, 2.20);
   link(TrackPhone.P, TrackPhone.F, 2.80);
   link(TrackPhone.F, TrackPhone.H, 2.80);
+  directed(TrackPhone.S, TrackPhone.F, 1.85);
+  directed(TrackPhone.H, TrackPhone.K, 1.55);
 
   return table;
 }
