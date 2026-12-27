@@ -60,59 +60,62 @@ for(const speaker of ['chaowen','xiao_ya']) {
       stops.push(Math.round(buf.length/16));
       for(let i=0;i<9600;i++)buf.push(0);
     }
-    for (const acoustics of ['clean','room','soft']) {
+    for (const acoustics of ['clean','room','soft','ambient']) {
       let seed=1776;
       const samples=Float32Array.from(buf,(v,i)=>{
         seed=(Math.imul(seed,1664525)+1013904223)>>>0;
         const noise=seed/4294967296-.5;
-        if(acoustics==='clean')return v;
+        if(acoustics==='clean')return v; if(acoustics==='ambient')return v*.75+noise*.003;
         if(acoustics==='soft')return .19*v+noise*.0005;
         return (v+.3*(buf[i-530]||0)-.17*(buf[i-1198]||0)+.12*(buf[i-2050]||0))*.65+noise*.002;
       });
-      const group=[];
-      for(const delta of [0,160]){
+      const results=[];
+      let tokenRuns=[];
+      const configs=[
+        [0,0,0], [1,0,0], [2,0,0], [3,0,0], [1,0.05,0], [2,.12,0], [0,0,-.65], [0,0,0.8], [2,.04,0.5]
+      ];
+      for(const [sub,late,bias] of configs){
         const rec=new ProgrammaticPhoneRecognizer();
-        if(delta)rec.pushPcm(new Float32Array(delta));
+        let n=0,previous=0,jump=0,grade=0;
         const grid=new FrameMatrixStore(127);
-        const chunks=[];
-        for(let i=0;i<samples.length;i+=640){
-          rec.pushPcm(samples.subarray(i,i+640));
-          const ch=rec.step(false);
-          if(!ch)continue;
-          grid.write(ch.startFrame,ch.tokenLogProbs,ch.numFrames);
-          chunks.push(ch);
-        }
-        group.push({chunks,grid});
-      }
-      const trials=[];
-      for(const [bias,power,mix,margin] of [[0,1,0,1.05],[0.7,1,0,1.05],[1.3,1,0,1.05],[1.8,1,0,1.05],[1.2,1.45,0,1.05],[1.4,1,0,.55],[.8,1,.5,1.05],[1.5,1,.5,1.05],[1.4,1.35,.5,.72]]){
-        let n=0,previous=0,jump=0,now=0,grade=0;
         const sess=new PhoneticChantSession([targets[idx],targets[(idx+1)%targets.length]],getMandarinPinyinsForChar,{
           onProgress:p=>{n=p.globalCompleted;jump+=Math.max(0,n-previous-1);previous=n;},
-          onLineScored:e=>{if(e.lineIdx===0)grade=e.score.overall}
-        },{standard:'auto',tracker:{advanceMarginNats:margin}});
-        for(const [i,c] of group[0].chunks.entries()){
-          const lp=c.tokenLogProbs.slice();
-          const d=group[1].chunks[i] ?? c;
-          for(let f=0;f<c.numFrames;f++){
-            const off=f*127,off1=(c.startFrame+f-d.startFrame)*127;
-            const amount=off1>=0 && off1<d.tokenLogProbs.length ? mix:0;
-            let sum=0;
-            for(let t=0;t<127;t++){
-              const value=amount>0?Math.log((1-amount)*Math.exp(lp[off+t])+amount*Math.exp(d.tokenLogProbs[off1+t])):lp[off+t];
-              lp[off+t]=(value-(t===0?bias:0))*power;
-              sum+=Math.exp(lp[off+t]);
-            }
-            const norm=Math.log(sum);
-            for(let t=0;t<127;t++)lp[off+t]-=norm;
+          onLineScored:e=>{if(e.lineIdx===0)grade=e.score.overall},
+          onConfirmedSpeechSpan:s=>rec.enrollConfirmedSpeechSpan(s.startFrame,s.endFrame)
+        },{standard:'auto'});
+        const engine=rec as any;
+        const raw=engine.extractSubKaldi80.bind(rec);
+        const noise=new Float32Array(80);
+        const recent=new Float32Array(80);
+        const history=new Float32Array(80*3);
+        let noiseCount=0;
+        engine.extractSubKaldi80=(f:number,feat:Float32Array,off:number,telemetry:boolean)=>{
+          const obs=raw(f,feat,off,telemetry);
+          const gain2=engine.levelerGain**2;
+          const inNoise=obs.rawRms<.002 && !obs.isVoiced;
+          if(inNoise) noiseCount++;
+          for(let m=0;m<80;m++){
+            const pow=Math.exp(feat[off+m]*5-8.5)/gain2;
+            if(inNoise)noise[m]+=(pow-noise[m])/Math.min(60,noiseCount);
+            const i=(f%3)*80+m;
+            recent[m]=Math.max(history[i],.82*recent[m]);
+            history[i]=pow;
+            const noiseEst=sub*noise[m]+late*recent[m];
+            const clean=Math.max(pow*.015,pow-noiseEst);
+            feat[off+m]=(Math.log(Math.max(clean*gain2,1.1920928955078125e-7))+8.5+bias)*.2;
           }
-          sess.ingest({...c,tokenLogProbs:lp});
+          return obs;
+        };
+        for(let i=0;i<samples.length;i+=640){
+          rec.pushPcm(samples.subarray(i,i+640));
+          const c=rec.step(false);
+          if(c) {grid.write(c.startFrame,c.tokenLogProbs,c.numFrames);sess.ingest(c);}
         }
         sess.finish();
-        trials.push(n+'/'+jump+'/'+grade);
+        results.push(n+'/'+jump+'/'+grade);
+        tokenRuns.push(greedyDecodeTokens(grid.slice(0,grid.length).data,0,grid.length));
       }
-      const g=group[0].grid;
-      console.log('SWEEP',speaker,acoustics,name,targets[idx].length,trials.join(' '),greedyDecodeTokens(g.slice(0,g.length).data,0,g.length));
+      console.log('SWEEP',speaker,acoustics,name,targets[idx].length,results.join(' '),tokenRuns.join(','));
     }
   }
 }
