@@ -1,4 +1,5 @@
 // Synthetic, non-user speech only. The two frontends receive the same 40 ms hops.
+import { readFileSync, writeFileSync } from 'node:fs';
 import * as ort from 'onnxruntime-node';
 import { numberedPinyinToPiperTokenIds, PIPER_ZH_VOCAB } from '../../src/core/chinese/buddhistG2p';
 import { getMandarinPinyinsForChar } from '../../src/core/chanting/chantingAlignmentEngine';
@@ -43,10 +44,16 @@ const tests: [number, string, string, number?][] = [
 ];
 const i64 = (v:number[], dims:number[]) => new ort.Tensor('int64', BigInt64Array.from(v.map(BigInt)),dims);
 const opts = {intraOpNumThreads: 2, interOpNumThreads: 1};
-const ref = await ort.InferenceSession.create('/tmp/zipa.onnx',opts);
+const mode = process.argv[2] ?? 'candidate';
+const ref = mode === 'model' ? await ort.InferenceSession.create('/tmp/zipa.onnx',opts) : null;
+const cases: object[] = [];
+const files = '/tmp/chanting-';
+
 for(const speaker of ['chaowen','xiao_ya']) {
-  const voice=await ort.InferenceSession.create('/tmp/'+speaker+'.onnx',opts);
+  const voice=mode==='generate' ? await ort.InferenceSession.create('/tmp/'+speaker+'.onnx',opts) : null;
   for (const [idx,name,script,speed] of tests) {
+    const id = speaker + '-' + name;
+    if(voice){
     const buf:number[]=Array(6400).fill(0);
     const stops:number[]=[];
     for (const part of script.split(' | ')) {
@@ -60,62 +67,66 @@ for(const speaker of ['chaowen','xiao_ya']) {
       stops.push(Math.round(buf.length/16));
       for(let i=0;i<9600;i++)buf.push(0);
     }
-    for (const acoustics of ['clean','room','soft','ambient']) {
+    writeFileSync(files+id+'.json', JSON.stringify({buf,stops}));
+    continue;
+    }
+    const {buf,stops}: {buf:number[],stops:number[]} = JSON.parse(readFileSync(files+id+'.json','utf8'));
+    const expected = ({other:0, cross:0, wrong:4, short:4, repeat:2, link:11} as Record<string, number>)[name] ?? targets[idx].length;
+    const positive=expected>=targets[idx].length;
+    for (const acoustics of (process.env.CONDITIONS??'clean,soft,ambient,room').split(',')) {
       let seed=1776;
       const samples=Float32Array.from(buf,(v,i)=>{
         seed=(Math.imul(seed,1664525)+1013904223)>>>0;
         const noise=seed/4294967296-.5;
-        if(acoustics==='clean')return v; if(acoustics==='ambient')return v*.75+noise*.003;
+        if(acoustics==='clean')return v;
+        if(acoustics==='ambient')return v*.75+noise*.003;
         if(acoustics==='soft')return .19*v+noise*.0005;
         return (v+.3*(buf[i-530]||0)-.17*(buf[i-1198]||0)+.12*(buf[i-2050]||0))*.65+noise*.002;
       });
-      const results=[];
-      let tokenRuns=[];
-      const configs=[
-        [0,0,0], [1,0,0], [2,0,0], [3,0,0], [1,0.05,0], [2,.12,0], [0,0,-.65], [0,0,0.8], [2,.04,0.5]
-      ];
-      for(const [sub,late,bias] of configs){
-        const rec=new ProgrammaticPhoneRecognizer();
-        let n=0,previous=0,jump=0,grade=0;
-        const grid=new FrameMatrixStore(127);
-        const sess=new PhoneticChantSession([targets[idx],targets[(idx+1)%targets.length]],getMandarinPinyinsForChar,{
-          onProgress:p=>{n=p.globalCompleted;jump+=Math.max(0,n-previous-1);previous=n;},
-          onLineScored:e=>{if(e.lineIdx===0)grade=e.score.overall},
-          onConfirmedSpeechSpan:s=>rec.enrollConfirmedSpeechSpan(s.startFrame,s.endFrame)
-        },{standard:'auto'});
-        const engine=rec as any;
-        const raw=engine.extractSubKaldi80.bind(rec);
-        const noise=new Float32Array(80);
-        const recent=new Float32Array(80);
-        const history=new Float32Array(80*3);
-        let noiseCount=0;
-        engine.extractSubKaldi80=(f:number,feat:Float32Array,off:number,telemetry:boolean)=>{
-          const obs=raw(f,feat,off,telemetry);
-          const gain2=engine.levelerGain**2;
-          const inNoise=obs.rawRms<.002 && !obs.isVoiced;
-          if(inNoise) noiseCount++;
-          for(let m=0;m<80;m++){
-            const pow=Math.exp(feat[off+m]*5-8.5)/gain2;
-            if(inNoise)noise[m]+=(pow-noise[m])/Math.min(60,noiseCount);
-            const i=(f%3)*80+m;
-            recent[m]=Math.max(history[i],.82*recent[m]);
-            history[i]=pow;
-            const noiseEst=sub*noise[m]+late*recent[m];
-            const clean=Math.max(pow*.015,pow-noiseEst);
-            feat[off+m]=(Math.log(Math.max(clean*gain2,1.1920928955078125e-7))+8.5+bias)*.2;
-          }
-          return obs;
-        };
-        for(let i=0;i<samples.length;i+=640){
-          rec.pushPcm(samples.subarray(i,i+640));
-          const c=rec.step(false);
-          if(c) {grid.write(c.startFrame,c.tokenLogProbs,c.numFrames);sess.ingest(c);}
-        }
-        sess.finish();
-        results.push(n+'/'+jump+'/'+grade);
-        tokenRuns.push(greedyDecodeTokens(grid.slice(0,grid.length).data,0,grid.length));
+
+      const rec = !ref?new ProgrammaticPhoneRecognizer():new ZipaStreamingFrontend(async(feats,n)=>{
+        const out=await ref!.run({x:new ort.Tensor('float32',feats,[1,n,80]),x_lens:i64([n],[1])});
+        return {logProbs:out.log_probs.data as Float32Array,numOutFrames:Number(out.log_probs_len.data[0])};
+      },{windowSec:1.28,compactWindowSec:0.96,leftMarginSec:0.28,enableSoftLeveler:true});
+      const grid=new FrameMatrixStore(127);
+      const timeline:number[]=[];
+      let best=0,score='',now=0, total=0, jump=0, maxBeforeRetry=0;
+      const sess=new PhoneticChantSession([targets[idx],targets[(idx+1)%targets.length]],getMandarinPinyinsForChar,{
+        onProgress:p=>{best=p.bestCompleted;jump+=Math.max(0,p.globalCompleted-timeline.length-1);
+          if((name==='again'||name==='spoken') && now < stops[1]+500)maxBeforeRetry=Math.max(maxBeforeRetry,p.globalCompleted);
+          while(timeline.length<p.globalCompleted)timeline.push(now);},
+        onLineScored:e=>{if(e.lineIdx===0){total=e.score.overall;score=e.score.overall+' '+e.score.syllables.map(x=>x.status+':'+x.heard).join(',')}},
+        onConfirmedSpeechSpan:s=>{if(rec instanceof ProgrammaticPhoneRecognizer)rec.enrollConfirmedSpeechSpan(s.startFrame,s.endFrame)}
+      },{standard:'auto',programmatic:mode==='candidate'});
+      for(let i=0;i<samples.length;i+=640){
+        rec.pushPcm(samples.subarray(i,i+640));now=Math.round(Math.min(samples.length,i+640)/16);
+        if(rec instanceof ZipaStreamingFrontend && !rec.hasPendingHop())continue;
+        const chunk=await rec.step(false);
+        if(chunk){grid.write(chunk.startFrame,chunk.tokenLogProbs,chunk.numFrames);sess.ingest(chunk)}
       }
-      console.log('SWEEP',speaker,acoustics,name,targets[idx].length,results.join(' '),tokenRuns.join(','));
+      // Report the live cursor before the stop button, then flush only the pending grade.
+      const n = timeline.length;
+      sess.finish();
+      const slice=grid.slice(0,grid.length);
+      const ipa=greedyDecodeTokens(slice.data,0,slice.numFrames);
+      const spill=Math.max(0,n-expected,maxBeforeRetry-2);
+      cases.push({id, name, acoustics, expected, positive, n, jump, spill, total, timeline});
+      if (acoustics==='clean'|| n!==expected)
+        console.log('CASE',id,acoustics,mode,n+'/'+expected,'peaks',ipa,'grade',score,'at',timeline.join(','));
     }
+  }
+}
+if(mode!=='generate'){
+  writeFileSync('/tmp/'+mode+'.json', JSON.stringify(cases));
+  const groups = [...new Set(cases.map((c:any)=>c.acoustics)), 'all'];
+  for(const group of groups){
+    const items = cases.filter((c:any)=>group==='all'||c.acoustics===group) as any[];
+    const pos = items.filter(c=>c.positive), neg = items.filter(c=>!c.positive);
+    const ok = pos.filter(c=>c.n===c.expected);
+    const accuracy = (100*pos.reduce((s,c)=>s+Math.min(c.n,c.expected),0)/pos.reduce((s,c)=>s+c.expected,0)).toFixed(1);
+    const extra = items.reduce((s,c)=>s+c.spill,0);
+    const jumped = pos.reduce((s,c)=>s+c.jump,0);
+    const score = Math.round(ok.reduce((s,c)=>s+c.total,0)/Math.max(1,ok.length));
+    console.log('SUMMARY',mode,group,'lines',ok.length+'/'+pos.length,'coverage',accuracy,'extra',extra,'controls',neg.length,'joint steps',jumped,'grade',score);
   }
 }

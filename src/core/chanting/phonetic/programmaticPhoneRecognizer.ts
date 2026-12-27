@@ -24,7 +24,7 @@
  *      and Classical Sanskrit speech. Incremental unclamped ring-buffer caching runs in < 2 ms per 40 ms hop.
  */
 
-import { AcousticSpeechGate } from './acousticSpeechGate';
+import { AcousticSpeechGate, DEFAULT_ACOUSTIC_SPEECH_GATE_CONFIG } from './acousticSpeechGate';
 import type { ChantingNoiseDefenseMode } from './phoneticChantSession';
 import { ZIPA_VOCAB_SIZE } from './phoneInventory';
 import {
@@ -799,7 +799,14 @@ export class ProgrammaticPhoneRecognizer {
       }
     }
 
-    const commitHorizon = Math.max(PROGRAMMATIC_TCN_LOOKAHEAD_FRAMES, 8);
+    // A vowel up to 9 frames ahead may rescue a weak onset. The first
+    // vowel frame itself is revised when the speech burst is confirmed.
+    // Publish provisional frames immediately, but don't freeze them early.
+    const gate = DEFAULT_ACOUSTIC_SPEECH_GATE_CONFIG;
+    const commitHorizon = Math.max(
+      PROGRAMMATIC_TCN_LOOKAHEAD_FRAMES,
+      gate.onsetLookaheadFrames + gate.minBurstFrames - 1
+    );
     const commitBefore = final
       ? availFrames
       : Math.max(this.boundaryFrame, availFrames - commitHorizon);

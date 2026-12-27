@@ -8,6 +8,12 @@ jobs:
   compare:
     runs-on: ubuntu-latest
     timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        environment: [clean, soft, ambient, room]
+    env:
+      CONDITIONS: ${{ matrix.environment }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -16,6 +22,14 @@ jobs:
             src
             scripts/chanting-eval
             tests/unit
+      - uses: actions/checkout@v7
+        with:
+          ref: 50341839074131532f14e5b524e447d811fa3cb5
+          path: baseline
+          persist-credentials: false
+          sparse-checkout: |
+            src
+            scripts/chanting-eval
       - uses: actions/setup-node@v7
         with:
           node-version: 22
@@ -28,8 +42,17 @@ jobs:
           done
           curl -fLsS --retry 2 "https://huggingface.co/anyspeech/zipa-small-crctc-ns-700k/resolve/main/model.int8.onnx" -o /tmp/zipa.onnx
           echo 'c0a74847edb1224f90a5a1d20c501f81d841439e0692f8e32d1fe6bd94beaa77  /tmp/zipa.onnx' | sha256sum -c -
-      - name: Evaluate acoustic calibration on clean, quiet and reverberant speech
-        run: npx tsx scripts/chanting-eval/acoustic-parity.ts
+      - name: Generate identical synthetic microphone streams
+        run: |
+          cp scripts/chanting-eval/acoustic-parity.ts baseline/scripts/chanting-eval/
+          npx tsx scripts/chanting-eval/acoustic-parity.ts generate
+      - name: Compare beta and candidate
+        run: |
+          npx tsx baseline/scripts/chanting-eval/acoustic-parity.ts baseline
+          npx tsx scripts/chanting-eval/acoustic-parity.ts candidate
+      - name: Compare the original ZIPA reference
+        run: npx tsx baseline/scripts/chanting-eval/acoustic-parity.ts model
       - name: Run recognition regression tests
-        if: always()
-        run: npx vitest run --no-file-parallelism --maxWorkers=1 tests/unit/chantingMonotonicAndProgrammatic.test.ts tests/unit/chantingRecitationAccuracy.test.ts
+        if: always() && matrix.environment == 'clean'
+        run: |
+          npx vitest run --no-file-parallelism --maxWorkers=1 tests/unit/chantingMonotonicAndProgrammatic.test.ts tests/unit/chantingRecitationAccuracy.test.ts tests/unit/programmaticChantingStream.test.ts

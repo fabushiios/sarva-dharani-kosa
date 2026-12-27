@@ -14,6 +14,7 @@
  * Pure TypeScript, no DOM: runs in the browser (main thread or worker) and in Node (eval harness).
  */
 
+import { recoverProgress } from './programmaticRecovery';
 import { FrameMatrixStore } from './frameMatrixStore';
 import {
   TRACK_PHONE_COUNT,
@@ -122,6 +123,7 @@ export interface PhoneticSessionOptions {
   practiceMode?: ChantingPracticeMode;
   noiseDefense?: ChantingNoiseDefenseMode;
   visibleSources?: VisibleStyleSources;
+  programmatic?: boolean;
   tracker?: Partial<TrackerParams>;
   /** Frames of audio before line entry included when scoring (default 14 = 280 ms) */
   scoreLeadFrames?: number;
@@ -148,6 +150,8 @@ export class PhoneticChantSession {
   lineStart: Int32Array = new Int32Array(1);
   pronunciations: SyllablePronunciation[] = [];
   private tags: string[] = [];
+  private readonly programmatic: boolean;
+  private recoveryStart = 0;
   private tracker!: StreamingRecitationTracker;
   private readonly tokens = new FrameMatrixStore(ZIPA_VOCAB_SIZE);
   private readonly speechProbs = new FrameMatrixStore(1);
@@ -182,6 +186,7 @@ export class PhoneticChantSession {
     options: PhoneticSessionOptions = {},
     tags?: string[]
   ) {
+    this.programmatic = options.programmatic === true;
     this.cb = callbacks;
     this.lookup = lookup;
     this.opts = {
@@ -300,6 +305,7 @@ export class PhoneticChantSession {
       const lineLen = this.lineStart[this.currentLine + 1] - this.lineStart[this.currentLine];
       const clampedInLine = Math.max(0, Math.min(lineLen, savedInLine));
       const globalSyl = this.lineStart[this.currentLine] + clampedInLine;
+      this.recoveryStart = anchor;
       this.tracker.resetAt(globalSyl, anchor);
       this.lastCompleted = globalSyl;
       this.lineEntryFrame[this.currentLine] = anchor;
@@ -388,6 +394,7 @@ export class PhoneticChantSession {
       enableLineRestartArcs: true,
     });
     this.tracker = new StreamingRecitationTracker(graph, this.trackerParams, this.lineStart);
+    this.recoveryStart = anchorFrame;
     this.tracker.resetAt(0, anchorFrame);
     if (prevCal && anchorFrame > 0) {
       this.tracker.importSpeakerCalibration(prevCal);
@@ -441,6 +448,7 @@ export class PhoneticChantSession {
   jumpToLine(lineIdx: number, frame = this.tokens.length): void {
     const li = Math.max(0, Math.min(this.lineCount - 1, lineIdx));
     this.currentLine = li;
+    this.recoveryStart = frame;
     this.tracker.resetAt(this.lineStart[li], frame);
     this.lastCompleted = this.lineStart[li];
     this.lastBestCompleted = this.lineStart[li];
@@ -454,6 +462,7 @@ export class PhoneticChantSession {
     const lineLen = this.lineStart[li + 1] - this.lineStart[li];
     const clamped = Math.max(0, Math.min(lineLen, Math.round(completedInLine)));
     const globalSyl = this.lineStart[li] + clamped;
+    this.recoveryStart = frame;
     this.tracker.resetAt(globalSyl, frame);
     this.lastCompleted = globalSyl;
     this.lastBestCompleted = globalSyl;
@@ -490,6 +499,27 @@ export class PhoneticChantSession {
         ? tokenMatrixToTrackMatrix(tokenLogProbs, numFrames, this.softModeForTracking())
         : new Float32Array(0);
     const upd = this.tracker.ingest(startFrame, trackFrames, numFrames, commitBefore, speechProbs, frameRms);
+    if (this.programmatic) {
+      const end = this.committedFrame;
+      const from = Math.max(this.recoveryStart, end - 65, this.tokens.firstFrame, this.speechProbs.firstFrame);
+      const k = this.lastCompleted;
+      if (upd.completed > k || this.opts.practiceMode !== 'flow' ||
+          (this.opts.standard !== 'auto' && this.opts.standard !== 'any-column') ||
+          this.tracker.isChatterBreakerActive) {
+        this.recoveryStart = upd.frame;
+      } else if (end > from && speechProbs && k < this.lineStart[this.currentLine + 1]) {
+        const count = recoverProgress(this.tokens.slice(from, end).data,
+          this.speechProbs.slice(from, end).data,
+          this.pronunciations.slice(k, Math.min(k + 2, this.lineStart[this.currentLine + 1])),
+          k === this.lineStart[this.currentLine]);
+        if (count) {
+          this.recoveryStart = end;
+          this.tracker.resetAt(k + count, end);
+          upd.completed = upd.bestCompleted = k + count;
+          upd.activeFill = 0;
+        }
+      }
+    }
     this.handleUpdate(upd);
     this.flushScoring(false);
     const dropTo = Math.max(0, this.committedFrame - HISTORY_FRAMES);
