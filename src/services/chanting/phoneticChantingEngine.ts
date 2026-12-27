@@ -6,11 +6,16 @@
  *   mic PCM (48 kHz) -> streaming resampler (16 kHz) -> phoneRecognizer.worker (ZIPA ONNX)
  *     -> FrontendChunk -> PhoneticChantSession (text-constrained tracking + GOP scoring)
  *
- * The recognizer worker is a process-wide singleton so the 70 MB model is downloaded/compiled once
- * and survives chanting sessions. Its load state is observable for the UI.
+ * Supports dual recognition mode bus:
+ * - `'programmatic'` (default): instant 0 ms readiness, zero background ONNX download.
+ * - `'model'`: on-demand download & WASM/WebGPU compilation of the 70 MB neural phone recognizer.
  */
 
-import { getMandarinPinyinsForChar, type ChantingLineTarget } from '../../core/chanting/chantingAlignmentEngine';
+import {
+  getMandarinPinyinsForChar,
+  type ChantingLineTarget,
+  type ChantingRecognitionMode,
+} from '../../core/chanting/chantingAlignmentEngine';
 import {
   PhoneticChantSession,
   type ChantingNoiseDefenseMode,
@@ -35,9 +40,10 @@ import {
   getBrowserOnnxAssetCandidateUrls,
   getBrowserOnnxOrtUrls,
 } from '../audio/browserOnnxTtsEngine';
+import { registerChantingModeSyncHook } from '../storage/storageService';
 
 // ---------------------------------------------------------------------------------------------
-// Recognizer worker singleton
+// Recognizer worker singleton & recognition mode bus
 // ---------------------------------------------------------------------------------------------
 
 export type PhoneRecognizerStatus =
@@ -49,11 +55,6 @@ export type PhoneRecognizerStatus =
 /** Relative path of the primary model inside the project's HF model repo (served via /hf-cdn). */
 export const ZIPA_MODEL_REL_PATH = 'asr/zipa-small-crctc-ns-700k.int8.onnx';
 const ZIPA_LEGACY_MODEL_REL_PATH = 'asr/zipa-small-crctc-500k.int8.onnx';
-/**
- * Upstream public models (CC-BY-4.0, bit-identical 127-token IPA vocab):
- * Primary: anyspeech/zipa-small-crctc-ns-700k (Noisy-Student 11,851h / 4,000+ languages).
- * Fallback: anyspeech/zipa-small-crctc-500k for zero-downtime resilience.
- */
 const ZIPA_UPSTREAM_700K_URLS = [
   'https://hf-mirror.com/anyspeech/zipa-small-crctc-ns-700k/resolve/main/model.int8.onnx',
   'https://huggingface.co/anyspeech/zipa-small-crctc-ns-700k/resolve/main/model.int8.onnx',
@@ -72,25 +73,83 @@ const SV_CACHE_KEY = 'https://sarva-dharani.local/asr/3dspeaker_speech_campplus_
 
 let worker: Worker | null = null;
 let status: PhoneRecognizerStatus = { state: 'idle' };
+let activeRecognitionMode: ChantingRecognitionMode | null = null;
 const statusListeners = new Set<(s: PhoneRecognizerStatus) => void>();
+const modeListeners = new Set<(m: ChantingRecognitionMode) => void>();
 let chunkSink: ((chunk: FrontendChunk, gen?: number, telemetry?: WorkerTelemetry) => void) | null = null;
 let ackSink: ((gen?: number) => void) | null = null;
 let runtimeErrorSink: ((message: string, gen?: number) => void) | null = null;
 let flushWaiters: Array<{ gen: number; resolve: () => void }> = [];
 let nextSessionGen = 1;
 
-function setStatus(next: PhoneRecognizerStatus): void {
-  status = next;
+function notifyEffectiveStatus(): void {
+  const effective = getPhoneRecognizerStatus();
   for (const l of statusListeners) {
     try {
-      l(next);
+      l(effective);
     } catch {
       // ignore listener errors
     }
   }
 }
 
+function setStatus(next: PhoneRecognizerStatus): void {
+  status = next;
+  notifyEffectiveStatus();
+}
+
+export function getActiveChantingRecognitionMode(): ChantingRecognitionMode | null {
+  return activeRecognitionMode;
+}
+
+export function primeChantingRecognitionMode(mode: ChantingRecognitionMode): void {
+  if (activeRecognitionMode === null) {
+    activeRecognitionMode = mode;
+  }
+}
+
+export function subscribeChantingRecognitionMode(
+  listener: (mode: ChantingRecognitionMode) => void
+): () => void {
+  modeListeners.add(listener);
+  return () => modeListeners.delete(listener);
+}
+
+export function setActiveChantingRecognitionMode(mode: ChantingRecognitionMode): void {
+  const changed = activeRecognitionMode !== mode;
+  activeRecognitionMode = mode;
+  if (mode === 'model') {
+    ensureNeuralPhoneRecognizer();
+  }
+  if (changed) {
+    for (const l of modeListeners) {
+      try {
+        l(mode);
+      } catch {
+        // ignore listener errors
+      }
+    }
+    notifyEffectiveStatus();
+  }
+}
+
+registerChantingModeSyncHook((mode, fromSave) => {
+  if (fromSave) {
+    setActiveChantingRecognitionMode(mode);
+  } else {
+    primeChantingRecognitionMode(mode);
+  }
+});
+
+/** Raw status of the neural ONNX phone recognizer worker (regardless of active recognition mode). */
+export function getNeuralPhoneRecognizerStatus(): PhoneRecognizerStatus {
+  return status;
+}
+
 export function getPhoneRecognizerStatus(): PhoneRecognizerStatus {
+  if (activeRecognitionMode === 'programmatic') {
+    return { state: 'ready', loadMs: 0 };
+  }
   return status;
 }
 
@@ -114,8 +173,12 @@ function resolveAbsolute(url: string): string {
   return origin ? `${origin}${url.startsWith('/') ? '' : '/'}${url}` : url;
 }
 
-/** Retries downloading/initializing the on-device phone recognizer after a network/load failure. */
+/** Retries downloading/initializing the on-device neural phone recognizer after a network/load failure. */
 export function retryPhoneRecognizer(): void {
+  if (activeRecognitionMode === 'programmatic') {
+    notifyEffectiveStatus();
+    return;
+  }
   if (status.state === 'loading' || (status.state === 'ready' && worker)) return;
   if (worker) {
     try {
@@ -126,11 +189,11 @@ export function retryPhoneRecognizer(): void {
     worker = null;
   }
   setStatus({ state: 'idle' });
-  ensurePhoneRecognizer();
+  ensureNeuralPhoneRecognizer();
 }
 
-/** Starts (or returns) the background download + compile of the phone recognizer. */
-export function ensurePhoneRecognizer(): void {
+/** Explicitly starts the background download + compile of the neural ONNX phone recognizer. */
+export function ensureNeuralPhoneRecognizer(): void {
   if (worker || !isPhoneRecognizerSupported()) {
     if (!isPhoneRecognizerSupported() && status.state === 'idle') {
       setStatus({ state: 'error', message: '当前浏览器不支持本地发音识别（需要 WebAssembly + Worker）' });
@@ -232,6 +295,19 @@ export function ensurePhoneRecognizer(): void {
   });
 }
 
+/**
+ * Ensures the active phone recognizer is ready.
+ * When `activeRecognitionMode === 'programmatic'`, reports instant readiness without downloading
+ * the 70 MB ONNX stack; otherwise initializes the neural ONNX worker.
+ */
+export function ensurePhoneRecognizer(): void {
+  if (activeRecognitionMode === 'programmatic') {
+    notifyEffectiveStatus();
+    return;
+  }
+  ensureNeuralPhoneRecognizer();
+}
+
 // ---------------------------------------------------------------------------------------------
 // Streaming resampler (any rate -> 16 kHz), precomputed windowed-sinc FIR / polyphase bank
 // ---------------------------------------------------------------------------------------------
@@ -239,16 +315,16 @@ export function ensurePhoneRecognizer(): void {
 const POLYPHASE_PHASES = 64;
 
 export class StreamingResampler16k {
-  private readonly ratio: number; // input samples per output sample
+  private readonly ratio: number;
   private readonly taps: number;
   private readonly cutoff: number;
-  private readonly integerRatio: number; // >0 when inputRate is an exact integer multiple of 16 kHz
+  private readonly integerRatio: number;
   private readonly intKernel: Float32Array | null;
   private readonly polyTable: Float32Array | null;
   private readonly polyWidth: number;
   private hist: Float32Array;
   private histLen = 0;
-  private pos = 0; // fractional read position (input samples) relative to hist[0]
+  private pos = 0;
 
   constructor(readonly inputRate: number) {
     this.ratio = inputRate / 16000;
@@ -258,7 +334,6 @@ export class StreamingResampler16k {
 
     const rounded = Math.round(this.ratio);
     if (inputRate !== 16000 && rounded >= 2 && Math.abs(this.ratio - rounded) < 1e-6) {
-      // Exact integer decimation (e.g. 48 kHz -> 16 kHz = 3:1): precompute 1 symmetric FIR kernel
       this.integerRatio = rounded;
       const half = this.taps;
       const k = new Float32Array(2 * half + 1);
@@ -269,7 +344,6 @@ export class StreamingResampler16k {
       this.polyTable = null;
       this.polyWidth = 0;
     } else if (inputRate !== 16000) {
-      // Arbitrary rate (e.g. 44.1 kHz -> 16 kHz): precompute 64-phase polyphase table (zero trig at runtime)
       this.integerRatio = 0;
       this.intKernel = null;
       const half = this.taps;
@@ -299,13 +373,12 @@ export class StreamingResampler16k {
     if (Math.abs(x) >= half) return 0;
     const px = Math.PI * x;
     const sinc = Math.sin(this.cutoff * px) / px;
-    const win = 0.5 + 0.5 * Math.cos((Math.PI * x) / half); // Hann
+    const win = 0.5 + 0.5 * Math.cos((Math.PI * x) / half);
     return sinc * win;
   }
 
   process(input: Float32Array): Float32Array {
     if (this.inputRate === 16000) return input.slice();
-    // append
     if (this.histLen + input.length > this.hist.length) {
       const next = new Float32Array(Math.max(this.hist.length * 2, this.histLen + input.length));
       next.set(this.hist.subarray(0, this.histLen));
@@ -359,7 +432,6 @@ export class StreamingResampler16k {
       this.pos = center;
     }
 
-    // drop consumed history, keeping `half` samples of left context
     const drop = Math.max(0, Math.floor(this.pos - half));
     if (drop > 0) {
       hist.copyWithin(0, drop, this.histLen);
@@ -442,7 +514,7 @@ export class PhoneticChantingEngine {
     return status.state === 'ready' && worker !== null;
   }
 
-  /** Begins streaming. Requires the recognizer to be ready. */
+  /** Begins streaming. Requires the neural recognizer worker to be ready. */
   start(queue: readonly ChantingLineTarget[], inputSampleRate: number): boolean {
     if (!PhoneticChantingEngine.isReady() || !worker) return false;
     const gen = nextSessionGen++;
@@ -553,7 +625,6 @@ export class PhoneticChantingEngine {
     };
   }
 
-  /** Clears buffered pre-boundary PCM and marks a clean Conformer/VAD discontinuity in the worker. */
   markAudioBoundary(): void {
     this.pendingPcm = [];
     this.pendingLen = 0;
@@ -562,13 +633,6 @@ export class PhoneticChantingEngine {
     }
   }
 
-  /**
-   * Syncs the line window with the app's queue (current line first).
-   * Preserves the live Viterbi lattice across line transitions whenever at least 4 upcoming
-   * lines (or all remaining lines near the end) already match the active window; otherwise
-   * rotates cleanly from the current line's exact Viterbi entry frame (or marks a fresh audio
-   * boundary on manual seek/restart).
-   */
   setQueue(queue: readonly ChantingLineTarget[], restartLine = false): void {
     const s = this.session;
     if (!s || queue.length === 0) return;
@@ -594,17 +658,10 @@ export class PhoneticChantingEngine {
     s.replaceLines(queue.map(chantingTargetToLexicon), keys, anchor, isSeamlessRotation);
   }
 
-  /** Re-anchors the cursor inside the current line when the user manually taps a syllable. */
   syncToSyllable(completedInLine: number): void {
     this.session?.jumpToSyllable(completedInLine);
   }
 
-  /**
-   * Single-flight coalesced PCM delivery: while the worker is executing WASM inference, newly
-   * captured audio accumulates locally in `pendingPcm` and is transferred as ONE fresh buffer
-   * the instant the worker finishes. This guarantees zero IPC queue backlog and strict 1.0x
-   * real-time tracking even when per-window inference exceeds `hopSec`.
-   */
   private flushPendingPcm(minSamples: number, force = false): void {
     if (!this.active || !worker || this.pendingLen === 0) return;
     if (
@@ -613,7 +670,6 @@ export class PhoneticChantingEngine {
       this.workerInFlightSinceMs > 0 &&
       performance.now() - this.workerInFlightSinceMs >= PhoneticChantingEngine.WORKER_IN_FLIGHT_WATCHDOG_MS
     ) {
-      // Watchdog recovery: never allow a lost ack or throttled worker turn to freeze PCM delivery.
       this.workerInFlight = false;
       this.workerInFlightSinceMs = 0;
     }
@@ -640,7 +696,6 @@ export class PhoneticChantingEngine {
     worker.postMessage({ type: 'pcm', samples: buf, gen: this.sessionGen }, [buf.buffer]);
   }
 
-  /** Feeds microphone PCM at the capture sample rate. */
   pushPcm(samples: Float32Array): void {
     if (!this.active || !worker || !this.resampler) return;
     const pcm16 = this.resampler.process(samples);
@@ -650,11 +705,9 @@ export class PhoneticChantingEngine {
     this.flushPendingPcm(320);
   }
 
-  /** Processes remaining audio and flushes pending line scores. */
   async finish(): Promise<void> {
     if (!this.active || !worker) return;
     const gen = this.sessionGen;
-    // Deliver any audio buffered while the last inference was in flight before flushing
     this.flushPendingPcm(1, true);
     await new Promise<void>((resolve) => {
       const timer = setTimeout(resolve, 1500);

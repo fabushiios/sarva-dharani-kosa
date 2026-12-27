@@ -34,6 +34,7 @@ import {
 } from '../theater/theaterInterlinear';
 
 export type ChantingEnginePreference = 'auto' | 'asr-zh' | 'asr-sa' | 'acoustic';
+export type ChantingRecognitionMode = 'programmatic' | 'model';
 export type ChantingSensitivity = 'gentle' | 'balanced' | 'sensitive';
 export type ChantingPronunciationStandard =
   | 'auto'
@@ -49,11 +50,13 @@ export type ChantingVideoAspect = '16:9' | '9:16';
 
 export interface ChantingSettings {
   engine: ChantingEnginePreference;
+  /** 'programmatic' = instant zero-download DSP formant/burst recognizer; 'model' = on-device neural ONNX */
+  recognitionMode?: ChantingRecognitionMode;
   sensitivity: ChantingSensitivity;
   pronunciationStandard: ChantingPronunciationStandard;
   /** 'flow' = forgiving smooth chanting; 'coach' = strict pronunciation coaching */
   practiceMode?: ChantingPracticeMode;
-  /** 'auto' = CAM++ + near-field RMS defense; 'quiet' = solo quiet room (no speaker/RMS gating) */
+  /** 'auto' = speaker + near-field RMS defense; 'quiet' = solo quiet room (no speaker/RMS gating) */
   noiseDefense?: ChantingNoiseDefenseMode;
   colorTheme: ChantingColorThemeId;
   videoAspect: ChantingVideoAspect;
@@ -62,6 +65,7 @@ export interface ChantingSettings {
 
 export const DEFAULT_CHANTING_SETTINGS: ChantingSettings = {
   engine: 'auto',
+  recognitionMode: 'programmatic',
   sensitivity: 'balanced',
   pronunciationStandard: 'auto',
   practiceMode: 'flow',
@@ -1293,13 +1297,6 @@ interface SingleStreamAlignment {
   forceLineComplete: boolean;
 }
 
-/**
- * Bounded forward greedy+lookahead DP over `(spoken tokens)` x `(remaining target syllables)`:
- * - Consumes tokens sequentially against target units starting near `startCompleted`.
- * - Allows subscript characters (`₍赫₎`, `₍普₎`) or extra intra-syllable chars (like `萨姆` = 2 chars for 1 syllable)
- *   to stay attached to the just-matched syllable without prematurely skipping ahead.
- * - Allows bridging 1 missed target syllable ONLY when the following syllable matches cleanly (or >= 2 strong matches for bridging 2).
- */
 function alignSingleTokenStream(
   target: ChantingLineTarget,
   tokens: readonly SpokenToken[],
@@ -1310,14 +1307,12 @@ function alignSingleTokenStream(
   isFinalOrPause: boolean
 ): SingleStreamAlignment {
   const total = target.units.length;
-  let cursor = startCompleted; // next unmatched target index (0..total)
+  let cursor = startCompleted;
   let matchedUnits = 0;
   let totalMatchScore = 0;
   let lastConsumedOffset = 0;
   let consecutiveMisses = 0;
 
-  // Also allow aligning from the very beginning of the line when ASR sends the cumulative
-  // interim transcript for the entire sentence ("萨姆呀克" -> "萨姆呀克桑布达").
   const runs: number[] = startCompleted > 0 ? [0, startCompleted] : [0];
   let bestResult: SingleStreamAlignment = {
     completedCount: startCompleted,
@@ -1339,14 +1334,11 @@ function alignSingleTokenStream(
     for (let t = 0; t < tokens.length && cursor < total; t++) {
       const tok = tokens[t];
 
-      // 1. Check if token matches an optional subscript OR secondary core char on the JUST-completed syllable
       if (cursor > initialCursor) {
         const prevUnit = target.units[cursor - 1];
         const prevEval = scoreSpokenTokenAgainstTarget(tok, prevUnit);
         const curEval = scoreSpokenTokenAgainstTarget(tok, target.units[cursor]);
 
-        // Absorb subscript (e.g. 赫 in 玛₍赫₎) or 2nd character of a multi-char syllable (e.g. 姆 in 萨姆)
-        // when it belongs clearly to prevUnit and NOT better to cursor!
         const prevCanAbsorbExtra =
           prevEval.isSubscriptOnly ||
           prevUnit.modernCoreChars.length > 1 ||
@@ -1362,7 +1354,6 @@ function alignSingleTokenStream(
         }
       }
 
-      // 2. Direct match on the next expected syllable (`cursor`)
       const direct = scoreSpokenTokenAgainstTarget(tok, target.units[cursor]);
       if (!direct.isSubscriptOnly && direct.score >= matchThreshold) {
         cursor += 1;
@@ -1376,7 +1367,6 @@ function alignSingleTokenStream(
         continue;
       }
 
-      // 3. Lookahead 1..2 syllables ahead (guarded by lookahead confirmation so 1 stray noise char cannot jump!)
       let jumped = false;
       const maxJump = Math.min(2, total - 1 - cursor);
       for (let jump = 1; jump <= maxJump; jump++) {
@@ -1386,9 +1376,6 @@ function alignSingleTokenStream(
           continue;
         }
 
-        // Verify confirmation: either next spoken token also matches candIdx+1, OR candEval is very strong (>=0.80)
-        // for jump===1 when we already have phonetic lock (or <=1 miss and a short utterance),
-        // OR candIdx is the final syllable of the line with high confidence and enough prior progress!
         let confirmed = false;
         if (t + 1 < tokens.length && candIdx + 1 < total) {
           const nextTokEval = scoreSpokenTokenAgainstTarget(tokens[t + 1], target.units[candIdx + 1]);
@@ -1430,9 +1417,6 @@ function alignSingleTokenStream(
 
       if (!jumped) {
         consecutiveMisses += 1;
-        // If user is speaking continuously right through a short hard Sanskrit syllable that ASR mangled
-        // into an unrelated character, allow graceful 1-syllable progress ONLY when total spoken tokens
-        // match the remaining line rhythm and we already have verified phonetic lock on this line.
         if (
           consecutiveMisses >= 2 &&
           matchedUnits >= 2 &&
@@ -1457,17 +1441,12 @@ function alignSingleTokenStream(
       run0Meta.matchedUnits >= matchedUnits &&
       run0Meta.score >= totalMatchScore + 0.15
     ) {
-      // Utterance is a cleaner match for the already-completed prefix (e.g. user repeated the
-      // opening syllable or ASR reset an interim hypothesis) rather than genuine new progress.
       continue;
     }
 
     const effectiveCompleted = Math.max(startCompleted, cursor);
     const avgConf = matchedUnits > 0 ? Math.min(1, totalMatchScore / matchedUnits) : 0;
 
-    // K-song graceful line completion for ALL line lengths (2-syllable, 3-syllable like 果蒂南->锅底, and 4+):
-    // STRICTLY require real phonetic matches (`matchedUnits > 0`, real `cursor` progress) so unrelated
-    // speech arriving after acoustic pre-stepping NEVER falsely completes the line!
     const shortLinePauseFinish =
       isFinalOrPause &&
       matchedUnits >= 1 &&
@@ -1521,12 +1500,6 @@ export interface NextLineLookaheadMatch {
   confidence: number;
 }
 
-/**
- * Anti-stall K-song lookahead: detects when the user has already finished the current line and
- * started chanting the NEXT line (`nextTarget`, e.g. stuck at `果蒂南 2/3` while user already chanted
- * `萨希啦瓦嘎...`). Requires >= 2 strong opening syllable matches on `nextTarget` (or 1 exact match
- * for 1-syllable lines) so stray chatter never causes accidental skips.
- */
 export function matchNextLineLookahead(
   nextTarget: ChantingLineTarget | null,
   spokenCandidates: readonly string[],
@@ -1554,7 +1527,6 @@ export function matchNextLineLookahead(
     const tokens = tokenizeSpokenTranscript(trimmed);
     if (tokens.length < minMatchesNeeded) continue;
 
-    // Scan possible start positions inside the transcript (e.g. "锅底萨希啦瓦嘎" -> "萨希啦瓦嘎" starts at idx 2)
     for (let startTok = 0; startTok <= tokens.length - minMatchesNeeded; startTok++) {
       let cursor = 0;
       let matched = 0;
@@ -1571,7 +1543,6 @@ export function matchNextLineLookahead(
           misses = 0;
           continue;
         }
-        // Absorb optional subscript/secondary char of just-matched unit
         if (cursor > 0) {
           const prevEval = scoreSpokenTokenAgainstTarget(tok, nextTarget.units[cursor - 1]);
           if (
@@ -1676,17 +1647,6 @@ function hasSharedOrLiturgicalOpening(
   return false;
 }
 
-/**
- * High-precision rapid-chanting multi-line sliding-window alignment: scans `upcomingTargets[1..3]`
- * ONLY when spoken content clearly moves PAST `upcomingTargets[0]`.
- *
- * Anti-false-jump safeguards (critical for repetitive Dhāraṇī like Śūraṅgama where consecutive
- * lines start with `namo` / `namaḥ` / `namo loke`):
- * 1. Liturgical / shared opening prefixes (`namo`, `namaḥ`, `sarva`, etc.) require >= 3–4 matched
- *    syllables (proving distinctive post-prefix content!) before allowing a jump.
- * 2. Every candidate future match MUST strictly beat how well those same tokens match the CURRENT
- *    line (`upcomingTargets[0]`), preventing `namo loke` on Line 9 from teleporting to Line 13!
- */
 export function findMultiLineLookaheadMatch(
   upcomingTargets: readonly ChantingLineTarget[],
   spokenCandidates: readonly string[],
@@ -1728,7 +1688,6 @@ export function findMultiLineLookaheadMatch(
         continue;
       }
     } else {
-      // Multi-line jump (offset 2..3): require strong distinctive phonetic proof!
       const minSyls = Math.min(target.units.length, repetitiveOpening ? 4 : 3);
       const minConf =
         sensitivity === 'sensitive' ? 0.70 : sensitivity === 'gentle' ? 0.80 : 0.74;
@@ -1737,8 +1696,6 @@ export function findMultiLineLookaheadMatch(
       }
     }
 
-    // Current-line dominance check: if the exact carryover text matches the CURRENT line at least
-    // as strongly as the future line (e.g. `namo loke` on Line 9 vs Line 13!), REJECT the jump!
     if (currentTarget && hit.carryoverTranscript) {
       const curCheck = matchNextLineLookahead(
         currentTarget,
