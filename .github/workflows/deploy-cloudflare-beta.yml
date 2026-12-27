@@ -92,6 +92,9 @@ jobs:
             tests/unit/recitation-flashcard.test.ts \
             tests/unit/chanting-mode.test.ts \
             tests/unit/chanting-phonetic.test.ts \
+            tests/unit/chantingMonotonicAndProgrammatic.test.ts \
+            tests/unit/chantingRecitationAccuracy.test.ts \
+            tests/unit/programmaticChantingStream.test.ts \
             tests/unit/chanting-smart-trim.test.ts \
             tests/unit/antiNoiseRecitation.test.ts \
             tests/unit/speakerAndChatterDefense.test.ts \

@@ -5,13 +5,13 @@
  *
  *   mic PCM (48 kHz / 44.1 kHz / 16 kHz)
  *     -> StreamingResampler16k (16 kHz)
- *     -> ProgrammaticPhoneRecognizer (embedded 50.8 KiB Int4-QAT 4-Block Bottleneck Dilated TCN
+ *     -> ProgrammaticPhoneRecognizer (embedded 6-block Int8 TCN
  *        + 80-bin Kaldi Log-Mel + Soft RMS Leveler + AcousticSpeechGate + ProgrammaticSpeakerGuard)
  *     -> FrontendChunk (calibrated 127-dim IPA log-posteriors on 20 ms frame grid)
  *     -> PhoneticChantSession (37-phone PanPhon WFST Viterbi + Gate-2 GOP + Bayesian style lock
  *        + post-line Sanskrit/Mandarin pronunciation scoring)
  *
- * Ready in 0 ms on page open without downloading any neural model weights.
+ * The compact weights ship with the application. No external model fetch is needed.
  */
 
 import {
@@ -101,6 +101,7 @@ export class ProgrammaticChantingEngine {
       },
       {
         standard: this.standard,
+        programmatic: true,
         practiceMode: this.practiceMode,
         noiseDefense: this.noiseDefense,
         visibleSources: this.visibleSources,
@@ -218,14 +219,22 @@ export class ProgrammaticChantingEngine {
     if (!this.active || !this.resampler || !this.recognizer) return;
     const pcm16 = this.resampler.process(samples);
     if (pcm16.length === 0) return;
-    this.recognizer.pushPcm(pcm16);
-    this.pendingSamples16k += pcm16.length;
-    if (this.pendingSamples16k >= STEP_HOP_SAMPLES_16K) {
+    // AudioWorklet and ScriptProcessor callbacks need not end on a 40 ms
+    // boundary. Keep the remainder and decode every hop, even after a long
+    // callback. A line callback can dispose or restart the engine mid-buffer.
+    const recognizer = this.recognizer;
+    for (let offset = 0; offset < pcm16.length && this.recognizer === recognizer; ) {
+      const size = Math.min(STEP_HOP_SAMPLES_16K - this.pendingSamples16k, pcm16.length - offset);
+      recognizer.pushPcm(pcm16.subarray(offset, offset + size));
+      offset += size;
+      this.pendingSamples16k += size;
+      if (this.pendingSamples16k < STEP_HOP_SAMPLES_16K) break;
       this.pendingSamples16k = 0;
       try {
         this.runStep(false);
       } catch (err) {
         this.callbacks.onError?.(err instanceof Error ? err.message : String(err));
+        return;
       }
     }
   }

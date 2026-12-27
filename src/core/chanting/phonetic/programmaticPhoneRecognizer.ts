@@ -24,7 +24,7 @@
  *      and Classical Sanskrit speech. Incremental unclamped ring-buffer caching runs in < 2 ms per 40 ms hop.
  */
 
-import { AcousticSpeechGate } from './acousticSpeechGate';
+import { AcousticSpeechGate, DEFAULT_ACOUSTIC_SPEECH_GATE_CONFIG } from './acousticSpeechGate';
 import type { ChantingNoiseDefenseMode } from './phoneticChantSession';
 import { ZIPA_VOCAB_SIZE } from './phoneInventory';
 import {
@@ -478,6 +478,20 @@ export class ProgrammaticPhoneRecognizer {
   private hpfY2 = 0;
 
   private noiseFloor = 0.0018;
+  // Power before automatic gain, so level changes do not masquerade as room noise.
+  private readonly background = new Float32Array(KALDI_BINS);
+  private readonly delayed = new Float32Array(KALDI_BINS * 3);
+  private readonly decay = new Float32Array(KALDI_BINS);
+  private quietFrames = 0;
+  private backgroundRms = 0;
+
+  private resetRoomHistory(): void {
+    this.background.fill(0);
+    this.delayed.fill(0);
+    this.decay.fill(0);
+    this.quietFrames = 0;
+    this.backgroundRms = 0;
+  }
   private levelerGain = 1.0;
 
   // Raw 160-dim Mel feature + 6-Block TCN activation & compressed-bottleneck ring buffers
@@ -544,6 +558,7 @@ export class ProgrammaticPhoneRecognizer {
 
   markBoundary(): void {
     const alignedFrame = Math.floor(this.totalSamples / SAMPLES_PER_OUTPUT_FRAME);
+    this.resetRoomHistory();
     this.boundaryFrame = alignedFrame;
     this.boundarySample = alignedFrame * SAMPLES_PER_OUTPUT_FRAME;
     if (alignedFrame > this.rawExtractedFrame) this.rawExtractedFrame = alignedFrame;
@@ -571,6 +586,7 @@ export class ProgrammaticPhoneRecognizer {
     this.hpfX2 = 0;
     this.hpfY1 = 0;
     this.hpfY2 = 0;
+    this.resetRoomHistory();
     this.noiseFloor = 0.0018;
     this.levelerGain = 1.0;
     this.lastInferenceMs = 0;
@@ -799,7 +815,14 @@ export class ProgrammaticPhoneRecognizer {
       }
     }
 
-    const commitHorizon = Math.max(PROGRAMMATIC_TCN_LOOKAHEAD_FRAMES, 8);
+    // A vowel up to 9 frames ahead may rescue a weak onset. The first
+    // vowel frame itself is revised when the speech burst is confirmed.
+    // Publish provisional frames immediately, but don't freeze them early.
+    const gate = DEFAULT_ACOUSTIC_SPEECH_GATE_CONFIG;
+    const commitHorizon = Math.max(
+      PROGRAMMATIC_TCN_LOOKAHEAD_FRAMES,
+      gate.onsetLookaheadFrames + gate.minBurstFrames - 1
+    );
     const commitBefore = final
       ? availFrames
       : Math.max(this.boundaryFrame, availFrames - commitHorizon);
@@ -936,13 +959,30 @@ export class ProgrammaticPhoneRecognizer {
       pow[k] = re[k] * re[k] + im[k] * im[k];
     }
 
+    // Estimate only in quiet windows. Leave very low-level input alone; a
+    // delayed per-band envelope attenuates reflections after the direct sound.
+    const quiet = rawRms < 0.002;
+    if (quiet) {
+      this.quietFrames = Math.min(60, this.quietFrames + 1);
+      this.backgroundRms = this.quietFrames === 1 ? rawRms : Math.min(rawRms, this.backgroundRms * 1.001 + 0.000001);
+    }
+    const suppression = this.noiseDefense === 'auto' && this.quietFrames >= 10
+      ? clamp((this.backgroundRms - 0.00032) / 0.00015, 0, 1) : 0;
+    const delayOffset = (subIdx % 3) * KALDI_BINS;
+    const gainSquared = gain * gain;
     for (let b = 0; b < KALDI_BINS; b++) {
       const filt = KALDI_MEL_80[b];
       const w = filt.weights;
       const s0 = filt.startBin;
       let acc = 0;
       for (let i = 0; i < w.length; i++) acc += w[i] * pow[s0 + i];
-      const logMel = Math.log(Math.max(acc, FLOAT32_EPS));
+      const power = acc / gainSquared;
+      if (quiet) this.background[b] += (power - this.background[b]) / this.quietFrames;
+      this.decay[b] = Math.max(this.delayed[delayOffset + b], 0.82 * this.decay[b]);
+      this.delayed[delayOffset + b] = power;
+      const residue = suppression * (this.background[b] + 0.05 * this.decay[b]);
+      const clean = Math.max(acc * 0.015, acc - gainSquared * residue);
+      const logMel = Math.log(Math.max(clean, FLOAT32_EPS));
       outFeat[featOffset + b] = (logMel + 8.5) * 0.2;
     }
 
