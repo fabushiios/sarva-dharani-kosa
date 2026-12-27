@@ -73,7 +73,7 @@ export function recoverProgress(tokens: Float32Array, speech: Float32Array,
       const a = match(0, i, 0);
       const b = match(1, last, i + 1);
       if (a < 0 || b < 0) continue;
-      if (!b && !peaks.slice(i + 1, last).some(p => p.cls > C.U)) continue;
+      if (!b && !peaks.slice(i + 1, last).some(p => p.cls > C.U && p.cls !== C.M && p.cls !== C.N)) continue;
       const same = shapes[0].vowel === shapes[1].vowel;
       if (a + b >= (same ? 1.6 : 0.65) && (!same || b >= 0.65)) return 2;
     }
