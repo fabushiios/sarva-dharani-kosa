@@ -162,6 +162,41 @@ export const DISCOVERY_CATEGORIES: readonly DiscoveryCategoryItem[] = [
   { id: 'db29_turfan_silkroad', labelZh: '吐鲁番残片' },
 ] as const;
 
+const NON_DB_CATEGORY_ALIASES: Readonly<Record<string, string>> = {
+  all: '全部 全库 总览 all',
+  kind_han_sutra: '古汉经典 汉文 佛经 经文 大藏经 sutra han',
+  kind_image_folio: '图卷画册 图像 写本 贝叶 曼荼罗 画卷 folio image iiif',
+  kind_source_text: '多语原典 梵文 藏文 巴利 犍陀罗 西域 原文 source',
+};
+
+export function filterDiscoveryCategories(
+  categories: readonly DiscoveryCategoryItem[],
+  rawQuery: string
+): DiscoveryCategoryItem[] {
+  const q = rawQuery.trim().toLowerCase();
+  if (!q) return categories.slice();
+  return categories.filter((cat) => {
+    if (cat.labelZh.toLowerCase().includes(q) || cat.id.toLowerCase().includes(q)) {
+      return true;
+    }
+    const alias = NON_DB_CATEGORY_ALIASES[cat.id];
+    if (alias && alias.toLowerCase().includes(q)) {
+      return true;
+    }
+    if (
+      cat.id !== 'all' &&
+      cat.id !== 'kind_han_sutra' &&
+      cat.id !== 'kind_image_folio' &&
+      cat.id !== 'kind_source_text'
+    ) {
+      const meta = getDatabaseMeta(cat.id);
+      const haystack = `${meta.labelZh} ${meta.shortLabelZh} ${meta.descriptionZh} ${meta.primaryLanguage}`.toLowerCase();
+      if (haystack.includes(q)) return true;
+    }
+    return false;
+  });
+}
+
 function hashCardPalette(id: string): number {
   let h = 2166136261;
   for (let i = 0; i < id.length; i++) {
@@ -363,6 +398,8 @@ export interface TheaterDiscoveryHomeProps {
   activeEntryId?: string;
   emptyKind?: 'bookmarks' | 'default';
   onResetToAll?: () => void;
+  /** Optional initial Level-1 category drawer expansion state (useful for SSR & tests) */
+  initialCatExpanded?: boolean;
 }
 
 const PAGE_SIZE = 16;
@@ -653,6 +690,7 @@ export const TheaterDiscoveryHome: React.FC<TheaterDiscoveryHomeProps> = React.m
     activeEntryId,
     emptyKind = 'default',
     onResetToAll,
+    initialCatExpanded = false,
   }) => {
     const [lazySmartMod, setLazySmartMod] = useState<TheaterSmartFacetsModule | null>(
       () => externalSmartFacetsMod ?? cachedTheaterSmartFacetsMod
@@ -687,6 +725,9 @@ export const TheaterDiscoveryHome: React.FC<TheaterDiscoveryHomeProps> = React.m
     const [internalSmartTagId, setInternalSmartTagId] = useState<string | null>(null);
     const [selectedFacetKind, setSelectedFacetKind] = useState<SmartFacetKind | null>(null);
     const [cbetaCollection, setCbetaCollection] = useState<CbetaCollectionCode>('all');
+    const [catExpanded, setCatExpanded] = useState<boolean>(initialCatExpanded);
+    const [catSearchQuery, setCatSearchQuery] = useState<string>('');
+    const deferredCatQuery = useDeferredValue(catSearchQuery);
     const [subcatExpanded, setSubcatExpanded] = useState<boolean>(false);
     const [subcatSearchQuery, setSubcatSearchQuery] = useState<string>('');
     const [expandedTagLimit, setExpandedTagLimit] = useState<number>(SUBCAT_EXPANDED_STEP);
@@ -940,6 +981,43 @@ export const TheaterDiscoveryHome: React.FC<TheaterDiscoveryHomeProps> = React.m
       catStripRef.current?.scrollBy({ left: delta, behavior: 'smooth' });
     };
 
+    const displayedCategories = useMemo(
+      () => filterDiscoveryCategories(DISCOVERY_CATEGORIES, deferredCatQuery),
+      [deferredCatQuery]
+    );
+
+    // Keep active category pinned right next to 「全部」 when collapsed so deep DB selections remain visible
+    const collapsedCategories = useMemo(() => {
+      if (category === 'all') return DISCOVERY_CATEGORIES;
+      const activeIdx = DISCOVERY_CATEGORIES.findIndex((c) => c.id === category);
+      if (activeIdx < 3) return DISCOVERY_CATEGORIES;
+      const activeItem = DISCOVERY_CATEGORIES[activeIdx];
+      return [
+        DISCOVERY_CATEGORIES[0],
+        activeItem,
+        ...DISCOVERY_CATEGORIES.filter((c) => c.id !== 'all' && c.id !== category),
+      ];
+    }, [category]);
+
+    useEffect(() => {
+      if (catExpanded) return;
+      if (catStripRef.current) {
+        catStripRef.current.scrollTo?.({ left: 0, behavior: 'smooth' });
+      }
+    }, [category, catExpanded]);
+
+    useEffect(() => {
+      if (!catExpanded || typeof window === 'undefined') return;
+      const onKeyDown = (e: KeyboardEvent) => {
+        if (e.key === 'Escape') {
+          setCatExpanded(false);
+          setCatSearchQuery('');
+        }
+      };
+      window.addEventListener('keydown', onKeyDown);
+      return () => window.removeEventListener('keydown', onKeyDown);
+    }, [catExpanded]);
+
     const preferImageCover =
       category === 'kind_image_folio' ||
       category === 'db23_sat_iconography_hbg' ||
@@ -971,46 +1049,128 @@ export const TheaterDiscoveryHome: React.FC<TheaterDiscoveryHomeProps> = React.m
 
     return (
       <div id="theater-discovery-home" className="th-home-shell">
-        {/* Level-1 Horizontal Douyin-Jingxuan Category Ribbon (All 32 Databases + Media Modes) */}
-        <div className="th-cat-bar">
-          <div
-            ref={catStripRef}
-            className="th-cat-strip"
-            role="tablist"
-            aria-label="全库 32 大佛典与形态精选筛选"
-          >
-            {DISCOVERY_CATEGORIES.map((cat) => (
-              <button
-                key={cat.id}
-                id={`th-cat-${cat.id}`}
-                type="button"
-                role="tab"
-                aria-selected={category === cat.id}
-                className={`th-cat-pill ${category === cat.id ? 'active' : ''}`}
-                onClick={() => onCategoryChange(cat.id)}
-              >
-                {cat.labelZh}
-              </button>
-            ))}
-          </div>
+        {/* Level-1 Horizontal Douyin-Jingxuan Category Ribbon + Expandable All-Categories Panel */}
+        <div
+          id="theater-cat-bar"
+          className={`th-cat-bar ${catExpanded ? 'is-expanded' : ''}`}
+        >
+          {catExpanded && (
+            <div className="th-cat-expanded-head">
+              <div className="th-cat-expanded-title">
+                <span>全部分类</span>
+                <span className="th-cat-expanded-badge">{DISCOVERY_CATEGORIES.length}</span>
+              </div>
 
-          <div className="th-cat-scroll-arrows">
-            <button
-              type="button"
-              className="th-cat-arrow-btn"
-              onClick={() => scrollCategoryStrip(-240)}
-              aria-label="向左滚动分类"
+              <div className="th-cat-search-box">
+                <Search size={12} className="th-cat-search-icon" aria-hidden="true" />
+                <input
+                  id="th-cat-search-input"
+                  type="search"
+                  className="th-cat-search-input"
+                  placeholder="搜索分类或经库，如「房山」「藏文」「贝叶」…"
+                  value={catSearchQuery}
+                  onChange={(e) => setCatSearchQuery(e.target.value)}
+                />
+                {catSearchQuery && (
+                  <button
+                    type="button"
+                    className="th-cat-search-clear"
+                    onClick={() => setCatSearchQuery('')}
+                    aria-label="清空分类搜索"
+                  >
+                    <X size={12} />
+                  </button>
+                )}
+              </div>
+
+              <button
+                id="th-cat-expand-toggle"
+                type="button"
+                className="th-cat-expand-btn is-open"
+                aria-expanded={true}
+                aria-controls="theater-cat-strip"
+                onClick={() => {
+                  setCatExpanded(false);
+                  setCatSearchQuery('');
+                }}
+              >
+                <span>收起</span>
+                <ChevronUp size={13} aria-hidden="true" />
+              </button>
+            </div>
+          )}
+
+          <div className="th-cat-row-main">
+            <div
+              id="theater-cat-strip"
+              ref={catStripRef}
+              className={`th-cat-strip ${catExpanded ? 'is-multiline' : ''}`}
+              role="tablist"
+              aria-label="全库 32 大佛典与形态精选筛选"
             >
-              <ChevronLeft size={15} />
-            </button>
-            <button
-              type="button"
-              className="th-cat-arrow-btn"
-              onClick={() => scrollCategoryStrip(240)}
-              aria-label="向右滚动分类"
-            >
-              <ChevronRight size={15} />
-            </button>
+              {(catExpanded ? displayedCategories : collapsedCategories).map((cat) => (
+                <button
+                  key={cat.id}
+                  id={`th-cat-${cat.id}`}
+                  type="button"
+                  role="tab"
+                  aria-selected={category === cat.id}
+                  className={`th-cat-pill ${category === cat.id ? 'active' : ''}`}
+                  onClick={() => {
+                    onCategoryChange(cat.id);
+                    if (catExpanded) {
+                      setCatExpanded(false);
+                      setCatSearchQuery('');
+                    }
+                  }}
+                >
+                  {cat.labelZh}
+                </button>
+              ))}
+
+              {catExpanded && displayedCategories.length === 0 && (
+                <span className="th-cat-empty-hint">
+                  未找到包含「{catSearchQuery.trim()}」的分类或经库
+                </span>
+              )}
+            </div>
+
+            {!catExpanded && (
+              <div className="th-cat-right-actions">
+                <div className="th-cat-scroll-arrows">
+                  <button
+                    type="button"
+                    className="th-cat-arrow-btn"
+                    onClick={() => scrollCategoryStrip(-240)}
+                    aria-label="向左滚动分类"
+                  >
+                    <ChevronLeft size={15} />
+                  </button>
+                  <button
+                    type="button"
+                    className="th-cat-arrow-btn"
+                    onClick={() => scrollCategoryStrip(240)}
+                    aria-label="向右滚动分类"
+                  >
+                    <ChevronRight size={15} />
+                  </button>
+                </div>
+
+                <button
+                  id="th-cat-expand-toggle"
+                  type="button"
+                  className="th-cat-expand-btn"
+                  aria-expanded={false}
+                  aria-controls="theater-cat-strip"
+                  onClick={() => setCatExpanded(true)}
+                  title={`展开查看全部 ${DISCOVERY_CATEGORIES.length} 个分类与权威经库`}
+                >
+                  <span className="th-cat-expand-label">展开</span>
+                  <span className="th-cat-expand-count">{DISCOVERY_CATEGORIES.length}</span>
+                  <ChevronDown size={13} aria-hidden="true" />
+                </button>
+              </div>
+            )}
           </div>
         </div>
 

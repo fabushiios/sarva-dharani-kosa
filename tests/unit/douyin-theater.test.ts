@@ -50,6 +50,7 @@ import {
 import {
   DISCOVERY_CATEGORIES,
   TheaterDiscoveryHome,
+  filterDiscoveryCategories,
   filterDiscoveryEntries,
 } from '../../src/components/theater/TheaterDiscoveryHome';
 import {
@@ -3615,7 +3616,90 @@ describe('Douyin Immersive Mantra Theater', () => {
     expect(searchPopoverHtml).toContain('th-card-inline-tag is-clickable');
     expect(searchPopoverHtml).not.toContain('#消业灭罪');
   });
+
+  it('supports expanding Level-1 categories next to 全部 to view and search all 36 categories on mobile and desktop', () => {
+    // 1. Collapsed default state: renders #th-cat-expand-toggle right alongside #th-cat-all
+    const collapsedHtml = renderToStaticMarkup(
+      React.createElement(TheaterDiscoveryHome, {
+        basePlaylist: FIRST_SCREEN_CORPUS,
+        allEntries: FIRST_SCREEN_CORPUS,
+        classicIds: new Set([FIRST_SCREEN_CORPUS[0].id]),
+        category: 'all',
+        onCategoryChange: () => {},
+        bookmarkedIds: new Set<string>(),
+        onToggleBookmark: () => {},
+        onOpenCardFullscreen: () => {},
+      })
+    );
+    expect(collapsedHtml).toContain('id="theater-cat-bar"');
+    expect(collapsedHtml).toContain('id="th-cat-all"');
+    expect(collapsedHtml).toContain('id="th-cat-expand-toggle"');
+    expect(collapsedHtml).toContain('aria-expanded="false"');
+    expect(collapsedHtml).toContain('class="th-cat-expand-label">展开<');
+    expect(collapsedHtml).not.toContain('id="th-cat-search-input"');
+
+    // 2. When a deep category (e.g. #36 吐鲁番残片) is selected, collapsed bar pins it right next to 全部
+    const deepSelectedHtml = renderToStaticMarkup(
+      React.createElement(TheaterDiscoveryHome, {
+        basePlaylist: FIRST_SCREEN_CORPUS,
+        allEntries: FIRST_SCREEN_CORPUS,
+        classicIds: new Set([FIRST_SCREEN_CORPUS[0].id]),
+        category: 'db29_turfan_silkroad',
+        onCategoryChange: () => {},
+        bookmarkedIds: new Set<string>(),
+        onToggleBookmark: () => {},
+        onOpenCardFullscreen: () => {},
+      })
+    );
+    const idxAll = deepSelectedHtml.indexOf('id="th-cat-all"');
+    const idxTurfan = deepSelectedHtml.indexOf('id="th-cat-db29_turfan_silkroad"');
+    const idxHanSutra = deepSelectedHtml.indexOf('id="th-cat-kind_han_sutra"');
+    expect(idxAll).toBeGreaterThan(-1);
+    expect(idxTurfan).toBeGreaterThan(idxAll);
+    expect(idxHanSutra).toBeGreaterThan(idxTurfan);
+
+    // 3. Expanded state: shows multi-line grid/wrap with all 36 categories, quick search input, and 收起 button
+    const expandedHtml = renderToStaticMarkup(
+      React.createElement(TheaterDiscoveryHome, {
+        basePlaylist: FIRST_SCREEN_CORPUS,
+        allEntries: FIRST_SCREEN_CORPUS,
+        classicIds: new Set([FIRST_SCREEN_CORPUS[0].id]),
+        category: 'all',
+        onCategoryChange: () => {},
+        bookmarkedIds: new Set<string>(),
+        onToggleBookmark: () => {},
+        onOpenCardFullscreen: () => {},
+        initialCatExpanded: true,
+      })
+    );
+    expect(expandedHtml).toContain('class="th-cat-bar is-expanded"');
+    expect(expandedHtml).toContain('class="th-cat-strip is-multiline"');
+    expect(expandedHtml).toContain('id="th-cat-search-input"');
+    expect(expandedHtml).toContain('aria-expanded="true"');
+    expect(expandedHtml).toContain('>全部分类<');
+    expect(expandedHtml).toContain('>收起<');
+    for (const cat of DISCOVERY_CATEGORIES) {
+      expect(expandedHtml).toContain(`id="th-cat-${cat.id}"`);
+      expect(expandedHtml).toContain(cat.labelZh);
+    }
+
+    // 4. Category quick-filter matches Chinese labels, DB metadata, and aliases
+    expect(filterDiscoveryCategories(DISCOVERY_CATEGORIES, '').length).toBe(DISCOVERY_CATEGORIES.length);
+    expect(filterDiscoveryCategories(DISCOVERY_CATEGORIES, '房山').some((c) => c.id === 'db1_fangshan')).toBe(true);
+    expect(filterDiscoveryCategories(DISCOVERY_CATEGORIES, '哥廷根').some((c) => c.id === 'gretil_canon')).toBe(true);
+    expect(filterDiscoveryCategories(DISCOVERY_CATEGORIES, '贝叶').map((c) => c.id)).toEqual(
+      expect.arrayContaining(['kind_image_folio', 'db14_utokyo_skt', 'db7_cudl_hidas'])
+    );
+    expect(filterDiscoveryCategories(DISCOVERY_CATEGORIES, '__nonexistent_db__')).toEqual([]);
+
+    // 5. CSS parity across First-Paint theater-home.css and Full-Runtime theater.css
+    const homeCss = fs.readFileSync(path.resolve(__dirname, '../../src/styles/theater-home.css'), 'utf8');
+    const fullCss = fs.readFileSync(path.resolve(__dirname, '../../src/styles/theater.css'), 'utf8');
+    for (const css of [homeCss, fullCss]) {
+      expect(css).toContain('.th-cat-bar.is-expanded');
+      expect(css).toContain('.th-cat-strip.is-multiline');
+      expect(css).toContain('.th-cat-expand-btn');
+      expect(css).toContain('mask-image: none');
+    }
+  });
 });
-
-
-
