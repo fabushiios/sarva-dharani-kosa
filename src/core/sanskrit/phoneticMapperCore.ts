@@ -658,17 +658,17 @@ const CLUSTER_PREFIX_MINIMAL: Record<string, { modern: string; tang: string }> =
   ch: { modern: '奇', tang: '车' },
   j: { modern: '吉', tang: '日' },
   jh: { modern: '吉', tang: '社' },
-  ñ: { modern: '尼', tang: '若' },
+  ñ: { modern: '恩', tang: '若' },
   ṭ: { modern: '特', tang: '吒' },
   ṭh: { modern: '特', tang: '侘' },
   ḍ: { modern: '德', tang: '荼' },
   ḍh: { modern: '德', tang: '茶' },
-  ṇ: { modern: '尼', tang: '拏' },
+  ṇ: { modern: '恩', tang: '拏' },
   t: { modern: '特', tang: '怛' },
   th: { modern: '特', tang: '他' },
   d: { modern: '德', tang: '捺' },
   dh: { modern: '德', tang: '驮' },
-  n: { modern: '尼', tang: '曩' },
+  n: { modern: '恩', tang: '曩' },
   p: { modern: '普', tang: '钵' },
   ph: { modern: '普', tang: '颇' },
   b: { modern: '布', tang: '跋' },
@@ -697,12 +697,13 @@ const CLUSTER_PREFIX_BEFORE_Y: Record<string, { modern: string; tang: string }> 
   dh: { modern: '地', tang: '地' },
   ṭ: { modern: '蒂', tang: '置' },
   ḍ: { modern: '迪', tang: '腻' },
-  p: { modern: '皮', tang: '比' },
+  p: { modern: '比', tang: '比' },
   ph: { modern: '批', tang: '匹' },
   b: { modern: '比', tang: '毗' },
   bh: { modern: '比', tang: '毗' },
   n: { modern: '尼', tang: '你' },
   ṇ: { modern: '尼', tang: '抳' },
+  ñ: { modern: '尼', tang: '若' },
   m: { modern: '姆', tang: '弭' },
   r: { modern: '哩', tang: '哩' },
   v: { modern: '维', tang: '尾' },
@@ -1016,9 +1017,14 @@ export function mapSyllableToChinesePhonetics(
       prefixModern += '吉';
       prefixTang += '枳';
       mainC = 'ñ';
-    } else if (joinedOnset === 'śv' && (vowel === 'a' || vowel === 'ā')) {
-      prefixModern = '湿';
-      prefixTang = '湿';
+    } else if (joinedOnset.endsWith('śv') && (vowel === 'a' || vowel === 'ā')) {
+      for (let p = 0; p < onset.length - 2; p++) {
+        const pre = onset[p];
+        prefixModern += CLUSTER_PREFIX_MINIMAL[pre]?.modern || '';
+        prefixTang += CLUSTER_PREFIX_MINIMAL[pre]?.tang || '';
+      }
+      prefixModern += '湿';
+      prefixTang += '湿';
       mainC = 'v';
     } else {
       mainC = onset[onset.length - 1];
@@ -1026,10 +1032,17 @@ export function mapSyllableToChinesePhonetics(
       for (let pIdx = 0; pIdx < prefixCount; pIdx++) {
         const pre = onset[pIdx];
         const nextInOnset = onset[pIdx + 1];
-        // Absorb geminate or homorganic stop inside onset cluster (e.g. subword-initial `ttva` -> `₍特₎瓦`)
+        // Absorb geminate or homorganic oral stops inside onset cluster (e.g. `ttva` -> `₍特₎瓦`, `ddha` -> `达`),
+        // and absorb Pāṇini 8.4.46 Varṇakrama manuscript doubling after `r` (`rmma` -> `₍尔₎玛`),
+        // while preserving true geminate nasals (`nne` -> `₍恩₎内`, `mma` -> `₍姆₎玛`) so akṣara-aligned
+        // words like `pratyutpannebhyaḥ` (`tpa` + `nne`) never drop their audible nasal closure!
         const gPre = getStopPlaceGroup(pre);
         const gNext = getStopPlaceGroup(nextInOnset);
-        if (pre === nextInOnset || (gPre && gPre === gNext)) {
+        const isPostRVarnaKrama = pIdx > 0 && onset[pIdx - 1] === 'r';
+        if (
+          (pre === nextInOnset && (!isNasalConsonant(pre) || isPostRVarnaKrama)) ||
+          (gPre && gPre === gNext)
+        ) {
           continue;
         }
         const prefixTable =
@@ -1062,8 +1075,10 @@ export function mapSyllableToChinesePhonetics(
   // Determine if the nucleus + nasal (either modifier `ṃ` or leading nasal coda `ṅ/ñ/ṇ/n/m`)
   // fuses into a single Mandarin nasal syllable!
   let nasalMode: 'n' | 'ng' | null = null;
+  let diphthongNasalSub = '';
   let explicitLabialMu = false;
   let tangNasalSuffix = '';
+  const isDiphthong = vowel === 'ai' || vowel === 'au';
 
   if (hasAnusvara) {
     // Context-sensitive Anusvāra (Pāṇini 8.4.58 parasavarṇa within the same word/syllable;
@@ -1076,17 +1091,21 @@ export function mapSyllableToChinesePhonetics(
           : '';
     if (effNext && VELAR_CONS_SET.has(effNext)) {
       nasalMode = 'ng';
+      if (isDiphthong) diphthongNasalSub = '昂';
       tangNasalSuffix = mainC === 's' && vowel === 'a' ? '' : '僧';
     } else if (effNext && CORONAL_CONS_SET.has(effNext)) {
       nasalMode = 'n';
+      if (isDiphthong) diphthongNasalSub = '恩';
       tangNasalSuffix = '喃';
     } else if (effNext && LABIAL_CONS_SET.has(effNext)) {
       // Traditional Chinese Sanskrit mantra convention: saṃbuddha -> 桑布达, saṃbhava -> 桑巴瓦, siddhaṃbhave -> 悉当巴威
       nasalMode = 'ng';
+      if (isDiphthong) diphthongNasalSub = '姆';
       tangNasalSuffix = '三';
     } else {
       // Word-final or before sibilant/semivowel (saṃskāra -> 桑₍斯₎嘎啦, hṛdayaṃ -> ₍赫₎日达央, puṣṭiṃ -> 布₍师₎丁)
       nasalMode = vowel === 'i' || vowel === 'ī' ? 'n' : 'ng';
+      if (isDiphthong) diphthongNasalSub = '姆';
       tangNasalSuffix = '喃';
     }
   } else if (codaEnd > codaStart && isNasalConsonant(coda[codaStart])) {
@@ -1101,14 +1120,17 @@ export function mapSyllableToChinesePhonetics(
       tangNasalSuffix = '摩';
     } else if (nasalC === 'ṅ') {
       nasalMode = 'ng';
+      if (isDiphthong) diphthongNasalSub = '昂';
       tangNasalSuffix = '仰';
     } else if (nasalC === 'm' && !sameSubwordNext && codaEnd === codaStart && !yanSandhiTailModern) {
       // Word-final -am / -ām / -im / -um (e.g. śubham -> 舒邦, imam -> 伊芒, samantabuddhānām -> 萨曼达布达南)
       nasalMode = mainC === 'n' || mainC === 'ṇ' || vowel === 'i' || vowel === 'ī' ? 'n' : 'ng';
+      if (isDiphthong) diphthongNasalSub = '姆';
       tangNasalSuffix = '喃';
     } else {
       // Coronal/palatal nasal codas (n, ṇ, ñ) or medial m before labial stop (man-tra -> 曼, cin-tā -> 津, śān-ti -> 善, jam-bha -> 詹)
       nasalMode = 'n';
+      if (isDiphthong) diphthongNasalSub = nasalC === 'm' ? '姆' : '恩';
       tangNasalSuffix = '喃';
     }
   }
@@ -1121,7 +1143,14 @@ export function mapSyllableToChinesePhonetics(
     const rawNoRestCoda =
       (onset.length === 1 ? onset[0] : onset.join('')) + vowel + (hasAnusvara ? 'ṃ' : 'n');
     const cvBaseKey = mainC + vowel;
-    coreModern = renderNasalizedCore(mainC, vowel, nasalMode);
+    if (isDiphthong && diphthongNasalSub) {
+      // Never collapse diphthongs `ai`/`au` into monophthongs `e`/`o` under nasalization
+      // (e.g. `smaiṃ` -> `₍斯₎麦₍姆₎`, `hrauṃ` -> `₍赫₎劳₍姆₎`, `sain` -> `赛₍恩₎`).
+      coreModern =
+        renderOpenCore(mainC, vowel).modern + wrapSubscriptPhonetic(diphthongNasalSub);
+    } else {
+      coreModern = renderNasalizedCore(mainC, vowel, nasalMode);
+    }
     if (
       (rawNoRestCoda === 'saṃ' || rawNoRestCoda === 'san') &&
       nasalMode === 'ng'
@@ -1442,6 +1471,123 @@ export function enrichSyllablesWithPhonetics(
     };
   }
   return out;
+}
+
+export interface AksharaPhoneticInput {
+  /** Exact orthographic IAST of this akṣara (e.g. `tyu`, `tpa`, `nne`, `rva`, `dme`) */
+  iast: string;
+  /** Individual orthographic akṣara IASTs when one visual block spans multiple akṣaras */
+  partIasts?: string[];
+  isWordStart?: boolean;
+  isWordEnd?: boolean;
+  sameSubwordNext?: boolean;
+  acrossPauseNext?: boolean;
+}
+
+/**
+ * Maps a sequence of orthographic Siddhaṃ / Devanāgarī akṣara IASTs to exact, context-aware
+ * Modern Mandarin phonetics (`modernZh`) and Classical Tang readings (`classicalZh`).
+ *
+ * Guarantees strict 1-to-1 phonological faithfulness to the visible akṣara glyph:
+ * - `pratyutpannebhyaḥ` (`pra | tyu | tpa | nne | bhyaḥ`) -> `₍普₎啦 | ₍蒂₎尤 | ₍特₎巴 | ₍恩₎内 | ₍比₎呀₍赫₎`
+ * - `sarva` (`sa | rva`) -> `萨 | ₍尔₎瓦`
+ * - `padme` (`pa | dme`) -> `巴 | ₍德₎美`
+ * - `mantra` (`ma | ntra`) -> `玛 | ₍恩特₎啦`
+ * - Preserves inter-akṣara Pāṇini 8.4.58 Anusvāra assimilation (`saṃghāya` -> `桑`, `saṃcodite` -> `散`),
+ *   standalone bīja overrides (`oṃ laṃ svāhā` -> `兰`), and word-final codas / yaṇ-sandhi (`namas`, `phaṭ`, `ity`).
+ */
+export function mapAksharaIastSequenceToPhonetics(
+  items: readonly AksharaPhoneticInput[]
+): Array<{ modernZh: string; classicalZh: string }> {
+  const n = items.length;
+  if (n === 0) return [];
+
+  interface FlatPart {
+    ownerIdx: number;
+    clean: string;
+    isMultiVowel: boolean;
+    parsed: ReturnType<typeof parseStandaloneSyllableStructure>;
+    isWordStart: boolean;
+    isWordEnd: boolean;
+    sameSubwordNext: boolean;
+    acrossPauseNext: boolean;
+  }
+
+  const flat: FlatPart[] = [];
+  for (let i = 0; i < n; i++) {
+    const item = items[i];
+    const rawParts =
+      item.partIasts && item.partIasts.length > 0 ? item.partIasts : [item.iast];
+    const nonEmptyParts = rawParts
+      .map((p) =>
+        cleanEditorialIast(p || '')
+          .toLowerCase()
+          .replace(SYL_STRIP_PUNCT_RE, '')
+          .trim()
+      )
+      .filter(Boolean);
+    const pLen = nonEmptyParts.length;
+    for (let pIdx = 0; pIdx < pLen; pIdx++) {
+      const clean = nonEmptyParts[pIdx];
+      const tokens = tokenizeWordPhonemes(clean);
+      let vowelCount = 0;
+      for (let t = 0; t < tokens.length; t++) {
+        if (tokens[t].type === 'V') vowelCount++;
+      }
+      const isFirst = pIdx === 0;
+      const isLast = pIdx === pLen - 1;
+      flat.push({
+        ownerIdx: i,
+        clean,
+        isMultiVowel: vowelCount >= 2,
+        parsed: parseStandaloneSyllableStructure(clean),
+        isWordStart: isFirst && Boolean(item.isWordStart),
+        isWordEnd: isLast && Boolean(item.isWordEnd),
+        sameSubwordNext: !isLast ? true : Boolean(item.sameSubwordNext),
+        acrossPauseNext: isLast && Boolean(item.acrossPauseNext),
+      });
+    }
+  }
+
+  const modernPartsByOwner: string[][] = Array.from({ length: n }, () => []);
+  const classicalPartsByOwner: string[][] = Array.from({ length: n }, () => []);
+
+  for (let fIdx = 0; fIdx < flat.length; fIdx++) {
+    const cur = flat[fIdx];
+    const next = fIdx + 1 < flat.length ? flat[fIdx + 1] : undefined;
+    if (cur.isMultiVowel) {
+      const subSyls = enrichSyllablesWithPhonetics(analyzeProsodyLight(cur.clean));
+      let mJoin = '';
+      let cJoin = '';
+      for (let sIdx = 0; sIdx < subSyls.length; sIdx++) {
+        mJoin += subSyls[sIdx].modernZh;
+        cJoin += subSyls[sIdx].classicalZh;
+      }
+      modernPartsByOwner[cur.ownerIdx].push(coalesceSubscriptRuns(mJoin));
+      classicalPartsByOwner[cur.ownerIdx].push(cJoin);
+      continue;
+    }
+
+    const mapped = mapSyllableToChinesePhonetics(cur.clean, {
+      onset: cur.parsed.onset,
+      vowel: cur.parsed.vowel,
+      modifiers: cur.parsed.modifiers,
+      coda: cur.parsed.coda,
+      isWordStart: cur.isWordStart,
+      isWordEnd: cur.isWordEnd,
+      sameSubwordNext: cur.sameSubwordNext,
+      acrossPauseNext: cur.acrossPauseNext,
+      nextOnset: next?.parsed.onset,
+      isCleaned: CLEAN_SYL_FAST_RE.test(cur.clean),
+    });
+    modernPartsByOwner[cur.ownerIdx].push(mapped.modernZh);
+    classicalPartsByOwner[cur.ownerIdx].push(mapped.classicalZh);
+  }
+
+  return Array.from({ length: n }, (_, i) => ({
+    modernZh: coalesceSubscriptRuns(modernPartsByOwner[i].join('')),
+    classicalZh: classicalPartsByOwner[i].join(''),
+  }));
 }
 
 /**

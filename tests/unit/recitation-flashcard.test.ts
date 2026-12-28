@@ -502,9 +502,17 @@ describe('Recitation Flashcard Engine & Interactive Stage (背诵闪卡模式)',
     );
     expect(sattveCard.tokensByLayer.phonetic!.map((t) => t.text)).toEqual(['萨', '₍特₎威', '₍比₎呀₍赫₎']);
     expect(sattveCard.tokensByLayer.classical!.map((t) => t.text)).toEqual(['薩', '怛吠', '毗藥']);
-    expect(sattveCard.tokensByLayer.iast!.map((t) => t.text)).toEqual(['sat', 'tve', 'bhyaḥ']);
+    expect(sattveCard.tokensByLayer.iast!.map((t) => t.text)).toEqual(['sa', 'ttve', 'bhyaḥ']);
     expect(sattveCard.tokensByLayer.siddham!.length).toBe(3);
     expect(sattveCard.tokensByLayer.devanagari!.length).toBe(3);
+
+    // When both Siddhaṃ and Devanāgarī are OFF, IAST stays prosodic-aligned (`sat / tve / bhyaḥ`)
+    const sattveProsodicCard = buildMultiColumnRecitationCard(
+      winSattve.focalItem!.segment,
+      ['phonetic', 'iast', 'classical'],
+      1
+    );
+    expect(sattveProsodicCard.tokensByLayer.iast!.map((t) => t.text)).toEqual(['sat', 'tve', 'bhyaḥ']);
 
     // Corpus-wide invariant across ALL entries in FIRST_SCREEN_CORPUS (including rare multi-syllable spans / gaps):
     // Every active non-empty aligned layer on a segment MUST have identical block count!

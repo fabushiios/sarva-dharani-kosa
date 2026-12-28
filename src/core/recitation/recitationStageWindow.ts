@@ -24,7 +24,15 @@ import {
   type TheaterStageWindowItem,
   type TheaterVerseSegment,
 } from '../theater/theaterInterlinear';
-import { resolveUnifiedLayerHierarchy } from '../theater/unifiedGlyphBlocks';
+import {
+  resolveAksharaAlignedLayerSpans,
+  resolveUnifiedLayerHierarchy,
+} from '../theater/unifiedGlyphBlocks';
+import { coalesceSubscriptRuns } from '../sanskrit/phoneticMapper';
+import {
+  resolveDevanagariAksharaIastRuby,
+  resolveSiddhamAksharaIastRuby,
+} from '../sanskrit/translitPlaybackAlign';
 import {
   clampRecitationUnits,
   normalizeRecitationMatchKey,
@@ -228,11 +236,14 @@ function extractPositionedSpansForAlignedLayer(
       return origToks.map((t) => {
         const a = clampPos(t.firstSylIndex);
         const b = Math.max(a, clampPos(t.lastSylIndex));
+        const text = t.text.trim();
+        const akIast =
+          t.aksharaIast || resolveSiddhamAksharaIastRuby(text, t.iastToSpeak) || t.iastToSpeak;
         return {
-          text: t.text.trim(),
+          text,
           startPos: a,
           endPos: b,
-          iastToSpeak: t.iastToSpeak,
+          iastToSpeak: akIast,
         };
       });
     }
@@ -243,11 +254,13 @@ function extractPositionedSpansForAlignedLayer(
       return aksharas.map((t) => {
         const a = clampPos(t.sylIndex);
         const b = Math.max(a, clampPos(t.lastSylIndex));
+        const text = t.siddham.trim();
+        const akIast = t.aksharaIast || resolveSiddhamAksharaIastRuby(text, t.iast) || t.iast;
         return {
-          text: t.siddham.trim(),
+          text,
           startPos: a,
           endPos: b,
-          iastToSpeak: t.iast,
+          iastToSpeak: akIast,
         };
       });
     }
@@ -262,11 +275,13 @@ function extractPositionedSpansForAlignedLayer(
       return aksharas.map((t) => {
         const a = clampPos(t.sylIndex);
         const b = Math.max(a, clampPos(t.lastSylIndex));
+        const text = t.devanagari.trim();
+        const akIast = t.aksharaIast || resolveDevanagariAksharaIastRuby(text, t.iast) || t.iast;
         return {
-          text: t.devanagari.trim(),
+          text,
           startPos: a,
           endPos: b,
-          iastToSpeak: t.iast,
+          iastToSpeak: akIast,
         };
       });
     }
@@ -399,7 +414,10 @@ export function extractRecitationTokensFromSegment(
     if (origToks.length > 0) {
       for (const tok of origToks) {
         if (tok.kind === 'token' && isMeaningfulGlyph(tok.text)) {
-          pushToken(tok.text, tok.iastToSpeak);
+          pushToken(
+            tok.text,
+            tok.aksharaIast || resolveSiddhamAksharaIastRuby(tok.text, tok.iastToSpeak) || tok.iastToSpeak
+          );
         }
       }
       if (out.length > 0) return out;
@@ -407,13 +425,18 @@ export function extractRecitationTokensFromSegment(
     const aksharas = segment.plan.units.flatMap((u) => u.siddhamAksharaTokens || []);
     if (aksharas.length > 0) {
       for (const tok of aksharas) {
-        if (isMeaningfulGlyph(tok.siddham)) pushToken(tok.siddham, tok.iast);
+        if (isMeaningfulGlyph(tok.siddham)) {
+          pushToken(
+            tok.siddham,
+            tok.aksharaIast || resolveSiddhamAksharaIastRuby(tok.siddham, tok.iast) || tok.iast
+          );
+        }
       }
       if (out.length > 0) return out;
     }
     const matched = (segment.display.siddham || '').match(SIDDHAM_AKSHARA_RE);
     if (matched && matched.length > 0) {
-      for (const ak of matched) pushToken(ak);
+      for (const ak of matched) pushToken(ak, resolveSiddhamAksharaIastRuby(ak));
       return out;
     }
     for (const ch of Array.from(segment.display.siddham || '')) {
@@ -426,13 +449,20 @@ export function extractRecitationTokensFromSegment(
     const aksharas = segment.plan.units.flatMap((u) => u.devanagariAksharaTokens || []);
     if (aksharas.length > 0) {
       for (const tok of aksharas) {
-        if (isMeaningfulGlyph(tok.devanagari)) pushToken(tok.devanagari, tok.iast);
+        if (isMeaningfulGlyph(tok.devanagari)) {
+          pushToken(
+            tok.devanagari,
+            tok.aksharaIast ||
+              resolveDevanagariAksharaIastRuby(tok.devanagari, tok.iast) ||
+              tok.iast
+          );
+        }
       }
       if (out.length > 0) return out;
     }
     const matched = (segment.display.devanagari || '').match(DEVANAGARI_AKSHARA_RE);
     if (matched && matched.length > 0) {
-      for (const ak of matched) pushToken(ak);
+      for (const ak of matched) pushToken(ak, resolveDevanagariAksharaIastRuby(ak));
       return out;
     }
     for (const ch of Array.from(segment.display.devanagari || '')) {
@@ -470,8 +500,8 @@ export function buildRecitationLineCardFromSegment(
  * Guarantees strict 1-to-1 block correspondence across all active aligned script layers
  * (`悉昙` / `拼读` / `IAST` / `古汉` / `天城`): every active non-empty aligned column has
  * the EXACT same block count `M`, and block `j` in every column corresponds to the exact
- * same prosodic syllable group `G_j` (e.g. `sattvebhyaḥ` -> 3 blocks across every column:
- * `萨`/`特威`/`比呀赫` <-> `薩`/`怛吠`/`毗藥` <-> `sat`/`tve`/`bhyaḥ` <-> `𑖭`/`𑖝𑖿𑖝𑖿𑖪𑖸`/`𑖥𑖿𑖧𑖾`).
+ * same akṣara / syllable group `G_j` (e.g. `sattvebhyaḥ` -> 3 blocks across every column:
+ * `萨`/`₍特₎威`/`₍比₎呀₍赫₎` <-> `薩`/`怛吠`/`毗藥` <-> `sa`/`ttve`/`bhyaḥ` <-> `𑖭`/`𑖝𑖿𑖝𑖿𑖪𑖸`/`𑖥𑖿𑖧𑖾`).
  */
 export function buildMultiColumnRecitationCard(
   segment: TheaterVerseSegment,
@@ -501,6 +531,33 @@ export function buildMultiColumnRecitationCard(
       if (spans.length > 0) {
         spansByLayer.set(layerId, spans);
         availableAlignedWithSpans.push(layerId);
+      }
+    }
+
+    // Whenever Siddhaṃ or Devanāgarī is active, align IAST and inline Modern Mandarin
+    // phonetics to the exact orthographic akṣara spans so Recitation tiles never put
+    // prosodic `tyut`/`pan` onto orthographic `𑖝𑖿𑖧𑖲` (`tyu`) / `𑖝𑖿𑖢` (`tpa`).
+    const orthographicAnchor: 'siddham' | 'devanagari' | null =
+      activeLayers.includes('siddham') && spansByLayer.has('siddham')
+        ? 'siddham'
+        : activeLayers.includes('devanagari') && spansByLayer.has('devanagari')
+          ? 'devanagari'
+          : null;
+    if (orthographicAnchor) {
+      const { iastSpans, phoneticSpans } = resolveAksharaAlignedLayerSpans(
+        segment.plan,
+        orthographicAnchor,
+        sylPosByIndex
+      );
+      if (iastSpans.length > 0 && spansByLayer.has('iast')) {
+        spansByLayer.set('iast', iastSpans);
+      }
+      if (
+        phoneticSpans.length > 0 &&
+        spansByLayer.has('phonetic') &&
+        segment.plan.canUseInlineModernSyllables
+      ) {
+        spansByLayer.set('phonetic', phoneticSpans);
       }
     }
 
@@ -591,7 +648,8 @@ export function buildMultiColumnRecitationCard(
             }
             joined += sp.text;
           }
-          const finalText = joined.trim();
+          const finalText =
+            layerId === 'phonetic' ? coalesceSubscriptRuns(joined.trim()) : joined.trim();
           if (isMeaningfulGlyph(finalText)) {
             const iastToSpeak =
               inGroup

@@ -490,8 +490,22 @@ export function compileIastSyllable(
       slot.alts.push({ seq: [ph(PhoneClass.K, 'h', 'k', { aspirated: true })], cost: 0.85 });
     }
     const isCoda = nucleusIdx >= 0 && idx > nucleusIdx && !IAST_VOWELS.has(p);
-    if (isCoda) {
-      // Coda consonants (e.g. `ar`, `pan`, `sat`) are frequently swallowed into the next onset.
+    const nextP = idx + 1 < phonemes.length ? phonemes[idx + 1] : '';
+    const isPreOnsetStopOrNasalOrRepha =
+      nucleusIdx >= 2 &&
+      idx < nucleusIdx - 1 &&
+      (p === 'r' ||
+        p === 'n' ||
+        p === 'm' ||
+        p === 'ṅ' ||
+        p === 'ñ' ||
+        p === 'ṇ' ||
+        (['k', 'g', 'c', 'j', 'ṭ', 'ḍ', 't', 'd', 'p', 'b'].includes(p) &&
+          ['k', 'kh', 'g', 'gh', 'ṅ', 'c', 'ch', 'j', 'jh', 'ñ', 'ṭ', 'ṭh', 'ḍ', 'ḍh', 'ṇ', 't', 'th', 'd', 'dh', 'n', 'p', 'ph', 'b', 'bh', 'm'].includes(nextP)));
+    if (isCoda || isPreOnsetStopOrNasalOrRepha) {
+      // Coda consonants (`ar`, `pan`, `sat`) and unreleased pre-onset stops/nasals/rephas
+      // inside orthographic akṣara clusters (`tpa`, `rva`, `ntra`, `dme`, `mbu`, `ptā`, `nne`)
+      // are frequently coalesced or swallowed across syllable boundaries in natural chanting.
       slot.alts.push({ seq: [], cost: 0.7 });
     }
     slots.push(slot);
@@ -828,7 +842,7 @@ export function pinyinToSlots(
   return slots;
 }
 
-/** First consonant of a pinyin syllable — used for vowelless ₍subscript₎ characters (`₍赫₎` -> h, `₍尔₎` -> r). */
+/** First consonant of a pinyin syllable — used for vowelless ₍subscript₎ characters (`₍赫₎` -> h, `₍尔₎` -> r, `₍恩₎` -> n, `₍昂₎` -> ng). */
 function pinyinInitialOnlySlots(raw: string): Slot[] {
   const parsed = canonicalPinyin(raw);
   if (!parsed) return [];
@@ -838,6 +852,12 @@ function pinyinInitialOnlySlots(raw: string): Slot[] {
   }
   if (parsed.final === 'er') {
     return [one([[ph(PhoneClass.L, 'er', 'ɻɹrl')], 0])];
+  }
+  if (parsed.final === 'en' || parsed.final === 'an') {
+    return [one([[ph(PhoneClass.N, 'n', 'nɲɳŋ')], 0])];
+  }
+  if (parsed.final === 'ang' || parsed.final === 'eng') {
+    return [one([[ph(PhoneClass.N, 'ng', 'ŋn')], 0])];
   }
   return [];
 }

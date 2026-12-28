@@ -32,6 +32,7 @@ import {
   type TheaterScriptLayerId,
   type TheaterVerseSegment,
 } from '../theater/theaterInterlinear';
+import { resolvePlanAksharaPhoneticMap } from '../theater/unifiedGlyphBlocks';
 
 export type ChantingEnginePreference = 'auto' | 'asr-zh' | 'asr-sa' | 'acoustic';
 export type ChantingRecognitionMode = 'programmatic' | 'model';
@@ -856,9 +857,25 @@ export function buildChantingLineTarget(segment: TheaterVerseSegment): ChantingL
       meaningBySyl.set(mTok.firstSylIndex, cur + mTok.text);
     }
 
+    // When Siddhaṃ or Devanāgarī is active on screen, align chanting targets, pronunciation
+    // feedback labels (`u.iastRaw`), and chanting video export layers (`displayByLayer`)
+    // directly to the displayed orthographic akṣaras (`tyu / ₍蒂₎尤`, `tpa / ₍特₎巴`, `nne / ₍恩₎内`).
+    const orthographicAnchor: 'siddham' | 'devanagari' | null = plan.activeAlignedLayers.includes(
+      'siddham'
+    )
+      ? 'siddham'
+      : plan.activeAlignedLayers.includes('devanagari')
+        ? 'devanagari'
+        : null;
+    const akPhoneticMap = orthographicAnchor
+      ? resolvePlanAksharaPhoneticMap(plan, orthographicAnchor)
+      : null;
+
     const units: ChantingSyllableTarget[] = plan.enrichedSyllables.map((syl, ordinal) => {
+      const ak = akPhoneticMap?.get(syl.index);
+      const effectiveIast = ak?.iast || syl.iast;
       const modernRaw = plan.canUseInlineModernSyllables
-        ? syl.modernZh || ''
+        ? ak?.modernZh || syl.modernZh || ''
         : modernFallbackBySyl.get(syl.index) || syl.modernZh || '';
       const { coreChars, subChars } = splitModernPhoneticCoreAndSub(modernRaw);
       const classicalChars = classicalBySyl.get(syl.index) ?? [];
@@ -873,8 +890,14 @@ export function buildChantingLineTarget(segment: TheaterVerseSegment): ChantingL
       for (const c of classicalChars) {
         for (const py of getMandarinPinyinsForChar(c)) addPy(corePinyins, py);
       }
-      const iastNorm = normalizeLatinPhonetic(syl.iast);
+      const iastNorm = normalizeLatinPhonetic(effectiveIast);
       if (iastNorm) addPy(corePinyins, iastNorm);
+      // Retain prosodic syllable Latin reading as secondary Web Speech ASR key so continuous
+      // Latin ASR word-splits (`samyak sambuddha` -> `sam`/`yak`/`sam`/`bud`/`dha`) still match.
+      const prosodicIastNorm = normalizeLatinPhonetic(syl.iast);
+      if (prosodicIastNorm && prosodicIastNorm !== iastNorm) {
+        addPy(corePinyins, prosodicIastNorm);
+      }
 
       const subPinyins: string[] = [];
       for (const c of subChars) {
@@ -894,11 +917,11 @@ export function buildChantingLineTarget(segment: TheaterVerseSegment): ChantingL
         corePinyins,
         subPinyins,
         iastNorm,
-        iastRaw: syl.iast,
+        iastRaw: effectiveIast,
         displayByLayer: {
           siddham: (gap && (siddhamBySyl.get(syl.index) || '') ? gap : '') + (siddhamBySyl.get(syl.index) || ''),
           phonetic: gap + modernRaw,
-          iast: gap + (syl.hyphenBefore ? '-' : '') + syl.iast,
+          iast: gap + (syl.hyphenBefore ? '-' : '') + effectiveIast,
           classical: classicalChars.join(''),
           devanagari: (gap && (devaBySyl.get(syl.index) || '') ? gap : '') + (devaBySyl.get(syl.index) || ''),
           meaning: meaningBySyl.get(syl.index) || '',
@@ -1447,6 +1470,15 @@ function alignSingleTokenStream(
         if (cursor === total) {
           lastMatchedFinalUnit = true;
         }
+        continue;
+      }
+
+      if (direct.isSubscriptOnly && direct.score >= matchThreshold) {
+        // Absorb optional leading subscript of the current unit (e.g. `普` before `达` in
+        // `₍普₎达`, `特` before `巴` in `₍特₎巴`, or `普` before `啦` in `₍普₎啦`) without
+        // prematurely advancing past the core syllable or incrementing consecutiveMisses.
+        lastConsumedOffset = tok.endCharOffset;
+        consecutiveMisses = 0;
         continue;
       }
 

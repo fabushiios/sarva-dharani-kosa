@@ -101,7 +101,8 @@ jobs:
             tests/unit/speakerAndChatterDefense.test.ts \
             tests/unit/acousticSpeechGate.test.ts \
             tests/unit/chantingSotaUpgrade.test.ts \
-            tests/unit/sutra-chapters-and-untruncated-scroll.test.ts
+            tests/unit/sutra-chapters-and-untruncated-scroll.test.ts \
+            tests/unit/akshara-phonetic-alignment.test.ts
 
       - name: Sync on-device ASR model (ZIPA int8) to HF CDN (idempotent)
         env:
