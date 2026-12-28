@@ -44,6 +44,7 @@ import {
   getActiveChantingRecognitionMode,
   getNeuralPhoneRecognizerStatus,
   subscribeChantingRecognitionMode,
+  subscribePhoneRecognizerStatus,
   type PhoneRecognizerStatus,
   type PhoneticEngineCallbacks,
   type PhoneticLiveDiagnostics,
@@ -353,6 +354,7 @@ export class LiveChantingController {
   private phoneticEngine: PhoneticChantingEngine | null = null;
   private programmaticEngine: ProgrammaticChantingEngine | null = null;
   private unsubMode: (() => void) | null = null;
+  private unsubPhoneStatus: (() => void) | null = null;
   private pronunciationStandard: PronunciationStandard = 'auto';
   private practiceMode: ChantingPracticeMode = 'flow';
   private noiseDefense: ChantingNoiseDefenseMode = 'auto';
@@ -368,6 +370,25 @@ export class LiveChantingController {
 
   private get activeStreamEngine(): ProgrammaticChantingEngine | PhoneticChantingEngine | null {
     return this.programmaticEngine ?? this.phoneticEngine;
+  }
+
+  private clearPendingModelWait(): void {
+    if (this.unsubPhoneStatus) {
+      this.unsubPhoneStatus();
+      this.unsubPhoneStatus = null;
+    }
+  }
+
+  private emitImmediateTelemetry(): void {
+    this.callbacks.onTelemetry({
+      meterLevel: this.meterLevel,
+      waveformBars: this.waveformBars,
+      isVoiced: false,
+      recognizedSnippet: this.recognizedSnippet,
+      elapsedSec: this.getElapsedSec(),
+      activeEngine: this.activeEngine,
+      notice: this.notice,
+    });
   }
 
   private stopRecognitionEngines(): void {
@@ -1029,26 +1050,69 @@ export class LiveChantingController {
   }
 
   public updateRecognitionMode(mode: ChantingRecognitionMode): void {
-    if (this.recognitionMode === mode) return;
     this.recognitionMode = mode;
     if (mode === 'model') {
       ensureNeuralPhoneRecognizer();
+    } else {
+      this.clearPendingModelWait();
     }
     if (this.state === 'idle' || this.upcomingTargets.length === 0) return;
+
+    const alreadyOnTargetEngine =
+      (mode === 'model' && this.phoneticEngine !== null) ||
+      (mode === 'programmatic' && this.programmaticEngine !== null);
+    if (alreadyOnTargetEngine) return;
+
     const prevDone = this.currentProgress.confirmedCount ?? this.currentProgress.completedCount;
     if (mode === 'programmatic') {
-      if (this.activateProgrammaticEngine() && prevDone > 0) {
-        this.programmaticEngine?.syncToSyllable(prevDone);
+      if (this.activateProgrammaticEngine()) {
+        if (prevDone > 0) this.programmaticEngine?.syncToSyllable(prevDone);
+        this.emitImmediateTelemetry();
       }
-    } else if (PhoneticChantingEngine.isReady()) {
-      if (this.activatePhoneticEngine() && prevDone > 0) {
-        this.phoneticEngine?.syncToSyllable(prevDone);
+      return;
+    }
+
+    if (PhoneticChantingEngine.isReady()) {
+      this.clearPendingModelWait();
+      if (this.activatePhoneticEngine()) {
+        if (prevDone > 0) this.phoneticEngine?.syncToSyllable(prevDone);
+        this.emitImmediateTelemetry();
       }
-    } else {
-      // Keep programmatic tracking active while the neural model finishes downloading in background
-      if (!this.programmaticEngine) {
-        this.activateProgrammaticEngine();
-      }
+      return;
+    }
+
+    // Ensure the neural worker is actively downloading/compiling, keep programmatic tracking
+    // active seamlessly in the meantime, and automatically hot-swap the instant it reports 'ready'.
+    ensureNeuralPhoneRecognizer();
+    if (!this.programmaticEngine) {
+      this.activateProgrammaticEngine();
+      if (prevDone > 0) this.activeStreamEngine?.syncToSyllable(prevDone);
+    }
+    this.notice = '模型加载中，就绪后自动切换为模型识别…';
+    this.emitImmediateTelemetry();
+
+    if (!this.unsubPhoneStatus) {
+      this.unsubPhoneStatus = subscribePhoneRecognizerStatus(() => {
+        if (this.recognitionMode !== 'model' || this.state === 'idle') {
+          this.clearPendingModelWait();
+          return;
+        }
+        const neuralSt = getNeuralPhoneRecognizerStatus();
+        if (neuralSt.state === 'ready' && PhoneticChantingEngine.isReady()) {
+          this.clearPendingModelWait();
+          if (this.upcomingTargets.length > 0 && !this.phoneticEngine) {
+            const liveDone = this.currentProgress.confirmedCount ?? this.currentProgress.completedCount;
+            if (this.activatePhoneticEngine()) {
+              if (liveDone > 0) this.activeStreamEngine?.syncToSyllable(liveDone);
+              this.emitImmediateTelemetry();
+            }
+          }
+        } else if (neuralSt.state === 'error') {
+          this.clearPendingModelWait();
+          this.notice = '模型加载失败，继续使用程序精准识音';
+          this.emitImmediateTelemetry();
+        }
+      });
     }
   }
 
@@ -1165,6 +1229,11 @@ export class LiveChantingController {
       void this.audioCtx.resume().catch(() => {});
     }
     this.state = 'listening';
+    if (this.recognitionMode === 'model' && !this.phoneticEngine && PhoneticChantingEngine.isReady()) {
+      this.updateRecognitionMode('model');
+    } else if (this.recognitionMode === 'programmatic' && !this.programmaticEngine) {
+      this.updateRecognitionMode('programmatic');
+    }
     this.lastResumeWallMs = performance.now();
     this.lastProgressWallMs = this.lastResumeWallMs;
     this.voicedStallMs = 0;
@@ -1242,6 +1311,7 @@ export class LiveChantingController {
 
   private releaseAudioHardware(): void {
     this.stopRecordedReplay();
+    this.clearPendingModelWait();
     if (this.unsubMode) {
       this.unsubMode();
       this.unsubMode = null;
@@ -1303,6 +1373,7 @@ export class LiveChantingController {
 
   public dispose(): void {
     this.state = 'idle';
+    this.clearPendingModelWait();
     if (this.unsubMode) {
       this.unsubMode();
       this.unsubMode = null;

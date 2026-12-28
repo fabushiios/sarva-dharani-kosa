@@ -91,7 +91,7 @@ export const DEFAULT_LEXICON_OPTIONS: LexiconOptions = {
   allowMultiSylMedialNasalDrop: false,
 };
 
-const MAX_VARIANTS_PER_SOURCE = 14;
+const MAX_VARIANTS_PER_SOURCE = 18;
 
 // ---------------------------------------------------------------------------------------------
 // Slot expansion helpers
@@ -399,15 +399,35 @@ export function compileIastSyllable(
       // Standalone 1-syllable `oṃ`/`aṃ`/`uṃ` NEVER drops its nasal coda (prevents trailing vowels
       // from triggering a standalone `oṃ` line). Phrase-internal/phrase-final `oṃ` in multi-syllable
       // lines (`tad ya thā oṃ`) frequently coalesces into nasalized `[oː]` / `[uː]`.
+      const prevVowel = idx > 0 ? phonemes[idx - 1] : '';
+      const hasOGlide = prevVowel === 'o' || prevVowel === 'ū';
       if (nucleusIdx === 0 && phonemes.length <= 2 && !allowZeroOnsetNasalDrop) {
-        slots.push(
-          one([[ph(PhoneClass.M, 'ṃ', 'mŋnɲɳ')], 0], [[ph(PhoneClass.N, 'ṃ', 'ŋnmɲɳ')], 0])
-        );
+        const alts: [PhoneSpec[], number][] = [
+          [[ph(PhoneClass.M, 'ṃ', 'mŋnɲɳ')], 0],
+          [[ph(PhoneClass.N, 'ṃ', 'ŋnmɲɳ')], 0],
+        ];
+        if (hasOGlide) {
+          // Chanted `oṃ` frequently transitions `o -> ʊ -> m/ŋ` (`oʊm`), emitting a brief U glide before the nasal.
+          alts.push(
+            [[ph(U, 'o', 'uʊw'), ph(PhoneClass.M, 'ṃ', 'mŋnɲɳ')], 0.1],
+            [[ph(U, 'o', 'uʊw'), ph(PhoneClass.N, 'ṃ', 'ŋnmɲɳ')], 0.1]
+          );
+        }
+        slots.push(one(...alts));
       } else {
         const dropCost = nucleusIdx === 0 && phonemes.length <= 2 ? 0.75 : 0.7;
-        slots.push(
-          one([[ph(PhoneClass.M, 'ṃ', 'mŋnɲɳ')], 0], [[ph(PhoneClass.N, 'ṃ', 'ŋnmɲɳ')], 0], [[], dropCost])
-        );
+        const alts: [PhoneSpec[], number][] = [
+          [[ph(PhoneClass.M, 'ṃ', 'mŋnɲɳ')], 0],
+          [[ph(PhoneClass.N, 'ṃ', 'ŋnmɲɳ')], 0],
+          [[], dropCost],
+        ];
+        if (hasOGlide) {
+          alts.push(
+            [[ph(U, 'o', 'uʊw'), ph(PhoneClass.M, 'ṃ', 'mŋnɲɳ')], 0.1],
+            [[ph(U, 'o', 'uʊw'), ph(PhoneClass.N, 'ṃ', 'ŋnmɲɳ')], 0.1]
+          );
+        }
+        slots.push(one(...alts));
       }
       return;
     }
@@ -591,7 +611,9 @@ function mandarinFinalSlots(
         ? [one([[V_O('o')], 0], [[V_U('o'), V_O('o')], 0], [[V_E_SCHWA('o')], 1.1])]
         : [one([[V_O('o')], 0], [[V_E_SCHWA('o')], 1.1])];
     case 'e':
-      return [one([[V_E_SCHWA('e')], 0], [[V_O('e')], 1.0])];
+      // Mandarin /ɤ/ (close-mid back unrounded) naturally rounds to [o/ɔ] before/after
+      // rounded syllables (e.g. ₍特₎隆 -> t̪oluŋ, ₍格₎啦 -> koːla, ₍德₎旺 -> toːwaːn, 乌₍特₎ -> uːt̪ɔ).
+      return [one([[V_E_SCHWA('e')], 0], [[V_O('e')], 0.35])];
     case 'i':
       if (apicalInitial) {
         return [one([[], 0.3], [[ph(I, 'i', 'ɨiɪ')], 0], [[ph(E, 'i', 'əɘ')], 0.2], [[ph(PhoneClass.L, 'i', 'ɹɻ')], 0.2])];
@@ -633,10 +655,20 @@ function mandarinFinalSlots(
       return [one([[V_E_SCHWA('eng')], 0], [[V_O('eng')], 1.0]), nasalCoda('ng', zeroOnset, false, allowZeroOnsetDrop)];
     case 'ong':
       return [one([[V_U('ong')], 0], [[V_O('ong')], 0]), nasalCoda('ng', zeroOnset, false, allowZeroOnsetDrop)];
+    case 'om':
+      return [
+        one([[V_O('om')], 0], [[V_O('om'), V_U('om')], 0.1]),
+        one([[ph(PhoneClass.M, 'm', 'm')], 0]),
+      ];
+    case 'um':
+      return [
+        one([[V_U('um')], 0], [[V_O('um')], 0.1], [[V_O('um'), V_U('um')], 0.2]),
+        one([[ph(PhoneClass.M, 'm', 'm')], 0]),
+      ];
     case 'ia':
       return [medialI(), one([[V_A('a')], 0])];
     case 'ie':
-      return [medialI(), one([[V_E_FRONT('e')], 0], [[V_I('ie')], 0.5])];
+      return [medialI(), one([[V_E_FRONT('e')], 0], [[V_I('ie')], 1.15])];
     case 'iao':
       return [medialI(), one([[V_A('ao'), V_U('ao')], 0], [[V_A('ao'), V_O('ao')], 0], [[V_A('ao')], 0.9])];
     case 'iu':
@@ -990,7 +1022,12 @@ export function collectTrackVariants(
     const bit = PRON_SOURCE_BIT[v.source];
     const existing = bySig.get(sig);
     if (existing) {
-      existing.sourceMask |= bit;
+      // Prevent high-cost fallbacks (e.g. `叠 -> T I` at 1.15) from hijacking a 0-cost hidden
+      // Classical reading (`帝 -> T I`), while keeping IAST + Phonetic variants merged cleanly.
+      const isPureClassical = existing.sourceMask === PRON_SOURCE_BIT.classical;
+      if (!isPureClassical || v.cost <= existing.cost + 0.45) {
+        existing.sourceMask |= bit;
+      }
       if (v.cost < existing.cost) existing.cost = v.cost;
       continue;
     }
@@ -1030,10 +1067,29 @@ export function compileSyllablePronunciation(
   )
     .slice(0, MAX_VARIANTS_PER_SOURCE)
     .map((v) => (opts.costScale === 1 ? v : { ...v, cost: v.cost * opts.costScale }));
-  const phoneticRawVars = compileCharSequence(modernItems, lookup, 'phonetic', opts).slice(
-    0,
-    MAX_VARIANTS_PER_SOURCE
-  );
+  const phoneticCompiled = compileCharSequence(modernItems, lookup, 'phonetic', opts);
+  // When IAST ends in anusvāra (`ṃ`/`ṁ`, e.g. `trūṃ`/`oṃ`/`hūṃ`/`saṃ`/`nāṃ`), Mandarin chanting
+  // naturally realizes the final `-ng`/`-n` nasal as bilabial `-m` (`t̪oloːm`, `sɑm`, `hom`, `oʊm`).
+  const iastEndsWithAnusvara = /[ṃṁ]\s*$/u.test((syl.iastRaw || '').normalize('NFC').toLowerCase());
+  const phoneticWithAnusvaraM: PronVariant[] = [...phoneticCompiled];
+  if (iastEndsWithAnusvara) {
+    const mPhone = ph(PhoneClass.M, 'ṃ', 'm');
+    for (const v of phoneticCompiled) {
+      if (v.phones.length >= 2 && v.cost <= 0.6) {
+        const last = v.phones[v.phones.length - 1];
+        if (last.track === TrackPhone.NG || last.track === TrackPhone.N) {
+          phoneticWithAnusvaraM.push({
+            phones: [...v.phones.slice(0, -1), mPhone],
+            cost: v.cost + 0.12 * opts.costScale,
+            source: 'phonetic',
+            text: v.text,
+          });
+        }
+      }
+    }
+    phoneticWithAnusvaraM.sort((a, b) => a.cost - b.cost);
+  }
+  const phoneticRawVars = phoneticWithAnusvaraM.slice(0, MAX_VARIANTS_PER_SOURCE);
   const classicalRawUnfiltered = compileCharSequence(
     syl.classicalChars.map((ch) => ({ ch, sub: false })),
     lookup,

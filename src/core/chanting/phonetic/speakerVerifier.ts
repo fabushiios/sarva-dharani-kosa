@@ -501,6 +501,34 @@ export class SpeakerVerifier {
       return null;
     }
 
+    // Sustained monotone harmonic chanting (`oṃ`, `hūṃ`, prolonged vowel hums) has nearly static
+    // mel spectra across a 1 s window; per-bin CMN removes the static vocal tract and leaves noise,
+    // causing CAM++ to emit low cosine on the genuine chanter. Detect real low-flux sustained hums
+    // (0.20 < std < 1.60 && 0.10 < flux < 0.72; normal multi-syllable speech has std >= 2.0, flux >= 0.85)
+    // and fail-open to 1.0 without affecting conversational imposter rejection.
+    let sumSq = 0;
+    for (let i = 0; i < data.length; i++) sumSq += data[i] * data[i];
+    const cmnStd = Math.sqrt(sumSq / Math.max(1, data.length));
+    let fluxSum = 0;
+    for (let t = 1; t < numFrames; t++) {
+      const curOff = t * FBANK_NUM_BINS;
+      const prevOff = (t - 1) * FBANK_NUM_BINS;
+      let d2 = 0;
+      for (let b = 0; b < FBANK_NUM_BINS; b++) {
+        const d = data[curOff + b] - data[prevOff + b];
+        d2 += d * d;
+      }
+      fluxSum += Math.sqrt(d2 / FBANK_NUM_BINS);
+    }
+    const spectralFlux = numFrames > 1 ? fluxSum / (numFrames - 1) : 0;
+    if (cmnStd > 0.20 && cmnStd < 1.60 && spectralFlux > 0.10 && spectralFlux < 0.72) {
+      this.lastCosine = 1.0;
+      this.lastGain = 1.0;
+      this.consecutiveLowCount = 0;
+      stampGain(1.0);
+      return null;
+    }
+
     const rawEmb = await this.runner(data, numFrames);
     if (
       gen !== this.generation ||

@@ -35,7 +35,11 @@ import {
   mergeInt16ChunksToFloat32,
   type CompletedChantingRecording,
 } from '../../src/services/chanting/liveChantingController';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { ChantingBottomControls } from '../../src/components/chanting/ChantingBottomControls';
 import { DouyinMantraTheater } from '../../src/components/theater/DouyinMantraTheater';
+import { fuseSpeechProbability } from '../../src/core/chanting/phonetic/acousticSpeechGate';
 import { DEFAULT_SCRIPT_CONFIG } from '../../src/services/storage/storageService';
 import type { PlaybackState } from '../../src/services/audio/sanskritAudioEngine';
 
@@ -924,4 +928,74 @@ describe('Chanting Mode (念诵模式): Voice Tracking, Dual-Color Highlight & E
     expect(vibratoFrame.spectralFlux ?? 1).toBeLessThan(0.05);
     expect(vowelShiftFrame.spectralFlux ?? 0).toBeGreaterThan(0.45);
   });
+
+  it('truthfully displays model-switching state in ChantingBottomControls, preserves anti-jitter CSS layout locks, and protects monotone chanting in speech gate', () => {
+    const noop = () => {};
+    const baseProps = {
+      theme: 'dark' as const,
+      phase: 'listening' as const,
+      settings: {
+        recognitionMode: 'model' as const,
+        sensitivity: 'balanced' as const,
+        enginePreference: 'auto' as const,
+        pronunciationStandard: 'auto' as const,
+        noiseDefense: 'auto' as const,
+        practiceMode: 'recite' as const,
+        showClassicalLayer: false,
+        videoAspect: '9:16' as const,
+        videoResolution: '1080p' as const,
+        videoFormat: 'mp4' as const,
+      },
+      phoneModelStatus: { state: 'loading' as const, loaded: 35_000_000, total: 70_000_000 },
+      verseNumber: 1,
+      totalVerses: 20,
+      segmentIdx: 0,
+      segmentCount: 1,
+      completedSyllables: 2,
+      totalSyllables: 6,
+      elapsedSec: 12,
+      hasRecordedAudio: false,
+      isFinalizingExport: false,
+      canStepPrev: false,
+      canStepNext: true,
+      onStartOrPause: noop,
+      onFinishAndExport: noop,
+      onStepPrev: noop,
+      onStepNext: noop,
+      onResetLine: noop,
+      onAuditionVerse: noop,
+      isBrowserFullscreen: false,
+      onToggleBrowserFullscreen: noop,
+      onUpdateSettings: noop,
+    };
+
+    // While model is still downloading and programmatic is temporarily active, badge MUST NOT falsely claim 模型精准!
+    const htmlLoading = renderToStaticMarkup(
+      React.createElement(ChantingBottomControls, { ...baseProps, activeEngine: 'programmatic' })
+    );
+    expect(htmlLoading).toContain('加载模型 50%');
+    expect(htmlLoading).not.toContain('模型精准');
+
+    // Once model worker is ready and live engine switched to phonetic, badge shows 模型精准
+    const htmlReady = renderToStaticMarkup(
+      React.createElement(ChantingBottomControls, {
+        ...baseProps,
+        activeEngine: 'phonetic',
+        phoneModelStatus: { state: 'ready', loadMs: 800, backend: 'wasm' },
+      })
+    );
+    expect(htmlReady).toContain('模型精准');
+
+    // Anti-jitter CSS invariants: fixed single-line whisper bar height & zero 3D rotateX/scale wobble on slots
+    const css = readFileSync(resolve(process.cwd(), 'src/styles/chanting.css'), 'utf8');
+    expect(css).toMatch(/\.theater-chant-whisper-bar\s*\{[\s\S]*?height:\s*34px;/);
+    expect(css).toMatch(/\.theater-chant-whisper-bar\s*\{[\s\S]*?flex-wrap:\s*nowrap;/);
+    expect(css).not.toContain('rotateX(-18deg)');
+    expect(css).not.toContain('scale(0.985)');
+
+    // Monotone chanting vowel protection in fuseSpeechProbability (high periodicity + dipped conversational VAD)
+    expect(fuseSpeechProbability(0.84, 0.06)).toBeGreaterThanOrEqual(0.55);
+    expect(fuseSpeechProbability(0.10, 0.05)).toBeLessThan(0.08);
+  });
 });
+

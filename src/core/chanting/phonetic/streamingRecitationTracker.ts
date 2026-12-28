@@ -1055,6 +1055,12 @@ export class StreamingRecitationTracker {
           P === pLs + 1 &&
           this.isLineStart[P] === 0 &&
           (this.displayedCompleted < pLs || bestCompleted === pLs + 1);
+        const isSingleSylCrossLineJump =
+          P > curLineEnd &&
+          this.displayedCompleted < curLineEnd &&
+          pLs > 0 &&
+          P === pLs + 1 &&
+          this.isLineStart[P] === 1;
         if (isFirstSylOfSubsequentLine) {
           const crispNextLineOnset =
             lat.sylVoicedFrames[bestState] >= 5 &&
@@ -1066,6 +1072,19 @@ export class StreamingRecitationTracker {
             continue;
           }
           reqMargin += 0.95;
+        } else if (isSingleSylCrossLineJump) {
+          // Jumping from a prior line directly past a 1-syllable next line (e.g. repeating `hūṃ`
+          // and accidentally swallowing `trūṃ`) requires crisp segmental evidence + extra margin.
+          const crispSingleSylJump =
+            lat.sylVoicedFrames[bestState] >= 3 &&
+            lat.lastSylHasVowel[bestState] === 1 &&
+            lat.lastSylScore[bestState] >= -0.95 &&
+            lat.lastSylWorstPhone[bestState] >= -0.75 &&
+            lat.lastSylExtra[bestState] <= 0.65;
+          if (!crispSingleSylJump) {
+            continue;
+          }
+          reqMargin += 0.75;
         } else if (P > curLineEnd && this.displayedCompleted < curLineEnd) {
           reqMargin += 0.35;
         }
@@ -1133,7 +1152,7 @@ export class StreamingRecitationTracker {
         this.isLineStart[bestCompleted] === 1;
       // If Gate 2 already accepted every syllable through the end of a multi-syllable line
       // (`allowed >= bestCompleted`), allow a >=160 ms silent pause to settle a polyphone/short
-      // line-final margin (`>= 0.20` nats) so valid line-ending syllables never hang at K-1/K.
+      // line-final margin (`>= 0.18` nats) so valid line-ending syllables never hang at K-1/K.
       if (
         decided < bestCompleted &&
         atMultiSylLineEnd &&
@@ -1156,6 +1175,38 @@ export class StreamingRecitationTracker {
         const below = bestCompleted - kLo - 1 >= startI ? prefixMax[bestCompleted - kLo - 1] : NEG_INF;
         if (endSilent && best - below >= 0.18) {
           decided = bestCompleted;
+          usedSilentTail = true;
+        }
+      }
+      // Strictly Gate-2-verified 1-syllable bīja line settlement (`oṃ`, `hūṃ`, `trūṃ`):
+      // When Gate 2 already accepted the single syllable with high segmental fidelity and a >=160 ms
+      // silence pause follows, settle with >= 0.40 nat margin so valid standalone bīja lines never stall
+      // or get wiped by reanchorUnconfirmedLattice, while clicks/coughs/unrelated speech stay blocked.
+      if (
+        decided < curLineEnd &&
+        curLineEnd === curLs + 1 &&
+        this.displayedCompleted === curLs &&
+        bestCompleted >= curLineEnd &&
+        allowed >= curLineEnd &&
+        this.chatterFrames < CHATTER_BREAKER_FRAMES &&
+        lat.lastSylHasVowel[bestState] === 1 &&
+        lat.lastSylScore[bestState] >= -1.15 &&
+        lat.lastSylWorstPhone[bestState] >= -0.85 &&
+        lat.lastSylExtra[bestState] <= 0.65 &&
+        lat.sylVoicedFrames[bestState] >= 2 &&
+        latest - this.store.firstFrame >= 8
+      ) {
+        let endSilent = true;
+        for (let f = latest - 8; f < latest; f++) {
+          const { arr, off } = this.store.view(f);
+          if (arr[off] < -0.7) {
+            endSilent = false;
+            break;
+          }
+        }
+        const below = curLineEnd - kLo - 1 >= startI ? prefixMax[curLineEnd - kLo - 1] : NEG_INF;
+        if (endSilent && best - below >= 0.40) {
+          decided = curLineEnd;
           usedSilentTail = true;
         }
       }
@@ -1212,7 +1263,23 @@ export class StreamingRecitationTracker {
       decided = Math.max(this.displayedCompleted, Math.min(decided, allowed));
       // Only report 0.95 near-complete fill when Gate 2 ALSO accepted the leading syllable
       // (`allowed > decided`): rejected wrong speech must never paint the next syllable red.
-      fill = bestCompleted > decided && allowed > decided ? 0.95 : stateSyllableFill(g, bestState);
+      // Also guard the very first syllable of a subsequent line (`decided > 0 && isLineStart[decided]`)
+      // against 1-frame trailing breath/echo from the finished previous line.
+      if (bestCompleted > decided && allowed > decided) {
+        fill = 0.95;
+      } else {
+        const rawFill = stateSyllableFill(g, bestState);
+        const isNewLineFirstSyl =
+          bestCompleted === decided &&
+          decided > 0 &&
+          this.isLineStart[decided] === 1;
+        fill =
+          isNewLineFirstSyl &&
+          (lat.sylVoicedFrames[bestState] < 3 ||
+            (lat.hasVowel[bestState] === 0 && lat.tok[bestState] < -0.65))
+            ? 0
+            : rawFill;
+      }
       if (decided > this.displayedCompleted) {
         const prevCompleted = this.displayedCompleted;
         const prevAccepted = this.lastAcceptedFrame;
@@ -1245,14 +1312,14 @@ export class StreamingRecitationTracker {
         } else {
           this.accumulateChatterDebt(latest);
         }
-        // If Viterbi ran ahead on unaccepted syllables (`bestCompleted > displayedCompleted`) and
-        // has stalled >= 2 s with a clean >= 400 ms silence pause, prune the stale ahead-path back
-        // to `displayedCompleted` (preserving chatterFrames & RMS calibration) so the practitioner's
-        // next retry starts cleanly from 0 nats instead of fighting a poisoned argmax merge.
+        // If Viterbi ran ahead on unaccepted syllables (`bestCompleted > displayedCompleted` and
+        // `allowed <= displayedCompleted`) and has stalled >= 2 s with a clean >= 400 ms silence pause,
+        // prune the stale ahead-path back to `displayedCompleted` so the next retry starts cleanly.
         const stalledFrames =
           this.lastAcceptedFrame >= 0 ? latest - this.lastAcceptedFrame : latest - this.committedFrame;
         if (
           bestCompleted > this.displayedCompleted &&
+          allowed <= this.displayedCompleted &&
           stalledFrames >= 100 &&
           latest - this.store.firstFrame >= 20
         ) {

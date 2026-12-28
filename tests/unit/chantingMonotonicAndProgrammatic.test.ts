@@ -295,4 +295,110 @@ describe('Distilled ProgrammaticPhoneRecognizer v4 (Conv2d-GRU-ConvNeXt Int8-QAT
       iastVars.some((v) => v.phones.some((p) => p.track === TrackPhone.ZH || p.track === TrackPhone.J))
     ).toBe(true);
   });
+
+  it('covers oṃ/hūṃ/trūṃ bilabial -m & oʊm variants on phonetic track, settles 1-syllable bīja cleanly, and isolates pure-Classical 帝(di) from modern 叠(die)', () => {
+    const omPron = compileSyllablePronunciation(
+      { iastRaw: 'oṃ', modernCoreChars: [], modernSubChars: [], modernRaw: '嗡', classicalChars: ['唵'] },
+      getMandarinPinyinsForChar
+    );
+    const omPhonetic = omPron.variantsBySource?.phonetic ?? [];
+    expect(
+      omPhonetic.some(
+        (v) =>
+          v.phones.length === 2 && v.phones[0].track === TrackPhone.O && v.phones[1].track === TrackPhone.M
+      )
+    ).toBe(true);
+    expect(
+      omPhonetic.some(
+        (v) =>
+          v.phones.length === 3 &&
+          v.phones[0].track === TrackPhone.O &&
+          v.phones[1].track === TrackPhone.U &&
+          v.phones[2].track === TrackPhone.M
+      )
+    ).toBe(true);
+
+    const trumPron = compileSyllablePronunciation(
+      { iastRaw: 'trūṃ', modernCoreChars: [], modernSubChars: [], modernRaw: '₍特₎隆', classicalChars: ['豽', '嚕', '唵'] },
+      getMandarinPinyinsForChar
+    );
+    const trumPhonetic = trumPron.variantsBySource?.phonetic ?? [];
+    expect(
+      trumPhonetic.some(
+        (v) =>
+          v.phones.length === 4 &&
+          v.phones[0].track === TrackPhone.T &&
+          v.phones[1].track === TrackPhone.L &&
+          v.phones[3].track === TrackPhone.M
+      )
+    ).toBe(true);
+
+    // Pure-Classical 帝 (T I) must NOT inherit the phonetic bit from 叠 (die -> T I E / T E)
+    const tePron = compileSyllablePronunciation(
+      { iastRaw: 'te', modernCoreChars: [], modernSubChars: [], modernRaw: '叠', classicalChars: ['帝'] },
+      getMandarinPinyinsForChar
+    );
+    const teTracks = collectTrackVariants(tePron);
+    const tiTrack = teTracks.find(
+      (v) => v.classes.length === 2 && v.classes[0] === TrackPhone.T && v.classes[1] === TrackPhone.I
+    );
+    expect(tiTrack).toBeDefined();
+    expect(tiTrack!.sourceMask & 2).toBe(0); // bit 2 = phonetic must NOT be set on T I
+    const teTrack = teTracks.find(
+      (v) => v.classes.length === 2 && v.classes[0] === TrackPhone.T && v.classes[1] === TrackPhone.E
+    );
+    expect(teTrack).toBeDefined();
+    expect(teTrack!.sourceMask & 2).toBe(2); // phonetic bit preserved on T E
+
+    // Standalone 1-syllable `oṃ` uttered as `oʊm` + 200ms silence completes cleanly under modern standard
+    let linesDone = 0;
+    const omLine: LexiconSyllableInput[] = [
+      { iastRaw: 'oṃ', modernCoreChars: [], modernSubChars: [], modernRaw: '嗡', classicalChars: ['唵'] },
+    ];
+    const nextLine: LexiconSyllableInput[] = [
+      { iastRaw: 'na', modernCoreChars: [], modernSubChars: [], modernRaw: '拿', classicalChars: ['南'] },
+      { iastRaw: 'mo', modernCoreChars: [], modernSubChars: [], modernRaw: '摩', classicalChars: ['無'] },
+    ];
+    const sess = new PhoneticChantSession(
+      [omLine, nextLine],
+      getMandarinPinyinsForChar,
+      { onLineCompleted: () => { linesDone += 1; } },
+      { standard: 'modern', visibleSources: { iast: true, phonetic: true, classical: true } }
+    );
+    const rows: Float32Array[] = [];
+    const pushBlank = (n: number) => {
+      for (let i = 0; i < n; i++) {
+        const r = new Float32Array(ZIPA_VOCAB_SIZE).fill(-11);
+        r[0] = -0.01;
+        rows.push(r);
+      }
+    };
+    const pushTok = (tok: string, n: number) => {
+      for (let i = 0; i < n; i++) {
+        const r = new Float32Array(ZIPA_VOCAB_SIZE).fill(-9);
+        r[0] = -4.5;
+        r[tokenId(tok)] = -0.06;
+        rows.push(r);
+      }
+    };
+    pushBlank(4);
+    pushTok('o', 3);
+    pushTok('ʊ', 2);
+    pushTok('m', 3);
+    pushBlank(12);
+    const flat = new Float32Array(rows.length * ZIPA_VOCAB_SIZE);
+    rows.forEach((r, idx) => flat.set(r, idx * ZIPA_VOCAB_SIZE));
+    sess.ingest({
+      startFrame: 0,
+      numFrames: rows.length,
+      tokenLogProbs: flat,
+      commitBefore: rows.length,
+      inferenceMs: 1,
+      audioEndFrame: rows.length,
+      speechProbs: new Float32Array(rows.length).fill(0.92),
+    });
+    expect(linesDone).toBe(1);
+    expect(sess.line).toBe(1);
+  });
 });
+

@@ -47,6 +47,8 @@ export interface ChantingBottomControlsProps {
   onUpdateSettings: (patch: Partial<ChantingSettings>) => void;
   /** On-device phone recognizer download/readiness state */
   phoneModelStatus?: PhoneRecognizerStatus;
+  /** Actual currently active recognition engine reported by LiveChantingController */
+  activeEngine?: string;
   /** Retry downloading/initializing the on-device phone model after an error */
   onRetryPhoneModel?: () => void;
   verseNumber: number;
@@ -95,6 +97,7 @@ export const ChantingBottomControls: React.FC<ChantingBottomControlsProps> = ({
   settings,
   onUpdateSettings,
   phoneModelStatus,
+  activeEngine,
   onRetryPhoneModel,
   verseNumber,
   totalVerses,
@@ -228,6 +231,19 @@ export const ChantingBottomControls: React.FC<ChantingBottomControlsProps> = ({
       };
     }
     const st = effectiveModelSt;
+    if ((isListening || isPaused) && activeEngine === 'programmatic' && st?.state !== 'error') {
+      const pct = modelDownloadPct !== null ? Math.min(99, modelDownloadPct) : null;
+      return {
+        cls: 'is-loading',
+        label: modelInitializing
+          ? '切换模型中…'
+          : pct !== null
+            ? `加载模型 ${pct}%`
+            : '加载模型中',
+        shortLabel: pct !== null ? `${pct}%` : '切换中',
+        title: '神经网络模型加载中，当前由程序识音无缝衔接，模型就绪后将自动切换为模型识别',
+      };
+    }
     if (!st || st.state === 'idle') {
       return {
         cls: 'is-loading',
@@ -239,9 +255,9 @@ export const ChantingBottomControls: React.FC<ChantingBottomControlsProps> = ({
     if (st.state === 'ready') {
       return {
         cls: 'is-ready',
-        label: '精准跟诵',
+        label: '模型精准',
         shortLabel: '设置',
-        title: '端侧音素模型已就绪 · 点击调整发音标准、双色高亮与视频画幅',
+        title: '端侧神经网络音素模型已就绪 · 点击调整识别方式、发音标准与双色高亮',
       };
     }
     if (st.state === 'loading') {

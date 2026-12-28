@@ -258,6 +258,7 @@ import {
   ensurePhoneRecognizer,
   getPhoneRecognizerStatus,
   retryPhoneRecognizer,
+  setActiveChantingRecognitionMode,
   subscribePhoneRecognizerStatus,
   type PhoneRecognizerStatus,
   type PhoneticLiveDiagnostics,
@@ -3263,6 +3264,11 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     setChantingSettings((prev) => {
       const next: ChantingSettings = { ...prev, ...patch };
       saveChantingSettings(next);
+      if (patch.recognitionMode) {
+        setActiveChantingRecognitionMode(patch.recognitionMode);
+        setPhoneModelStatus(getPhoneRecognizerStatus());
+        chantingControllerRef.current?.updateRecognitionMode(patch.recognitionMode);
+      }
       if (patch.sensitivity) {
         chantingControllerRef.current?.updateSensitivity(patch.sensitivity);
       }
@@ -3431,12 +3437,15 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       return;
     }
 
+    const effectiveRecognitionMode =
+      chantingSettings.recognitionMode === 'model' ? 'model' : 'programmatic';
+    setActiveChantingRecognitionMode(effectiveRecognitionMode);
     const modelSt = getPhoneRecognizerStatus();
-    if (modelSt.state === 'error') {
+    if (effectiveRecognitionMode === 'model' && modelSt.state === 'error') {
       handleRetryPhoneModel();
       return;
     }
-    if (modelSt.state !== 'ready') {
+    if (effectiveRecognitionMode === 'model' && modelSt.state !== 'ready') {
       ensurePhoneRecognizer();
       setPhoneModelStatus(getPhoneRecognizerStatus());
       return;
@@ -3498,6 +3507,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       totalLinesCount: totalLines,
       dharaniTitle: displayTitle.shortTitle,
       engine: chantingSettings.engine,
+      recognitionMode: effectiveRecognitionMode,
       sensitivity: chantingSettings.sensitivity,
       pronunciationStandard: chantingSettings.pronunciationStandard,
       practiceMode: chantingSettings.practiceMode ?? 'flow',
@@ -3529,6 +3539,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     upcomingChantingTargets,
     displayTitle.shortTitle,
     chantingSettings.engine,
+    chantingSettings.recognitionMode,
     chantingSettings.sensitivity,
     chantingSettings.pronunciationStandard,
     chantingSettings.practiceMode,
@@ -4604,18 +4615,27 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       return '正在准备端侧发音模型 · 请等待下载完成后开始念诵';
     })();
 
+    const activeEngineTag =
+      chantingTelemetry.activeEngine === 'phonetic'
+        ? '模型识音'
+        : chantingTelemetry.activeEngine === 'programmatic'
+          ? '程序识音'
+          : chantingSettings.recognitionMode === 'model'
+            ? '模型识音'
+            : '程序识音';
+
     const statusText = chantingError
       ? chantingError
       : chantingLineCompleteFlash
-        ? '本句念诵完成！正在自动切换下一句…'
+        ? '本句完成'
         : isListening
           ? chantingTelemetry.isVoiced
-            ? '正在跟诵收音 · 实时同步高亮'
-            : '端侧音素精准跟诵中 · 请念诵当前句'
+            ? `${activeEngineTag} · 收音中`
+            : `${activeEngineTag} · 待念诵`
           : isPaused
-            ? '念诵已暂停 · 点击继续或完成导出'
+            ? '念诵已暂停'
             : isComplete
-              ? '本次念诵已完成 · 可随时导出视频/音频或再念一遍'
+              ? '本次念诵已完成'
               : modelStatusText;
 
     const activeLineScore = activeChantingTarget
@@ -4644,7 +4664,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     const scoreIssues = scoreDisplay
       ? scoreDisplay.score.syllables
           .filter((s) => s.status === 'poor' || s.status === 'missed' || s.status === 'fair')
-          .slice(0, 4)
+          .slice(0, 2)
       : [];
     const scoreTone = scoreDisplay
       ? scoreDisplay.score.overall >= 85
@@ -7675,6 +7695,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                   settings={chantingSettings}
                   onUpdateSettings={handleUpdateChantingSettings}
                   phoneModelStatus={phoneModelStatus}
+                  activeEngine={chantingTelemetry.activeEngine}
                   onRetryPhoneModel={handleRetryPhoneModel}
                   verseNumber={effectiveDisplayVerseIdx + 1}
                   totalVerses={stageEntry.verses.length}
