@@ -277,6 +277,8 @@ export class StreamingRecitationTracker {
   private lastChatterEvalFrame = 0;
   /** Last global frame at which a genuine syllable was accepted */
   private lastAcceptedFrame = -1;
+  /** Last global frame at which the cursor advanced or was explicitly anchored (tracks true stall duration even when lastAcceptedFrame < 0) */
+  private lastProgressFrame = 0;
   /** Dynamic per-source reading-style entry cost biases `[iast, phonetic, classical]` */
   private styleBiases: Float32Array | undefined = undefined;
   /** Noise defense mode: 'auto' enables near-field RMS gate; 'quiet' bypasses it for quiet solo chanting */
@@ -548,6 +550,7 @@ export class StreamingRecitationTracker {
     this.lastFill = 0;
     this.chatterFrames = 0;
     this.lastChatterEvalFrame = safeFrame;
+    this.lastProgressFrame = safeFrame;
     this.lastTail = null;
     if (frame <= 0) {
       this.userRefRms = 0;
@@ -1254,16 +1257,26 @@ export class StreamingRecitationTracker {
           usedSilentTail = true;
         }
       }
-      // Strictly Gate-2-verified 1-syllable bīja line settlement (`oṃ`, `hūṃ`, `trūṃ`):
+      // Strictly Gate-2-verified single-syllable pause settlement (1-syllable bīja lines `oṃ/hūṃ/trūṃ`
+      // AND isolated mid-line syllable retries / slow syllable-by-syllable chanting):
       // When Gate 2 already accepted the single syllable with high segmental fidelity and a >=160 ms
-      // silence pause follows, settle with >= 0.40 nat margin so valid standalone bīja lines never stall
-      // or get wiped by reanchorUnconfirmedLattice, while clicks/coughs/unrelated speech stay blocked.
-      if (
-        decided < curLineEnd &&
+      // silence pause follows, settle with >= 0.40 nat margin (1-syllable bīja) or >= 0.25 nat margin
+      // (mid-line isolated retry) so crisp isolated syllables never stall on compact-CTC blank
+      // competition while clicks/coughs/wrong syllables stay strictly blocked.
+      const isSingleSylBijaSettle =
         curLineEnd === curLs + 1 &&
         this.displayedCompleted === curLs &&
         bestCompleted >= curLineEnd &&
-        allowed >= curLineEnd &&
+        allowed >= curLineEnd;
+      const isMidLineCrispSettle =
+        bestCompleted === this.displayedCompleted + 1 &&
+        bestCompleted < curLineEnd &&
+        this.isLineStart[bestCompleted] === 0 &&
+        allowed >= bestCompleted;
+      const crispSettleTarget = isSingleSylBijaSettle ? curLineEnd : isMidLineCrispSettle ? bestCompleted : -1;
+      if (
+        crispSettleTarget > 0 &&
+        decided < crispSettleTarget &&
         this.chatterFrames < CHATTER_BREAKER_FRAMES &&
         lat.lastSylHasVowel[bestState] === 1 &&
         lat.lastSylScore[bestState] >= -1.15 &&
@@ -1280,9 +1293,10 @@ export class StreamingRecitationTracker {
             break;
           }
         }
-        const below = curLineEnd - kLo - 1 >= startI ? prefixMax[curLineEnd - kLo - 1] : NEG_INF;
-        if (endSilent && best - below >= 0.40) {
-          decided = curLineEnd;
+        const below = crispSettleTarget - kLo - 1 >= startI ? prefixMax[crispSettleTarget - kLo - 1] : NEG_INF;
+        const minPauseMargin = isSingleSylBijaSettle ? 0.40 : 0.25;
+        if (endSilent && best - below >= minPauseMargin) {
+          decided = crispSettleTarget;
           usedSilentTail = true;
         }
       }
@@ -1365,6 +1379,7 @@ export class StreamingRecitationTracker {
         this.chatterFrames = 0;
         this.lastChatterEvalFrame = latest;
         this.lastAcceptedFrame = latest;
+        this.lastProgressFrame = latest;
         const spanStart = Math.max(
           this.store.firstFrame,
           prevAccepted >= 0 ? Math.max(prevAccepted, latest - 60) : Math.max(0, latest - 60)
@@ -1389,14 +1404,14 @@ export class StreamingRecitationTracker {
           this.accumulateChatterDebt(latest);
         }
         // If Viterbi ran ahead on unaccepted syllables (`bestCompleted > displayedCompleted` and
-        // `allowed <= displayedCompleted`) and has stalled >= 2 s with a clean >= 400 ms silence pause,
-        // prune the stale ahead-path back to `displayedCompleted` so the next retry starts cleanly.
-        const stalledFrames =
-          this.lastAcceptedFrame >= 0 ? latest - this.lastAcceptedFrame : latest - this.committedFrame;
+        // `allowed <= displayedCompleted`) and has stalled >= 1.5 s with a clean >= 400 ms silence pause,
+        // prune the stale ahead-path back to `displayedCompleted` so the next retry starts cleanly
+        // instead of being swallowed as garbage at `displayedCompleted + 1`.
+        const stalledFrames = latest - this.lastProgressFrame;
         if (
           bestCompleted > this.displayedCompleted &&
           allowed <= this.displayedCompleted &&
-          stalledFrames >= 100 &&
+          stalledFrames >= 75 &&
           latest - this.store.firstFrame >= 20
         ) {
           let cleanPause = true;
@@ -1444,6 +1459,7 @@ export class StreamingRecitationTracker {
     }
     this.committedFrame = safeFrame;
     this.activeLo = this.graph.hasLineRestartArcs ? this.lineStartOfSyl[k] : k;
+    this.lastProgressFrame = safeFrame;
     this.lastFill = 0;
     this.lastTail = null;
   }

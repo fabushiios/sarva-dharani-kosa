@@ -38,6 +38,7 @@ import {
   CAMPPLUS_SAMPLE_RATE,
   SpeakerVerifier,
 } from '../../src/core/chanting/phonetic/speakerVerifier';
+import { scoreLinePronunciation } from '../../src/core/chanting/phonetic/pronunciationScorer';
 import {
   StreamingRecitationTracker,
   VAD_NON_SPEECH_THRESHOLD,
@@ -951,6 +952,241 @@ describe('Root Cause 8: Real-Recording Programmatic Recognition Fixes (subscript
     sPos.finish();
     expect(rPos.completed).toBe(6);
     expect(done).toEqual([0]);
+  });
+});
+
+describe('Root Cause 9: Mid-Line Isolated Retry Settlement, Zero-Accept Stall Reanchor & Modern Short-a Schwa', () => {
+  const LINE_KANAKAMUNAYE: LexiconSyllableInput[] = [
+    syl('na', '拿', '那'),
+    syl('maḥ', '玛₍赫₎', '謨'),
+    syl('ka', '嘎', '迦'),
+    syl('na', '拿', '那'),
+    syl('ka', '嘎', '迦'),
+    syl('mu', '穆', '牟'),
+    syl('na', '拿', '尼'),
+    syl('ye', '耶', '曳'),
+  ];
+
+  const LINE_TATHAGATAYA: LexiconSyllableInput[] = [
+    syl('ta', '达', '多'),
+    syl('thā', '他', '他'),
+    syl('ga', '嘎', '伽'),
+    syl('tā', '达', '多'),
+    syl('ya', '亚', '耶'),
+  ];
+
+  it('settles a strictly Gate-2-verified isolated mid-line retry (`mu`) after a clean pause while rejecting wrong `me`/`tɤ`', () => {
+    const makeRow = (hot: Record<string, number>, blankProb = 0.02) => {
+      const r = new Float32Array(ZIPA_VOCAB_SIZE);
+      let used = blankProb;
+      for (const p of Object.values(hot)) used += p;
+      const rest = Math.max(1e-6, 1 - used) / (ZIPA_VOCAB_SIZE - 1 - Object.keys(hot).length);
+      r.fill(Math.log(rest));
+      r[0] = Math.log(blankProb);
+      for (const [sym, p] of Object.entries(hot)) r[tokenId(sym)] = Math.log(p);
+      return r;
+    };
+    const makeBlank = () => makeRow({}, 0.98);
+
+    const runRetryAtMu = (speechRows: Float32Array[]) => {
+      const session = new PhoneticChantSession(
+        [LINE_KANAKAMUNAYE],
+        getMandarinPinyinsForChar,
+        {},
+        { standard: 'modern', practiceMode: 'flow', visibleSources: { iast: true, phonetic: true, classical: false } }
+      );
+      session.jumpToSyllable(5, 0); // cursor sits directly on `mu` (index 5 of 8)
+      const rows: Float32Array[] = [];
+      const sp: number[] = [];
+      for (let i = 0; i < 4; i++) {
+        rows.push(makeBlank());
+        sp.push(0.05);
+      }
+      for (const r of speechRows) {
+        rows.push(r);
+        sp.push(0.95);
+      }
+      for (let i = 0; i < 16; i++) {
+        rows.push(makeBlank());
+        sp.push(0.05);
+      }
+      const data = new Float32Array(rows.length * ZIPA_VOCAB_SIZE);
+      rows.forEach((r, i) => data.set(r, i * ZIPA_VOCAB_SIZE));
+      const spArr = Float32Array.from(sp);
+      for (let f = 0; f < rows.length; f += 4) {
+        const n = Math.min(4, rows.length - f);
+        session.ingest({
+          startFrame: f,
+          numFrames: n,
+          tokenLogProbs: data.subarray(f * ZIPA_VOCAB_SIZE, (f + n) * ZIPA_VOCAB_SIZE),
+          commitBefore: f + n,
+          inferenceMs: 2,
+          audioEndFrame: f + n,
+          speechProbs: spArr.subarray(f, f + n),
+        });
+      }
+      const completed = session.getDiagnostics().confirmedGlobal;
+      session.finish();
+      return completed;
+    };
+
+    // 1. Crisp isolated `mu` with weak blank competition (e.g. blank still holding 0.40 on phone frames ->
+    //    Viterbi margin sits below 1.05 nats, yet Gate 2 accepts `mu` with high segmental fidelity):
+    //    must settle cleanly from 5 -> 6 after the 160 ms silence pause.
+    const crispMuRows = [
+      makeRow({ m: 0.56 }, 0.40),
+      makeRow({ m: 0.58 }, 0.38),
+      makeRow({ u: 0.54 }, 0.42),
+      makeRow({ u: 0.56 }, 0.40),
+    ];
+    expect(runRetryAtMu(crispMuRows)).toBe(6);
+
+    // 2. Wrong front vowel `me` on `mu` (`穆`) MUST stay strictly rejected at 5
+    const wrongMeRows = [
+      makeRow({ m: 0.85 }, 0.10),
+      makeRow({ m: 0.85 }, 0.10),
+      makeRow({ e: 0.88 }, 0.08),
+      makeRow({ e: 0.88 }, 0.08),
+    ];
+    expect(runRetryAtMu(wrongMeRows)).toBe(5);
+
+    // 3. Wrong consonant + vowel `tɤ` on `mu` MUST stay strictly rejected at 5
+    const wrongTeRows = [
+      makeRow({ t: 0.85 }, 0.10),
+      makeRow({ t: 0.85 }, 0.10),
+      makeRow({ ɤ: 0.88 }, 0.08),
+      makeRow({ ɤ: 0.88 }, 0.08),
+    ];
+    expect(runRetryAtMu(wrongTeRows)).toBe(5);
+  });
+
+  it('reanchors a stalled unconfirmed ahead-path even when lastAcceptedFrame < 0 (immediately after jumpToSyllable)', () => {
+    const session = new PhoneticChantSession(
+      [LINE_KANAKAMUNAYE],
+      getMandarinPinyinsForChar,
+      {},
+      { standard: 'modern', practiceMode: 'flow', visibleSources: { iast: true, phonetic: true, classical: false } }
+    );
+    // Jump directly to `mu` (index 5) -> lastAcceptedFrame is -1 (zero accepted syllables since jump)
+    session.jumpToSyllable(5, 0);
+
+    const makeBlank = () => {
+      const r = new Float32Array(ZIPA_VOCAB_SIZE).fill(-11);
+      r[0] = -0.02;
+      return r;
+    };
+    const makeHot = (sym: string, p = 0.90) => {
+      const r = new Float32Array(ZIPA_VOCAB_SIZE).fill(Math.log((1 - p - 0.03) / (ZIPA_VOCAB_SIZE - 2)));
+      r[0] = Math.log(0.03);
+      r[tokenId(sym)] = Math.log(p);
+      return r;
+    };
+    const makeWeakMix = (sym1: string, p1: number, sym2: string, p2: number) => {
+      const r = new Float32Array(ZIPA_VOCAB_SIZE).fill(Math.log((1 - p1 - p2 - 0.02) / (ZIPA_VOCAB_SIZE - 3)));
+      r[0] = Math.log(0.02);
+      r[tokenId(sym1)] = Math.log(p1);
+      r[tokenId(sym2)] = Math.log(p2);
+      return r;
+    };
+
+    const feedFrames = (rows: Float32Array[], speechFlags: number[], startFrame: number) => {
+      const data = new Float32Array(rows.length * ZIPA_VOCAB_SIZE);
+      rows.forEach((r, i) => data.set(r, i * ZIPA_VOCAB_SIZE));
+      const sp = Float32Array.from(speechFlags);
+      for (let f = 0; f < rows.length; f += 6) {
+        const n = Math.min(6, rows.length - f);
+        session.ingest({
+          startFrame: startFrame + f,
+          numFrames: n,
+          tokenLogProbs: data.subarray(f * ZIPA_VOCAB_SIZE, (f + n) * ZIPA_VOCAB_SIZE),
+          commitBefore: startFrame + f + n,
+          inferenceMs: 2,
+          audioEndFrame: startFrame + f + n,
+          speechProbs: sp.subarray(f, f + n),
+        });
+      }
+      return startFrame + rows.length;
+    };
+
+    // 1. User utters a corrupted/mispronounced `m` + very weak `u`/strong `i` on `mu` ->
+    //    Viterbi advances its unconfirmed ahead-path (`bestGlobal = 6`), while Gate 2 strictly rejects it
+    //    (u loss = log(0.05) - log(0.91) = -2.90 < -1.90 -> `confirmedGlobal` remains 5, `lastAcceptedFrame` = -1).
+    const badRows = [
+      makeBlank(), makeBlank(),
+      makeHot('m', 0.90), makeHot('m', 0.90), makeHot('m', 0.90), makeHot('m', 0.90), makeHot('m', 0.90),
+      makeWeakMix('i', 0.91, 'u', 0.05),
+      makeBlank(), makeBlank(),
+    ];
+    let frame = feedFrames(badRows, [0.05, 0.05, 0.95, 0.95, 0.95, 0.95, 0.95, 0.95, 0.04, 0.04], 0);
+    expect(session.getDiagnostics().confirmedGlobal).toBe(5);
+    expect(session.getDiagnostics().bestGlobal).toBe(6);
+
+    // 2. 1.7 s (85 frames) of clean silence -> must trigger `reanchorUnconfirmedLattice` via `lastProgressFrame`
+    //    even though `lastAcceptedFrame` is still -1, pulling `bestGlobal` cleanly back to 5!
+    const silRows = Array.from({ length: 85 }, () => makeBlank());
+    const silSp = Array.from({ length: 85 }, () => 0.04);
+    frame = feedFrames(silRows, silSp, frame);
+    expect(session.getDiagnostics().confirmedGlobal).toBe(5);
+    expect(session.getDiagnostics().bestGlobal).toBe(5);
+
+    // 3. User now speaks clean isolated `mu` -> must advance cleanly from 5 -> 6 instead of being swallowed as garbage!
+    const goodMuRows = [
+      makeHot('m', 0.88), makeHot('m', 0.88),
+      makeHot('u', 0.90), makeHot('u', 0.90),
+      ...Array.from({ length: 14 }, () => makeBlank()),
+    ];
+    const goodMuSp = [0.95, 0.95, 0.95, 0.95, ...Array.from({ length: 14 }, () => 0.04)];
+    feedFrames(goodMuRows, goodMuSp, frame);
+    expect(session.getDiagnostics().confirmedGlobal).toBe(6);
+    session.finish();
+  });
+
+  it('accepts unstressed short-a schwa ([tɤ/kɤ]) in modern 拼读 scoring of tathāgatāya without loosening long ā or front i', () => {
+    const compiled = LINE_TATHAGATAYA.map((s) => compileSyllablePronunciation(s, getMandarinPinyinsForChar));
+
+    // Short-a syllables (`ta`, `ga`, `ya`) get low-cost SCHWA variant (0.16) in `phonetic`; long-ā (`thā`, `tā`) do NOT!
+    const hasLowCostSchwa = (idx: number) =>
+      compiled[idx].variantsBySource!.phonetic.some(
+        (v) => v.cost <= 0.35 && v.phones[v.phones.length - 1]?.track === TrackPhone.SCHWA
+      );
+    expect(hasLowCostSchwa(0)).toBe(true);  // ta (short a)
+    expect(hasLowCostSchwa(1)).toBe(false); // thā (long ā)
+    expect(hasLowCostSchwa(2)).toBe(true);  // ga (short a)
+    expect(hasLowCostSchwa(3)).toBe(false); // tā (long ā)
+    expect(hasLowCostSchwa(4)).toBe(true);  // ya (short a)
+
+    // Front vowel `ti` also must NOT receive SCHWA variant
+    const tiPron = compileSyllablePronunciation(syl('ti', '帝', '底'), getMandarinPinyinsForChar);
+    expect(
+      tiPron.variantsBySource!.phonetic.some((v) => v.phones[v.phones.length - 1]?.track === TrackPhone.SCHWA)
+    ).toBe(false);
+
+    // Score `tathāgatāya` spoken in natural `modern` style with reduced `tɤ` and `kɤ` on short-a `ta`/`ga`
+    const { data, numFrames } = synthTokens(
+      ['t', 'ɤ', null, 't', 'a', null, 'k', 'ɤ', null, 't', 'a', null, 'j', 'a'],
+      { dur: 3, gap: 2, lead: 2, tail: 6, hotProb: 0.90 }
+    );
+    const res = scoreLinePronunciation({
+      syllables: compiled,
+      tokenLogProbs: data,
+      numFrames,
+      standard: 'modern',
+    });
+    expect(res.overall).toBeGreaterThanOrEqual(80);
+    expect(res.syllables[0].status).toBe('good'); // ta -> [tɤ]
+    expect(res.syllables[2].status).toBe('good'); // ga -> [kɤ]
+    expect(res.syllables[0].issues).toEqual([]);
+    expect(res.syllables[2].issues).toEqual([]);
+
+    // Conversely, speaking `ɤ` on long-ā `thā` + `tā` MUST NOT score as unpenalized `good` on `tā` when wrong vowel is forced
+    const tiWrong = synthTokens(['t', 'ɤ'], { dur: 3, gap: 2, lead: 2, tail: 6, hotProb: 0.92 });
+    const tiScore = scoreLinePronunciation({
+      syllables: [tiPron],
+      tokenLogProbs: tiWrong.data,
+      numFrames: tiWrong.numFrames,
+      standard: 'modern',
+    });
+    expect(tiScore.syllables[0].status).not.toBe('good');
   });
 });
 

@@ -1342,6 +1342,33 @@ export function compileSyllablePronunciation(
     addDarkLiquidAlts(phoneticAugmented, 'phonetic');
     addDarkLiquidAlts(iastAugmented, 'iast');
   }
+  // 5. Unstressed Sanskrit short-`a` central-vowel (*saṃvṛta* [ə/ɤ/ɐ]) realization in 拼读 mode:
+  //    IAST compilation already pairs short `a` (`ta`, `ga`, `na`, `ka`, ...) with `SCHWA` (cost 0.10),
+  //    but when OnlineReadingStyleDetector locks onto `modern` (`拼读`), `达` (`da`) / `嘎` (`ga`)
+  //    previously kept only open `[A]`, falsely flagging natural rapid chanting of `tathāgatāya`
+  //    (`tɤ`/`kɤ`/`tə`/`kə`) as `偏音`. Condition strictly on short IAST `'a'` (never long `'ā'`,
+  //    `'i'`, `'u'`, `'e'`, `'o'`) so `tɤ` on `ti`/`tā` stays strictly penalized/rejected.
+  const hasUnstressedShortA =
+    iastTokens.length >= 2 &&
+    iastTokens[iastTokens.length - 1] === 'a' &&
+    !iastEndsWithAnusvara &&
+    !iastEndsWithVisarga;
+  if (hasUnstressedShortA) {
+    const reducedA = ph(PhoneClass.E, 'a', 'əɤɐa'); // TrackPhone.SCHWA, fine omits front [e]
+    const snapshot = phoneticAugmented.slice();
+    for (const v of snapshot) {
+      if (v.cost > 0.35 || v.phones.length < 2) continue;
+      const last = v.phones[v.phones.length - 1];
+      if (last.track === TrackPhone.A) {
+        phoneticAugmented.push({
+          phones: [...v.phones.slice(0, -1), reducedA],
+          cost: v.cost + 0.16 * opts.costScale,
+          source: 'phonetic',
+          text: v.text,
+        });
+      }
+    }
+  }
   const iastDedupVars = dedupeByTrack(iastAugmented, MAX_VARIANTS_PER_SOURCE);
   const phoneticRawVars = dedupeByTrack(phoneticAugmented, MAX_VARIANTS_PER_SOURCE);
   const classicalRawUnfiltered = compileCharSequence(

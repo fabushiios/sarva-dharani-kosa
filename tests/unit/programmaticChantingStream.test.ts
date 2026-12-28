@@ -6,6 +6,7 @@ import { TrackPhone, ZIPA_VOCAB_SIZE, tokenId } from '../../src/core/chanting/ph
 import { compileSyllablePronunciation } from '../../src/core/chanting/phonetic/pronunciationLexicon';
 import { scoreLinePronunciation } from '../../src/core/chanting/phonetic/pronunciationScorer';
 import { ProgrammaticChantingEngine } from '../../src/services/chanting/programmaticChantingEngine';
+import { synthesizeProgrammaticSanskrit } from '../../src/services/audio/programmaticSanskritTts';
 
 const words = [
   ['na', '拿'], ['maḥ', '玛₍赫₎'], ['sar', '萨₍尔₎'], ['va', '瓦'], ['bud', '布'], ['dha', '达'],
@@ -188,6 +189,178 @@ describe('ProgrammaticPhoneRecognizer v4 gain-invariance and neural VAD gating',
       const b = f * ZIPA_VOCAB_SIZE;
       const pNasal = Math.exp(batch[b + idM]) + Math.exp(batch[b + idN]) + Math.exp(batch[b + idNg]);
       expect(pNasal).toBeLessThan(0.35);
+    }
+  });
+
+  it('keeps dark close-back rounded [u] & onset nasal calibration bit-exact, prob-conserving, and inert on front [e]', () => {
+    const sr = 16000;
+    const pcm = new Float32Array(Math.round(1.6 * sr));
+    // 0.15..0.35 s: utterance-initial closed-lip nasal murmur (f0=140 Hz, energy >95% below 312 Hz)
+    for (let i = Math.floor(0.15 * sr); i < Math.floor(0.35 * sr); i++) {
+      const t = i / sr;
+      const env = Math.min(1, (i - 0.15 * sr) / 160, (0.35 * sr - i) / 160);
+      pcm[i] = 0.08 * env * (0.92 * Math.sin(2 * Math.PI * 140 * t) + 0.25 * Math.sin(2 * Math.PI * 280 * t));
+    }
+    // 0.35..0.75 s: dark close-back rounded [u] (F1=340 Hz, F2=700 Hz, tiny -30 dB F3=2600 Hz)
+    for (let i = Math.floor(0.35 * sr); i < Math.floor(0.75 * sr); i++) {
+      const t = i / sr;
+      const env = Math.min(1, (i - 0.35 * sr) / 160, (0.75 * sr - i) / 160);
+      pcm[i] =
+        0.10 *
+        env *
+        (0.60 * Math.sin(2 * Math.PI * 140 * t) +
+          0.85 * Math.sin(2 * Math.PI * 340 * t) +
+          0.42 * Math.sin(2 * Math.PI * 700 * t) +
+          0.025 * Math.sin(2 * Math.PI * 2600 * t));
+    }
+    // 0.95..1.35 s: bright front [e] (F1=480 Hz, F2=2100 Hz -> strong hi1500_3800 energy)
+    for (let i = Math.floor(0.95 * sr); i < Math.floor(1.35 * sr); i++) {
+      const t = i / sr;
+      const env = Math.min(1, (i - 0.95 * sr) / 160, (1.35 * sr - i) / 160);
+      pcm[i] =
+        0.09 *
+        env *
+        (0.35 * Math.sin(2 * Math.PI * 150 * t) +
+          0.80 * Math.sin(2 * Math.PI * 480 * t) +
+          0.65 * Math.sin(2 * Math.PI * 2100 * t));
+    }
+
+    const totalFrames = Math.floor(pcm.length / 320);
+    const runChunked = (hop: number) => {
+      const rec = new ProgrammaticPhoneRecognizer({ noiseDefense: 'auto' });
+      const rows = new Float32Array(totalFrames * ZIPA_VOCAB_SIZE);
+      for (let i = 0; i < pcm.length; i += hop) {
+        rec.pushPcm(pcm.subarray(i, Math.min(pcm.length, i + hop)));
+        const ch = rec.step(false);
+        if (ch) rows.set(ch.tokenLogProbs, ch.startFrame * ZIPA_VOCAB_SIZE);
+      }
+      const fin = rec.step(true);
+      if (fin) rows.set(fin.tokenLogProbs, fin.startFrame * ZIPA_VOCAB_SIZE);
+      return rows;
+    };
+
+    const batch = runChunked(pcm.length);
+    const stream = runChunked(640);
+    let maxDiff = 0;
+    for (let i = 0; i < batch.length; i++) {
+      const d = Math.abs(batch[i] - stream[i]);
+      if (d > maxDiff) maxDiff = d;
+    }
+    expect(maxDiff).toBe(0);
+
+    // Every frame remains a valid log-probability distribution (sum(p) ≈ 1)
+    let maxProbSumErr = 0;
+    for (let f = 0; f < totalFrames; f++) {
+      let s = 0;
+      const b = f * ZIPA_VOCAB_SIZE;
+      for (let v = 0; v < ZIPA_VOCAB_SIZE; v++) s += Math.exp(batch[b + v]);
+      maxProbSumErr = Math.max(maxProbSumErr, Math.abs(s - 1));
+    }
+    expect(maxProbSumErr).toBeLessThan(1e-4);
+
+    // Bright front [e] frames (0.95..1.35 s => frames 48..67) must never trigger dark-[u] inflation
+    const idU = tokenId('u');
+    const idUh = tokenId('ʊ');
+    for (let f = 50; f <= 64; f++) {
+      const b = f * ZIPA_VOCAB_SIZE;
+      const pU = Math.exp(batch[b + idU]) + Math.exp(batch[b + idUh]);
+      expect(pU).toBeLessThan(0.25);
+    }
+  });
+
+  it('recognizes namaḥ kanakamunaye & tathāgatāya across male/female TTS while strictly rejecting me/be/te/ke on mu/bu/tu/ku', () => {
+    const makeLine = (pairs: Array<[string, string]>): ChantingLineTarget => ({
+      segmentKey: 'line-0',
+      verseIdx: 0,
+      segmentIdx: 0,
+      segmentCount: 1,
+      trackingMode: 'syllable',
+      units: pairs.map(([iast, phonetic], ordinal) => ({
+        ordinal,
+        sylIndex: ordinal + 1,
+        weight: 'laghu',
+        iastRaw: iast,
+        iastNorm: iast,
+        corePinyins: [],
+        subPinyins: [],
+        classicalChars: [],
+        modernCoreChars: [],
+        modernSubChars: [],
+        displayByLayer: { iast, phonetic, siddham: '', devanagari: '', meaning: '', classical: '' },
+      })),
+    });
+
+    const runTtsLine = (
+      spokenIast: string,
+      line: ChantingLineTarget,
+      gender: 'male' | 'female'
+    ) => {
+      const synth = synthesizeProgrammaticSanskrit(spokenIast, {
+        gender,
+        speed: 0.95,
+        prosody: 'chant',
+      });
+      const sr = synth.sampleRate;
+      const pad = new Float32Array(Math.round(sr * 0.45));
+      const buf = new Float32Array(pad.length + synth.pcm48kMono.length + pad.length);
+      buf.set(synth.pcm48kMono, pad.length);
+
+      let completed = 0;
+      let done = false;
+      let score = -1;
+      const engine = new ProgrammaticChantingEngine({
+        onProgress: (p) => {
+          completed = Math.max(completed, p.globalCompleted);
+        },
+        onLineCompleted: () => {
+          done = true;
+        },
+        onLineScored: (ev) => {
+          score = ev.score.overall;
+        },
+        onError: (msg) => {
+          throw new Error(msg);
+        },
+      });
+      engine.start([line], sr);
+      const hop = Math.round(sr * 0.04);
+      for (let i = 0; i < buf.length; i += hop) {
+        engine.pushPcm(buf.subarray(i, Math.min(buf.length, i + hop)));
+      }
+      engine.dispose();
+      return { completed, done, score };
+    };
+
+    const kanakaLine = makeLine([
+      ['na', '拿'], ['maḥ', '玛₍赫₎'], ['ka', '嘎'], ['na', '拿'],
+      ['ka', '嘎'], ['mu', '穆'], ['na', '拿'], ['ye', '耶'],
+    ]);
+    const tathaLine = makeLine([
+      ['ta', '达'], ['thā', '他'], ['ga', '嘎'], ['tā', '达'], ['ya', '亚'],
+    ]);
+
+    for (const gender of ['male', 'female'] as const) {
+      const r1 = runTtsLine('namaḥ kanakamunaye', kanakaLine, gender);
+      expect(r1.done).toBe(true);
+      expect(r1.completed).toBe(8);
+      expect(r1.score).toBeGreaterThanOrEqual(78);
+
+      const r2 = runTtsLine('tathāgatāya', tathaLine, gender);
+      expect(r2.done).toBe(true);
+      expect(r2.completed).toBe(5);
+      expect(r2.score).toBeGreaterThanOrEqual(78);
+
+      // Front vowel [e] spoken against back-rounded [u] MUST stay strictly rejected
+      for (const [spoken, targetPair] of [
+        ['me', ['mu', '穆']],
+        ['be', ['bu', '布']],
+        ['te', ['tu', '度']],
+        ['ke', ['ku', '古']],
+      ] as Array<[string, [string, string]]>) {
+        const negLine = makeLine([targetPair, ['na', '拿'], ['ye', '耶']]);
+        const rNeg = runTtsLine(spoken, negLine, gender);
+        expect(rNeg.completed).toBe(0);
+      }
     }
   });
 });
