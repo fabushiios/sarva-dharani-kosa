@@ -319,15 +319,15 @@ export interface SanskritArticulationConfig {
 
 export const DEFAULT_SANSKRIT_ARTICULATION: Readonly<SanskritArticulationConfig> = Object.freeze({
   vowelLengthRatio: 2.0,
-  inherentAClarity: 1.05,
-  retroflexDepth: 1.15,
-  aspirationStrength: 1.12,
-  breathyStrength: 1.12,
+  inherentAClarity: 1.0,
+  retroflexDepth: 1.0,
+  aspirationStrength: 1.0,
+  breathyStrength: 1.0,
   visargaEcho: 0.72,
-  anusvaraResonance: 1.1,
-  sibilantClarity: 1.12,
+  anusvaraResonance: 1.0,
+  sibilantClarity: 1.0,
   jnaStyle: 'classical-palatal',
-  timbreBrightness: 0.04,
+  timbreBrightness: 0.0,
   tonicHz: null,
 });
 
