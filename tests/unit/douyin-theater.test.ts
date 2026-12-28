@@ -449,7 +449,9 @@ describe('Douyin Immersive Mantra Theater', () => {
     );
     expect(drawerHtml).toContain('id="theater-merits-showcase"');
     expect(drawerHtml).not.toContain('id="btn-toggle-stage-merit-card"');
-    expect(drawerHtml).toContain('核心利益要点');
+    expect(drawerHtml).not.toContain('tm-hero-summary');
+    expect(drawerHtml).not.toContain('tm-bullet-list');
+    expect(drawerHtml).not.toContain('核心利益要点');
     expect(drawerHtml).toContain('受持仪轨与要领');
     expect(drawerHtml).toContain('原典核验引文（2 句）');
     expect(drawerHtml).toContain('十方如来因此咒心');
@@ -2694,6 +2696,20 @@ describe('Douyin Immersive Mantra Theater', () => {
     );
     expect(readerCss).toContain('.inline-syl-token.active-spoken,\n.inline-syl-token.hover-synced');
     expect(readerCss).toContain('.syllable-pill.active-spoken,\n.syllable-pill.hover-synced');
+    expect(readerCss).toContain('.inline-syl-token.hover-synced {\n  text-shadow: none;\n  box-shadow: none;\n}');
+
+    const scriptoriumCss = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/styles/scriptorium.css'),
+      'utf8'
+    );
+    expect(scriptoriumCss).toContain(".reader-unified-window[data-view-layout='cards'] .inline-syl-strip .inline-syl-token");
+    expect(scriptoriumCss).toContain('padding: 0;\n  border: 0;');
+
+    const theaterSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/components/theater/DouyinMantraTheater.tsx'),
+      'utf8'
+    );
+    expect(theaterSrc).toContain("setDrawerTab((cur) => (cur === 'scroll' ? null : 'scroll'));");
   });
 
   it('semantically segments long prose sūtra sentences into fixed single-line chanting phrases (<= 9 syls, space/layer-invariant, lossless, strict 1-line UI)', () => {

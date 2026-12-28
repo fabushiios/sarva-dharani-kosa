@@ -1101,6 +1101,55 @@
   display: none;
 }
 
+/* Zero-layout-shift hover sync inside 逐句对照: match resting text geometry with zero padding/border/shadow bloat */
+.reader-unified-window[data-view-layout='cards'] .inline-syl-strip {
+  row-gap: 0;
+  column-gap: 0.25em;
+}
+
+.reader-unified-window[data-view-layout='cards'] .script-content-siddham.inline-syl-strip {
+  column-gap: 0.22em;
+}
+
+.reader-unified-window[data-view-layout='cards'] .script-content-siddham.inline-syl-strip .inline-siddham-word {
+  margin-right: 0;
+  gap: 0;
+}
+
+.reader-unified-window[data-view-layout='cards'] .script-content-classical-zh.classical-inline-strip {
+  column-gap: 0;
+}
+
+.reader-unified-window[data-view-layout='cards'] .inline-syl-strip .inline-syl-token,
+.reader-unified-window[data-view-layout='cards'] .script-content-siddham.inline-syl-strip .inline-syl-token,
+.reader-unified-window[data-view-layout='cards'] .script-content-classical-zh.classical-inline-strip .inline-syl-token {
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  transition: background-color 0.08s ease, color 0.08s ease;
+}
+
+.reader-unified-window[data-view-layout='cards'] .script-content-phonetic-zh.inline-syl-strip .inline-syl-token {
+  display: inline;
+  line-height: inherit;
+}
+
+.reader-unified-window[data-view-layout='cards'] .inline-syl-strip .inline-syl-token:hover {
+  border-color: transparent;
+}
+
+.reader-unified-window[data-view-layout='cards'] .inline-syl-strip .inline-syl-token.hover-synced,
+.reader-unified-window[data-view-layout='cards'] .inline-syl-strip .inline-syl-token.active-spoken {
+  border: 0 !important;
+  box-shadow: none !important;
+  text-shadow: none !important;
+}
+
+.reader-unified-window[data-view-layout='cards'] .script-content-siddham.has-iast-ruby .inline-syl-token.hover-synced .siddham-iast-rt,
+.reader-unified-window[data-view-layout='cards'] .script-content-siddham.has-iast-ruby .inline-syl-token.active-spoken .siddham-iast-rt {
+  font-weight: 600;
+}
+
 /* Quiet footer prompt inside Flow view to switch to Parallel Stanzas */
 .reader-flow-footer-prompt {
   margin-top: 0.75rem;

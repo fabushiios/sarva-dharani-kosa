@@ -20,6 +20,7 @@ import { useEffect, useState } from 'react';
 import { CANONICAL_ORIGIN } from '../../data/seo/seoContracts';
 import type { ActiveWorkspaceTab, DharaniEntry } from '../../types/kosaTypes';
 import { canChantDharaniEntry } from '../provenance/fieldProvenanceCore';
+import { normalizeRareCharsForOsFilename } from '../share/filenameSanitizer';
 
 export const SITE_BRAND_ZH = '梵音宝典 · Sarva-Dhāraṇī-Kośa';
 export const DEFAULT_SEO_TITLE =
@@ -299,15 +300,25 @@ export function computeSeoHeadState(params: UseSeoHeadParams): SeoHeadState {
   // Entry-level canonical consolidation (only when explicitly selected or deep-linked,
   // preserving `/` as the canonical URL for the root homepage!)
   if (activeEntry && hasExplicitEntrySelection) {
+    const safeTitleZh =
+      normalizeRareCharsForOsFilename(activeEntry.titleZh || '', { normalizeExtA: true }) ||
+      activeEntry.titleZh;
+    const safeTitleSkt = normalizeRareCharsForOsFilename(
+      activeEntry.titleSanskritIast || '',
+      { normalizeExtA: true }
+    );
+    const safeTitleEn = normalizeRareCharsForOsFilename(activeEntry.titleEnglish || '', {
+      normalizeExtA: true,
+    });
     const isCanonSutra = activeEntry.id.startsWith('canon-scripture-');
     if (isCanonSutra) {
       const cbetaId =
         activeEntry.provenance.cbetaId || activeEntry.id.slice('canon-scripture-'.length);
       const canonicalUrl = `${CANONICAL_ORIGIN}/sutra/${encodeURIComponent(cbetaId)}`;
-      const title = `${activeEntry.titleZh}（${cbetaId}）原文、28语对照翻译与功德引文 | ${SITE_BRAND_ZH}`;
+      const title = `${safeTitleZh}（${cbetaId}）原文、28语对照翻译与功德引文 | ${SITE_BRAND_ZH}`;
       const rawDesc =
         activeEntry.meritsAndSummaryZh ||
-        `${activeEntry.titleZh}（${cbetaId}）${activeEntry.translatorZh ? `，${activeEntry.translatorZh}` : ''}。CBETA 大藏经原典全文阅读、28 语对照翻译与经文功德双链核验。`;
+        `${safeTitleZh}（${cbetaId}）${activeEntry.translatorZh ? `，${activeEntry.translatorZh}` : ''}。CBETA 大藏经原典全文阅读、28 语对照翻译与经文功德双链核验。`;
       const description = truncateDesc(rawDesc);
 
       return {
@@ -323,7 +334,7 @@ export function computeSeoHeadState(params: UseSeoHeadParams): SeoHeadState {
               '@type': 'Book',
               '@id': `${canonicalUrl}#sutra`,
               url: canonicalUrl,
-              name: activeEntry.titleZh,
+              name: safeTitleZh,
               identifier: cbetaId,
               description,
               license: LICENSE_URL,
@@ -340,7 +351,7 @@ export function computeSeoHeadState(params: UseSeoHeadParams): SeoHeadState {
             buildBreadcrumbList([
               { name: '首页', item: DEFAULT_SEO_CANONICAL },
               { name: 'CBETA 藏经目录', item: `${CANONICAL_ORIGIN}/sutra` },
-              { name: `${activeEntry.titleZh} (${cbetaId})`, item: canonicalUrl },
+              { name: `${safeTitleZh} (${cbetaId})`, item: canonicalUrl },
             ]),
           ],
         },
@@ -352,11 +363,11 @@ export function computeSeoHeadState(params: UseSeoHeadParams): SeoHeadState {
       ? encodeURIComponent(mappedSlug)
       : encodeURIComponent(activeEntry.id);
     const canonicalUrl = `${CANONICAL_ORIGIN}/dharani/${pathSegment}`;
-    const sktPart = activeEntry.titleSanskritIast ? ` · ${activeEntry.titleSanskritIast}` : '';
-    const title = `${activeEntry.titleZh}${sktPart} 梵文咒音、悉昙对照与跟诵 | ${SITE_BRAND_ZH}`;
+    const sktPart = safeTitleSkt ? ` · ${safeTitleSkt}` : '';
+    const title = `${safeTitleZh}${sktPart} 梵文咒音、悉昙对照与跟诵 | ${SITE_BRAND_ZH}`;
     const rawDesc =
       activeEntry.meritsAndSummaryZh ||
-      `${activeEntry.titleZh}${sktPart}（${activeEntry.taishoNo}）。提供悉昙梵字、天城文、IAST、古汉语音译与现代拼读多体对照，以及 48kHz 古典梵语神经语音跟诵。`;
+      `${safeTitleZh}${sktPart}（${activeEntry.taishoNo}）。提供悉昙梵字、天城文、IAST、古汉语音译与现代拼读多体对照，以及 48kHz 古典梵语神经语音跟诵。`;
     const description = truncateDesc(rawDesc);
 
     const graphNodes: Array<Record<string, unknown>> = [
@@ -364,8 +375,8 @@ export function computeSeoHeadState(params: UseSeoHeadParams): SeoHeadState {
         '@type': 'ScholarlyArticle',
         '@id': `${canonicalUrl}#article`,
         url: canonicalUrl,
-        headline: `${activeEntry.titleZh}${sktPart}`,
-        alternativeHeadline: activeEntry.titleEnglish || activeEntry.titleSanskritIast || undefined,
+        headline: `${safeTitleZh}${sktPart}`,
+        alternativeHeadline: safeTitleEn || safeTitleSkt || undefined,
         description,
         license: LICENSE_URL,
         isAccessibleForFree: true,
@@ -379,7 +390,7 @@ export function computeSeoHeadState(params: UseSeoHeadParams): SeoHeadState {
       buildBreadcrumbList([
         { name: '首页', item: DEFAULT_SEO_CANONICAL },
         { name: '梵文陀罗尼全集', item: `${CANONICAL_ORIGIN}/dharani` },
-        { name: activeEntry.titleZh, item: canonicalUrl },
+        { name: safeTitleZh, item: canonicalUrl },
       ]),
     ];
 
@@ -387,8 +398,8 @@ export function computeSeoHeadState(params: UseSeoHeadParams): SeoHeadState {
       graphNodes.push({
         '@type': 'AudioObject',
         '@id': `${canonicalUrl}#audio`,
-        name: `${activeEntry.titleZh} 48kHz 古典梵语神经语音跟诵`,
-        description: `48,000 Hz Classical Sanskrit Neural VITS recitation for ${activeEntry.titleSanskritIast || activeEntry.titleZh}`,
+        name: `${safeTitleZh} 48kHz 古典梵语神经语音跟诵`,
+        description: `48,000 Hz Classical Sanskrit Neural VITS recitation for ${safeTitleSkt || safeTitleZh}`,
         encodingFormat: 'audio/wav',
         inLanguage: 'sa',
         license: LICENSE_URL,

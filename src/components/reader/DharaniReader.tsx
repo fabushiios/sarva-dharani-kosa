@@ -75,6 +75,7 @@ import {
   getActiveScrollContainer,
   scrollToReaderElement,
 } from '../../core/dom/scrollUtils';
+import { normalizeRareCharsForOsFilename } from '../../core/share/filenameSanitizer';
 import * as meritsServiceModule from '../../services/corpus/meritsService';
 import {
   MERIT_TARGET_OBJECTS,
@@ -2804,7 +2805,7 @@ const DharaniReaderInner: React.FC<DharaniReaderProps> = ({
                         >
                           <span className="obsidian-bracket">[[</span>
                           <span className="obsidian-link-title">
-                            {bl.titleZh.replace(/^【[^】]+】\s*/, '')}
+                            {normalizeRareCharsForOsFilename(bl.titleZh, { normalizeExtA: true }).replace(/^【[^】]+】\s*/, '')}
                           </span>
                           <span className="obsidian-link-db">{bl.dbLabel}</span>
                           <span className="obsidian-bracket">]]</span>
@@ -3100,7 +3101,7 @@ const DharaniReaderInner: React.FC<DharaniReaderProps> = ({
                       onClick={() => onOpenWikiLinkEntry(lnk.targetEntry)}
                     >
                       <span className="companion-link-title">
-                        [[ {lnk.targetEntry.titleZh.replace(/^【[^】]+】\s*/, '')} ]]
+                        [[ {normalizeRareCharsForOsFilename(lnk.targetEntry.titleZh, { normalizeExtA: true }).replace(/^【[^】]+】\s*/, '')} ]]
                       </span>
                       <span className="companion-link-db">{lnk.targetDbLabel} ↗</span>
                     </button>
@@ -3130,7 +3131,7 @@ const DharaniReaderInner: React.FC<DharaniReaderProps> = ({
                       }}
                     >
                       <span className="companion-link-title">
-                        [[ {bl.titleZh.replace(/^【[^】]+】\s*/, '')} ]]
+                        [[ {normalizeRareCharsForOsFilename(bl.titleZh, { normalizeExtA: true }).replace(/^【[^】]+】\s*/, '')} ]]
                       </span>
                       <span className="companion-link-db">{bl.dbLabel} ↗</span>
                     </button>

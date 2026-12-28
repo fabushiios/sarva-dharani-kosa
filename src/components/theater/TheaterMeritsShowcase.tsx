@@ -301,43 +301,34 @@ export const TheaterMeritsShowcase: React.FC<TheaterMeritsShowcaseProps> = React
           </div>
         )}
 
-        {/* 1. Hero Core Summary Card */}
-        <section className="tm-hero-card">
-          {activeSource.tags.length > 0 && (
-            <div className="tm-tag-row">
-              {activeSource.tags.map((tg) => (
-                <span key={tg} className="tm-tag-chip">
-                  #{tg}
-                </span>
-              ))}
-            </div>
-          )}
-
-          <p className="tm-hero-summary">{activeSource.summaryZh}</p>
-
-          <div className="tm-source-footnote">
-            <span>出处：《{truncateShort(activeSource.sourceTitleZh, 22)}》</span>
-            {activeSource.sourceCodeId && (
-              <span className="tm-source-code">{activeSource.sourceCodeId}</span>
+        {/* 1. Compact Tags & Source Card (templated summary & bullet points removed) */}
+        {(activeSource.tags.length > 0 ||
+          activeSource.sourceTitleZh ||
+          activeSource.sourceCodeId) && (
+          <section className="tm-hero-card">
+            {activeSource.tags.length > 0 && (
+              <div className="tm-tag-row">
+                {activeSource.tags.map((tg) => (
+                  <span key={tg} className="tm-tag-chip">
+                    #{tg}
+                  </span>
+                ))}
+              </div>
             )}
-          </div>
-        </section>
 
-        {/* 2. Structured Numbered Benefits */}
-        {activeSource.bulletPointsZh.length > 0 && (
-          <section className="tm-section">
-            <div className="tm-section-title">
-              <Sparkles size={13} />
-              <span>核心利益要点</span>
+            <div
+              className="tm-source-footnote"
+              style={
+                activeSource.tags.length === 0
+                  ? { borderTop: 'none', paddingTop: 0 }
+                  : undefined
+              }
+            >
+              <span>出处：《{truncateShort(activeSource.sourceTitleZh, 22)}》</span>
+              {activeSource.sourceCodeId && (
+                <span className="tm-source-code">{activeSource.sourceCodeId}</span>
+              )}
             </div>
-            <ol className="tm-bullet-list">
-              {activeSource.bulletPointsZh.map((bp, idx) => (
-                <li key={idx} className="tm-bullet-item">
-                  <span className="tm-bullet-num">{String(idx + 1).padStart(2, '0')}</span>
-                  <span className="tm-bullet-text">{bp}</span>
-                </li>
-              ))}
-            </ol>
           </section>
         )}
 

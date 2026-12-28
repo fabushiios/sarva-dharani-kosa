@@ -6,6 +6,8 @@ import {
   normalizeRareCharsForOsFilename,
   sanitizePosterFileBaseName,
 } from '../../src/core/share/filenameSanitizer';
+import { extractReaderDisplayTitle } from '../../src/core/reader/readingPresentation';
+import { computeSeoHeadState } from '../../src/core/seo/useSeoHead';
 import {
   buildPosterPageFileName,
   extractEntrySiddhamBlocks,
@@ -260,6 +262,25 @@ describe('Share Poster Adaptive Title, Filename Sanitization, QR Autoplay & Tran
       expect(mp3Name).toBe('【DB1·房山石经】不空羂索三世最勝無能障礙大心陁羅尼.mp3');
       expect(mp3Name).not.toContain('?');
       expect(mp3Name).not.toMatch(/[\uD800-\uDFFF]/);
+
+      const amoghaTitle = '【DB1·房山石经】廣大不空摩𡰱寶陁羅𡰱';
+      const displayInfo = extractReaderDisplayTitle(amoghaTitle);
+      expect(displayInfo.shortTitle).toBe('廣大不空摩尼寶陁羅尼');
+      expect(displayInfo.shortTitle).not.toContain('𡰱');
+
+      const seoHead = computeSeoHeadState({
+        activeTab: 'canon-reader',
+        hasExplicitEntrySelection: true,
+        activeEntry: {
+          ...FIRST_SCREEN_CORPUS[0],
+          id: 'db1-fangshan-F28n1071_pF28p0125a1401',
+          titleZh: amoghaTitle,
+          titleSanskritIast: 'Fangshan F28n1071 (Juan 16): 廣大不空摩𡰱寶陁羅𡰱',
+        },
+      });
+      expect(seoHead.title).toContain('廣大不空摩尼寶陁羅尼');
+      expect(seoHead.title).not.toContain('𡰱');
+      expect(seoHead.title).not.toMatch(/[\uD800-\uDFFF\uFFFD]/);
     });
 
     it('normalizes all 19 corpus non-BMP gaiji and prevents surrogate-pair splitting at codepoint boundaries', () => {

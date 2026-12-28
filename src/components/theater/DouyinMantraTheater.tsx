@@ -80,6 +80,7 @@ import {
   type ReaderViewLayout,
   type ReadingMode,
 } from '../../core/reader/readingPresentation';
+import { normalizeRareCharsForOsFilename } from '../../core/share/filenameSanitizer';
 import {
   isFangshanReconstructedChantableEntry,
   resolveEntryScriptLayerPresence,
@@ -4542,7 +4543,9 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
             onClick={() => handlePickSuggestion(item)}
           >
             <span className="theater-search-opt-main">
-              <span className="theater-search-opt-title">{item.titleZh}</span>
+              <span className="theater-search-opt-title">
+                {normalizeRareCharsForOsFilename(item.titleZh, { normalizeExtA: true })}
+              </span>
               {item.taishoNo && (
                 <span className="theater-search-opt-code">{item.taishoNo}</span>
               )}
@@ -7029,9 +7032,9 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                 className="theater-rail-avatar-btn"
                 onClick={(e) => {
                   e.stopPropagation();
-                  setDrawerTab((cur) => (cur === 'library' ? null : 'library'));
+                  setDrawerTab((cur) => (cur === 'scroll' ? null : 'scroll'));
                 }}
-                title={`当前经库：${dbMeta.labelZh} · 点击切换 32 大佛典库`}
+                title={`当前经库：${dbMeta.labelZh} · 点击展开全卷经咒`}
               >
                 <span className="theater-avatar-seal is-wheel-avatar">
                   <MantraWheelSvg entry={currentEntry} variant="avatar" />
@@ -8770,7 +8773,9 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                     onClick={() => handlePickSuggestion(item)}
                   >
                     <span className="theater-search-opt-main">
-                      <span className="theater-search-opt-title">{item.titleZh}</span>
+                      <span className="theater-search-opt-title">
+                        {normalizeRareCharsForOsFilename(item.titleZh, { normalizeExtA: true })}
+                      </span>
                       {item.taishoNo && (
                         <span className="theater-search-opt-code">{item.taishoNo}</span>
                       )}

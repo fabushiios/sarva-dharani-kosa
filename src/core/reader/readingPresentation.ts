@@ -1,4 +1,5 @@
 import type { DharaniEntry, ScriptVisibilityConfig } from '../../types/kosaTypes';
+import { normalizeRareCharsForOsFilename } from '../share/filenameSanitizer';
 
 export type ReadingMode = 'chant' | 'study' | 'philology';
 export type ReaderViewLayout = 'flow' | 'cards';
@@ -125,7 +126,11 @@ const KNOWN_LONG_TITLE_SHORTCUTS: Array<{ pattern: RegExp; shortZh: string }> = 
  * the full classical scroll title as a subtle collapsible subtitle when overly long.
  */
 export function extractReaderDisplayTitle(titleZh: string): DisplayTitleResult {
-  const cleanTitle = (titleZh || '').replace(/^【[^】]+】\s*/, '').trim() || titleZh || '';
+  const normalizedRaw = normalizeRareCharsForOsFilename(titleZh || '', {
+    normalizeExtA: true,
+  });
+  const cleanTitle =
+    normalizedRaw.replace(/^【[^】]+】\s*/, '').trim() || normalizedRaw || '';
   const cps = Array.from(cleanTitle);
   if (cps.length <= 32) {
     return { shortTitle: cleanTitle, fullClassicalTitle: null, cleanTitle };
