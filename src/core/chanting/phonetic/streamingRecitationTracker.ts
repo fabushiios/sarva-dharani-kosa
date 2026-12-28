@@ -905,12 +905,15 @@ export class StreamingRecitationTracker {
     // Single-anchor dynamic line-restart arc: ONLY from the active cursor junction
     // (JB_{disp}/JG_{disp}) back to JB_{curLineStart} when strictly mid-line and non-reduplicated.
     const restartArc = this.activeRestartArcFor(this.displayedCompleted);
+    const blankScale = this.graph.blankScale;
     for (let f = fromFrame; f < toFrame; f++) {
       const { arr, off } = this.store.view(f);
       const sp = this.speechProbAt(f);
       const spScale = Math.max(0.15, Math.min(1.0, sp));
-      const garb = garbageEmission(arr, off, this.params.garbagePenalty * spScale, numClasses);
-      const midGarb = useUniformGarb ? garb : garbageEmission(arr, off, midPen * spScale, numClasses);
+      const garb = garbageEmission(arr, off, this.params.garbagePenalty * spScale, numClasses, blankScale);
+      const midGarb = useUniformGarb
+        ? garb
+        : garbageEmission(arr, off, midPen * spScale, numClasses, blankScale);
       const mx = viterbiStep(
         this.graph,
         cur.alpha,
@@ -1279,10 +1282,10 @@ export class StreamingRecitationTracker {
         decided < crispSettleTarget &&
         this.chatterFrames < CHATTER_BREAKER_FRAMES &&
         lat.lastSylHasVowel[bestState] === 1 &&
-        lat.lastSylScore[bestState] >= -1.15 &&
-        lat.lastSylWorstPhone[bestState] >= -0.85 &&
-        lat.lastSylExtra[bestState] <= 0.65 &&
-        lat.sylVoicedFrames[bestState] >= 2 &&
+        lat.lastSylScore[bestState] >= (isSingleSylBijaSettle ? -1.15 : -1.45) &&
+        lat.lastSylWorstPhone[bestState] >= (isSingleSylBijaSettle ? -0.85 : -1.40) &&
+        lat.lastSylExtra[bestState] <= (isSingleSylBijaSettle ? 0.65 : 0.75) &&
+        lat.sylVoicedFrames[bestState] >= (isSingleSylBijaSettle || this.displayedCompleted === curLs ? 2 : 1) &&
         latest - this.store.firstFrame >= 8
       ) {
         let endSilent = true;
@@ -1294,7 +1297,7 @@ export class StreamingRecitationTracker {
           }
         }
         const below = crispSettleTarget - kLo - 1 >= startI ? prefixMax[crispSettleTarget - kLo - 1] : NEG_INF;
-        const minPauseMargin = isSingleSylBijaSettle ? 0.40 : 0.25;
+        const minPauseMargin = isSingleSylBijaSettle ? 0.40 : 0.35;
         if (endSilent && best - below >= minPauseMargin) {
           decided = crispSettleTarget;
           usedSilentTail = true;

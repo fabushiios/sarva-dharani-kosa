@@ -350,6 +350,39 @@ describe('ProgrammaticPhoneRecognizer v4 gain-invariance and neural VAD gating',
       expect(r2.completed).toBe(5);
       expect(r2.score).toBeGreaterThanOrEqual(78);
 
+      // Period-2 reduplicated close-rounded `mu hu mu hu` + adjacent front-vowel lines
+      // (`lokeśvara`, `maheśvara`) must complete 4/4 on first pass across both male and female
+      // voices while strictly rejecting `me he me he` on `mu hu mu hu` and vice versa
+      const lokeLine = makeLine([
+        ['lo', '洛'], ['ke', '给'], ['śva', '₍湿₎瓦'], ['ra', '啦'],
+      ]);
+      const maheLine = makeLine([
+        ['ma', '玛'], ['he', '嘿'], ['śva', '₍湿₎瓦'], ['ra', '啦'],
+      ]);
+      const muHuLine = makeLine([
+        ['mu', '穆'], ['hu', '呼'], ['mu', '穆'], ['hu', '呼'],
+      ]);
+      const meHeLine = makeLine([
+        ['me', '美'], ['he', '嘿'], ['me', '美'], ['he', '嘿'],
+      ]);
+      const rLoke = runTtsLine('lokeśvara', lokeLine, gender);
+      expect(rLoke.done).toBe(true);
+      expect(rLoke.completed).toBe(4);
+
+      const rMahe = runTtsLine('maheśvara', maheLine, gender);
+      expect(rMahe.done).toBe(true);
+      expect(rMahe.completed).toBe(4);
+
+      const rMuHu = runTtsLine('mu hu mu hu', muHuLine, gender);
+      expect(rMuHu.done).toBe(true);
+      expect(rMuHu.completed).toBe(4);
+
+      const rMeOnMuHu = runTtsLine('me he me he', muHuLine, gender);
+      expect(rMeOnMuHu.completed).toBe(0);
+
+      const rMuOnMeHe = runTtsLine('mu hu mu hu', meHeLine, gender);
+      expect(rMuOnMeHe.completed).toBe(0);
+
       // Front vowel [e] spoken against back-rounded [u] MUST stay strictly rejected
       for (const [spoken, targetPair] of [
         ['me', ['mu', '穆']],

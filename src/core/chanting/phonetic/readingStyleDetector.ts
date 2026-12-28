@@ -178,6 +178,7 @@ export class OnlineReadingStyleDetector {
   private readonly cfg: ReadingStyleDetectorConfig;
   private visible: VisibleStyleSources;
   private logEv: Record<PronSource, number> = { iast: 0, phonetic: 0, classical: -0.55 };
+  private observedCounts: Record<PronSource, number> = { iast: 0, phonetic: 0, classical: 0 };
   private diagnosticCount = 0;
 
   constructor(
@@ -210,6 +211,7 @@ export class OnlineReadingStyleDetector {
   reset(visibleSources?: VisibleStyleSources): void {
     if (visibleSources) this.visible = { ...visibleSources };
     this.diagnosticCount = 0;
+    this.observedCounts = { iast: 0, phonetic: 0, classical: 0 };
     this.applyInitialPrior();
   }
 
@@ -256,16 +258,34 @@ export class OnlineReadingStyleDetector {
       return this.getSnapshot();
     }
 
-    // Decayed Bayesian update over available sources
-    const { decay, maxStepDelta, logFloor } = this.cfg;
+    // Decayed Bayesian update over available sources.
+    // Unobserved sources (e.g. a hidden script column with empty classicalChars) must NEVER
+    // drift upward past observed sources merely because decay shrinks negative logEv toward 0
+    // while observed sources incur negative deltas. Track the observed sources' max shift and
+    // cap never-observed sources at the best observed source plus their visibility prior.
+    const { decay, maxStepDelta, logFloor, hiddenPriorPenalty } = this.cfg;
+    let maxObsBefore = NEG_INF;
+    let maxObsAfter = NEG_INF;
     for (const src of SOURCES) {
       const sc = scores[src];
-      if (sc === undefined) {
-        this.logEv[src] *= decay;
-        continue;
-      }
+      if (sc === undefined) continue;
+      if (this.logEv[src] > maxObsBefore) maxObsBefore = this.logEv[src];
       const delta = Math.max(-maxStepDelta, Math.min(0, sc - bestScore));
-      this.logEv[src] = Math.max(logFloor, this.logEv[src] * decay + delta);
+      const updated = Math.max(logFloor, this.logEv[src] * decay + delta);
+      this.logEv[src] = updated;
+      this.observedCounts[src] += 1;
+      if (updated > maxObsAfter) maxObsAfter = updated;
+    }
+    const obsShift =
+      maxObsBefore > NEG_INF * 0.5 ? Math.min(0, maxObsAfter - maxObsBefore * decay) : 0;
+    for (const src of SOURCES) {
+      if (scores[src] !== undefined) continue;
+      let nextVal = Math.max(logFloor, this.logEv[src] * decay + obsShift);
+      if (this.observedCounts[src] === 0 && maxObsAfter > NEG_INF * 0.5) {
+        const cap = maxObsAfter + (this.visible[src] ? 0 : hiddenPriorPenalty);
+        if (nextVal > cap) nextVal = cap;
+      }
+      this.logEv[src] = nextVal;
     }
     this.normalizeLogEv();
     this.diagnosticCount += 1;

@@ -489,8 +489,15 @@ export function compileIastSyllable(
     if (idx === 0 && p === 'h' && prevIastCoda === 'r') {
       slot.alts.push({ seq: [ph(PhoneClass.K, 'h', 'k', { aspirated: true })], cost: 0.85 });
     }
-    const isCoda = nucleusIdx >= 0 && idx > nucleusIdx && !IAST_VOWELS.has(p);
+    // Coarticulatory labialization of glottal/velar `h` immediately before close-rounded `u`/`ū`
+    // (`hu`, `hū`, `hūṃ` -> `[hʷ / ɸʷ]`, classic Japanese-style bilabial fricative realization).
+    // Strictly scoped to `h` followed by `u`/`ū` (never `ha`/`he`/`hi`/`ho`, and `F` is never
+    // linked to `U`, so bare `u`/`oṃ` and `mu` remain strictly rejected on `hu`).
     const nextP = idx + 1 < phonemes.length ? phonemes[idx + 1] : '';
+    if (p === 'h' && (nextP === 'u' || nextP === 'ū')) {
+      slot.alts.push({ seq: [ph(PhoneClass.F, 'h', 'ɸf')], cost: 0.65 });
+    }
+    const isCoda = nucleusIdx >= 0 && idx > nucleusIdx && !IAST_VOWELS.has(p);
     const isPreOnsetStopOrNasalOrRepha =
       nucleusIdx >= 2 &&
       idx < nucleusIdx - 1 &&
@@ -834,6 +841,9 @@ export function pinyinToSlots(
   if (initial) {
     const iniSlot = mandarinInitialSlot(initial);
     if (!iniSlot) return null;
+    if (initial === 'h' && (final === 'u' || final.startsWith('u'))) {
+      iniSlot.alts.push({ seq: [ph(PhoneClass.F, 'h', 'ɸf')], cost: 0.65 });
+    }
     slots.push(iniSlot);
   }
   const finalSlots = mandarinFinalSlots(final, initial, allowZeroOnsetDrop, allowMedialZeroDrop);

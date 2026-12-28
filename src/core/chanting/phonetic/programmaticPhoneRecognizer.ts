@@ -106,10 +106,17 @@ const ID_NASAL_N = tokenId('n');
 const ID_NASAL_NG = tokenId('ŋ');
 const ID_VOWEL_U = tokenId('u');
 const ID_VOWEL_UH = tokenId('ʊ');
+const ID_VOWEL_I = tokenId('i');
+const ID_VOWEL_IH = tokenId('ɪ');
+const ID_VOWEL_SCHWA = tokenId('ə');
+const ID_VOWEL_SCHWA2 = tokenId('ɘ');
 const ID_VOWEL_A = tokenId('a');
 const ID_VOWEL_AA = tokenId('ɑ');
 const ID_VOWEL_O = tokenId('o');
 const ID_VOWEL_AO = tokenId('ɔ');
+const ID_LABIAL_V_APPROX = tokenId('ʋ');
+const ID_FRIC_H = tokenId('h');
+const ID_FRIC_PHI = tokenId('ɸ');
 
 // Analytic squared magnitude response of 0.97 pre-emphasis filter `H(z) = 1 - 0.97 z^-1`:
 // dividing `pow[k]` by `PRE_EMPH_GAIN2[k]` recovers the exact un-pre-emphasized power spectrum
@@ -123,7 +130,7 @@ const PRE_EMPH_GAIN2: Float64Array = (() => {
 })();
 
 const FRONT_HALLUC_IDS = [tokenId('e'), tokenId('ɛ'), tokenId('œ'), tokenId('ø')] as const;
-const CENTRAL_HALLUC_IDS = [tokenId('ə'), tokenId('ɪ'), tokenId('ɘ')] as const;
+const CENTRAL_HALLUC_IDS = [ID_VOWEL_SCHWA, ID_VOWEL_IH, ID_VOWEL_SCHWA2] as const;
 
 // Lookup table marking every non-nasal oral phoneme token (excludes <blk>, diacritics, and nasals).
 const IS_ORAL_TRACK_TOKEN: Uint8Array = (() => {
@@ -711,6 +718,7 @@ export class ProgrammaticPhoneRecognizer {
   private readonly gruResetRing = new Uint8Array(FRAME_RING_SIZE);
   private readonly frameHumReadyRing = new Uint8Array(FRAME_RING_SIZE);
   private readonly frameDarkRoundedVowelRing = new Uint8Array(FRAME_RING_SIZE);
+  private readonly frameDarkLabialFricRing = new Uint8Array(FRAME_RING_SIZE);
 
   // Zero-allocation scratch buffers
   private readonly zeroDim = new Float32Array(PROGRAMMATIC_NET_V4_DIM);
@@ -805,6 +813,7 @@ export class ProgrammaticPhoneRecognizer {
     this.gruResetRing.fill(0);
     this.frameHumReadyRing.fill(0);
     this.frameDarkRoundedVowelRing.fill(0);
+    this.frameDarkLabialFricRing.fill(0);
     this.lastInferenceMs = 0;
     this.lastF0Hz = 0;
     this.lastF1Hz = 500;
@@ -1351,58 +1360,105 @@ export class ProgrammaticPhoneRecognizer {
       }
     }
 
-    // 2. Dark close-back rounded [u] calibration (eliminates compact-student `[u] -> [e]` hallucination):
+    // 2. Dark close-back rounded [u] calibration (eliminates compact-student `[u] -> [e]/[ə]` hallucination):
     // 0.97 pre-emphasis + per-frame log-Mel mean normalization lifts faint (-30 dB) F3 harmonics
-    // around 2600 Hz on warm/close-mic back-rounded [u] (`mu`, `bu`, `pu`, `tu`, `ku`, ...),
-    // occasionally tricking the 1 MB student into emitting front mid vowel `e/ɛ` with `u` crushed.
-    // By source-filter acoustics, genuine front vowels `[e, ɛ, i, ɪ]` ALWAYS carry strong F2 energy
-    // in 1500-3800 Hz (>= 0.7%..12% un-pre-emphasized power), and open/central vowels `[a, ə, ɤ]`
-    // carry F2 energy in 1050-1500 Hz (>= 1%..50%). When >=98.8% of un-pre-emphasized vocal energy
-    // sits below 1031 Hz with oral vowel body in 312-937 Hz (>=9%), <=0.7% in 1050-1500 Hz, and
-    // <=0.35% (<-24.5 dB) in 1500-3800 Hz, front `[e/ɛ]` is physically impossible. Reallocate the
-    // spurious front/central vowel mass strictly to `{u, ʊ}`, preserving sum(p) == 1, `<blk>`, and
-    // all consonant posteriors. Completely inert on genuine `[e/i/a/o/ə]` (e.g. `me` on `mu` stays rejected).
-    if (
-      !this.bypassSpeechGate &&
-      this.frameDarkRoundedVowelRing[slot] === 1 &&
-      this.neuralVadRing[slot] >= 0.90
-    ) {
+    // around 2600 Hz on warm/close-mic back-rounded [u] (`mu`, `hu`, `bu`, `pu`, `tu`, `ku`, ...),
+    // occasionally tricking the 1 MB student into emitting front mid vowel `e/ɛ` or central `ə`
+    // with `u` crushed. By source-filter acoustics, genuine front vowels `[e, ɛ, i, ɪ]` ALWAYS carry
+    // strong F2 energy in 1500-3800 Hz, and open/central vowels `[a, ə, ɤ]` carry F2 energy in
+    // 1050-1500 Hz.
+    //   - Level 1 (`darkBackLevel >= 1`): front `[e/ɛ]` is physically impossible -> reallocate
+    //     spurious front (and co-occurring central/high-front) vowel mass into `{u, ʊ}`.
+    //   - Level 2 (`darkBackLevel >= 2`): ultra-dark close-rounded `[u]` (>=99.4% below 850 Hz,
+    //     <=0.3% above 1200 Hz, deep Mel valley) also rules out central `ə/ɘ` even when `pFront < 0.05`.
+    // Strictly conserves `sum(p) == 1`, `<blk>`, and all consonant posteriors; inert on genuine `[e/i/a/o/ə]`.
+    const darkBackLevel = this.frameDarkRoundedVowelRing[slot];
+    if (!this.bypassSpeechGate && darkBackLevel > 0 && this.neuralVadRing[slot] >= 0.85) {
       let pFront = 0;
       for (let i = 0; i < FRONT_HALLUC_IDS.length; i++) {
         pFront += Math.exp(outLogProbs[FRONT_HALLUC_IDS[i]]);
+      }
+      const pSchwa = Math.exp(outLogProbs[ID_VOWEL_SCHWA]) + Math.exp(outLogProbs[ID_VOWEL_SCHWA2]);
+      const pOpenA = Math.exp(outLogProbs[ID_VOWEL_A]) + Math.exp(outLogProbs[ID_VOWEL_AA]);
+      const pMidO = Math.exp(outLogProbs[ID_VOWEL_O]) + Math.exp(outLogProbs[ID_VOWEL_AO]);
+      let maxCons = 0;
+      for (let t = 1; t < PROGRAMMATIC_NET_V4_VOCAB; t++) {
+        if (IS_CONSONANT_TRACK_TOKEN[t] === 1) {
+          const p = Math.exp(outLogProbs[t]);
+          if (p > maxCons) maxCons = p;
+        }
       }
       if (pFront >= 0.05) {
         let pCent = 0;
         for (let i = 0; i < CENTRAL_HALLUC_IDS.length; i++) {
           pCent += Math.exp(outLogProbs[CENTRAL_HALLUC_IDS[i]]);
         }
-        const pSpurious = pFront + pCent;
-        const pOpenA = Math.exp(outLogProbs[ID_VOWEL_A]) + Math.exp(outLogProbs[ID_VOWEL_AA]);
-        const pMidO = Math.exp(outLogProbs[ID_VOWEL_O]) + Math.exp(outLogProbs[ID_VOWEL_AO]);
-        let maxCons = 0;
-        for (let t = 1; t < PROGRAMMATIC_NET_V4_VOCAB; t++) {
-          if (IS_CONSONANT_TRACK_TOKEN[t] === 1) {
-            const p = Math.exp(outLogProbs[t]);
-            if (p > maxCons) maxCons = p;
-          }
-        }
+        const pHighI = Math.exp(outLogProbs[ID_VOWEL_I]);
+        const pHighFront = pHighI + Math.exp(outLogProbs[ID_VOWEL_IH]);
+        const includeHighI = pFront >= 0.10 && pFront > pHighFront;
+        const pSpurious = pFront + pCent + (includeHighI ? pHighI : 0);
         if (pSpurious > maxCons && pSpurious > pOpenA && pSpurious > pMidO) {
           const keepFront = 0.10;
           const keepCent = 0.22;
           const logKeepFront = Math.log(keepFront);
           const logKeepCent = Math.log(keepCent);
-          const moved = (1 - keepFront) * pFront + (1 - keepCent) * pCent;
+          let moved = (1 - keepFront) * pFront + (1 - keepCent) * pCent;
           for (let i = 0; i < FRONT_HALLUC_IDS.length; i++) {
             outLogProbs[FRONT_HALLUC_IDS[i]] += logKeepFront;
           }
           for (let i = 0; i < CENTRAL_HALLUC_IDS.length; i++) {
             outLogProbs[CENTRAL_HALLUC_IDS[i]] += logKeepCent;
           }
+          if (includeHighI) {
+            moved += (1 - keepFront) * pHighI;
+            outLogProbs[ID_VOWEL_I] += logKeepFront;
+          }
           const pU = Math.exp(outLogProbs[ID_VOWEL_U]);
           const pUh = Math.exp(outLogProbs[ID_VOWEL_UH]);
           outLogProbs[ID_VOWEL_U] = Math.log(Math.max(1e-6, pU + moved * 0.88));
           outLogProbs[ID_VOWEL_UH] = Math.log(Math.max(1e-6, pUh + moved * 0.12));
         }
+      } else if (
+        darkBackLevel >= 2 &&
+        pSchwa >= 0.14 &&
+        pSchwa > maxCons * 1.1 &&
+        pSchwa > pOpenA &&
+        pSchwa > pMidO
+      ) {
+        const keepSchwa = 0.18;
+        const logKeepSchwa = Math.log(keepSchwa);
+        const moved = (1 - keepSchwa) * pSchwa;
+        outLogProbs[ID_VOWEL_SCHWA] += logKeepSchwa;
+        outLogProbs[ID_VOWEL_SCHWA2] += logKeepSchwa;
+        const pU = Math.exp(outLogProbs[ID_VOWEL_U]);
+        const pUh = Math.exp(outLogProbs[ID_VOWEL_UH]);
+        outLogProbs[ID_VOWEL_U] = Math.log(Math.max(1e-6, pU + moved * 0.88));
+        outLogProbs[ID_VOWEL_UH] = Math.log(Math.max(1e-6, pUh + moved * 0.12));
+      }
+    }
+
+    // 3. Dark labialized intervocalic fricative calibration (`mu hu` -> `[hʷ / ɸʷ]` emitted as `ʋ`):
+    // In rapid chanting of rounded-vowel sequences like `mu hu mu hu`, anticipatory lip rounding
+    // turns intervocalic `h` into a dark voiced/murmured labialized transition whose spectrum sits
+    // >=99.6% below 850 Hz with <=0.25% above 1200 Hz and deep Mel drop (dMid >= 3.2, dHi >= 4.5).
+    // The compact model emits labiodental approximant `ʋ` (`TrackPhone.V`) while crushing `h`/`ɸ`.
+    // Genuine `va`/`śva` carries strong open-oral mid/high energy (low850 <= 0.994, dMid <= 2.45,
+    // dHi <= 4.10) and never triggers this gate. Split 42% of `ʋ` mass into `h` (30%) + `ɸ` (12%)
+    // while keeping 58% on `ʋ` (strictly conserving `sum(p) == 1`).
+    if (
+      !this.bypassSpeechGate &&
+      this.frameDarkLabialFricRing[slot] === 1 &&
+      this.neuralVadRing[slot] >= 0.85
+    ) {
+      const pLabApprox = Math.exp(outLogProbs[ID_LABIAL_V_APPROX]);
+      const pNasalM = Math.exp(outLogProbs[ID_NASAL_M]);
+      if (pLabApprox >= 0.14 && pLabApprox > pNasalM * 1.1) {
+        const keepV = 0.58;
+        const moveH = 0.30 * pLabApprox;
+        const movePhi = 0.12 * pLabApprox;
+        outLogProbs[ID_LABIAL_V_APPROX] += Math.log(keepV);
+        outLogProbs[ID_FRIC_H] = Math.log(Math.max(1e-6, Math.exp(outLogProbs[ID_FRIC_H]) + moveH));
+        outLogProbs[ID_FRIC_PHI] = Math.log(Math.max(1e-6, Math.exp(outLogProbs[ID_FRIC_PHI]) + movePhi));
       }
     }
   }
@@ -1447,9 +1503,14 @@ export class ProgrammaticPhoneRecognizer {
     low500: number;
     low312: number;
     body312_937: number;
+    low850: number;
     low1050: number;
+    hi1200: number;
     mid1050_1500: number;
     hi1500_3800: number;
+    dMid: number;
+    dF2e: number;
+    dHi: number;
   } {
     const win = this.winScratch;
     this.readSubWindow400(subIdx, win);
@@ -1539,31 +1600,43 @@ export class ProgrammaticPhoneRecognizer {
       pow[k] = re[k] * re[k] + im[k] * im[k];
     }
 
-    // Analytic de-emphasis subband energy ratios over 93.75..3968.75 Hz (bins 3..127)
+    // Analytic de-emphasis subband energy ratios
     let low312 = 0;
     let body312_937 = 0;
+    let low850 = 0;
     let low1050 = 0;
+    let hi1200 = 0;
     let mid1050_1500 = 0;
     let hi1500_3800 = 0;
     if (computeTelemetry) {
       let eTot = 1e-12;
+      let eTotFull = 1e-12;
       let eLow312 = 0;
       let eBody = 0;
+      let eLow850 = 0;
       let eLow1050 = 0;
+      let eHi1200 = 0;
       let eMid = 0;
       let eHi = 0;
-      for (let k = 3; k < 128; k++) {
+      for (let k = 2; k < FFT_HALF; k++) {
         const p = pow[k] / PRE_EMPH_GAIN2[k];
-        eTot += p;
-        if (k < 10) eLow312 += p; // 93.75..281.25 Hz
-        if (k >= 10 && k <= 30) eBody += p; // 312.5..937.5 Hz
-        if (k <= 33) eLow1050 += p; // 93.75..1031.25 Hz
-        if (k >= 34 && k <= 48) eMid += p; // 1062.5..1500 Hz
-        if (k >= 49 && k <= 121) eHi += p; // 1531.25..3781.25 Hz
+        eTotFull += p;
+        if (k <= 27) eLow850 += p; // 62.5..843.75 Hz
+        if (k >= 38) eHi1200 += p; // 1187.5..7968.75 Hz
+        if (k >= 3 && k < 128) {
+          eTot += p;
+          if (k < 10) eLow312 += p; // 93.75..281.25 Hz
+          if (k >= 10 && k <= 30) eBody += p; // 312.5..937.5 Hz
+          if (k <= 33) eLow1050 += p; // 93.75..1031.25 Hz
+          if (k >= 34 && k <= 48) eMid += p; // 1062.5..1500 Hz
+          if (k >= 49 && k <= 121) eHi += p; // 1531.25..3781.25 Hz
+        }
       }
       low312 = eLow312 / eTot;
       body312_937 = eBody / eTot;
+      low850 = eLow850 / eTotFull;
       low1050 = eLow1050 / eTot;
+      hi1200 = eHi1200 / eTotFull;
       mid1050_1500 = eMid / eTot;
       hi1500_3800 = eHi / eTot;
     }
@@ -1581,6 +1654,24 @@ export class ProgrammaticPhoneRecognizer {
       fmean += logMel[b];
     }
     fmean /= KALDI_BINS;
+
+    let dMid = 0;
+    let dF2e = 0;
+    let dHi = 0;
+    if (computeTelemetry) {
+      let sLow = 0;
+      let sMid = 0;
+      let sF2e = 0;
+      let sHi = 0;
+      for (let b = 8; b <= 23; b++) sLow += logMel[b];
+      for (let b = 24; b <= 39; b++) sMid += logMel[b];
+      for (let b = 40; b <= 53; b++) sF2e += logMel[b];
+      for (let b = 54; b <= 65; b++) sHi += logMel[b];
+      const avgLow = sLow / 16;
+      dMid = avgLow - sMid / 16;
+      dF2e = avgLow - sF2e / 14;
+      dHi = avgLow - sHi / 12;
+    }
 
     // Strictly causal fast-attack / slow-release peakLogE tracker (exact match to features.py)
     if (fmean > this.peakLogE) {
@@ -1630,9 +1721,14 @@ export class ProgrammaticPhoneRecognizer {
       low500,
       low312,
       body312_937,
+      low850,
       low1050,
+      hi1200,
       mid1050_1500,
       hi1500_3800,
+      dMid,
+      dF2e,
+      dHi,
     };
   }
 
@@ -1670,14 +1766,35 @@ export class ProgrammaticPhoneRecognizer {
       r1.hi1500_3800 <= 0.003;
     this.frameHumReadyRing[slot] = isPureNasalMurmur ? 2 : isClosedLipHum ? 1 : 0;
 
-    const isDarkRoundedVowel =
+    const isDarkRoundedL1 =
       r1.isVoiced &&
       frameRms >= Math.max(0.004, this.noiseFloor * 2.0) &&
-      r1.low1050 >= 0.988 &&
-      r1.body312_937 >= 0.09 &&
-      r1.mid1050_1500 <= 0.007 &&
-      r1.hi1500_3800 <= 0.0035;
-    this.frameDarkRoundedVowelRing[slot] = isDarkRoundedVowel ? 1 : 0;
+      ((r1.low1050 >= 0.988 &&
+        r1.body312_937 >= 0.09 &&
+        r1.mid1050_1500 <= 0.007 &&
+        r1.hi1500_3800 <= 0.0035) ||
+        (r1.low850 >= 0.985 &&
+          r1.hi1200 <= 0.011 &&
+          r1.dMid >= 1.80 &&
+          r1.dF2e >= 0.65 &&
+          r1.dHi >= 1.50));
+    const isDarkRoundedL2 =
+      isDarkRoundedL1 &&
+      r1.low850 >= 0.994 &&
+      r1.hi1200 <= 0.003 &&
+      r1.dMid >= 3.00 &&
+      r1.dF2e >= 2.00 &&
+      r1.dHi >= 3.20;
+    this.frameDarkRoundedVowelRing[slot] = isDarkRoundedL2 ? 2 : isDarkRoundedL1 ? 1 : 0;
+
+    const isDarkLabialFric =
+      frameRms >= Math.max(0.003, this.noiseFloor * 1.8) &&
+      r1.low850 >= 0.996 &&
+      r1.hi1200 <= 0.0025 &&
+      r1.dMid >= 3.20 &&
+      r1.dF2e >= 2.50 &&
+      r1.dHi >= 4.50;
+    this.frameDarkLabialFricRing[slot] = isDarkLabialFric ? 1 : 0;
 
     const isQuiet = !r1.isVoiced && frameRms < Math.max(0.0025, this.noiseFloor * 1.6);
     if (!isQuiet && frameRms > Math.max(0.006, this.noiseFloor * 2.5)) {

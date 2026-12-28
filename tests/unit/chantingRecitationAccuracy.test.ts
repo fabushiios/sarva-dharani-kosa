@@ -34,6 +34,7 @@ import {
   type LexiconSyllableInput,
 } from '../../src/core/chanting/phonetic/pronunciationLexicon';
 import { buildRecitationGraph, type DecoderSyllable } from '../../src/core/chanting/phonetic/recitationGraph';
+import { OnlineReadingStyleDetector } from '../../src/core/chanting/phonetic/readingStyleDetector';
 import {
   CAMPPLUS_SAMPLE_RATE,
   SpeakerVerifier,
@@ -1189,5 +1190,95 @@ describe('Root Cause 9: Mid-Line Isolated Retry Settlement, Zero-Accept Stall Re
     expect(tiScore.syllables[0].status).not.toBe('good');
   });
 });
+
+describe('Root Cause 10: Labialized [hu] Onset, Period-2 A-B-A-B Repeat-Chain Guard & Absent Style Source Guard', () => {
+  it('adds labialized bilabial fricative [F] onset strictly for h+u/ū (never ha/he/hi/ho or bare u)', () => {
+    const huPron = compileSyllablePronunciation(syl('hu', '呼', '護'), getMandarinPinyinsForChar);
+    const haPron = compileSyllablePronunciation(syl('ha', '哈', '賀'), getMandarinPinyinsForChar);
+    const hePron = compileSyllablePronunciation(syl('he', '嘿', '係'), getMandarinPinyinsForChar);
+    const uPron = compileSyllablePronunciation(syl('u', '乌', '烏'), getMandarinPinyinsForChar);
+
+    const hasFOnset = (p: ReturnType<typeof compileSyllablePronunciation>, src: 'iast' | 'phonetic') =>
+      (p.variantsBySource?.[src] ?? []).some((v) => v.phones[0]?.track === TrackPhone.F);
+
+    expect(hasFOnset(huPron, 'iast')).toBe(true);
+    expect(hasFOnset(huPron, 'phonetic')).toBe(true);
+    expect(hasFOnset(haPron, 'iast')).toBe(false);
+    expect(hasFOnset(haPron, 'phonetic')).toBe(false);
+    expect(hasFOnset(hePron, 'iast')).toBe(false);
+    expect(hasFOnset(hePron, 'phonetic')).toBe(false);
+    expect(hasFOnset(uPron, 'iast')).toBe(false);
+    expect(hasFOnset(uPron, 'phonetic')).toBe(false);
+  });
+
+  it('omits ALL self-repeat chains on period-2 A-B-A-B lines (`mu hu mu hu`) so 1st pass completes 4/4 without stealing `A2 B2`', () => {
+    const lineMuHu: LexiconSyllableInput[] = [
+      syl('mu', '穆', '母'),
+      syl('hu', '呼', '護'),
+      syl('mu', '穆', '母'),
+      syl('hu', '呼', '護'),
+    ];
+    const decSyls: DecoderSyllable[] = lineMuHu.map((s) => {
+      const p = compileSyllablePronunciation(s, getMandarinPinyinsForChar);
+      return {
+        variants: collectTrackVariants(p),
+      };
+    });
+    const g = buildRecitationGraph(decSyls, {
+      numClasses: TRACK_PHONE_COUNT,
+      enableRepeatArcs: true,
+      lineStarts: [0],
+    });
+    // Junctions k=1 (after mu1) and k=2 (after hu1) both belong to period-2 `mu hu | mu hu`
+    // and must contain ZERO repeat states (including secondary cost > 1.0 variants).
+    let repeatAtJ1 = 0;
+    let repeatAtJ2 = 0;
+    for (let s = 0; s < g.numStates; s++) {
+      if (g.isRepeat[s] === 1) {
+        if (g.syl[s] === 1) repeatAtJ1++;
+        if (g.syl[s] === 2) repeatAtJ2++;
+      }
+    }
+    expect(repeatAtJ1).toBe(0);
+    expect(repeatAtJ2).toBe(0);
+
+    // End-to-end 1st-pass completion of `mu hu mu hu` even when `hu` surfaces as bilabial `[ɸ u]`
+    const done: number[] = [];
+    const sess = new PhoneticChantSession(
+      [lineMuHu],
+      getMandarinPinyinsForChar,
+      { onLineCompleted: (e) => done.push(e.lineIdx) },
+      { standard: 'auto', practiceMode: 'flow', visibleSources: { iast: true, phonetic: true, classical: false } }
+    );
+    const r = feedSession(sess, ['m', 'u', null, 'ɸ', 'u', null, 'm', 'u', null, 'h', 'u'], 0, {
+      dur: 3,
+      gap: 2,
+      tail: 18,
+    });
+    sess.finish();
+    expect(r.completed).toBe(4);
+    expect(done).toEqual([0]);
+  });
+
+  it('prevents unobserved hidden `classical` source in OnlineReadingStyleDetector from drifting above observed `iast`/`phonetic`', () => {
+    const det = new OnlineReadingStyleDetector({ iast: true, phonetic: true, classical: false });
+    // Syllable with NO classicalChars (only iast + phonetic), where phonetic (`啦` = l a) beats iast (`ra` = ɾ a)
+    const pronRaNoClassical = compileSyllablePronunciation(
+      syl('ra', '啦', ''),
+      getMandarinPinyinsForChar
+    );
+    const { data, numFrames } = synthTokens(['l', 'a'], { dur: 4, gap: 1, lead: 1, tail: 2, hotProb: 0.92 });
+    let snap = det.getSnapshot();
+    for (let i = 0; i < 6; i++) {
+      snap = det.observeSyllable(pronRaNoClassical, data, 0, numFrames);
+      expect(snap.source).not.toBe('classical');
+      expect(snap.probs.classical).toBeLessThan(0.38);
+    }
+    expect(snap.source).toBe('phonetic');
+    expect(snap.locked).toBe(true);
+    expect(det.getStyleCostBias().phonetic).toBeCloseTo(0, 6);
+  });
+});
+
 
 
