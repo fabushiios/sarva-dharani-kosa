@@ -327,11 +327,21 @@ export class PhoneticChantSession {
     });
   }
 
+  private buildLineCacheKey(line: LexiconSyllableInput[], tag: string): string {
+    let key = `${tag}#${line.length}`;
+    for (let i = 0; i < line.length; i++) {
+      const s = line[i];
+      key += `|${s.iastRaw}\x1f${s.modernRaw ?? s.modernCoreChars.join('')}\x1f${s.modernSubChars.join('')}\x1f${s.classicalChars.join('')}\x1f${s.prevIastCoda ?? ''}`;
+    }
+    return key;
+  }
+
   private compileLine(line: LexiconSyllableInput[], tag: string): SyllablePronunciation[] {
-    const cached = this.pronCache.get(tag);
+    const cacheKey = this.buildLineCacheKey(line, tag);
+    const cached = this.pronCache.get(cacheKey);
     if (cached && cached.length === line.length) return cached;
     const prons = this.compileLineSyllables(line);
-    this.pronCache.set(tag, prons);
+    this.pronCache.set(cacheKey, prons);
     if (this.pronCache.size > 64) {
       const first = this.pronCache.keys().next().value;
       if (first !== undefined) this.pronCache.delete(first);
@@ -411,6 +421,9 @@ export class PhoneticChantSession {
     anchorFrame = this.tokens.length,
     preserveCalibration = true
   ): void {
+    if (!preserveCalibration) {
+      this.pending = [];
+    }
     const anchor = Math.max(this.tokens.firstFrame, Math.min(anchorFrame, this.tokens.length));
     this.installLines(lines, tags, anchor, preserveCalibration);
     if (this.lineCount === 0) return;

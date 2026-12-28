@@ -38,8 +38,15 @@ import {
 } from '../../src/services/chanting/liveChantingController';
 import {
   findNextChantableCollectionEpisode,
+  isCollectionEpisodeChantingTargetReady,
   resolveChantingCompletionAction,
 } from '../../src/core/chanting/chantingCompletionPolicy';
+import {
+  clampEntryScopedFocus,
+  resolveEntryScopedFocus,
+} from '../../src/core/theater/theaterPlaybackPolicy';
+import { PhoneticChantSession } from '../../src/core/chanting/phonetic/phoneticChantSession';
+import { chantingTargetToLexicon } from '../../src/services/chanting/phoneticChantingEngine';
 import type { TheaterSutraCollection } from '../../src/core/theater/theaterSmartFacets';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -1232,5 +1239,176 @@ describe('Chanting Mode (念诵模式): Voice Tracking, Dual-Color Highlight & E
     expect(theaterSrc).toContain('{chantingExportModalOpen && completedChantRecording && (');
     expect(theaterSrc).toContain('onClose={() => setChantingExportModalOpen(false)}');
   });
+
+  it('starts a shorter next mantra at verse 1 (never jumping to its last line) and avoids cross-mantra pronCache collisions in continuous chanting', () => {
+    const entryAId = 'db1-fangshan-F28n1071_pF28p0116b1101'; // 12 verses (不空羂索自在王陀羅尼)
+    const entryBId = 'db1-fangshan-F28n1071_pF28p0116b1901'; // 10 verses (不空羂索心陀羅尼)
+
+    // 1. Render 1 immediately after Entry A (verse 12 / idx 11) switches to Entry B (10 verses):
+    //    even before any effect commits, resolveEntryScopedFocus MUST return verse 0, segment 0
+    //    (NEVER leaking Entry A's idx 11 or clamping it to Entry B's final line idx 9!).
+    const stalePrevFocus = { entryId: entryAId, verseIdx: 11, segmentIdx: 2 };
+    const resolvedB = resolveEntryScopedFocus({
+      focusState: stalePrevFocus,
+      currentEntryId: entryBId,
+      stageVersesCount: 10,
+      pendingInitialVerse: null,
+    });
+    expect(resolvedB).toEqual({ verseIdx: 0, segmentIdx: 0, isStaleEntry: true });
+
+    // Explicit initialVerseIdx for Entry B is respected and safely clamped
+    const resolvedPending = resolveEntryScopedFocus({
+      focusState: stalePrevFocus,
+      currentEntryId: entryBId,
+      stageVersesCount: 10,
+      pendingInitialVerse: { entryId: entryBId, verseIdx: 3 },
+    });
+    expect(resolvedPending).toEqual({ verseIdx: 3, segmentIdx: 0, isStaleEntry: true });
+
+    // 2. Hydration clamp MUST strictly no-op when focusState still belongs to Entry A
+    //    (preventing the old effect race where setFocusVerseIdx(9) overwrote setFocusVerseIdx(0)!).
+    expect(clampEntryScopedFocus(stalePrevFocus, entryBId, entryBId, 10)).toBe(stalePrevFocus);
+    // And once focusState belongs to Entry B at verse 0, clamp preserves verse 0!
+    const freshBFocus = { entryId: entryBId, verseIdx: 0, segmentIdx: 0 };
+    expect(clampEntryScopedFocus(freshBFocus, entryBId, entryBId, 10)).toBe(freshBFocus);
+    // Clamping still protects same-entry shortening (e.g. starter verses shorter after hydration)
+    expect(
+      clampEntryScopedFocus({ entryId: entryBId, verseIdx: 14, segmentIdx: 0 }, entryBId, entryBId, 10)
+    ).toEqual({ entryId: entryBId, verseIdx: 9, segmentIdx: 0 });
+
+    // 3. Collection auto-advance binder readiness guard rejects stale non-zero targets & unhydrated stubs
+    expect(
+      isCollectionEpisodeChantingTargetReady({
+        targetEntryId: entryBId,
+        currentEntryId: entryBId,
+        stageEntryId: entryBId,
+        isHydratingFullText: false,
+        isWaitingCloudMantraHydration: false,
+        focusVerseIdx: 9,
+        focusSegmentIdx: 0,
+        activeTarget: { verseIdx: 9, segmentIdx: 0 },
+      })
+    ).toBe(false);
+    expect(
+      isCollectionEpisodeChantingTargetReady({
+        targetEntryId: entryBId,
+        currentEntryId: entryBId,
+        stageEntryId: entryBId,
+        isHydratingFullText: false,
+        isWaitingCloudMantraHydration: true,
+        focusVerseIdx: 0,
+        focusSegmentIdx: 0,
+        activeTarget: { verseIdx: 0, segmentIdx: 0 },
+      })
+    ).toBe(false);
+    expect(
+      isCollectionEpisodeChantingTargetReady({
+        targetEntryId: entryBId,
+        currentEntryId: entryBId,
+        stageEntryId: entryBId,
+        isHydratingFullText: false,
+        isWaitingCloudMantraHydration: false,
+        focusVerseIdx: 0,
+        focusSegmentIdx: 0,
+        activeTarget: { verseIdx: 0, segmentIdx: 0 },
+      })
+    ).toBe(true);
+
+    // 4. Cross-mantra PhoneticChantSession pronCache regression:
+    //    Mantra A and Mantra B share identical segmentKeys ("3:0", "4:0", "7:0", "9:0") with the SAME
+    //    syllable counts (5, 5, 1, 2) but totally different Sanskrit words (bodhisattvāya vs amoghapāśa,
+    //    oṃ vs hūṃ, hūṃ hūṃ vs svāhā). Replacing lines on entry switch MUST compile Mantra B's lexicon,
+    //    never returning Mantra A's cached pronunciation!
+    const buildTarget = (verseIdx: number, iast: string, modernPhoneticZh: string) =>
+      buildChantingLineTarget(
+        buildSemanticTheaterVerseSegments({
+          verse: {
+            ...makeChantingTestEntry().verses[0],
+            id: `v-${verseIdx}-${iast}`,
+            index: verseIdx + 1,
+            iast,
+            modernPhoneticZh,
+            classicalTranslitZh: '',
+          },
+          verseIdx,
+          display: resolveTheaterVerseDisplay(
+            {
+              ...makeChantingTestEntry().verses[0],
+              id: `v-${verseIdx}-${iast}`,
+              index: verseIdx + 1,
+              iast,
+              modernPhoneticZh,
+              classicalTranslitZh: '',
+            },
+            false
+          ),
+          layers: ALL_LAYERS,
+        })[0]
+      );
+
+    const mantraATargets = [
+      buildTarget(7, 'oṃ', '嗡'),
+      buildTarget(9, 'hūṃ hūṃ', '吽 吽'),
+    ];
+    const mantraBTargets = [
+      buildTarget(7, 'hūṃ', '吽'),
+      buildTarget(9, 'svāhā', '斯瓦 哈'),
+    ];
+
+    const session = new PhoneticChantSession(
+      mantraATargets.map(chantingTargetToLexicon),
+      getMandarinPinyinsForChar,
+      {},
+      {},
+      mantraATargets.map((t) => t.segmentKey)
+    );
+    const getPronSignature = (s: PhoneticChantSession) => {
+      const prons = (
+        s as unknown as {
+          pronunciations: Array<{
+            variants: Array<{ text: string; phones: Array<{ label: string; track: number }> }>;
+          }>;
+        }
+      ).pronunciations;
+      return prons.map(
+        (p) =>
+          `${p.variants[0]?.text ?? ''}:${p.variants[0]?.phones.map((ph) => `${ph.label}#${ph.track}`).join(',') ?? ''}`
+      );
+    };
+    const sigA = getPronSignature(session);
+
+    session.replaceLines(
+      mantraBTargets.map(chantingTargetToLexicon),
+      mantraBTargets.map((t) => t.segmentKey),
+      session.latestFrame,
+      false
+    );
+    const sigB = getPronSignature(session);
+
+    const freshSessionB = new PhoneticChantSession(
+      mantraBTargets.map(chantingTargetToLexicon),
+      getMandarinPinyinsForChar,
+      {},
+      {},
+      mantraBTargets.map((t) => t.segmentKey)
+    );
+    const expectedSigB = getPronSignature(freshSessionB);
+
+    expect(sigB.length).toBe(3);
+    expect(sigB.every((x) => x.length > 2)).toBe(true);
+    expect(sigB).toEqual(expectedSigB);
+    expect(sigB).not.toEqual(sigA);
+
+    // 5. Source-level guardrails in DouyinMantraTheater: entry-scoped focus & collection readiness guard wired
+    const theaterSrc = readFileSync(
+      resolve(process.cwd(), 'src/components/theater/DouyinMantraTheater.tsx'),
+      'utf8'
+    );
+    expect(theaterSrc).toContain('resolveEntryScopedFocus({');
+    expect(theaterSrc).toContain('clampEntryScopedFocus(prev, currentEntry.id, stageEntry.id');
+    expect(theaterSrc).toContain('setFocusPosition({ entryId: target.id, verseIdx: 0, segmentIdx: 0 });');
+    expect(theaterSrc).toContain('isCollectionEpisodeChantingTargetReady({');
+  });
 });
+
 

@@ -108,9 +108,13 @@ import {
   resolveTheaterCardMeta,
 } from '../../core/theater/theaterCardKind';
 import {
+  clampEntryScopedFocus,
   isTheaterPlaybackActive,
+  resolveEntryScopedFocus,
   shouldAutoplayAfterEntryTransition,
   shouldAutoplayAfterLineSeek,
+  type EntryScopedFocusState,
+  type PendingInitialVerseTarget,
   type TheaterEntryAutoplayMode,
 } from '../../core/theater/theaterPlaybackPolicy';
 import { useTheaterHydratedStageEntry } from '../../core/theater/theaterEntryHydrator';
@@ -254,6 +258,7 @@ import {
 } from '../../core/chanting/chantingAlignmentEngine';
 import {
   findNextChantableCollectionEpisode,
+  isCollectionEpisodeChantingTargetReady,
   resolveChantingCompletionAction,
 } from '../../core/chanting/chantingCompletionPolicy';
 import {
@@ -825,8 +830,12 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
   const [transientFullscreenEntry, setTransientFullscreenEntry] = useState<DharaniEntry | null>(null);
   const [feedAnchorId, setFeedAnchorId] = useState<string>(() => activeEntry.id);
   const [visitHistory, setVisitHistory] = useState<string[]>([]);
-  const [focusVerseIdx, setFocusVerseIdx] = useState<number>(initialFocusVerseIdx);
-  const [focusSegmentIdx, setFocusSegmentIdx] = useState<number>(0);
+  const [focusPosition, setFocusPosition] = useState<EntryScopedFocusState>(() => ({
+    entryId: activeEntry.id,
+    verseIdx: initialFocusVerseIdx,
+    segmentIdx: 0,
+  }));
+  const pendingInitialVerseIdxRef = useRef<PendingInitialVerseTarget | null>(null);
   const [drawerTab, setDrawerTab] = useState<TheaterDrawerTab | null>(initialDrawerTab);
   const [acousticOpen, setAcousticOpen] = useState<boolean>(false);
   const [mobileLayerSheetOpen, setMobileLayerSheetOpen] = useState<boolean>(false);
@@ -1234,6 +1243,40 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     viewMode === 'fullscreen' && !isUniversalMediaStageActive
   );
 
+  const currentEntryIdRef = useRef<string>(currentEntry.id);
+  currentEntryIdRef.current = currentEntry.id;
+
+  const resolvedEntryFocus = resolveEntryScopedFocus({
+    focusState: focusPosition,
+    currentEntryId: currentEntry.id,
+    stageVersesCount: stageEntry.verses.length,
+    pendingInitialVerse: pendingInitialVerseIdxRef.current,
+  });
+  const focusVerseIdx = resolvedEntryFocus.verseIdx;
+  const focusSegmentIdx = resolvedEntryFocus.segmentIdx;
+
+  const setFocusVerseIdx = useCallback((next: number | ((prev: number) => number)) => {
+    const entryId = currentEntryIdRef.current;
+    setFocusPosition((prev) => {
+      const baseVerse = prev.entryId === entryId ? prev.verseIdx : 0;
+      const baseSegment = prev.entryId === entryId ? prev.segmentIdx : 0;
+      const resolvedVerse = typeof next === 'function' ? next(baseVerse) : next;
+      if (prev.entryId === entryId && prev.verseIdx === resolvedVerse) return prev;
+      return { entryId, verseIdx: resolvedVerse, segmentIdx: baseSegment };
+    });
+  }, []);
+
+  const setFocusSegmentIdx = useCallback((next: number | ((prev: number) => number)) => {
+    const entryId = currentEntryIdRef.current;
+    setFocusPosition((prev) => {
+      const baseVerse = prev.entryId === entryId ? prev.verseIdx : 0;
+      const baseSegment = prev.entryId === entryId ? prev.segmentIdx : 0;
+      const resolvedSeg = typeof next === 'function' ? next(baseSegment) : next;
+      if (prev.entryId === entryId && prev.segmentIdx === resolvedSeg) return prev;
+      return { entryId, verseIdx: baseVerse, segmentIdx: resolvedSeg };
+    });
+  }, []);
+
   const hanAudioClauses = useMemo(
     () =>
       stageEntry.verses.map((v, idx) => ({
@@ -1374,24 +1417,30 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
   canonCatalogRef.current = effectiveCanonCatalog;
 
   const pendingAutoplayEntryIdRef = useRef<string | null>(null);
-  const pendingInitialVerseIdxRef = useRef<{ entryId: string; verseIdx: number } | null>(null);
+  const prevResetEntryIdRef = useRef<string>(currentEntry.id);
 
   // Reset verse focus, media mode & MV drag state when switching to a different card
   useEffect(() => {
+    const entryChanged = prevResetEntryIdRef.current !== currentEntry.id;
+    prevResetEntryIdRef.current = currentEntry.id;
     const pending = pendingInitialVerseIdxRef.current;
     if (pending && pending.entryId === currentEntry.id) {
-      const clamped = Math.max(
-        0,
-        Math.min(Math.max(0, stageEntry.verses.length - 1), pending.verseIdx)
-      );
-      setFocusVerseIdx(clamped);
+      const clamped =
+        stageEntry.verses.length > 0
+          ? Math.max(0, Math.min(stageEntry.verses.length - 1, pending.verseIdx))
+          : Math.max(0, pending.verseIdx);
+      setFocusPosition({ entryId: currentEntry.id, verseIdx: clamped, segmentIdx: 0 });
       if (stageEntry.verses.length > 0) {
         pendingInitialVerseIdxRef.current = null;
       }
-    } else {
-      setFocusVerseIdx(0);
+    } else if (entryChanged) {
+      setFocusPosition((prev) =>
+        prev.entryId === currentEntry.id && prev.verseIdx === 0 && prev.segmentIdx === 0
+          ? prev
+          : { entryId: currentEntry.id, verseIdx: 0, segmentIdx: 0 }
+      );
     }
-    setFocusSegmentIdx(0);
+    if (!entryChanged) return;
     setStageMediaViewMode('auto');
     setSourceAutoReadPlaying(false);
     setMvPreviewVerseIdx(null);
@@ -1404,14 +1453,30 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     setRailHoveredSlotIdx(null);
     setScrubberHoveredSlotIdx(null);
     setIsScrubberDragging(false);
-  }, [currentEntry.id]);
+  }, [currentEntry.id, stageEntry.verses.length]);
 
-  // Clamp focusVerseIdx if hydrated verses arrive shorter than previous index (without resetting user position)
+  // Clamp focusVerseIdx ONLY when hydrated verses arrive shorter than the SAME entry's current
+  // index (never clamp a stale previous-entry index onto a newly switched shorter mantra!).
   useEffect(() => {
-    if (stageEntry.verses.length > 0 && focusVerseIdx >= stageEntry.verses.length) {
-      setFocusVerseIdx(stageEntry.verses.length - 1);
+    if (
+      focusPosition.entryId !== currentEntry.id ||
+      stageEntry.id !== currentEntry.id ||
+      stageEntry.verses.length === 0
+    ) {
+      return;
     }
-  }, [stageEntry.verses.length, focusVerseIdx]);
+    if (focusPosition.verseIdx >= stageEntry.verses.length || focusPosition.verseIdx < 0) {
+      setFocusPosition((prev) =>
+        clampEntryScopedFocus(prev, currentEntry.id, stageEntry.id, stageEntry.verses.length)
+      );
+    }
+  }, [
+    currentEntry.id,
+    stageEntry.id,
+    stageEntry.verses.length,
+    focusPosition.entryId,
+    focusPosition.verseIdx,
+  ]);
 
   // Lazy-hydrate Unihan table & silently prewarm cached 18MB VITS engine on Classical Chinese cards
   useEffect(() => {
@@ -1976,6 +2041,9 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       window.setTimeout(() => setSlideAnim(null), 320);
       wasPlayingRef.current = false;
       stopPlaybackManually();
+      pendingInitialVerseIdxRef.current = null;
+      pendingSegmentTargetRef.current = null;
+      setFocusPosition({ entryId: target.id, verseIdx: 0, segmentIdx: 0 });
       if (!target.id.startsWith('canon-scripture-')) {
         onSelectEntry(target.id);
       }
@@ -2077,12 +2145,15 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
         typeof initialVerseIdx === 'number' && initialVerseIdx >= 0 ? initialVerseIdx : 0;
       if (safeVerseIdx > 0) {
         pendingInitialVerseIdxRef.current = { entryId: entry.id, verseIdx: safeVerseIdx };
-        setFocusVerseIdx(
-          entry.verses.length > 0 ? Math.min(entry.verses.length - 1, safeVerseIdx) : safeVerseIdx
-        );
+        setFocusPosition({
+          entryId: entry.id,
+          verseIdx:
+            entry.verses.length > 0 ? Math.min(entry.verses.length - 1, safeVerseIdx) : safeVerseIdx,
+          segmentIdx: 0,
+        });
       } else {
         pendingInitialVerseIdxRef.current = null;
-        setFocusVerseIdx(0);
+        setFocusPosition({ entryId: entry.id, verseIdx: 0, segmentIdx: 0 });
       }
       const targetKind = resolveTheaterCardKind(entry);
       if (targetKind === 'mantra' && entry.verses.length > 0) {
@@ -4155,7 +4226,9 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
         if (pendingAdvance && pendingAdvance.targetEntryId === currentEntry.id) {
           chantingAutoAdvanceTargetKeyRef.current = null;
           chantingPendingCarryoverRef.current = '';
-          chantingSlotMemoryRef.current.clear();
+          if (chantingSlotMemoryEntryIdRef.current !== currentEntry.id) {
+            chantingSlotMemoryRef.current.clear();
+          }
           setChantingLineProgress(createInitialLineProgress());
           setChantingLineCompleteFlash(false);
           setChantingLineScores({});
@@ -4170,15 +4243,39 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
   }, [currentEntry.id, chantingMode, disposeChantingSession]);
 
   // Bind the newly arrived collection episode into the live chanting controller once hydrated
+  // and strictly aligned at the opening sentence (verse 0, segment 0).
   useEffect(() => {
     const pendingAdvance = chantingPendingCollectionAdvanceRef.current;
     if (!chantingMode || !pendingAdvance || pendingAdvance.targetEntryId !== currentEntry.id) {
       return;
     }
-    if (stageEntry.id !== currentEntry.id || isHydratingFullText) {
+    const isWaitingCloudMantraHydration =
+      activeCardKind === 'mantra' &&
+      currentEntry.verses.length === 0 &&
+      !currentEntry.id.startsWith('canon-scripture-') &&
+      !isEntryHydrated(currentEntry.id);
+    if (stageEntry.id !== currentEntry.id || isHydratingFullText || isWaitingCloudMantraHydration) {
       return;
     }
-    if (activeChantingTarget) {
+    if (stageEntry.verses.length > 0 && (focusVerseIdx !== 0 || focusSegmentIdx !== 0)) {
+      pendingInitialVerseIdxRef.current = null;
+      pendingSegmentTargetRef.current = 0;
+      setFocusPosition({ entryId: currentEntry.id, verseIdx: 0, segmentIdx: 0 });
+      return;
+    }
+    if (
+      activeChantingTarget &&
+      isCollectionEpisodeChantingTargetReady({
+        targetEntryId: pendingAdvance.targetEntryId,
+        currentEntryId: currentEntry.id,
+        stageEntryId: stageEntry.id,
+        isHydratingFullText,
+        isWaitingCloudMantraHydration,
+        focusVerseIdx,
+        focusSegmentIdx,
+        activeTarget: activeChantingTarget,
+      })
+    ) {
       chantingPendingCollectionAdvanceRef.current = null;
       const ctrl = chantingControllerRef.current;
       prevChantSegKeyRef.current = `${currentEntry.id}::${activeChantingTarget.segmentKey}`;
@@ -4213,10 +4310,14 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     }
   }, [
     chantingMode,
+    activeCardKind,
     currentEntry.id,
+    currentEntry.verses.length,
     stageEntry.id,
     stageEntry.verses.length,
     isHydratingFullText,
+    focusVerseIdx,
+    focusSegmentIdx,
     activeChantingTarget,
     upcomingChantingTargets,
     displayTitle.shortTitle,

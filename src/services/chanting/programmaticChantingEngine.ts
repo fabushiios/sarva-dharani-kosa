@@ -51,6 +51,7 @@ export class ProgrammaticChantingEngine {
   private visibleSources: VisibleStyleSources;
   private lastTelemetry: WorkerTelemetry | null = null;
   private active = false;
+  private boundaryGen = 0;
 
   constructor(
     private readonly callbacks: PhoneticEngineCallbacks,
@@ -150,6 +151,7 @@ export class ProgrammaticChantingEngine {
   }
 
   markAudioBoundary(): void {
+    this.boundaryGen += 1;
     this.pendingSamples16k = 0;
     this.recognizer?.markBoundary();
   }
@@ -221,9 +223,16 @@ export class ProgrammaticChantingEngine {
     if (pcm16.length === 0) return;
     // AudioWorklet and ScriptProcessor callbacks need not end on a 40 ms
     // boundary. Keep the remainder and decode every hop, even after a long
-    // callback. A line callback can dispose or restart the engine mid-buffer.
+    // callback. A line callback can dispose, restart, or trigger an entry
+    // boundary mid-buffer; abort immediately if the boundary generation changes.
     const recognizer = this.recognizer;
-    for (let offset = 0; offset < pcm16.length && this.recognizer === recognizer; ) {
+    const startBoundaryGen = this.boundaryGen;
+    for (
+      let offset = 0;
+      offset < pcm16.length &&
+      this.recognizer === recognizer &&
+      this.boundaryGen === startBoundaryGen;
+    ) {
       const size = Math.min(STEP_HOP_SAMPLES_16K - this.pendingSamples16k, pcm16.length - offset);
       recognizer.pushPcm(pcm16.subarray(offset, offset + size));
       offset += size;

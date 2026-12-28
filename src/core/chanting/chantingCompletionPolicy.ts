@@ -88,3 +88,27 @@ export function resolveChantingCompletionAction(
     totalCount: ctx.currentSutraCollection.totalCount,
   };
 }
+
+/**
+ * Guards continuous-chanting ("连播") collection handoff so the newly arrived episode is only
+ * bound into `LiveChantingController` once hydration has settled AND the stage focus & active
+ * chanting target are strictly aligned at the opening sentence (`verseIdx === 0, segmentIdx === 0`).
+ */
+export function isCollectionEpisodeChantingTargetReady(params: {
+  targetEntryId: string;
+  currentEntryId: string;
+  stageEntryId: string;
+  isHydratingFullText: boolean;
+  isWaitingCloudMantraHydration?: boolean;
+  focusVerseIdx: number;
+  focusSegmentIdx: number;
+  activeTarget: { verseIdx: number; segmentIdx: number } | null;
+}): boolean {
+  if (params.targetEntryId !== params.currentEntryId) return false;
+  if (params.stageEntryId !== params.currentEntryId) return false;
+  if (params.isHydratingFullText || params.isWaitingCloudMantraHydration) return false;
+  if (params.focusVerseIdx !== 0 || params.focusSegmentIdx !== 0) return false;
+  if (!params.activeTarget) return false;
+  return params.activeTarget.verseIdx === 0 && params.activeTarget.segmentIdx === 0;
+}
+
