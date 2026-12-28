@@ -719,13 +719,17 @@ export function applyVoicedTdPsola48k(
   sampleRate = 48000,
   voice: 'male' | 'female' = 'male',
   timings?: ResonanceSyllableSpan[],
-  pitchTrackOverride?: PitchTrack48k
+  pitchTrackOverride?: PitchTrack48k,
+  tonicHzOverride?: number | null
 ): { pcm: Float32Array; tonicHz: number } {
   const dry = sanitizeFinitePcm(dryInput);
   const n = dry.length;
   const out = new Float32Array(dry);
   const track = pitchTrackOverride ?? estimatePitchTrack48k(dry, sampleRate, voice);
-  const tonicHz = resolveVedicTonicHz(voice, track.medianVoicedHz);
+  const tonicHz =
+    typeof tonicHzOverride === 'number' && Number.isFinite(tonicHzOverride) && tonicHzOverride > 55
+      ? tonicHzOverride
+      : resolveVedicTonicHz(voice, track.medianVoicedHz);
   const { hopSamples, voiced, f0Hz } = track;
   const numFrames = voiced.length;
   const invSr = 1 / sampleRate;

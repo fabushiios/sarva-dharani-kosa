@@ -1384,6 +1384,11 @@ export default defineConfig({
             '  CDN-Cache-Control: public, max-age=31536000, immutable',
             '  Access-Control-Allow-Origin: *',
             '  Timing-Allow-Origin: *',
+            '/audio/*',
+            '  Cache-Control: public, max-age=31536000, immutable',
+            '  CDN-Cache-Control: public, max-age=31536000, immutable',
+            '  Access-Control-Allow-Origin: *',
+            '  Timing-Allow-Origin: *',
             '/corpus/*.gz',
             '  Cache-Control: public, max-age=31536000, immutable',
             '  CDN-Cache-Control: public, max-age=31536000, immutable',
@@ -1584,8 +1589,11 @@ export default defineConfig({
           if (normId.includes('/src/core/chanting/phonetic/programmaticAcousticWeights')) {
             return 'chanting-acoustic-weights';
           }
-          if (normId.includes('/src/services/audio/programmaticSanskritWeights')) {
-            return 'sanskrit-tts-weights';
+          if (
+            normId.includes('/src/services/audio/nativeVitsEngine') ||
+            normId.includes('/src/services/audio/vitsSimdWasm')
+          ) {
+            return 'sanskrit-vits-native';
           }
           if (
             normId.includes('/src/core/sanskrit/sanskritLexicon') ||

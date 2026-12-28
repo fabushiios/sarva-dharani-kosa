@@ -1,15 +1,15 @@
 /**
  * src/services/audio/programmaticSanskritWorker.ts
  *
- * Dedicated module Web Worker for Zero-Download Pure-TypeScript Programmatic Classical Sanskrit TTS.
- * Runs all neural synthesis (`Matcha-NSF-BigVGAN`) off the main UI thread so 60fps karaoke
- * syllable highlighting (`requestAnimationFrame`) NEVER stutters, freezes, or skips syllables —
- * even while pre-warming upcoming verses in the background.
+ * Dedicated module Web Worker for Native Programmatic Classical Sanskrit TTS v6.
+ * Runs all neural synthesis (`Native VITS-iSTFTNet-16` + 31 KB inline WASM SIMD128) off the main
+ * UI thread so 60fps karaoke syllable highlighting (`requestAnimationFrame`) NEVER stutters,
+ * freezes, or skips syllables — even while pre-warming upcoming verses in the background.
  */
 
 import {
-  synthesizeProgrammaticSanskrit,
-  warmupProgrammaticSanskritTts,
+  synthesizeProgrammaticSanskritLoaded,
+  warmupProgrammaticSanskritTtsAsync,
   type ProgrammaticSynthesisOptions,
 } from './programmaticSanskritTts';
 import type { PlannedSyllableTiming } from '../../core/sanskrit/sanskritPhoneticBlueprint';
@@ -17,6 +17,7 @@ import type { PlannedSyllableTiming } from '../../core/sanskrit/sanskritPhonetic
 export interface ProgrammaticWorkerWarmupReq {
   type: 'warmup';
   reqId: number;
+  voice?: 'male' | 'female';
 }
 
 export interface ProgrammaticWorkerSynthReq {
@@ -60,13 +61,13 @@ const workerScope = self as unknown as {
   onmessage: ((ev: MessageEvent<ProgrammaticWorkerReq>) => void) | null;
 };
 
-workerScope.onmessage = (ev: MessageEvent<ProgrammaticWorkerReq>) => {
+workerScope.onmessage = async (ev: MessageEvent<ProgrammaticWorkerReq>) => {
   const msg = ev.data;
   if (!msg) return;
 
   if (msg.type === 'warmup') {
     try {
-      const ready = warmupProgrammaticSanskritTts();
+      const ready = await warmupProgrammaticSanskritTtsAsync(msg.voice ?? 'male');
       workerScope.postMessage({ type: 'warmup-done', reqId: msg.reqId, ready });
     } catch (err) {
       workerScope.postMessage({
@@ -80,7 +81,7 @@ workerScope.onmessage = (ev: MessageEvent<ProgrammaticWorkerReq>) => {
 
   if (msg.type === 'synthesize') {
     try {
-      const res = synthesizeProgrammaticSanskrit(msg.text, msg.opts);
+      const res = await synthesizeProgrammaticSanskritLoaded(msg.text, msg.opts);
       const uniqueBuffers = new Set<ArrayBuffer>();
       const transfer: Transferable[] = [];
       for (const ch of res.channels) {

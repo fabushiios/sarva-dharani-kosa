@@ -1,8 +1,8 @@
 /**
  * public/sw.js
  *
- * Lightweight Service Worker (v112) for Sarva-Dhāraṇī-Kośa:
- * - Cache-First immutable: `/assets/*`, `/fonts/*`, `/ort-static/*`, `/models-static/*`, `/ort-cdn/*`,
+ * Lightweight Service Worker (v113) for Sarva-Dhāraṇī-Kośa:
+ * - Cache-First immutable: `/assets/*`, `/fonts/*`, `/audio/*`, `/ort-static/*`, `/models-static/*`, `/ort-cdn/*`,
  *   `/api/syllable/*`, `/api/tts/cache/*` (audio entries capped at 250 to protect mobile quota).
  * - Stale-While-Revalidate: root SPA shell (`/`, `/index.html`, `/sanskrit_phonetic_engine.html`),
  *   `/corpus/*.gz|.json` (including `/corpus/catalog-index-v1.json.gz`, `/corpus/canon-catalog.json.gz`,
@@ -23,7 +23,7 @@
  *   `sarva-dharani-*`, `sarva-han-*`, `sarva-canon-*`, or `sarva-scripture-*` CacheStorage buckets.
  */
 
-const SW_VERSION = 'v112';
+const SW_VERSION = 'v113';
 const STATIC_CACHE = `sarva-sw-static-${SW_VERSION}`;
 const RUNTIME_CACHE = `sarva-sw-runtime-${SW_VERSION}`;
 const MAX_STATIC_AUDIO_ENTRIES = 250;
@@ -436,6 +436,7 @@ function isImmutablePath(pathname) {
   return (
     pathname.startsWith('/assets/') ||
     pathname.startsWith('/fonts/') ||
+    pathname.startsWith('/audio/') ||
     pathname.startsWith('/ort-static/') ||
     pathname.startsWith('/models-static/') ||
     pathname.startsWith('/ort-cdn/') ||

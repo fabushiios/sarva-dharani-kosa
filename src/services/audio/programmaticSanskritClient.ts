@@ -37,7 +37,7 @@ let nextReqId = 1;
 let activeTask: QueuedSynthTask | null = null;
 const taskQueue: QueuedSynthTask[] = [];
 const inflightByKey = new Map<string, Promise<AsyncProgrammaticSynthesisResult>>();
-let warmupSent = false;
+const warmedVoices = new Set<'male' | 'female'>();
 
 function canUseModuleWorker(): boolean {
   return typeof Worker !== 'undefined' && typeof window !== 'undefined' && !workerFailed;
@@ -116,7 +116,7 @@ async function runDirectFallback(
   opts: ProgrammaticSynthesisOptions
 ): Promise<AsyncProgrammaticSynthesisResult> {
   const mod = await import('./programmaticSanskritTts');
-  const res = mod.synthesizeProgrammaticSanskrit(text, opts);
+  const res = await mod.synthesizeProgrammaticSanskritLoaded(text, opts);
   return {
     channels: res.channels,
     sampleRate: res.sampleRate,
@@ -162,14 +162,14 @@ function pumpQueue(): void {
 }
 
 /**
- * Warms embedded Int8 weights inside the Web Worker without touching the main UI thread.
+ * Warms lossless Int8-Ch VITS voice archive inside the Web Worker without touching the main UI thread.
  */
-export function warmupProgrammaticSanskritWorker(): void {
-  if (warmupSent) return;
+export function warmupProgrammaticSanskritWorker(voice: 'male' | 'female' = 'male'): void {
+  if (warmedVoices.has(voice)) return;
   const worker = getOrCreateWorker();
   if (!worker) return;
-  warmupSent = true;
-  worker.postMessage({ type: 'warmup', reqId: nextReqId++ });
+  warmedVoices.add(voice);
+  worker.postMessage({ type: 'warmup', reqId: nextReqId++, voice });
 }
 
 /**
