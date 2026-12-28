@@ -71,6 +71,19 @@ import {
   renderNeuralResonanceStereoPcm,
   type NeuralResonanceVariant,
 } from './neuralResonanceDsp';
+import {
+  ARTICULATION_PRESETS,
+  DEFAULT_SANSKRIT_ARTICULATION,
+  type ProgrammaticArticulationPresetId,
+  type ProgrammaticProsodyStyle,
+  type SanskritArticulationConfig,
+} from '../../core/sanskrit/sanskritPhoneticBlueprint';
+import {
+  buildCoachingArticulationForIssues,
+  synthesizeProgrammaticSanskrit,
+  warmupProgrammaticSanskritTts,
+} from './programmaticSanskritTts';
+import type { PronunciationIssue } from '../../core/chanting/phonetic/pronunciationScorer';
 
 type AudioExportEncoderModule = typeof import('./audioExportEncoder');
 let audioExportEncoderModPromise: Promise<AudioExportEncoderModule> | null = null;
@@ -89,17 +102,45 @@ export type {
   BrowserOnnxStatus,
   ExportedDharaniAudio,
   NeuralResonanceVariant,
+  ProgrammaticArticulationPresetId,
+  ProgrammaticProsodyStyle,
+  SanskritArticulationConfig,
 };
 
-export type ActivePlaybackSource = 'api' | 'local-onnx' | 'cache' | 'synth' | 'speech' | null;
+export type ActivePlaybackSource =
+  | 'api'
+  | 'local-onnx'
+  | 'cache'
+  | 'programmatic'
+  | 'synth'
+  | 'speech'
+  | null;
 
 export type AudioEngineMode =
+  | 'programmatic-sanskrit-48k'
+  | 'programmatic-sanskrit-vedic'
+  | 'programmatic-sanskrit-hall'
   | 'neural-vits-48k'
   | 'neural-resonance-hall'
   | 'neural-vedic-chant'
   | 'studio-vocal-chant'
   | 'mandarin-phonetic-guide'
   | 'indic-devanagari-tts';
+
+export function isProgrammaticEngineMode(mode: AudioEngineMode): boolean {
+  return (
+    mode === 'programmatic-sanskrit-48k' ||
+    mode === 'programmatic-sanskrit-vedic' ||
+    mode === 'programmatic-sanskrit-hall'
+  );
+}
+
+export function getProgrammaticProsodyStyle(mode: AudioEngineMode): ProgrammaticProsodyStyle | null {
+  if (mode === 'programmatic-sanskrit-48k') return 'natural';
+  if (mode === 'programmatic-sanskrit-vedic') return 'vedic-chant';
+  if (mode === 'programmatic-sanskrit-hall') return 'hall';
+  return null;
+}
 
 export function isNeuralEngineMode(mode: AudioEngineMode): boolean {
   return (
@@ -159,6 +200,8 @@ export interface PlaybackState {
   onnxStatus?: BrowserOnnxStatus;
   onnxProgress?: BrowserOnnxLoadProgress;
   activePlaybackSource?: ActivePlaybackSource;
+  articulationPreset?: ProgrammaticArticulationPresetId;
+  articulation?: SanskritArticulationConfig;
 }
 
 type StateListener = (state: PlaybackState) => void;
@@ -661,6 +704,15 @@ class SanskritAudioEngine {
     );
   }
 
+  private programmaticVerseCache: Map<
+    string,
+    {
+      audioBuffer: AudioBuffer;
+      timings: PlaybackSyllableTiming[];
+      totalDurationSec: number;
+    }
+  > = new Map();
+
   private state: PlaybackState = {
     isPlaying: false,
     isLoadingAudio: false,
@@ -679,12 +731,12 @@ class SanskritAudioEngine {
     rate: 1.0,
     loopVerse: false,
     autoScroll: true,
-    mode: 'neural-vits-48k',
+    mode: 'programmatic-sanskrit-48k',
     voice: 'male',
     omDroneActive: false,
     backendOnline: true,
     spriteCount: 612,
-    activeModel: 'bhrum108/sarva-dharani-kosa-tts:onnx_mobile/sa.onnx',
+    activeModel: 'Programmatic Śikṣā HNM 48kHz (零下载)',
     onnxStatus: 'idle',
     onnxProgress: {
       voice: 'male',
@@ -697,6 +749,8 @@ class SanskritAudioEngine {
       error: null,
     },
     activePlaybackSource: null,
+    articulationPreset: 'classical-siksha',
+    articulation: { ...DEFAULT_SANSKRIT_ARTICULATION },
   };
 
   private listeners: Set<StateListener> = new Set();
@@ -1087,7 +1141,9 @@ class SanskritAudioEngine {
       a.onnxProgress?.phase !== b.onnxProgress?.phase ||
       a.onnxProgress?.status !== b.onnxProgress?.status ||
       a.onnxProgress?.loadedBytes !== b.onnxProgress?.loadedBytes ||
-      a.onnxProgress?.totalBytes !== b.onnxProgress?.totalBytes
+      a.onnxProgress?.totalBytes !== b.onnxProgress?.totalBytes ||
+      a.articulationPreset !== b.articulationPreset ||
+      a.articulation !== b.articulation
     );
   }
 
@@ -1122,7 +1178,9 @@ class SanskritAudioEngine {
       a.onnxProgress?.phase !== b.onnxProgress?.phase ||
       a.onnxProgress?.status !== b.onnxProgress?.status ||
       a.onnxProgress?.loadedBytes !== b.onnxProgress?.loadedBytes ||
-      a.onnxProgress?.totalBytes !== b.onnxProgress?.totalBytes
+      a.onnxProgress?.totalBytes !== b.onnxProgress?.totalBytes ||
+      a.articulationPreset !== b.articulationPreset ||
+      a.articulation !== b.articulation
     );
   }
 
@@ -1442,10 +1500,69 @@ class SanskritAudioEngine {
     return baseModel;
   }
 
+  private formatActiveProgrammaticLabel(mode: AudioEngineMode): string {
+    const voiceTag = this.state.voice === 'female' ? '女声' : '男声';
+    if (mode === 'programmatic-sanskrit-vedic') {
+      return `Programmatic Śikṣā HNM 48kHz (${voiceTag} · 原生${SA_FUNDAMENTAL_HZ}Hz定调)`;
+    }
+    if (mode === 'programmatic-sanskrit-hall') {
+      return `Programmatic Śikṣā HNM 48kHz (${voiceTag} · ${SA_FUNDAMENTAL_HZ}Hz殿堂共鸣)`;
+    }
+    return `Programmatic Śikṣā HNM 48kHz (${voiceTag} · 零下载标准梵音)`;
+  }
+
+  private getArticulationCacheSig(): string {
+    const a = this.state.articulation ?? DEFAULT_SANSKRIT_ARTICULATION;
+    return [
+      a.vowelLengthRatio.toFixed(2),
+      a.inherentAClarity.toFixed(2),
+      a.retroflexDepth.toFixed(2),
+      a.aspirationStrength.toFixed(2),
+      a.breathyStrength.toFixed(2),
+      a.visargaEcho.toFixed(2),
+      a.anusvaraResonance.toFixed(2),
+      a.sibilantClarity.toFixed(2),
+      a.jnaStyle,
+      a.timbreBrightness.toFixed(2),
+      a.tonicHz ?? 'auto',
+    ].join(',');
+  }
+
+  public getArticulation(): SanskritArticulationConfig {
+    return { ...(this.state.articulation ?? DEFAULT_SANSKRIT_ARTICULATION) };
+  }
+
+  public setArticulationPreset(presetId: ProgrammaticArticulationPresetId): void {
+    const preset = ARTICULATION_PRESETS[presetId];
+    if (!preset) return;
+    this.state.articulationPreset = presetId;
+    this.state.articulation = { ...preset.config };
+    this.programmaticVerseCache.clear();
+    this.singleSyllableCache.clear();
+    this.exportedPcmCache.clear();
+    this.notify();
+  }
+
+  public updateArticulation(patch: Partial<SanskritArticulationConfig>): void {
+    const cur = this.state.articulation ?? DEFAULT_SANSKRIT_ARTICULATION;
+    this.state.articulation = { ...cur, ...patch };
+    this.programmaticVerseCache.clear();
+    this.singleSyllableCache.clear();
+    this.exportedPcmCache.clear();
+    this.notify();
+  }
+
+  public resetArticulation(): void {
+    this.setArticulationPreset('classical-siksha');
+  }
+
   public setMode(mode: AudioEngineMode) {
     this.stop();
     this.state.mode = mode;
-    if (isNeuralEngineMode(mode)) {
+    if (isProgrammaticEngineMode(mode)) {
+      this.state.activeModel = this.formatActiveProgrammaticLabel(mode);
+      warmupProgrammaticSanskritTts();
+    } else if (isNeuralEngineMode(mode)) {
       const baseModel =
         this.state.voice === 'female'
           ? 'bhrum108/sarva-dharani-kosa-tts:onnx_mobile/sa_female.onnx'
@@ -1476,7 +1593,9 @@ class SanskritAudioEngine {
   public setVoice(voice: SanskritVoiceGender) {
     const changed = this.state.voice !== voice;
     this.state.voice = voice;
-    if (isNeuralEngineMode(this.state.mode)) {
+    if (isProgrammaticEngineMode(this.state.mode)) {
+      this.state.activeModel = this.formatActiveProgrammaticLabel(this.state.mode);
+    } else if (isNeuralEngineMode(this.state.mode)) {
       const baseModel =
         voice === 'female'
           ? 'bhrum108/sarva-dharani-kosa-tts:onnx_mobile/sa_female.onnx'
@@ -2346,6 +2465,42 @@ class SanskritAudioEngine {
       this.playTrackedSingleSource(ctx, buf);
     };
 
+    if (isProgrammaticEngineMode(this.state.mode)) {
+      const prosodyStyle = getProgrammaticProsodyStyle(this.state.mode) ?? 'natural';
+      const articSig = this.getArticulationCacheSig();
+      const singleKey = `prog|${cleanText}|${voice}|${rate.toFixed(2)}|${this.state.mode}|${articSig}`;
+      const cachedBuf = this.singleSyllableCache.get(singleKey);
+      if (cachedBuf) {
+        this.state.activeModel = this.formatActiveProgrammaticLabel(this.state.mode);
+        this.state.activePlaybackSource = 'programmatic';
+        this.notify();
+        await playSingleAfterResume(cachedBuf);
+        return;
+      }
+
+      const synth = synthesizeProgrammaticSanskrit(cleanText, {
+        voice,
+        rate,
+        prosodyStyle,
+        articulation: this.state.articulation,
+        isSingleSyllable: true,
+        syllables: prosody.length > 0 ? prosody : [syl],
+        includeOpeningBell: false,
+      });
+      const chCount = synth.channels.length;
+      const frameLen = Math.max(480, synth.channels[0]?.length ?? 0);
+      const outBuf = ctx.createBuffer(chCount, frameLen, SAMPLE_RATE);
+      for (let c = 0; c < chCount; c++) {
+        outBuf.getChannelData(c).set(synth.channels[c]);
+      }
+      this.cacheSingleSyllableBuffer(singleKey, outBuf);
+      this.state.activeModel = this.formatActiveProgrammaticLabel(this.state.mode);
+      this.state.activePlaybackSource = 'programmatic';
+      this.notify();
+      await playSingleAfterResume(outBuf);
+      return;
+    }
+
     if (isNeuralEngineMode(this.state.mode)) {
       const targetSyllaList = prosody.length > 0 ? prosody : [syl];
       const dryKey = `${cleanText}|${voice}|${rate.toFixed(2)}|dry`;
@@ -2524,6 +2679,50 @@ class SanskritAudioEngine {
   }
 
   /**
+   * Recognition -> Synthesis Mutual Synergy Audition:
+   * Synthesizes a crystal-clear zero-wait demonstration of a syllable or short phrase
+   * whose articulation parameters (retroflexion, aspiration, breathiness, vowel length)
+   * are automatically emphasized according to diagnosed `PronunciationIssue[]`.
+   */
+  public async playCoachingAudition(
+    iastText: string,
+    issues: readonly PronunciationIssue[] = [],
+    rateOverride = 0.85
+  ): Promise<void> {
+    const cleanText = (iastText || '').trim();
+    if (!cleanText) return;
+    this.hasUserAudioInteraction = true;
+    const reqId = ++this.singleSyllableRequestId;
+    this.stopSingleSyllableSource();
+
+    let ctx: AudioContext;
+    try {
+      ctx = this.getAudioContext();
+    } catch {
+      return;
+    }
+
+    const coachingCfg = buildCoachingArticulationForIssues(issues, this.state.articulation);
+    const prosody = analyzeSanskritProsody(cleanText);
+    const synth = synthesizeProgrammaticSanskrit(cleanText, {
+      voice: this.state.voice,
+      rate: Math.max(0.6, Math.min(1.2, rateOverride)),
+      prosodyStyle: 'natural',
+      articulation: coachingCfg,
+      isSingleSyllable: prosody.length <= 1,
+      syllables: prosody.length > 0 ? prosody : undefined,
+      includeOpeningBell: false,
+    });
+    const outBuf = ctx.createBuffer(1, Math.max(480, synth.pcm48kMono.length), SAMPLE_RATE);
+    outBuf.getChannelData(0).set(synth.pcm48kMono);
+
+    if (reqId !== this.singleSyllableRequestId) return;
+    await this.ensureAudioContextRunning(ctx);
+    if (reqId !== this.singleSyllableRequestId) return;
+    this.playTrackedSingleSource(ctx, outBuf);
+  }
+
+  /**
    * Play a sequence of verses with hardware-clock synchronized syllable tracking.
    * Synchronously unlocks WebAudio inside user gestures, gracefully handles browser autoplay
    * blocks on QR-code landings (keeping verse audio warm in RAM for < 5ms tap-to-play),
@@ -2656,6 +2855,8 @@ class SanskritAudioEngine {
           await this.playVerseSpeechSynced(verse, 'zh-CN', controller.signal);
         } else if (this.state.mode === 'indic-devanagari-tts') {
           await this.playVerseSpeechSynced(verse, 'hi-IN', controller.signal);
+        } else if (isProgrammaticEngineMode(this.state.mode)) {
+          await this.playVerseProgrammaticBuffer(verse, controller.signal, upcomingVerses);
         } else if (isNeuralEngineMode(this.state.mode)) {
           await this.playVerseNeuralVitsBuffer(verse, controller.signal, upcomingVerses);
         } else {
@@ -3820,6 +4021,134 @@ class SanskritAudioEngine {
     return this.playDecodedBufferWithSync(ctx, audioBuffer, timings, totalDurationSec, signal);
   }
 
+  private renderProgrammaticVerseEntry(
+    ctx: AudioContext,
+    verseIast: string,
+    syllables: SyllableAnalysis[],
+    voice: SanskritVoiceGender,
+    rate: number,
+    mode: AudioEngineMode
+  ): {
+    audioBuffer: AudioBuffer;
+    timings: PlaybackSyllableTiming[];
+    totalDurationSec: number;
+  } {
+    const cacheKey = `${verseIast.trim()}|${voice}|${rate.toFixed(2)}|${mode}|${this.getArticulationCacheSig()}`;
+    const hit = this.programmaticVerseCache.get(cacheKey);
+    if (hit) return hit;
+
+    const prosodyStyle = getProgrammaticProsodyStyle(mode) ?? 'natural';
+    const synth = synthesizeProgrammaticSanskrit(verseIast, {
+      voice,
+      rate,
+      prosodyStyle,
+      articulation: this.state.articulation,
+      isSingleSyllable: false,
+      syllables,
+      includeOpeningBell: prosodyStyle === 'hall',
+    });
+
+    const enriched = enrichSyllablesWithPhonetics(syllables);
+    const timings: PlaybackSyllableTiming[] = enriched.map((syl, idx) => {
+      const st = synth.blueprint.syllableTimings[idx];
+      return {
+        syl,
+        classicalZh: syl.classicalZh,
+        modernZh: syl.modernZh,
+        startSec: st ? st.startSec : 0,
+        endSec: st ? st.endSec : synth.durationSec,
+      };
+    });
+
+    const chCount = synth.channels.length;
+    const frameLen = Math.max(480, synth.channels[0]?.length ?? 0);
+    const audioBuffer = ctx.createBuffer(chCount, frameLen, SAMPLE_RATE);
+    for (let c = 0; c < chCount; c++) {
+      audioBuffer.getChannelData(c).set(synth.channels[c]);
+    }
+    const entry = {
+      audioBuffer,
+      timings,
+      totalDurationSec: synth.durationSec,
+    };
+    if (this.programmaticVerseCache.size >= 48) {
+      const oldest = this.programmaticVerseCache.keys().next().value;
+      if (oldest) this.programmaticVerseCache.delete(oldest);
+    }
+    this.programmaticVerseCache.set(cacheKey, entry);
+    return entry;
+  }
+
+  /**
+   * Zero-download Programmatic Classical Sanskrit playback with exact blueprint-aligned
+   * 60fps karaoke highlighting and idle lookahead caching of the next verse.
+   */
+  private async playVerseProgrammaticBuffer(
+    verse: DharaniVerse,
+    signal: AbortSignal,
+    upcomingVerses: DharaniVerse[] = []
+  ): Promise<void> {
+    if (signal.aborted) {
+      throw new Error('Aborted');
+    }
+    const syllables = analyzeSanskritProsody(verse.iast);
+    if (syllables.length === 0) {
+      return;
+    }
+
+    const ctx = this.getAudioContext();
+    const voice = this.state.voice;
+    const rate = this.state.rate;
+    const mode = this.state.mode;
+
+    const { audioBuffer, timings, totalDurationSec } = this.renderProgrammaticVerseEntry(
+      ctx,
+      verse.iast,
+      syllables,
+      voice,
+      rate,
+      mode
+    );
+
+    if (signal.aborted) {
+      throw new Error('Aborted');
+    }
+
+    this.state.activeModel = this.formatActiveProgrammaticLabel(mode);
+    this.state.activePlaybackSource = 'programmatic';
+    this.state.backendOnline = true;
+    this.notify();
+
+    const isRunning = await this.ensureAudioContextRunning(ctx, signal);
+    if (signal.aborted) {
+      throw new Error('Aborted');
+    }
+    if (!isRunning) {
+      throw this.createAutoplayBlockedError();
+    }
+
+    // Warm next verse smoothly after current audio starts so multi-verse chanting has 0ms gap
+    const nextVerse = upcomingVerses[0];
+    if (nextVerse && nextVerse.iast?.trim()) {
+      const timer = setTimeout(() => {
+        if (signal.aborted || this.state.mode !== mode) return;
+        const nextSyls = analyzeSanskritProsody(nextVerse.iast);
+        if (nextSyls.length > 0) {
+          try {
+            this.renderProgrammaticVerseEntry(ctx, nextVerse.iast, nextSyls, voice, rate, mode);
+          } catch {
+            // ignore background warm failure
+          }
+        }
+      }, 40);
+      if (typeof (timer as unknown as { unref?: () => void })?.unref === 'function') {
+        (timer as unknown as { unref: () => void }).unref();
+      }
+    }
+
+    return this.playDecodedBufferWithSync(ctx, audioBuffer, timings, totalDurationSec, signal);
+  }
+
   /**
    * Pre-renders the verse into a single continuous AudioBuffer and plays it
    * using hardware clock (`ctx.currentTime`) + `requestAnimationFrame` for 60fps zero-lag sync.
@@ -4300,14 +4629,17 @@ class SanskritAudioEngine {
     const voice = voiceOverride ?? this.state.voice;
     const effMode = modeOverride ?? this.state.mode;
     const useFormantChant = effMode === 'studio-vocal-chant';
+    const useProgrammatic = isProgrammaticEngineMode(effMode);
     const resonanceVariant = getNeuralResonanceVariant(effMode);
     const modeBucket = useFormantChant
       ? 'chant'
-      : resonanceVariant === 'hall'
-        ? 'neural-hall'
-        : resonanceVariant === 'vedic-chant'
-          ? 'neural-vedic'
-          : 'neural';
+      : useProgrammatic
+        ? `${effMode}|${this.getArticulationCacheSig()}`
+        : resonanceVariant === 'hall'
+          ? 'neural-hall'
+          : resonanceVariant === 'vedic-chant'
+            ? 'neural-vedic'
+            : 'neural';
     const versesSig = verses.map((v) => (v.iast || '').trim()).join('||');
     const pcmCacheKey = `${modeBucket}|${voice}|${effRate.toFixed(2)}|${versesSig}`;
     const dryPcmCacheKey = `neural|${voice}|${effRate.toFixed(2)}|${versesSig}`;
@@ -4322,6 +4654,61 @@ class SanskritAudioEngine {
         percent: 90,
       });
       return cachedPcm;
+    }
+
+    if (useProgrammatic) {
+      streamingMp3?.abort();
+      const prosodyStyle = getProgrammaticProsodyStyle(effMode) ?? 'natural';
+      const playableVerses = verses.filter((v) => analyzeSanskritProsody(v.iast).length > 0);
+      const list = playableVerses.length > 0 ? playableVerses : [{ index: 1, iast: 'oṃ svāhā' } as DharaniVerse];
+      const gapSamples = Math.round(Math.max(0.16, Math.min(0.38, 0.24 / effRate)) * SAMPLE_RATE);
+      const verseResults: Float32Array[][] = [];
+      let totalSamples = 0;
+
+      for (let vi = 0; vi < list.length; vi++) {
+        if (signal?.aborted) {
+          throw new Error('Aborted');
+        }
+        const v = list[vi];
+        const synth = synthesizeProgrammaticSanskrit(v.iast, {
+          voice,
+          rate: effRate,
+          prosodyStyle,
+          articulation: this.state.articulation,
+          isSingleSyllable: false,
+          includeOpeningBell: prosodyStyle === 'hall' && vi === 0,
+        });
+        verseResults.push(synth.channels);
+        totalSamples += synth.channels[0]?.length ?? 0;
+        if (vi + 1 < list.length) totalSamples += gapSamples;
+        onProgress?.({
+          phase: 'synthesizing',
+          completedChunks: vi + 1,
+          totalChunks: list.length,
+          percent: Math.min(90, Math.round(((vi + 1) / list.length) * 88)),
+        });
+      }
+
+      const chCount = prosodyStyle === 'hall' ? 2 : 1;
+      const stitched = Array.from({ length: chCount }, () => new Float32Array(Math.max(480, totalSamples)));
+      let cursor = 0;
+      for (let vi = 0; vi < verseResults.length; vi++) {
+        const chs = verseResults[vi];
+        const len = chs[0]?.length ?? 0;
+        for (let c = 0; c < chCount; c++) {
+          stitched[c].set(chs[Math.min(c, chs.length - 1)], cursor);
+        }
+        cursor += len + (vi + 1 < verseResults.length ? gapSamples : 0);
+      }
+
+      const res = {
+        channels: stitched,
+        sampleRate: SAMPLE_RATE,
+        durationSec: stitched[0].length / SAMPLE_RATE,
+        model: this.formatActiveProgrammaticLabel(effMode),
+      };
+      this.storeExportedPcmCache(pcmCacheKey, res);
+      return res;
     }
 
     if (useFormantChant) {
@@ -4781,7 +5168,7 @@ class SanskritAudioEngine {
     const dryPcmKey = `neural|${effVoice}|${Math.max(0.5, Math.min(2.0, effRate || 1.0)).toFixed(2)}|${versesSig}`;
     const canStreamDryMp3 =
       format === 'mp3' &&
-      effMode !== 'studio-vocal-chant' &&
+      isNeuralEngineMode(effMode) &&
       getNeuralResonanceVariant(effMode) === null &&
       !this.exportedPcmCache.has(dryPcmKey);
     const streamingMp3 = canStreamDryMp3

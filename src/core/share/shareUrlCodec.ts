@@ -25,6 +25,9 @@ export interface ShareDeepLinkPayload {
 }
 
 const VALID_MODES = new Set<AudioEngineMode>([
+  'programmatic-sanskrit-48k',
+  'programmatic-sanskrit-vedic',
+  'programmatic-sanskrit-hall',
   'neural-vits-48k',
   'neural-resonance-hall',
   'neural-vedic-chant',

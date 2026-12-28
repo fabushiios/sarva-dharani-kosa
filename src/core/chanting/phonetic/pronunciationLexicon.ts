@@ -227,16 +227,23 @@ function sanskritPhoneSlot(p: string): Slot | null {
     case 'ū':
       return one([[ph(U, 'ū', 'u', { long: true })], 0]);
     case 'ṛ':
-    case 'ṝ':
+    case 'ṝ': {
+      const long = p === 'ṝ';
       return one(
-        [[ph(PhoneClass.L, 'ṛ', 'rɾɹ'), ph(I, 'ṛ', 'iɪ')], 0],
-        [[ph(PhoneClass.L, 'ṛ', 'rɾɹ'), ph(U, 'ṛ', 'uʊ')], 0.3],
-        [[ph(PhoneClass.L, 'ṛ', 'rɾɹ')], 0.5],
-        [[ph(I, 'ṛ', 'iɪ')], 1.2]
+        [[ph(PhoneClass.L, p, 'rɾɹ', { retroflex: true }), ph(I, p, 'iɪ', { long })], 0],
+        [[ph(PhoneClass.L, p, 'rɾɹ', { retroflex: true }), ph(U, p, 'uʊ', { long })], 0.3],
+        [[ph(PhoneClass.L, p, 'rɾɹ', { retroflex: true, long })], 0.5],
+        [[ph(I, p, 'iɪ', { long })], 1.2]
       );
+    }
     case 'ḷ':
-    case 'ḹ':
-      return one([[ph(PhoneClass.L, 'ḷ', 'l'), ph(I, 'ḷ', 'iɪ')], 0], [[ph(PhoneClass.L, 'ḷ', 'l')], 0.5]);
+    case 'ḹ': {
+      const long = p === 'ḹ';
+      return one(
+        [[ph(PhoneClass.L, p, 'l'), ph(I, p, 'iɪ', { long })], 0],
+        [[ph(PhoneClass.L, p, 'l', { long })], 0.5]
+      );
+    }
     case 'e':
       return one([[ph(E, 'e', 'eɛ', { long: true })], 0], [[ph(I, 'e', 'eɪ')], 1.1]);
     case 'o':
@@ -377,7 +384,7 @@ export function compileIastSyllable(
     // placed the nasal/stop coda on the preceding metrical syllable (`pañ` + `ca`, `skan` + `dhās`).
     const codaSlot =
       prevIastCoda === 'ṃ'
-        ? one([[ph(PhoneClass.M, 'ṃ', 'mŋn')], 0.25], [[ph(PhoneClass.N, 'ṃ', 'ŋnm')], 0.25], [[], 0])
+        ? one([[ph(PhoneClass.M, 'ṃ', 'mŋnɲɳ')], 0.25], [[ph(PhoneClass.N, 'ṃ', 'ŋnmɲɳ')], 0.25], [[], 0])
         : sanskritPhoneSlot(prevIastCoda);
     if (codaSlot) {
       const carryAlts =
@@ -394,12 +401,12 @@ export function compileIastSyllable(
       // lines (`tad ya thā oṃ`) frequently coalesces into nasalized `[oː]` / `[uː]`.
       if (nucleusIdx === 0 && phonemes.length <= 2 && !allowZeroOnsetNasalDrop) {
         slots.push(
-          one([[ph(PhoneClass.M, 'ṃ', 'mŋn')], 0], [[ph(PhoneClass.N, 'ṃ', 'ŋnm')], 0])
+          one([[ph(PhoneClass.M, 'ṃ', 'mŋnɲɳ')], 0], [[ph(PhoneClass.N, 'ṃ', 'ŋnmɲɳ')], 0])
         );
       } else {
         const dropCost = nucleusIdx === 0 && phonemes.length <= 2 ? 0.75 : 0.7;
         slots.push(
-          one([[ph(PhoneClass.M, 'ṃ', 'mŋn')], 0], [[ph(PhoneClass.N, 'ṃ', 'ŋnm')], 0], [[], dropCost])
+          one([[ph(PhoneClass.M, 'ṃ', 'mŋnɲɳ')], 0], [[ph(PhoneClass.N, 'ṃ', 'ŋnmɲɳ')], 0], [[], dropCost])
         );
       }
       return;

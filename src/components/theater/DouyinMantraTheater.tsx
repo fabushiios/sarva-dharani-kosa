@@ -115,10 +115,12 @@ import {
 } from '../../core/theater/theaterPlaybackPolicy';
 import { useTheaterHydratedStageEntry } from '../../core/theater/theaterEntryHydrator';
 import {
+  isProgrammaticEngineMode,
   sanskritAudioEngine,
   type AudioEngineMode,
   type PlaybackState,
 } from '../../services/audio/sanskritAudioEngine';
+import { ProgrammaticArticulationTuner } from '../audio/ProgrammaticArticulationTuner';
 import {
   hanSutraAudioEngine,
   type HanSutraAudioMode,
@@ -3750,6 +3752,22 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
         const idx = activeChantingTarget.units.findIndex((u) => u.sylIndex === sylIndex);
         if (idx >= 0) {
           handleManualSyncChantingUnit(idx + 1);
+          const tappedUnit = activeChantingTarget.units[idx];
+          if (
+            chantingPhaseRef.current !== 'listening' &&
+            activeChantingTarget.trackingMode === 'syllable' &&
+            tappedUnit?.iastRaw
+          ) {
+            const matchedScore = lineScore?.syllables.find((s) => s.index === idx);
+            if (matchedScore && matchedScore.issues.length > 0) {
+              void sanskritAudioEngine.playCoachingAudition(
+                tappedUnit.iastRaw,
+                matchedScore.issues
+              );
+            } else if (isProgrammaticEngineMode(sanskritAudioEngine.getState().mode)) {
+              void sanskritAudioEngine.playSingleSyllable(tappedUnit.iastRaw);
+            }
+          }
         }
       },
       onSelectChar: (charIndex) => {
@@ -7475,6 +7493,9 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                               sanskritAudioEngine.setMode(e.target.value as AudioEngineMode)
                             }
                           >
+                            <option value="programmatic-sanskrit-48k">⚡ 程序标准梵音 · 48kHz 零下载</option>
+                            <option value="programmatic-sanskrit-vedic">⚡ 程序定调梵呗 · 原生 136.1Hz</option>
+                            <option value="programmatic-sanskrit-hall">⚡ 程序殿堂共鸣 · 立体声场</option>
                             <option value="neural-vits-48k">清净原声 · 48kHz 神经梵音</option>
                             <option value="neural-resonance-hall">殿堂共鸣 · 立体声场</option>
                             <option value="neural-vedic-chant">定调梵呗 · 沉稳持诵</option>
@@ -7496,6 +7517,13 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                           </select>
                         </label>
                       </div>
+                      {isProgrammaticEngineMode(playbackState.mode) && (
+                        <ProgrammaticArticulationTuner
+                          preset={playbackState.articulationPreset}
+                          articulation={playbackState.articulation}
+                          compact
+                        />
+                      )}
                     </div>
 
                     <div className="theater-popover-exports">
