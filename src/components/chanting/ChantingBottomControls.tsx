@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  Film,
   Layers,
   LayoutGrid,
   Loader2,
@@ -13,6 +14,7 @@ import {
   Pause,
   Play,
   RefreshCw,
+  Repeat,
   RotateCcw,
   SlidersHorizontal,
   Volume2,
@@ -70,6 +72,14 @@ export interface ChantingBottomControlsProps {
   onAuditionVerse?: () => void;
   /** Optional direct verse seek handler (falls back to synced #theater-rainbow-verse-rail slot click) */
   onSeekVerse?: (verseIdx: number) => void;
+  /** Theater continuous-play ("连播") switch state, synced with Listen Mode */
+  autoAdvance?: boolean;
+  onToggleAutoAdvance?: () => void;
+  /** True when the current entry belongs to a multi-entry sutra collection (合集) */
+  inSutraCollection?: boolean;
+  /** True when the collection has another chantable episode after the current entry */
+  hasNextCollectionEpisode?: boolean;
+  collectionLabelZh?: string;
   isBrowserFullscreen: boolean;
   onToggleBrowserFullscreen: () => void;
   /** Unified script layers trigger (opens the shared 文字与排版 popover/sheet) */
@@ -117,6 +127,11 @@ export const ChantingBottomControls: React.FC<ChantingBottomControlsProps> = ({
   onResetLine,
   onAuditionVerse,
   onSeekVerse,
+  autoAdvance = true,
+  onToggleAutoAdvance,
+  inSutraCollection = false,
+  hasNextCollectionEpisode = false,
+  collectionLabelZh,
   isBrowserFullscreen,
   onToggleBrowserFullscreen,
   showLayersButton = false,
@@ -131,6 +146,7 @@ export const ChantingBottomControls: React.FC<ChantingBottomControlsProps> = ({
 }) => {
   const isListening = phase === 'listening';
   const isPaused = phase === 'paused';
+  const isCompleted = phase === 'completed';
   const isLight = theme === 'light';
 
   const focusVerseIdx = Math.max(0, Math.min(Math.max(0, totalVerses - 1), verseNumber - 1));
@@ -341,22 +357,26 @@ export const ChantingBottomControls: React.FC<ChantingBottomControlsProps> = ({
                 ? '暂停念诵'
                 : isPaused
                   ? '继续念诵'
-                  : modelError
-                    ? '重试下载模型'
-                    : modelWaiting
-                      ? startWaitingLabel
-                      : '开始念诵'
+                  : isCompleted
+                    ? '再念一遍'
+                    : modelError
+                      ? '重试下载模型'
+                      : modelWaiting
+                        ? startWaitingLabel
+                        : '开始念诵'
             }
             title={
               isListening
                 ? '暂停念诵识别与录制 (Space)'
                 : isPaused
                   ? '继续念诵识别与录制 (Space)'
-                  : modelError
-                    ? '点击重新下载端侧发音模型'
-                    : modelWaiting
-                      ? '正在下载并初始化端侧发音模型，完成后即可开始精准跟诵'
-                      : '开启麦克风开始精准跟诵，实时高亮并录制视频/音频 (Space)'
+                  : isCompleted
+                    ? '本篇已念完 · 点击重新从第 1 句开始念诵 (Space)'
+                    : modelError
+                      ? '点击重新下载端侧发音模型'
+                      : modelWaiting
+                        ? '正在下载并初始化端侧发音模型，完成后即可开始精准跟诵'
+                        : '开启麦克风开始精准跟诵，实时高亮并录制视频/音频 (Space)'
             }
           >
             {isListening ? (
@@ -368,6 +388,11 @@ export const ChantingBottomControls: React.FC<ChantingBottomControlsProps> = ({
               <>
                 <Play size={14} fill="currentColor" aria-hidden="true" />
                 <span>继续念诵</span>
+              </>
+            ) : isCompleted ? (
+              <>
+                <RotateCcw size={14} aria-hidden="true" />
+                <span>再念一遍</span>
               </>
             ) : modelError ? (
               <>
@@ -453,12 +478,22 @@ export const ChantingBottomControls: React.FC<ChantingBottomControlsProps> = ({
               id="chant-finish-export-btn"
               type="button"
               disabled={isFinalizingExport}
-              className="chant-dock-finish-btn"
+              className={`chant-dock-finish-btn ${isCompleted ? 'is-ready-export' : ''}`}
               onClick={onFinishAndExport}
-              title="完成本次念诵并导出念诵视频或音频"
+              title={
+                isCompleted
+                  ? '手动打开导出窗口并开始生成念诵视频或音频'
+                  : '结束本次念诵并打开导出窗口生成念诵视频或音频'
+              }
             >
-              <CheckCircle2 size={13} aria-hidden="true" />
-              <span>{isFinalizingExport ? '生成中…' : '完成导出'}</span>
+              {isCompleted ? (
+                <Film size={13} aria-hidden="true" />
+              ) : (
+                <CheckCircle2 size={13} aria-hidden="true" />
+              )}
+              <span>
+                {isFinalizingExport ? '生成中…' : isCompleted ? '导出视频' : '完成导出'}
+              </span>
             </button>
           )}
         </div>
@@ -491,6 +526,29 @@ export const ChantingBottomControls: React.FC<ChantingBottomControlsProps> = ({
             >
               <LayoutGrid size={13} aria-hidden="true" />
               <span>合一</span>
+            </button>
+          )}
+
+          {onToggleAutoAdvance && (
+            <button
+              id="chant-dock-autoadvance"
+              type="button"
+              className={`theater-dock-switch ${autoAdvance ? 'is-on' : ''}`}
+              role="switch"
+              aria-checked={autoAdvance}
+              onClick={onToggleAutoAdvance}
+              title={
+                autoAdvance
+                  ? hasNextCollectionEpisode
+                    ? `合集连播已开启：念完本篇将自动切换《${collectionLabelZh || '当前合集'}》下一篇继续读诵 · 点击关闭`
+                    : inSutraCollection
+                      ? '合集连播已开启（当前为合集最后一篇）· 点击关闭'
+                      : '连播已开启：在合集内念完将自动切换下一篇继续读诵 · 点击关闭'
+                  : '开启合集连播：在合集内念完本篇后自动切换下一篇继续读诵'
+              }
+            >
+              <Repeat size={13} aria-hidden="true" />
+              <span>连播</span>
             </button>
           )}
 
@@ -710,6 +768,24 @@ export const ChantingBottomControls: React.FC<ChantingBottomControlsProps> = ({
               <span className={settings.videoAspect === '9:16' ? 'is-active' : ''}>9:16 竖屏</span>
             </button>
           </div>
+
+          {onToggleAutoAdvance && (
+            <div className="theater-mode-popover-section is-inline-row">
+              <div className="theater-popover-label">合集连播</div>
+              <button
+                id="chant-settings-autoadvance-btn"
+                type="button"
+                role="switch"
+                aria-checked={autoAdvance}
+                className="chant-aspect-segmented-btn"
+                onClick={onToggleAutoAdvance}
+                title="开启后，在合集内念完本篇将自动切换下一篇继续读诵（不自动弹出导出）"
+              >
+                <span className={autoAdvance ? 'is-active' : ''}>自动连播</span>
+                <span className={!autoAdvance ? 'is-active' : ''}>单篇停驻</span>
+              </button>
+            </div>
+          )}
         </div>
       </div>
     </>

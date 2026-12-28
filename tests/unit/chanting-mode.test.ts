@@ -32,9 +32,15 @@ import {
 } from '../../src/services/chanting/chantingVideoRecorder';
 import {
   encodeRecordedChantingToWav,
+  LiveChantingController,
   mergeInt16ChunksToFloat32,
   type CompletedChantingRecording,
 } from '../../src/services/chanting/liveChantingController';
+import {
+  findNextChantableCollectionEpisode,
+  resolveChantingCompletionAction,
+} from '../../src/core/chanting/chantingCompletionPolicy';
+import type { TheaterSutraCollection } from '../../src/core/theater/theaterSmartFacets';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { ChantingBottomControls } from '../../src/components/chanting/ChantingBottomControls';
@@ -996,6 +1002,235 @@ describe('Chanting Mode (念诵模式): Voice Tracking, Dual-Color Highlight & E
     // Monotone chanting vowel protection in fuseSpeechProbability (high periodicity + dipped conversational VAD)
     expect(fuseSpeechProbability(0.84, 0.06)).toBeGreaterThanOrEqual(0.55);
     expect(fuseSpeechProbability(0.10, 0.05)).toBeLessThan(0.08);
+  });
+
+  it('never auto-exports on completion, auto-advances inside a sutra collection when 连播 is ON, and opens video export strictly on manual export trigger', async () => {
+    const ep1: DharaniEntry = {
+      ...makeChantingTestEntry(),
+      id: 'db1-fangshan-F28n1071_ep1',
+      titleZh: '大佛顶大白伞盖总持陀罗尼（第一会）',
+    };
+    const ep2ImageFolio: DharaniEntry = {
+      ...makeChantingTestEntry(),
+      id: 'db23-zuzo-vol1-p1',
+      titleZh: '白伞盖图像版画',
+      verses: [],
+      provenance: {
+        ...makeChantingTestEntry().provenance,
+        databaseId: 'db23_sat_iconography_hbg',
+        gretilRawUrl: 'https://example.org/iiif/zuzoubu/manifest.json',
+      },
+    };
+    const ep3: DharaniEntry = {
+      ...makeChantingTestEntry(),
+      id: 'db1-fangshan-F28n1071_ep3',
+      titleZh: '大佛顶大白伞盖总持陀罗尼（第二会）',
+    };
+
+    const collection: TheaterSutraCollection = {
+      tag: {
+        id: 'sutra:f28n1071',
+        kind: 'sutra',
+        labelZh: '释教最上乘秘密藏陀罗尼集',
+        shortLabelZh: '秘密藏陀罗尼集',
+        searchQuery: '释教最上乘秘密藏陀罗尼集',
+        count: 3,
+      },
+      dbId: 'db1_fangshan',
+      dbLabelZh: '房山石经',
+      episodes: [ep1, ep2ImageFolio, ep3],
+      currentIndex: 0,
+      totalCount: 3,
+    };
+
+    // 1. Inside a collection with 连播 ON -> automatically advance to the next chantable episode (skipping pure image folios)
+    const nextAction = resolveChantingCompletionAction({
+      autoAdvance: true,
+      currentSutraCollection: collection,
+      currentEntryId: ep1.id,
+    });
+    expect(nextAction.kind).toBe('advance-collection');
+    if (nextAction.kind === 'advance-collection') {
+      expect(nextAction.nextEpisode.id).toBe(ep3.id);
+      expect(nextAction.nextEpisodeIndex).toBe(2);
+      expect(nextAction.collectionEpisodes.map((e) => e.id)).toEqual([
+        ep1.id,
+        ep2ImageFolio.id,
+        ep3.id,
+      ]);
+      expect(nextAction.collectionTitleZh).toBe('秘密藏陀罗尼集');
+    }
+
+    // 2. Final episode of a collection even with 连播 ON -> complete quietly without auto-export
+    const lastAction = resolveChantingCompletionAction({
+      autoAdvance: true,
+      currentSutraCollection: { ...collection, currentIndex: 2 },
+      currentEntryId: ep3.id,
+    });
+    expect(lastAction.kind).toBe('complete-without-export');
+    expect(findNextChantableCollectionEpisode({ ...collection, currentIndex: 2 }, ep3.id)).toBeNull();
+
+    // 3. Inside a collection with 连播 OFF -> do NOT auto-switch and do NOT auto-export
+    const singleModeAction = resolveChantingCompletionAction({
+      autoAdvance: false,
+      currentSutraCollection: collection,
+      currentEntryId: ep1.id,
+    });
+    expect(singleModeAction.kind).toBe('complete-without-export');
+
+    // 4. Standalone mantra outside any collection (even with 连播 ON) -> do NOT jump to unrelated feed item and do NOT auto-export
+    const standaloneAction = resolveChantingCompletionAction({
+      autoAdvance: true,
+      currentSutraCollection: null,
+      currentEntryId: ep1.id,
+    });
+    expect(standaloneAction.kind).toBe('complete-without-export');
+
+    // 5. ChantingBottomControls renders synced 连播 switch + completed-state manual 导出视频 & 再念一遍 controls
+    const noop = () => {};
+    const completedDockHtml = renderToStaticMarkup(
+      React.createElement(ChantingBottomControls, {
+        theme: 'light',
+        phase: 'completed',
+        settings: {
+          recognitionMode: 'programmatic',
+          sensitivity: 'balanced',
+          engine: 'auto',
+          pronunciationStandard: 'auto',
+          noiseDefense: 'auto',
+          practiceMode: 'flow',
+          colorTheme: 'vermilion-indigo',
+          videoAspect: '9:16',
+        },
+        verseNumber: 3,
+        totalVerses: 3,
+        segmentIdx: 0,
+        segmentCount: 1,
+        completedSyllables: 5,
+        totalSyllables: 5,
+        elapsedSec: 1064,
+        hasRecordedAudio: true,
+        isFinalizingExport: false,
+        canStepPrev: true,
+        canStepNext: false,
+        onStartOrPause: noop,
+        onFinishAndExport: noop,
+        onStepPrev: noop,
+        onStepNext: noop,
+        onResetLine: noop,
+        autoAdvance: true,
+        onToggleAutoAdvance: noop,
+        inSutraCollection: true,
+        hasNextCollectionEpisode: true,
+        collectionLabelZh: '秘密藏陀罗尼集',
+        isBrowserFullscreen: false,
+        onToggleBrowserFullscreen: noop,
+        onUpdateSettings: noop,
+      })
+    );
+    expect(completedDockHtml).toContain('id="chant-finish-export-btn"');
+    expect(completedDockHtml).toContain('导出视频');
+    expect(completedDockHtml).toContain('is-ready-export');
+    expect(completedDockHtml).toContain('再念一遍');
+    expect(completedDockHtml).toContain('id="chant-dock-autoadvance"');
+    expect(completedDockHtml).toContain('id="chant-settings-autoadvance-btn"');
+    expect(completedDockHtml).toContain('自动连播');
+
+    // 6. LiveChantingController quiet completion stops capture without discarding PCM/video until manual finishAndFinalize()
+    const telemetryEvents: Array<{ elapsedSec: number; isVoiced: boolean }> = [];
+    const ctrl = new LiveChantingController({
+      onProgressUpdate: noop,
+      onLineCompleted: noop,
+      onTelemetry: (t) => telemetryEvents.push({ elapsedSec: t.elapsedSec, isVoiced: t.isVoiced }),
+      onError: noop,
+    });
+    const internal = ctrl as unknown as {
+      state: 'idle' | 'listening' | 'paused' | 'completed';
+      activeElapsedMs: number;
+      lastResumeWallMs: number;
+      pcmChunks: Int16Array[];
+      pcmSampleCount: number;
+      sampleRate: number;
+      dharaniTitle: string;
+      currentEntryId: string;
+      countedEntryIds: Set<string>;
+      totalLinesCount: number;
+      completedLinesSet: Set<string>;
+    };
+    internal.state = 'listening';
+    internal.activeElapsedMs = 4500;
+    internal.lastResumeWallMs = performance.now();
+    internal.sampleRate = 16000;
+    internal.pcmChunks = [new Int16Array(1600).fill(1200)];
+    internal.pcmSampleCount = 1600;
+    internal.dharaniTitle = ep1.titleZh;
+    internal.currentEntryId = ep1.id;
+    internal.countedEntryIds = new Set([ep1.id]);
+    internal.totalLinesCount = 3;
+    internal.completedLinesSet.add(`${ep1.id}::0:0`);
+
+    // Seamlessly transitioning to Episode 3 inside a collection preserves session and accumulates line count cleanly
+    const seg3 = buildSemanticTheaterVerseSegments({
+      verse: ep3.verses[0],
+      verseIdx: 0,
+      display: resolveTheaterVerseDisplay(ep3.verses[0], false),
+      layers: ALL_LAYERS,
+    })[0];
+    const target3 = buildChantingLineTarget(seg3);
+    ctrl.prepareEntryTransition();
+    ctrl.transitionToNextEntry({
+      entryId: ep3.id,
+      dharaniTitle: ep3.titleZh,
+      collectionTitle: '秘密藏陀罗尼集',
+      totalLinesCount: ep3.verses.length,
+      target: target3,
+      upcomingTargets: [target3],
+      videoFrame: {
+        dharaniTitle: ep3.titleZh,
+        sourceBadge: '@房山石经',
+        theme: 'light',
+        colorTheme: 'vermilion-indigo',
+        activeLayers: ['siddham', 'phonetic', 'iast'],
+        verseNumber: 1,
+        totalVerses: ep3.verses.length,
+        segmentIdx: 0,
+        segmentCount: 1,
+        lineTarget: target3,
+        completedCount: 0,
+        prevLinesByLayer: {},
+        nextLinesByLayer: {},
+        recognizedSnippet: '',
+        meterLevel: 0,
+        waveformBars: [],
+        elapsedSec: 4.5,
+      },
+    });
+    expect(internal.totalLinesCount).toBe(3 + ep3.verses.length);
+    expect(internal.dharaniTitle).toBe('秘密藏陀罗尼集');
+
+    await ctrl.completeCapture();
+    expect(ctrl.hasCapturedRecording()).toBe(true);
+    expect(telemetryEvents.length).toBeGreaterThanOrEqual(1);
+    expect(telemetryEvents[telemetryEvents.length - 1].isVoiced).toBe(false);
+
+    // Manual export later finalizes the preserved buffers cleanly
+    const finalized = await ctrl.finishAndFinalize();
+    expect(finalized.dharaniTitle).toBe('秘密藏陀罗尼集');
+    expect(finalized.pcmMono.length).toBe(1600);
+    expect(finalized.totalLinesCount).toBe(3 + ep3.verses.length);
+    expect(finalized.completedLinesCount).toBe(1);
+
+    // 7. Source-level invariant in DouyinMantraTheater: end-of-mantra completion routes through
+    //    handleChantingMantraCompleted (never auto-calling handleFinishAndExportChanting) and
+    //    ChantingExportModal is strictly gated behind chantingExportModalOpen.
+    const theaterSrc = readFileSync(
+      resolve(process.cwd(), 'src/components/theater/DouyinMantraTheater.tsx'),
+      'utf8'
+    );
+    expect(theaterSrc).toContain('void ctx.onMantraCompleted();');
+    expect(theaterSrc).not.toContain('void ctx.finishFn(true);');
+    expect(theaterSrc).toContain('{chantingExportModalOpen && completedChantRecording && (');
+    expect(theaterSrc).toContain('onClose={() => setChantingExportModalOpen(false)}');
   });
 });
 

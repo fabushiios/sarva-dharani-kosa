@@ -243,6 +243,10 @@ import {
   type ChantingSettings,
 } from '../../core/chanting/chantingAlignmentEngine';
 import {
+  findNextChantableCollectionEpisode,
+  resolveChantingCompletionAction,
+} from '../../core/chanting/chantingCompletionPolicy';
+import {
   LiveChantingController,
   type ActiveRecognitionEngine,
   type ChantingTargetLocation,
@@ -726,12 +730,32 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       ? { recording: initialChantingExportModalRecording, isFullCompletion: true }
       : null
   );
+  const [chantingExportModalOpen, setChantingExportModalOpen] = useState<boolean>(() =>
+    Boolean(initialChantingExportModalRecording)
+  );
+  const [hasPendingChantRecording, setHasPendingChantRecording] = useState<boolean>(false);
+  const [chantingCollectionSwitchNotice, setChantingCollectionSwitchNotice] = useState<string | null>(
+    null
+  );
+  const chantingCollectionSwitchNoticeTimerRef = useRef<number | null>(null);
+  const chantingCompletedNaturallyRef = useRef<boolean>(
+    Boolean(initialChantingExportModalRecording)
+  );
+  const chantingSeekedAfterCompleteRef = useRef<boolean>(false);
+  const chantingPendingCollectionAdvanceRef = useRef<{
+    targetEntryId: string;
+    collectionTitleZh: string;
+    nextEpisodeIndex: number;
+    totalCount: number;
+    continueListening: boolean;
+  } | null>(null);
   const chantingControllerRef = useRef<LiveChantingController | null>(null);
   const chantingAutoAdvanceTimerRef = useRef<number | null>(null);
   const chantingAutoAdvanceTargetKeyRef = useRef<string | null>(null);
   const chantingSlotMemoryRef = useRef<Map<string, 0 | 1>>(new Map());
   const chantingSlotMemoryEntryIdRef = useRef<string>('');
   const chantingPendingCarryoverRef = useRef<string>('');
+  const prevChantSegKeyRef = useRef<string>('');
   const chantingPhaseRef = useRef<'idle' | 'listening' | 'paused' | 'completed'>('idle');
   chantingPhaseRef.current = chantingPhase;
   const chantingStartOrPauseRef = useRef<() => void>(() => {});
@@ -1117,6 +1141,30 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
   }, [visitHistory, currentEntry.id, allEntriesByIdMap]);
   const prevEntry = currentFeedIdx > 0 ? playlist[currentFeedIdx - 1] : historyPrevEntry;
 
+  const currentSutraCollection = useMemo(
+    () =>
+      resolveSutraCollectionForEntry({
+        entry: currentEntry,
+        allEntries,
+        canonCatalog: effectiveCanonCatalog,
+      }),
+    [currentEntry, allEntries, effectiveCanonCatalog]
+  );
+
+  const nextCollectionEpisodeInfo = useMemo(
+    () => findNextChantableCollectionEpisode(currentSutraCollection, currentEntry.id),
+    [currentSutraCollection, currentEntry.id]
+  );
+
+  const isPlayingCurrentCollection = useMemo(() => {
+    if (!currentSutraCollection || !fullscreenFeedIds) return false;
+    if (fullscreenFeedIds.length !== currentSutraCollection.episodes.length) return false;
+    for (let i = 0; i < fullscreenFeedIds.length; i++) {
+      if (fullscreenFeedIds[i] !== currentSutraCollection.episodes[i].id) return false;
+    }
+    return true;
+  }, [currentSutraCollection, fullscreenFeedIds]);
+
   const lastSyncSignalNonceRef = useRef<number>(syncSignal?.nonce ?? 0);
   useEffect(() => {
     if (!syncSignal || syncSignal.nonce === lastSyncSignalNonceRef.current) return;
@@ -1396,9 +1444,18 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       if (nextEntry && resolveTheaterCardKind(nextEntry) === 'mantra' && nextEntry.verses[0]) {
         sanskritAudioEngine.prewarmSingleVerse(nextEntry.verses[0]);
       }
+      const nextCollectionEp = chantingMode && autoAdvance ? nextCollectionEpisodeInfo?.episode : null;
+      if (
+        nextCollectionEp &&
+        nextCollectionEp.id !== nextEntry?.id &&
+        !nextCollectionEp.id.startsWith('canon-scripture-') &&
+        !isEntryHydrated(nextCollectionEp.id)
+      ) {
+        void ensureEntryHydrated(nextCollectionEp.id);
+      }
     }, 2800);
     return () => window.clearTimeout(timer);
-  }, [viewMode, currentEntry, nextEntry, activeCardKind]);
+  }, [viewMode, currentEntry, nextEntry, activeCardKind, chantingMode, autoAdvance, nextCollectionEpisodeInfo]);
 
   // If user swiped or opened from search/discovery into a cloud stub or CBETA sutra while actively playing, start reciting once hydrated
   useEffect(() => {
@@ -1882,7 +1939,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     ) => {
       if (!target || target.id === currentEntry.id) return;
       const shouldAutoplay = shouldAutoplayAfterEntryTransition({
-        autoplayMode: options?.autoplayMode ?? 'preserve',
+        autoplayMode: chantingMode ? 'none' : (options?.autoplayMode ?? 'preserve'),
         audioUnlocked: audioUnlockedRef.current,
         isManuallyPaused: manualStopRef.current,
         isActivelyPlaying: effectiveIsPlaying,
@@ -1931,6 +1988,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       }
     },
     [
+      chantingMode,
       currentEntry.id,
       effectiveIsPlaying,
       effectiveIsLoadingAudio,
@@ -2038,10 +2096,30 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       window.clearTimeout(chantingAutoAdvanceTimerRef.current);
       chantingAutoAdvanceTimerRef.current = null;
     }
+    if (chantingCollectionSwitchNoticeTimerRef.current !== null) {
+      window.clearTimeout(chantingCollectionSwitchNoticeTimerRef.current);
+      chantingCollectionSwitchNoticeTimerRef.current = null;
+    }
     chantingAutoAdvanceTargetKeyRef.current = null;
     chantingPendingCarryoverRef.current = '';
+    chantingPendingCollectionAdvanceRef.current = null;
+    chantingCompletedNaturallyRef.current = false;
+    chantingSeekedAfterCompleteRef.current = false;
     chantingControllerRef.current?.dispose();
     chantingControllerRef.current = null;
+    setHasPendingChantRecording(false);
+    setChantingExportModalOpen(false);
+    setChantingCollectionSwitchNotice(null);
+    setCompletedChantRecording((prev) => {
+      if (prev?.recording.video?.url) {
+        try {
+          URL.revokeObjectURL(prev.recording.video.url);
+        } catch {
+          // ignore
+        }
+      }
+      return null;
+    });
     setChantingPhase('idle');
     setChantingLineProgress(createInitialLineProgress());
     setChantingLineCompleteFlash(false);
@@ -2240,6 +2318,9 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
   const stepVerse = useCallback(
     (delta: number) => {
       chantingAutoAdvanceTargetKeyRef.current = null;
+      if (chantingMode && chantingPhaseRef.current === 'completed') {
+        chantingSeekedAfterCompleteRef.current = true;
+      }
       if (recitationMode && recitationWindowRef.current) {
         const target =
           delta > 0
@@ -2318,6 +2399,9 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       options?: { wasPlayingWhenDragStarted?: boolean }
     ) => {
       chantingAutoAdvanceTargetKeyRef.current = null;
+      if (chantingMode && chantingPhaseRef.current === 'completed') {
+        chantingSeekedAfterCompleteRef.current = true;
+      }
       const clamped = Math.max(0, Math.min(Math.max(0, stageEntry.verses.length - 1), targetIdx));
       pendingSegmentTargetRef.current = targetSegmentIdx;
       setFocusVerseIdx(clamped);
@@ -2354,13 +2438,16 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       options?: { wasPlayingWhenDragStarted?: boolean }
     ) => {
       chantingAutoAdvanceTargetKeyRef.current = null;
+      if (chantingMode && chantingPhaseRef.current === 'completed') {
+        chantingSeekedAfterCompleteRef.current = true;
+      }
       if (targetVerseIdx === focusVerseIdx) {
         setFocusSegmentIdx(Math.max(0, targetSegmentIdx));
         return;
       }
       handleSeekVerse(targetVerseIdx, targetSegmentIdx, options);
     },
-    [focusVerseIdx, handleSeekVerse]
+    [chantingMode, focusVerseIdx, handleSeekVerse]
   );
 
   // Keyboard shortcuts (exact Douyin Web controls: ↑/↓ mantra, Space play/pause, ←/→ verse/segment, Esc close/exit fullscreen)
@@ -2370,7 +2457,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       const inInput =
         t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
       if (ev.key === 'Escape') {
-        if (completedChantRecording) setCompletedChantRecording(null);
+        if (chantingExportModalOpen) setChantingExportModalOpen(false);
         else if (canonModalItem) setCanonModalItem(null);
         else if (wheelModalOpen) setWheelModalOpen(false);
         else if (searchOpen) setSearchOpen(false);
@@ -2386,7 +2473,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
         else if (viewMode === 'fullscreen') handleExitFullscreen();
         return;
       }
-      if (chantingMode && viewMode === 'fullscreen' && !completedChantRecording && !inInput) {
+      if (chantingMode && viewMode === 'fullscreen' && !chantingExportModalOpen && !inInput) {
         if (ev.code === 'Space' && !ev.metaKey && !ev.ctrlKey && !ev.altKey) {
           ev.preventDefault();
           chantingStartOrPauseRef.current();
@@ -2439,7 +2526,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     recitationMode,
     chantingMode,
     isUniversalMediaStageActive,
-    completedChantRecording,
+    chantingExportModalOpen,
     handleToggleChantingMode,
     drawerTab,
     searchOpen,
@@ -3288,8 +3375,24 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     });
   }, []);
 
+  const showChantingCollectionSwitchNotice = useCallback((message: string) => {
+    if (chantingCollectionSwitchNoticeTimerRef.current !== null) {
+      window.clearTimeout(chantingCollectionSwitchNoticeTimerRef.current);
+      chantingCollectionSwitchNoticeTimerRef.current = null;
+    }
+    setChantingCollectionSwitchNotice(message);
+    chantingCollectionSwitchNoticeTimerRef.current = window.setTimeout(() => {
+      chantingCollectionSwitchNoticeTimerRef.current = null;
+      setChantingCollectionSwitchNotice(null);
+    }, 3400);
+  }, []);
+
+  /**
+   * Manual-only Export handler: ONLY invoked when the user explicitly clicks the Export button.
+   * Finalizes any pending capture, opens ChantingExportModal, and begins on-device video export.
+   */
   const handleFinishAndExportChanting = useCallback(
-    async (isFullCompletion: boolean) => {
+    async (explicitFullCompletion?: boolean) => {
       if (isFinalizingChantExport) return;
       if (chantingAutoAdvanceTimerRef.current !== null) {
         window.clearTimeout(chantingAutoAdvanceTimerRef.current);
@@ -3297,13 +3400,19 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       }
       const ctrl = chantingControllerRef.current;
       if (!ctrl) {
-        setChantingPhase('completed');
+        if (completedChantRecording) {
+          setChantingExportModalOpen(true);
+        }
         return;
       }
+      const resolvedFullCompletion =
+        explicitFullCompletion ??
+        (chantingCompletedNaturallyRef.current || chantingPhaseRef.current === 'completed');
       setIsFinalizingChantExport(true);
       try {
         const finalized = await ctrl.finishAndFinalize();
         chantingControllerRef.current = null;
+        setHasPendingChantRecording(false);
         setChantingPhase('completed');
         setChantingLineCompleteFlash(false);
         setCompletedChantRecording((prev) => {
@@ -3314,14 +3423,82 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
               // ignore
             }
           }
-          return { recording: finalized, isFullCompletion };
+          return { recording: finalized, isFullCompletion: resolvedFullCompletion };
         });
+        setChantingExportModalOpen(true);
       } finally {
         setIsFinalizingChantExport(false);
       }
     },
-    [isFinalizingChantExport]
+    [isFinalizingChantExport, completedChantRecording]
   );
+
+  /**
+   * Natural end-of-mantra completion handler:
+   * - NEVER automatically opens the export modal or starts video encoding.
+   * - If auto-advance ("连播") is enabled AND current entry is inside a sutra collection ("合集")
+   *   with a remaining chantable episode, seamlessly switches to the next episode to continue reciting.
+   * - Otherwise stops mic capture cleanly and waits for the user to manually export or restart.
+   */
+  const handleChantingMantraCompleted = useCallback(async () => {
+    if (chantingAutoAdvanceTimerRef.current !== null) {
+      window.clearTimeout(chantingAutoAdvanceTimerRef.current);
+      chantingAutoAdvanceTimerRef.current = null;
+    }
+    const action = resolveChantingCompletionAction({
+      autoAdvance,
+      currentSutraCollection,
+      currentEntryId: currentEntry.id,
+    });
+
+    if (action.kind === 'advance-collection') {
+      const wasListening =
+        chantingPhaseRef.current === 'listening' && Boolean(chantingControllerRef.current);
+      chantingPendingCollectionAdvanceRef.current = {
+        targetEntryId: action.nextEpisode.id,
+        collectionTitleZh: action.collectionTitleZh,
+        nextEpisodeIndex: action.nextEpisodeIndex,
+        totalCount: action.totalCount,
+        continueListening: wasListening,
+      };
+      if (wasListening) {
+        chantingControllerRef.current?.prepareEntryTransition();
+      }
+      if (!isPlayingCurrentCollection) {
+        setFullscreenFeedIds(action.collectionEpisodes.map((e) => e.id));
+      }
+      if (
+        !action.nextEpisode.id.startsWith('canon-scripture-') &&
+        !isEntryHydrated(action.nextEpisode.id)
+      ) {
+        void ensureEntryHydrated(action.nextEpisode.id);
+      }
+      const nextShortTitle = extractReaderDisplayTitle(action.nextEpisode.titleZh).shortTitle;
+      showChantingCollectionSwitchNotice(
+        `已自动切换合集第 ${action.nextEpisodeIndex + 1}/${action.totalCount} 集 · ${nextShortTitle}`
+      );
+      transitionToEntry(action.nextEpisode, 'up', true, { autoplayMode: 'none' });
+      return;
+    }
+
+    // Complete quietly WITHOUT opening the export modal or starting video encoding.
+    chantingCompletedNaturallyRef.current = true;
+    chantingSeekedAfterCompleteRef.current = false;
+    setChantingLineCompleteFlash(false);
+    const ctrl = chantingControllerRef.current;
+    if (ctrl) {
+      await ctrl.completeCapture();
+      setHasPendingChantRecording(ctrl.hasCapturedRecording());
+    }
+    setChantingPhase('completed');
+  }, [
+    autoAdvance,
+    currentSutraCollection,
+    currentEntry.id,
+    isPlayingCurrentCollection,
+    showChantingCollectionSwitchNotice,
+    transitionToEntry,
+  ]);
 
   const chantingAdvanceContextRef = useRef<{
     focusVerseIdx: number;
@@ -3329,14 +3506,14 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     focalSegmentCount: number;
     totalVerses: number;
     upcomingItems: typeof upcomingChantingItems;
-    finishFn: (isFull: boolean) => Promise<void>;
+    onMantraCompleted: () => Promise<void>;
   }>({
     focusVerseIdx: 0,
     clampedSegmentIdx: 0,
     focalSegmentCount: 1,
     totalVerses: 1,
     upcomingItems: [],
-    finishFn: handleFinishAndExportChanting,
+    onMantraCompleted: handleChantingMantraCompleted,
   });
   chantingAdvanceContextRef.current = {
     focusVerseIdx,
@@ -3344,7 +3521,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     focalSegmentCount,
     totalVerses: stageEntry.verses.length,
     upcomingItems: upcomingChantingItems,
-    finishFn: handleFinishAndExportChanting,
+    onMantraCompleted: handleChantingMantraCompleted,
   };
 
   const triggerChantingLineAutoAdvance = useCallback(
@@ -3396,9 +3573,9 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
           setFocusVerseIdx(ctx.focusVerseIdx + 1);
           setFocusSegmentIdx(0);
         } else {
-          // User has finished the very last sentence of the mantra -> finalize & open Video/Audio Export Modal!
+          // User finished the final sentence: NEVER auto-export; either advance collection or stop quietly.
           chantingAutoAdvanceTargetKeyRef.current = null;
-          void ctx.finishFn(true);
+          void ctx.onMantraCompleted();
         }
       };
 
@@ -3451,7 +3628,63 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       return;
     }
 
+    const restartingFromCompletedEnd =
+      chantingPhaseRef.current === 'completed' &&
+      !chantingSeekedAfterCompleteRef.current &&
+      stageEntry.verses.length > 0;
+
+    let startTarget = activeChantingTarget;
+    let startUpcomingTargets = upcomingChantingTargets;
+    let startInitialFrame = buildCurrentChantingVideoSnapshot(0);
+    if (restartingFromCompletedEnd) {
+      chantingAutoAdvanceTargetKeyRef.current = null;
+      chantingSlotMemoryRef.current.clear();
+      pendingSegmentTargetRef.current = 0;
+      setFocusVerseIdx(0);
+      setFocusSegmentIdx(0);
+      const freshWin = buildSemanticStageWindow({
+        verses: stageEntry.verses,
+        focusVerseIdx: 0,
+        focusSegmentIdx: 0,
+        layers: effectiveStageLayers,
+        prevCount: 2,
+        nextCount: 12,
+      });
+      const freshUpcomingItems = freshWin.items
+        .filter((it) => it.distance >= 0)
+        .sort((a, b) => a.distance - b.distance)
+        .slice(0, 12);
+      const freshFocalItem = freshWin.items.find((it) => it.distance === 0) || null;
+      const freshNextItem = freshWin.items.find((it) => it.distance === 1) || null;
+      startTarget = freshFocalItem ? buildChantingLineTarget(freshFocalItem.segment) : null;
+      startUpcomingTargets = freshUpcomingItems.map((it) => buildChantingLineTarget(it.segment));
+      const freshNextMap: Partial<Record<TheaterScriptLayerId, string>> = {};
+      for (const l of activeRecitationLayers) {
+        if (freshNextItem) {
+          freshNextMap[l] = getLayerDisplayText(freshNextItem.segment.display, l);
+        }
+      }
+      startInitialFrame = {
+        ...startInitialFrame,
+        verseNumber: 1,
+        segmentIdx: 0,
+        segmentCount: Math.max(1, freshWin.focalSegments.length),
+        lineTarget: startTarget,
+        completedCount: 0,
+        prevLinesByLayer: {},
+        nextLinesByLayer: freshNextMap,
+      };
+    }
+
     stopPlaybackManually();
+    chantingControllerRef.current?.dispose();
+    chantingControllerRef.current = null;
+    chantingCompletedNaturallyRef.current = false;
+    chantingSeekedAfterCompleteRef.current = false;
+    chantingPendingCollectionAdvanceRef.current = null;
+    setHasPendingChantRecording(false);
+    setChantingExportModalOpen(false);
+    setChantingCollectionSwitchNotice(null);
     setChantingError(null);
     setChantingLineCompleteFlash(false);
     setChantingLineScores({});
@@ -3502,8 +3735,9 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     const totalLines = Math.max(1, stageEntry.verses.length);
     const curLayers = stageLayersRef.current;
     const res = await ctrl.start({
-      target: activeChantingTarget,
-      upcomingTargets: upcomingChantingTargets,
+      entryId: currentEntry.id,
+      target: startTarget,
+      upcomingTargets: startUpcomingTargets,
       totalLinesCount: totalLines,
       dharaniTitle: displayTitle.shortTitle,
       engine: chantingSettings.engine,
@@ -3518,14 +3752,17 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
         classical: Boolean(curLayers.showClassicalZh),
       },
       videoAspect: chantingSettings.videoAspect,
-      initialVideoFrame: buildCurrentChantingVideoSnapshot(0),
+      initialVideoFrame: startInitialFrame,
     });
 
     if (res.ok) {
+      prevChantSegKeyRef.current = `${currentEntry.id}::${startTarget?.segmentKey ?? ''}`;
+      setHasPendingChantRecording(true);
       setChantingPhase('listening');
-      setChantingLineProgress(createInitialLineProgress());
+      setChantingLineProgress(createInitialLineProgress(startTarget?.segmentKey));
     } else {
       chantingControllerRef.current = null;
+      setHasPendingChantRecording(false);
       setChantingPhase('idle');
     }
   }, [
@@ -3534,7 +3771,10 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     handleRetryPhoneModel,
     stopPlaybackManually,
     triggerChantingLineAutoAdvance,
-    stageEntry.verses.length,
+    currentEntry.id,
+    stageEntry.verses,
+    effectiveStageLayers,
+    activeRecitationLayers,
     activeChantingTarget,
     upcomingChantingTargets,
     displayTitle.shortTitle,
@@ -3579,7 +3819,10 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
         return copy;
       });
     }
-    if (chantingControllerRef.current) {
+    if (
+      chantingControllerRef.current &&
+      (chantingPhaseRef.current === 'listening' || chantingPhaseRef.current === 'paused')
+    ) {
       chantingControllerRef.current.setActiveLine(
         activeChantingTarget,
         '',
@@ -3592,16 +3835,6 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
   const handleRestartChantingAll = useCallback(() => {
     chantingAutoAdvanceTargetKeyRef.current = null;
     chantingSlotMemoryRef.current.clear();
-    setCompletedChantRecording((prev) => {
-      if (prev?.recording.video?.url) {
-        try {
-          URL.revokeObjectURL(prev.recording.video.url);
-        } catch {
-          // ignore
-        }
-      }
-      return null;
-    });
     disposeChantingSession();
     pendingSegmentTargetRef.current = 0;
     setFocusVerseIdx(0);
@@ -3637,24 +3870,107 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     }
   }, [chantingMode, upcomingChantingTargets]);
 
+  // Dispose chanting mic & recorder on MANUAL entry switches; preserve live mic session during
+  // automatic collection ("合集连播") transitions!
+  const prevChantEntryIdRef = useRef<string>(currentEntry.id);
+  useEffect(() => {
+    if (prevChantEntryIdRef.current !== currentEntry.id) {
+      prevChantEntryIdRef.current = currentEntry.id;
+      if (chantingMode) {
+        const pendingAdvance = chantingPendingCollectionAdvanceRef.current;
+        if (pendingAdvance && pendingAdvance.targetEntryId === currentEntry.id) {
+          chantingAutoAdvanceTargetKeyRef.current = null;
+          chantingPendingCarryoverRef.current = '';
+          chantingSlotMemoryRef.current.clear();
+          setChantingLineProgress(createInitialLineProgress());
+          setChantingLineCompleteFlash(false);
+          setChantingLineScores({});
+          setLastChantingScore(null);
+          setActiveChantIssue(null);
+          return;
+        }
+        chantingPendingCollectionAdvanceRef.current = null;
+        disposeChantingSession();
+      }
+    }
+  }, [currentEntry.id, chantingMode, disposeChantingSession]);
+
+  // Bind the newly arrived collection episode into the live chanting controller once hydrated
+  useEffect(() => {
+    const pendingAdvance = chantingPendingCollectionAdvanceRef.current;
+    if (!chantingMode || !pendingAdvance || pendingAdvance.targetEntryId !== currentEntry.id) {
+      return;
+    }
+    if (stageEntry.id !== currentEntry.id || isHydratingFullText) {
+      return;
+    }
+    if (activeChantingTarget) {
+      chantingPendingCollectionAdvanceRef.current = null;
+      const ctrl = chantingControllerRef.current;
+      prevChantSegKeyRef.current = `${currentEntry.id}::${activeChantingTarget.segmentKey}`;
+      if (pendingAdvance.continueListening && ctrl) {
+        ctrl.transitionToNextEntry({
+          entryId: currentEntry.id,
+          dharaniTitle: displayTitle.shortTitle,
+          collectionTitle: pendingAdvance.collectionTitleZh,
+          totalLinesCount: Math.max(1, stageEntry.verses.length),
+          target: activeChantingTarget,
+          upcomingTargets: upcomingChantingTargets,
+          videoFrame: buildCurrentChantingVideoSnapshot(0),
+        });
+        setChantingPhase('listening');
+      }
+      setChantingLineProgress(createInitialLineProgress(activeChantingTarget.segmentKey));
+      return;
+    }
+    // If the episode genuinely has 0 chantable verses even after hydration finished, stop cleanly
+    const finishedHydratingEmpty =
+      stageEntry.verses.length === 0 &&
+      (currentEntry.id.startsWith('canon-scripture-') || isEntryHydrated(currentEntry.id));
+    if (finishedHydratingEmpty) {
+      chantingPendingCollectionAdvanceRef.current = null;
+      const ctrl = chantingControllerRef.current;
+      if (ctrl) {
+        void ctrl.completeCapture().then(() => {
+          setHasPendingChantRecording(ctrl.hasCapturedRecording());
+        });
+      }
+      setChantingPhase('completed');
+    }
+  }, [
+    chantingMode,
+    currentEntry.id,
+    stageEntry.id,
+    stageEntry.verses.length,
+    isHydratingFullText,
+    activeChantingTarget,
+    upcomingChantingTargets,
+    displayTitle.shortTitle,
+    buildCurrentChantingVideoSnapshot,
+  ]);
+
   // Sync newly focused semantic line into LiveChantingController (0ms pre-rotation aware!)
-  const prevChantSegKeyRef = useRef<string>('');
   useEffect(() => {
     if (!chantingMode) {
       prevChantSegKeyRef.current = '';
       chantingAutoAdvanceTargetKeyRef.current = null;
       return;
     }
+    // Let the collection auto-advance binder above hand off the new entry cleanly first
+    if (chantingPendingCollectionAdvanceRef.current !== null) {
+      return;
+    }
     const nextKey = activeChantingTarget?.segmentKey ?? '';
-    if (prevChantSegKeyRef.current === nextKey) return;
-    prevChantSegKeyRef.current = nextKey;
+    const scopedKey = `${currentEntry.id}::${nextKey}`;
+    if (prevChantSegKeyRef.current === scopedKey) return;
+    prevChantSegKeyRef.current = scopedKey;
 
     const carryover = chantingPendingCarryoverRef.current;
     chantingPendingCarryoverRef.current = '';
     setChantingLineCompleteFlash(false);
 
     const ctrl = chantingControllerRef.current;
-    if (ctrl) {
+    if (ctrl && (chantingPhaseRef.current === 'listening' || chantingPhaseRef.current === 'paused')) {
       const pendingAutoKey = chantingAutoAdvanceTargetKeyRef.current;
       // If rapid auto-advance already superseded this intermediate render, do not rewind the controller.
       if (
@@ -3678,9 +3994,9 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
         !isMatchingAutoAdvance
       );
     } else {
-      setChantingLineProgress(createInitialLineProgress());
+      setChantingLineProgress(createInitialLineProgress(activeChantingTarget?.segmentKey));
     }
-  }, [chantingMode, activeChantingTarget, upcomingChantingTargets]);
+  }, [chantingMode, currentEntry.id, activeChantingTarget, upcomingChantingTargets]);
 
   // Keep synchronized HD Video Canvas updated live as user chants or toggles theme/script layers
   useEffect(() => {
@@ -3688,21 +4004,13 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     chantingControllerRef.current.updateVideoFrame(buildCurrentChantingVideoSnapshot());
   }, [chantingMode, chantingPhase, buildCurrentChantingVideoSnapshot]);
 
-  // Dispose chanting mic & recorder when switching to a different mantra or unmounting
-  const prevChantEntryIdRef = useRef<string>(currentEntry.id);
-  useEffect(() => {
-    if (prevChantEntryIdRef.current !== currentEntry.id) {
-      prevChantEntryIdRef.current = currentEntry.id;
-      if (chantingMode) {
-        disposeChantingSession();
-      }
-    }
-  }, [currentEntry.id, chantingMode, disposeChantingSession]);
-
   useEffect(() => {
     return () => {
       if (chantingAutoAdvanceTimerRef.current !== null) {
         window.clearTimeout(chantingAutoAdvanceTimerRef.current);
+      }
+      if (chantingCollectionSwitchNoticeTimerRef.current !== null) {
+        window.clearTimeout(chantingCollectionSwitchNoticeTimerRef.current);
       }
       chantingControllerRef.current?.dispose();
     };
@@ -4240,25 +4548,6 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     [currentEntry, allEntries, effectiveCanonCatalog]
   );
 
-  const currentSutraCollection = useMemo(
-    () =>
-      resolveSutraCollectionForEntry({
-        entry: currentEntry,
-        allEntries,
-        canonCatalog: effectiveCanonCatalog,
-      }),
-    [currentEntry, allEntries, effectiveCanonCatalog]
-  );
-
-  const isPlayingCurrentCollection = useMemo(() => {
-    if (!currentSutraCollection || !fullscreenFeedIds) return false;
-    if (fullscreenFeedIds.length !== currentSutraCollection.episodes.length) return false;
-    for (let i = 0; i < fullscreenFeedIds.length; i++) {
-      if (fullscreenFeedIds[i] !== currentSutraCollection.episodes[i].id) return false;
-    }
-    return true;
-  }, [currentSutraCollection, fullscreenFeedIds]);
-
   // If user switches to an entry without a multi-entry sutra collection while viewing 合集 tab, close cleanly
   useEffect(() => {
     if (drawerTab === 'collection' && !currentSutraCollection) {
@@ -4382,6 +4671,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
 
   const handleBingePlayCollection = useCallback(() => {
     if (!currentSutraCollection) return;
+    setAutoAdvance(true);
     setFullscreenFeedIds(currentSutraCollection.episodes.map((e) => e.id));
   }, [currentSutraCollection]);
 
@@ -4624,19 +4914,28 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
             ? '模型识音'
             : '程序识音';
 
+    const hasExportableChant =
+      hasPendingChantRecording ||
+      Boolean(completedChantRecording) ||
+      chantingTelemetry.elapsedSec > 0;
+
     const statusText = chantingError
       ? chantingError
-      : chantingLineCompleteFlash
-        ? '本句完成'
-        : isListening
-          ? chantingTelemetry.isVoiced
-            ? `${activeEngineTag} · 收音中`
-            : `${activeEngineTag} · 待念诵`
-          : isPaused
-            ? '念诵已暂停'
-            : isComplete
-              ? '本次念诵已完成'
-              : modelStatusText;
+      : chantingCollectionSwitchNotice
+        ? chantingCollectionSwitchNotice
+        : chantingLineCompleteFlash
+          ? '本句完成'
+          : isListening
+            ? chantingTelemetry.isVoiced
+              ? `${activeEngineTag} · 收音中`
+              : `${activeEngineTag} · 待念诵`
+            : isPaused
+              ? '念诵已暂停'
+              : isComplete
+                ? hasExportableChant
+                  ? '全篇念诵圆满 · 可点击下方「导出视频」保存录制'
+                  : '全篇念诵圆满'
+                : modelStatusText;
 
     const activeLineScore = activeChantingTarget
       ? chantingLineScores[activeChantingTarget.segmentKey]
@@ -6687,7 +6986,11 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                                           <span className="chant-live-dot" aria-hidden="true" />
                                         ) : (
                                           <span className="chant-anchor-arrow" aria-hidden="true">
-                                            {chantingPhase === 'paused' ? '⏸' : '▶'}
+                                            {chantingPhase === 'paused'
+                                              ? '⏸'
+                                              : chantingPhase === 'completed'
+                                                ? '✓'
+                                                : '▶'}
                                           </span>
                                         )}
                                         <span>
@@ -6695,7 +6998,9 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                                             ? '正在念诵'
                                             : chantingPhase === 'paused'
                                               ? '已暂停 · 继续此句'
-                                              : '从此句开始'}
+                                              : chantingPhase === 'completed'
+                                                ? '本篇圆满'
+                                                : '从此句开始'}
                                         </span>
                                         <span className="chant-anchor-sep" aria-hidden="true">
                                           ·
@@ -7708,7 +8013,9 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                   totalSyllables={activeChantingTarget?.units.length ?? 0}
                   elapsedSec={chantingTelemetry.elapsedSec}
                   hasRecordedAudio={
-                    Boolean(completedChantRecording) || chantingTelemetry.elapsedSec > 0
+                    hasPendingChantRecording ||
+                    Boolean(completedChantRecording) ||
+                    chantingTelemetry.elapsedSec > 0
                   }
                   isFinalizingExport={isFinalizingChantExport}
                   canStepPrev={focusVerseIdx > 0 || clampedDisplaySegmentIdx > 0}
@@ -7717,10 +8024,15 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                     clampedDisplaySegmentIdx < focalSegmentCount - 1
                   }
                   onStartOrPause={() => void handleChantingStartOrPause()}
-                  onFinishAndExport={() => void handleFinishAndExportChanting(false)}
+                  onFinishAndExport={() => void handleFinishAndExportChanting()}
                   onStepPrev={() => stepVerse(-1)}
                   onStepNext={() => stepVerse(1)}
                   onResetLine={handleResetChantingLine}
+                  autoAdvance={autoAdvance}
+                  onToggleAutoAdvance={() => setAutoAdvance((v) => !v)}
+                  inSutraCollection={Boolean(currentSutraCollection)}
+                  hasNextCollectionEpisode={Boolean(nextCollectionEpisodeInfo)}
+                  collectionLabelZh={currentSutraCollection?.tag.shortLabelZh}
                   onAuditionVerse={
                     stageEntry.verses.length > 0
                       ? () => {
@@ -8053,14 +8365,14 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
               )}
             </div>
 
-            {/* Chanting Completion & Video/Audio Export Modal */}
-            {completedChantRecording && (
+            {/* Chanting Completion & Video/Audio Export Modal (strictly manual trigger) */}
+            {chantingExportModalOpen && completedChantRecording && (
               <ChantingExportModal
                 theme={theme}
                 recording={completedChantRecording.recording}
                 isFullCompletion={completedChantRecording.isFullCompletion}
                 onRestartChanting={handleRestartChantingAll}
-                onClose={() => setCompletedChantRecording(null)}
+                onClose={() => setChantingExportModalOpen(false)}
               />
             )}
 

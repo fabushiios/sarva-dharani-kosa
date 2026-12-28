@@ -322,7 +322,7 @@ export class LiveChantingController {
   private videoAspect: ChantingVideoAspect = '9:16';
   private lastProgressSource: ProgressSource = 'programmatic';
 
-  private state: 'idle' | 'listening' | 'paused' = 'idle';
+  private state: 'idle' | 'listening' | 'paused' | 'completed' = 'idle';
   private recognitionMode: ChantingRecognitionMode = 'programmatic';
   private activeEngine: ActiveRecognitionEngine = 'programmatic';
   private sensitivity: ChantingSensitivity = 'balanced';
@@ -350,6 +350,10 @@ export class LiveChantingController {
   private completedLinesSet = new Set<string>();
   private totalLinesCount = 1;
   private dharaniTitle = '';
+  private currentEntryId = '';
+  private countedEntryIds = new Set<string>();
+  private capturedVideo: RecordedChantingVideo | null = null;
+  private captureStopped = false;
 
   private phoneticEngine: PhoneticChantingEngine | null = null;
   private programmaticEngine: ProgrammaticChantingEngine | null = null;
@@ -508,6 +512,7 @@ export class LiveChantingController {
   }
 
   public async start(opts: {
+    entryId?: string;
     target: ChantingLineTarget | null;
     upcomingTargets?: readonly ChantingLineTarget[];
     totalLinesCount: number;
@@ -553,6 +558,10 @@ export class LiveChantingController {
     this.currentProgress = createInitialLineProgress(this.currentTarget?.segmentKey);
     this.totalLinesCount = Math.max(1, opts.totalLinesCount);
     this.dharaniTitle = opts.dharaniTitle;
+    this.currentEntryId = opts.entryId || '';
+    this.countedEntryIds = new Set(this.currentEntryId ? [this.currentEntryId] : []);
+    this.capturedVideo = null;
+    this.captureStopped = false;
     this.pcmChunks = [];
     this.timeline = [];
     this.pcmSampleCount = 0;
@@ -704,7 +713,7 @@ export class LiveChantingController {
             this.pcmChunks.push(float32ToInt16Pcm(f32));
             this.pcmSampleCount += f32.length;
             const eng = this.activeStreamEngine;
-            if (eng?.isActive) {
+            if (eng?.isActive && this.currentTarget && !this.lineAdvanceLocked) {
               eng.pushPcm(f32);
             }
           }
@@ -730,7 +739,7 @@ export class LiveChantingController {
           this.pcmChunks.push(float32ToInt16Pcm(input));
           this.pcmSampleCount += input.length;
           const eng = this.activeStreamEngine;
-          if (eng?.isActive) {
+          if (eng?.isActive && this.currentTarget && !this.lineAdvanceLocked) {
             eng.pushPcm(input);
           }
         }
@@ -762,10 +771,11 @@ export class LiveChantingController {
       lineCompleted: true,
     };
 
+    const entryKeyPrefix = this.currentEntryId ? `${this.currentEntryId}::` : '';
     for (let i = 0; i < safeSteps && i < this.upcomingTargets.length; i++) {
-      this.completedLinesSet.add(this.upcomingTargets[i].segmentKey);
+      this.completedLinesSet.add(`${entryKeyPrefix}${this.upcomingTargets[i].segmentKey}`);
     }
-    this.completedLinesSet.add(this.currentTarget.segmentKey);
+    this.completedLinesSet.add(`${entryKeyPrefix}${this.currentTarget.segmentKey}`);
     this.recordTimelinePoint(finalized, this.lastProgressSource);
 
     const nextTargetObj =
@@ -1056,7 +1066,7 @@ export class LiveChantingController {
     } else {
       this.clearPendingModelWait();
     }
-    if (this.state === 'idle' || this.upcomingTargets.length === 0) return;
+    if (this.state === 'idle' || this.state === 'completed' || this.upcomingTargets.length === 0) return;
 
     const alreadyOnTargetEngine =
       (mode === 'model' && this.phoneticEngine !== null) ||
@@ -1093,7 +1103,7 @@ export class LiveChantingController {
 
     if (!this.unsubPhoneStatus) {
       this.unsubPhoneStatus = subscribePhoneRecognizerStatus(() => {
-        if (this.recognitionMode !== 'model' || this.state === 'idle') {
+        if (this.recognitionMode !== 'model' || this.state === 'idle' || this.state === 'completed') {
           this.clearPendingModelWait();
           return;
         }
@@ -1199,6 +1209,55 @@ export class LiveChantingController {
     return this.pcmSampleCount > 0;
   }
 
+  public hasCapturedRecording(): boolean {
+    return (
+      this.pcmSampleCount > 0 ||
+      this.capturedVideo !== null ||
+      this.activeElapsedMs > 0 ||
+      this.state === 'listening' ||
+      this.state === 'paused' ||
+      this.state === 'completed'
+    );
+  }
+
+  /**
+   * Temporarily locks line tracking during an automatic switch to the next collection episode
+   * while keeping microphone capture, PCM buffers, and video recording alive without interruption.
+   */
+  public prepareEntryTransition(): void {
+    if (this.state !== 'listening' && this.state !== 'paused') return;
+    this.lineAdvanceLocked = true;
+    this.currentTarget = null;
+    this.upcomingTargets = [];
+    this.recognizedSnippet = '';
+    this.notice = null;
+    this.activeStreamEngine?.markAudioBoundary();
+  }
+
+  /**
+   * Seamlessly binds the next collection episode into the currently active chanting session
+   * without dropping microphone permissions or splitting the recording.
+   */
+  public transitionToNextEntry(opts: {
+    entryId: string;
+    dharaniTitle: string;
+    collectionTitle?: string;
+    totalLinesCount: number;
+    target: ChantingLineTarget | null;
+    upcomingTargets: readonly ChantingLineTarget[];
+    videoFrame: ChantingVideoFrameSnapshot;
+  }): void {
+    if (this.state !== 'listening' && this.state !== 'paused') return;
+    this.currentEntryId = opts.entryId;
+    if (opts.entryId && !this.countedEntryIds.has(opts.entryId)) {
+      this.countedEntryIds.add(opts.entryId);
+      this.totalLinesCount += Math.max(1, opts.totalLinesCount);
+    }
+    this.dharaniTitle = opts.collectionTitle || opts.dharaniTitle;
+    this.setActiveLine(opts.target, '', opts.upcomingTargets, true);
+    this.updateVideoFrame(opts.videoFrame);
+  }
+
   public updateVideoFrame(snapshot: ChantingVideoFrameSnapshot): void {
     const fullSnapshot: ChantingVideoFrameSnapshot = {
       ...snapshot,
@@ -1241,11 +1300,18 @@ export class LiveChantingController {
     this.startAnalysisLoop();
   }
 
-  public async finishAndFinalize(): Promise<CompletedChantingRecording> {
+  /**
+   * Stops live microphone & recognition capture when chanting finishes naturally, releasing
+   * audio hardware immediately while keeping raw PCM/video buffers ready ONLY if the user
+   * later manually triggers export (zero automatic trimming, WAV/MP3 encoding, or video export).
+   */
+  public async completeCapture(): Promise<void> {
+    if (this.captureStopped) return;
     if (this.state === 'listening') {
       this.activeElapsedMs += performance.now() - this.lastResumeWallMs;
     }
-    this.state = 'idle';
+    this.state = 'completed';
+    this.captureStopped = true;
     const durationSec = Math.max(0.2, this.activeElapsedMs / 1000);
 
     this.stopAnalysisLoop();
@@ -1261,8 +1327,24 @@ export class LiveChantingController {
     }
     this.stopRecognitionEngines();
 
-    const video = this.videoRecorder ? await this.videoRecorder.stop(durationSec) : null;
+    this.capturedVideo = this.videoRecorder ? await this.videoRecorder.stop(durationSec) : null;
     this.videoRecorder = null;
+
+    this.releaseAudioHardware();
+    this.meterLevel = 0;
+    this.notice = null;
+    this.emitImmediateTelemetry();
+  }
+
+  public async finishAndFinalize(): Promise<CompletedChantingRecording> {
+    if (!this.captureStopped) {
+      await this.completeCapture();
+    }
+    this.state = 'idle';
+    const durationSec = Math.max(0.2, this.activeElapsedMs / 1000);
+
+    const video = this.capturedVideo;
+    this.capturedVideo = null;
 
     const pcmMono = mergeInt16ChunksToFloat32(this.pcmChunks);
     const completedLinesCount = this.completedLinesSet.size;
@@ -1280,7 +1362,6 @@ export class LiveChantingController {
       smartTrim: this.buildSmartTrim(pcmMono),
     };
 
-    this.releaseAudioHardware();
     return result;
   }
 
@@ -1373,6 +1454,7 @@ export class LiveChantingController {
 
   public dispose(): void {
     this.state = 'idle';
+    this.captureStopped = false;
     this.clearPendingModelWait();
     if (this.unsubMode) {
       this.unsubMode();
@@ -1384,9 +1466,19 @@ export class LiveChantingController {
       this.videoRecorder.dispose();
       this.videoRecorder = null;
     }
+    if (this.capturedVideo?.url && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+      try {
+        URL.revokeObjectURL(this.capturedVideo.url);
+      } catch {
+        // ignore
+      }
+    }
+    this.capturedVideo = null;
     this.releaseAudioHardware();
     this.pcmChunks = [];
     this.pcmSampleCount = 0;
     this.anchors = [];
+    this.currentEntryId = '';
+    this.countedEntryIds.clear();
   }
 }

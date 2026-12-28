@@ -1183,6 +1183,18 @@
   background: rgba(15, 118, 110, 0.2);
 }
 
+.chant-dock-finish-btn.is-ready-export {
+  border-color: rgba(243, 201, 107, 0.85);
+  background: rgba(243, 201, 107, 0.24);
+  box-shadow: 0 0 0 2px rgba(243, 201, 107, 0.16);
+}
+
+.theater-root[data-theme-mode='light'] .chant-dock-finish-btn.is-ready-export {
+  border-color: rgba(15, 118, 110, 0.72);
+  background: rgba(15, 118, 110, 0.18);
+  box-shadow: 0 0 0 2px rgba(15, 118, 110, 0.12);
+}
+
 .chant-dock-timer-pill {
   display: inline-flex;
   align-items: center;
