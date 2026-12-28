@@ -612,3 +612,139 @@ describe('Root Cause 6: CAM++ SpeakerVerifier Borderline Single-Dip Hysteresis',
     expect(sv.latestGain).toBeLessThanOrEqual(0.10);
   });
 });
+
+describe('Root Cause 7: Reduplicated Lines, Mandarin Velar-Palatalization Gaps & Pause-Tail SV Guard', () => {
+  const LINE_KIRI: LexiconSyllableInput[] = [
+    syl('ki', '基', '枳'),
+    syl('ri', '里', '哩'),
+    syl('ki', '基', '枳'),
+    syl('ri', '里', '哩'),
+  ];
+
+  it('completes reduplicated ki ri ki ri (基 里 基 里) with unpalatalized velar [k] in both modern and auto modes without over-accepting on true palatals/sibilants', () => {
+    const utterances: Array<{ name: string; tokens: Array<string | null> }> = [
+      { name: 'kilikile', tokens: ['k', 'i', null, 'l', 'i', null, 'k', 'i', null, 'l', 'e'] },
+      { name: 'kelekele', tokens: ['k', 'e', null, 'l', 'e', null, 'k', 'e', null, 'l', 'e'] },
+      { name: 'keileikele', tokens: ['k', 'e', 'ɪ', null, 'l', 'e', 'ɪ', null, 'k', 'e', null, 'l', 'e'] },
+    ];
+    for (const standard of ['modern', 'auto'] as const) {
+      for (const practiceMode of ['flow', 'coach'] as const) {
+        for (const u of utterances) {
+          const completedLines: number[] = [];
+          let lineScore = 0;
+          const session = new PhoneticChantSession(
+            [LINE_KIRI],
+            getMandarinPinyinsForChar,
+            {
+              onLineCompleted: (e) => completedLines.push(e.lineIdx),
+              onLineScored: (e) => {
+                lineScore = e.score.overall;
+              },
+            },
+            {
+              standard,
+              practiceMode,
+              visibleSources: { iast: true, phonetic: true, classical: false },
+            }
+          );
+          const res = feedSession(session, u.tokens, 0, { tail: 20 });
+          session.finish();
+          expect(res.completed, `${standard}/${practiceMode}/${u.name}`).toBe(4);
+          expect(completedLines, `${standard}/${practiceMode}/${u.name}`).toEqual([0]);
+          if (u.name === 'kilikile') {
+            expect(lineScore, `${standard}/${practiceMode} score on kilikile`).toBeGreaterThanOrEqual(75);
+          }
+        }
+      }
+    }
+
+    // Also cover khi/奇, gi/吉, hi/希, hīḥ/希₍希₎, ṅa/昂 in modern mode
+    const gapTargets: Array<{ target: LexiconSyllableInput; spoken: string[]; expectAccepted: boolean }> = [
+      { target: syl('khi', '奇', '企'), spoken: ['k', 'ʰ', 'i'], expectAccepted: true },
+      { target: syl('gi', '吉', '祇'), spoken: ['g', 'i'], expectAccepted: true },
+      { target: syl('hi', '希', '醯'), spoken: ['h', 'i'], expectAccepted: true },
+      { target: syl('hīḥ', '希₍希₎', '醯'), spoken: ['h', 'i', 'h'], expectAccepted: true },
+      { target: syl('ṅa', '昂', '仰'), spoken: ['ŋ', 'a'], expectAccepted: true },
+      // Strict IAST-conditioned negative guards: never loosen true palatal `ji` or sibilant `si`
+      { target: syl('ji', '吉', '爾'), spoken: ['k', 'i'], expectAccepted: false },
+      { target: syl('si', '悉', '悉'), spoken: ['h', 'i'], expectAccepted: false },
+    ];
+    for (const c of gapTargets) {
+      const session = new PhoneticChantSession(
+        [[c.target, syl('ra', '啦', '囉')]],
+        getMandarinPinyinsForChar,
+        {},
+        { standard: 'modern', visibleSources: { iast: false, phonetic: true, classical: false } }
+      );
+      const res = feedSession(session, c.spoken, 0, { tail: 20 });
+      expect(res.completed >= 1, `modern gap check ${c.target.iastRaw} (${c.target.modernRaw})`).toBe(c.expectAccepted);
+    }
+  });
+
+  it('suppresses dynamic line-restart competition at reduplicated boundaries (ki ri | ki ri, oṃ | oṃ) even across a mid-line pause', () => {
+    const completedLines: number[] = [];
+    const session = new PhoneticChantSession(
+      [LINE_KIRI, [syl('oṃ', '唵', '唵'), syl('oṃ', '唵', '唵')]],
+      getMandarinPinyinsForChar,
+      { onLineCompleted: (e) => completedLines.push(e.lineIdx) },
+      { standard: 'auto', visibleSources: { iast: true, phonetic: true, classical: false } }
+    );
+
+    // Chant first half `ki ri`, pause 400 ms, then chant second half `ki ri`
+    const r1 = feedSession(session, ['k', 'i', null, 'l', 'i'], 0, { tail: 20 });
+    expect(r1.completed).toBe(2);
+    const r2 = feedSession(session, ['k', 'i', null, 'l', 'i'], r1.endFrame, { tail: 20 });
+    expect(r2.completed).toBe(4);
+
+    // Chant 1-syllable immediate reduplication `oṃ | oṃ` with a pause between halves
+    const r3 = feedSession(session, ['o', 'm'], r2.endFrame, { dur: 3, tail: 20 });
+    expect(r3.completed).toBe(5);
+    const r4 = feedSession(session, ['o', 'm'], r3.endFrame, { dur: 3, tail: 20 });
+    session.finish();
+    expect(r4.completed).toBe(6);
+    expect(completedLines).toEqual([0, 1]);
+  });
+
+  it('fails open in SpeakerVerifier on <680 ms active fragments and silent recent 240 ms pause tails while still rejecting continuous imposters', async () => {
+    const embTarget = new Float32Array(192);
+    embTarget[0] = 1.0;
+    const embImposter = new Float32Array(192);
+    embImposter[1] = 1.0; // cos = 0.0
+
+    let runnerCalls = 0;
+    let activeEmb = embTarget;
+    const sv = new SpeakerVerifier(async () => {
+      runnerCalls += 1;
+      return activeEmb.slice();
+    });
+
+    // 1. Enroll target speaker on 1.2 s of active speech (frames 0..60)
+    sv.pushPcm(new Float32Array(Math.round(1.2 * CAMPPLUS_SAMPLE_RATE)).fill(0.05));
+    expect(await sv.enrollFromFrameRange(0, 60)).toBe(true);
+    runnerCalls = 0;
+
+    // 2. Push 0.9 s silence + 0.50 s active speech fragment (< 0.68 s active floor) -> fail-open without running CAM++
+    activeEmb = embImposter;
+    sv.pushPcm(new Float32Array(Math.round(0.9 * CAMPPLUS_SAMPLE_RATE)).fill(0));
+    sv.pushPcm(new Float32Array(Math.round(0.50 * CAMPPLUS_SAMPLE_RATE)).fill(0.05));
+    const cShort = await sv.verifyUpToFrame(130);
+    expect(cShort).toBeNull();
+    expect(runnerCalls).toBe(0);
+    expect(sv.latestGain).toBeCloseTo(1.0, 4);
+
+    // 3. Push 0.56 s more continuous imposter speech (hop >= 25 frames, total 1.06 s active including recent 240 ms) -> crushed!
+    sv.pushPcm(new Float32Array(Math.round(0.56 * CAMPPLUS_SAMPLE_RATE)).fill(0.05));
+    const cImp = await sv.verifyUpToFrame(158);
+    expect(cImp).toBeCloseTo(0.0, 2);
+    expect(runnerCalls).toBe(1);
+    expect(sv.latestGain).toBeLessThanOrEqual(0.10);
+
+    // 4. Push 0.56 s pause (hop >= 25 frames, recent 240 ms is silent) -> fails open immediately so stale rejectGain never bleeds into the next retry!
+    sv.pushPcm(new Float32Array(Math.round(0.56 * CAMPPLUS_SAMPLE_RATE)).fill(0));
+    const cPause = await sv.verifyUpToFrame(186);
+    expect(cPause).toBeNull();
+    expect(runnerCalls).toBe(1); // did not invoke runner on silent pause tail
+    expect(sv.latestGain).toBeCloseTo(1.0, 4);
+  });
+});
+

@@ -26,7 +26,13 @@
  */
 
 import { FrameMatrixStore } from './frameMatrixStore';
-import { PHONE_CLASS_COUNT, PhoneClass, TRACK_PHONE_COUNT, isTrackVowel } from './phoneInventory';
+import {
+  PHONE_CLASS_COUNT,
+  PhoneClass,
+  TRACK_PHONE_COUNT,
+  TRACK_TO_COARSE_CLASS,
+  isTrackVowel,
+} from './phoneInventory';
 
 export const VAD_NON_SPEECH_THRESHOLD = 0.25;
 export const VAD_BLANK_FLOOR_LOGPROB = -0.02; // ≈ P(blank) = 0.98
@@ -288,6 +294,8 @@ export class StreamingRecitationTracker {
   private readonly lineStartOfSyl: Int32Array;
   /** End syllable index (exclusive) of the line containing syllable k */
   private readonly lineEndOfSyl: Int32Array;
+  /** 1 if syllable k > lineStartOfSyl[k] shares a canonical coarse-phone signature with its line start (reduplicated phrase boundary such as `ki ri | ki ri` or `oṃ | oṃ`) */
+  private readonly isReduplicatedRestartPoint: Uint8Array;
   private committed: Lattice;
   private work: Lattice;
   private work2: Lattice;
@@ -336,6 +344,61 @@ export class StreamingRecitationTracker {
     for (let k = graph.numSyllables; k >= 0; k--) {
       if (k < graph.numSyllables && this.isLineStart[k + 1] === 1) nextLe = k + 1;
       this.lineEndOfSyl[k] = nextLe;
+    }
+    this.isReduplicatedRestartPoint = new Uint8Array(graph.numSyllables + 1);
+    const coarseMap = this.numClasses === TRACK_PHONE_COUNT ? TRACK_TO_COARSE_CLASS : undefined;
+    const canonicalSigsForSyl = (sylIdx: number): Set<string> => {
+      const byVar = new Map<number, number[]>();
+      const s0 = graph.sylStart[sylIdx];
+      const s1 = graph.sylStart[sylIdx + 1];
+      for (let s = s0; s < s1; s++) {
+        if (
+          graph.isRepeat[s] === 0 &&
+          graph.kind[s] === STATE_KIND_TOKEN &&
+          graph.variant[s] >= 0 &&
+          graph.variantCost[s] <= 1.0
+        ) {
+          const v = graph.variant[s];
+          let arr = byVar.get(v);
+          if (!arr) {
+            arr = [];
+            byVar.set(v, arr);
+          }
+          const lab = graph.label[s];
+          arr.push(coarseMap && lab > 0 ? coarseMap[lab] : lab);
+        }
+      }
+      const sigs = new Set<string>();
+      for (const seq of byVar.values()) {
+        if (seq.length > 0) sigs.add(seq.join(','));
+      }
+      return sigs;
+    };
+    const sylSigs: Array<Set<string>> = new Array(graph.numSyllables);
+    for (let k = 0; k < graph.numSyllables; k++) {
+      sylSigs[k] = canonicalSigsForSyl(k);
+    }
+    const sigsOverlap = (a: Set<string>, b: Set<string>): boolean => {
+      if (a.size === 0 || b.size === 0) return false;
+      for (const sig of a) {
+        if (b.has(sig)) return true;
+      }
+      return false;
+    };
+    for (let k = 0; k < graph.numSyllables; k++) {
+      const ls = this.lineStartOfSyl[k];
+      if (k <= ls) continue;
+      if (!sigsOverlap(sylSigs[k], sylSigs[ls])) continue;
+      const le = this.lineEndOfSyl[k];
+      // True reduplication boundary: immediate 1-syllable repeat (`oṃ | oṃ`), line-final repeat,
+      // or >=2-syllable phrase repeat (`ki ri | ki ri`, `ka ra | ka ra`, `sañ ca la | sañ ca la`).
+      if (
+        k === ls + 1 ||
+        k === le - 1 ||
+        (k + 1 < le && ls + 1 < le && sigsOverlap(sylSigs[k + 1], sylSigs[ls + 1]))
+      ) {
+        this.isReduplicatedRestartPoint[k] = 1;
+      }
     }
     this.variantHasVowel = new Uint8Array(graph.numStates);
     for (let k = 0; k < graph.numSyllables; k++) {
@@ -807,6 +870,25 @@ export class StreamingRecitationTracker {
     }
   }
 
+  /**
+   * Returns the single-anchor dynamic line-restart arc for cursor `disp`, or `undefined` when
+   * line-restart arcs are disabled, `disp` sits at a line start, or the upcoming syllable at
+   * `disp` itself starts a reduplicated copy of the line's opening syllable (e.g. `ki ri | ki ri`,
+   * `ka ra | ka ra`, `oṃ | oṃ`), where looping back to `curLs` would steal probability mass from
+   * legitimate forward completion and cap Viterbi advancement margin at `lineRestartCost`.
+   */
+  private activeRestartArcFor(disp: number): DynamicRestartArc | undefined {
+    if (!this.graph.hasLineRestartArcs || disp >= this.graph.numSyllables) return undefined;
+    const curLs = this.lineStartOfSyl[disp];
+    if (curLs >= disp) return undefined;
+    if (this.isReduplicatedRestartPoint[disp] === 1) return undefined;
+    return {
+      toState: this.graph.sylStart[curLs],
+      fromJB: this.graph.sylStart[disp],
+      cost: this.params.lineRestartCost ?? 2.0,
+    };
+  }
+
   private runFrames(alpha: Lattice, scratch: Lattice, fromFrame: number, toFrame: number): Lattice {
     const { sLo, sHi } = this.activeRange();
     let cur = alpha;
@@ -815,19 +897,8 @@ export class StreamingRecitationTracker {
     const midPen = this.params.garbagePenalty + (this.params.midGarbageExtra ?? 0);
     const useUniformGarb = midPen === this.params.garbagePenalty;
     // Single-anchor dynamic line-restart arc: ONLY from the active cursor junction
-    // (JB_{disp}/JG_{disp}) back to JB_{curLineStart} when strictly mid-line. Never creates
-    // cycles on unentered future lines and guarantees JB_{disp} is never buried behind a loop.
-    let restartArc: DynamicRestartArc | undefined;
-    if (this.graph.hasLineRestartArcs && this.displayedCompleted < this.graph.numSyllables) {
-      const curLs = this.lineStartOfSyl[this.displayedCompleted];
-      if (curLs < this.displayedCompleted) {
-        restartArc = {
-          toState: this.graph.sylStart[curLs],
-          fromJB: this.graph.sylStart[this.displayedCompleted],
-          cost: this.params.lineRestartCost ?? 2.0,
-        };
-      }
-    }
+    // (JB_{disp}/JG_{disp}) back to JB_{curLineStart} when strictly mid-line and non-reduplicated.
+    const restartArc = this.activeRestartArcFor(this.displayedCompleted);
     for (let f = fromFrame; f < toFrame; f++) {
       const { arr, off } = this.store.view(f);
       const sp = this.speechProbAt(f);
@@ -986,6 +1057,8 @@ export class StreamingRecitationTracker {
     const prefixMax = this.prefixMaxScratch;
     perK.fill(NEG_INF, 0, span);
     const minK = this.displayedCompleted;
+    const curLs = this.lineStartOfSyl[Math.min(g.numSyllables, minK)] ?? 0;
+    const allowLineRestartReplay = this.activeRestartArcFor(minK) !== undefined;
     let best = NEG_INF;
     let bestState = -1;
     let bestReplay = NEG_INF;
@@ -994,7 +1067,7 @@ export class StreamingRecitationTracker {
       if (v <= NEG_INF / 2) continue;
       const sylCount = stateCompletedCount(g, s);
       if (sylCount < minK) {
-        if (v > bestReplay) bestReplay = v;
+        if (allowLineRestartReplay && sylCount >= curLs && v > bestReplay) bestReplay = v;
         continue;
       }
       const k = sylCount - kLo;
@@ -1006,7 +1079,7 @@ export class StreamingRecitationTracker {
     }
     // If the practitioner is actively replaying earlier syllables of the current line (via the
     // single-anchor dynamic restart arc), absorb the replay cleanly without advancing or adding chatter debt.
-    if (g.hasLineRestartArcs && bestReplay > NEG_INF / 2 && bestReplay >= best - 0.1) {
+    if (allowLineRestartReplay && bestReplay > NEG_INF / 2 && bestReplay >= best - 0.1) {
       this.lastFill = 0;
       this.chatterFrames = Math.max(0, this.chatterFrames - 0.5);
       this.lastChatterEvalFrame = latest;
@@ -1031,10 +1104,10 @@ export class StreamingRecitationTracker {
     if (bestState >= 0) {
       bestCompleted = stateCompletedCount(g, bestState);
       // prefixMax[i] = max(perK[minK-kLo .. i]) — stale hypotheses behind displayedCompleted
-      // must never block advancement on repeated phrases (e.g. "prabhe prabhe"), while an active
-      // line-restart hypothesis (which paid lineRestartCost = 2.0) competes directly so provisional
-      // restart flickers cannot advance ahead of an ongoing line replay.
-      let prefix = g.hasLineRestartArcs && bestReplay > NEG_INF / 2 ? bestReplay : NEG_INF;
+      // must never block advancement on repeated phrases (e.g. "prabhe prabhe", "ki ri ki ri"),
+      // while an active line-restart hypothesis (which paid lineRestartCost = 2.0) competes directly
+      // on non-reduplicated mid-line boundaries so provisional restart flickers cannot advance ahead.
+      let prefix = allowLineRestartReplay && bestReplay > NEG_INF / 2 ? bestReplay : NEG_INF;
       prefixMax.fill(NEG_INF, 0, span);
       const startI = Math.max(0, minK - kLo);
       for (let i = startI; i < span; i++) {

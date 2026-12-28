@@ -1068,17 +1068,39 @@ export function compileSyllablePronunciation(
     .slice(0, MAX_VARIANTS_PER_SOURCE)
     .map((v) => (opts.costScale === 1 ? v : { ...v, cost: v.cost * opts.costScale }));
   const phoneticCompiled = compileCharSequence(modernItems, lookup, 'phonetic', opts);
-  // When IAST ends in anusvāra (`ṃ`/`ṁ`, e.g. `trūṃ`/`oṃ`/`hūṃ`/`saṃ`/`nāṃ`), Mandarin chanting
-  // naturally realizes the final `-ng`/`-n` nasal as bilabial `-m` (`t̪oloːm`, `sɑm`, `hom`, `oʊm`).
+  // Bridge Mandarin orthography gaps where Standard Mandarin lacks an exact phoneme present in IAST:
+  //  1. Final anusvāra (`ṃ`/`ṁ`, e.g. `trūṃ`/`oṃ`/`hūṃ`/`saṃ`): Mandarin `-ng`/`-n` naturally surfaces as `-m`.
+  //  2. Historical Mandarin velar palatalization (`k/kh/g/gh + i/ī` -> `基/奇/吉` j/q, `h + i/ī` -> `希` x):
+  //     Standard Mandarin has no `/ki/`, `/gi/`, `/hi/` syllables, so 拼读 must write `基/奇/吉/希` while
+  //     Sanskrit IAST (`ki/gi/hi`), Cantonese/Southern dialects (`基=gei1, 希=hei1`), and TTS speak velar `[k/g/h]`.
+  //     Conditioning strictly on `iastRaw` preserves full rejection of velars on true palatal/sibilant targets (`ji/ci/śi/si`).
+  //  3. Initial velar nasal (`ṅ + V`, e.g. `ṅa/ṅi/ṅu` -> `昂/₍昂₎伊`): Sanskrit & Southern Chinese retain onset `/ŋ/`.
+  const iastTokens = tokenizeIast(syl.iastRaw);
   const iastEndsWithAnusvara = /[ṃṁ]\s*$/u.test((syl.iastRaw || '').normalize('NFC').toLowerCase());
-  const phoneticWithAnusvaraM: PronVariant[] = [...phoneticCompiled];
+  const iastEndsWithVisarga = iastTokens.length > 0 && iastTokens[iastTokens.length - 1] === 'ḥ';
+  let velarStopBeforeI: 'k' | 'kh' | 'g' | 'gh' | null = null;
+  let hasHBeforeI = false;
+  for (let i = 0; i + 1 < iastTokens.length; i++) {
+    const cur = iastTokens[i];
+    const nxt = iastTokens[i + 1];
+    if (nxt === 'i' || nxt === 'ī') {
+      if (cur === 'k' || cur === 'kh' || cur === 'g' || cur === 'gh') {
+        velarStopBeforeI = cur;
+      } else if (cur === 'h') {
+        hasHBeforeI = true;
+      }
+    }
+  }
+  const hasInitialVelarNasal = iastTokens.length >= 2 && iastTokens[0] === 'ṅ';
+
+  const phoneticAugmented: PronVariant[] = [...phoneticCompiled];
   if (iastEndsWithAnusvara) {
     const mPhone = ph(PhoneClass.M, 'ṃ', 'm');
     for (const v of phoneticCompiled) {
       if (v.phones.length >= 2 && v.cost <= 0.6) {
         const last = v.phones[v.phones.length - 1];
         if (last.track === TrackPhone.NG || last.track === TrackPhone.N) {
-          phoneticWithAnusvaraM.push({
+          phoneticAugmented.push({
             phones: [...v.phones.slice(0, -1), mPhone],
             cost: v.cost + 0.12 * opts.costScale,
             source: 'phonetic',
@@ -1087,9 +1109,90 @@ export function compileSyllablePronunciation(
         }
       }
     }
-    phoneticWithAnusvaraM.sort((a, b) => a.cost - b.cost);
   }
-  const phoneticRawVars = phoneticWithAnusvaraM.slice(0, MAX_VARIANTS_PER_SOURCE);
+  if (velarStopBeforeI) {
+    const isVoiced = velarStopBeforeI === 'g' || velarStopBeforeI === 'gh';
+    const isAsp = velarStopBeforeI === 'kh' || velarStopBeforeI === 'gh';
+    const velarPhone = ph(PhoneClass.K, velarStopBeforeI, isVoiced ? 'gk' : 'k', {
+      voiced: isVoiced,
+      aspirated: isAsp,
+    });
+    const snapshot = phoneticAugmented.slice();
+    for (const v of snapshot) {
+      if (v.cost > 0.8) continue;
+      for (let i = 0; i < v.phones.length; i++) {
+        if (
+          i + 2 < v.phones.length &&
+          v.phones[i].track === TrackPhone.T &&
+          v.phones[i + 1].track === TrackPhone.SH &&
+          v.phones[i + 2].track === TrackPhone.I
+        ) {
+          phoneticAugmented.push({
+            phones: [...v.phones.slice(0, i), velarPhone, ...v.phones.slice(i + 2)],
+            cost: v.cost + 0.08 * opts.costScale,
+            source: 'phonetic',
+            text: v.text,
+          });
+          break;
+        }
+        if (
+          i + 1 < v.phones.length &&
+          v.phones[i].track === TrackPhone.C &&
+          v.phones[i + 1].track === TrackPhone.I
+        ) {
+          phoneticAugmented.push({
+            phones: [...v.phones.slice(0, i), velarPhone, ...v.phones.slice(i + 1)],
+            cost: v.cost + 0.08 * opts.costScale,
+            source: 'phonetic',
+            text: v.text,
+          });
+          break;
+        }
+      }
+    }
+  }
+  if (hasHBeforeI) {
+    const hPhone = ph(PhoneClass.H, 'h', 'hɦx');
+    const snapshot = phoneticAugmented.slice();
+    for (const v of snapshot) {
+      if (v.cost > 0.8) continue;
+      for (let i = 0; i + 1 < v.phones.length; i++) {
+        if (v.phones[i].track === TrackPhone.SH && v.phones[i + 1].track === TrackPhone.I) {
+          const nextPhones = v.phones.slice();
+          nextPhones[i] = hPhone;
+          if (iastEndsWithVisarga && nextPhones[nextPhones.length - 1].track === TrackPhone.SH) {
+            nextPhones[nextPhones.length - 1] = hPhone;
+          }
+          phoneticAugmented.push({
+            phones: nextPhones,
+            cost: v.cost + 0.08 * opts.costScale,
+            source: 'phonetic',
+            text: v.text,
+          });
+          break;
+        }
+      }
+    }
+  }
+  if (hasInitialVelarNasal) {
+    const snapshot = phoneticAugmented.slice();
+    for (const v of snapshot) {
+      if (v.cost > 0.8 || v.phones.length < 2) continue;
+      if (v.phones[0].track === TrackPhone.A && v.phones[1].track === TrackPhone.NG) {
+        const nextPhones =
+          v.phones.length === 2
+            ? [v.phones[1], v.phones[0]]
+            : [v.phones[1], ...v.phones.slice(2)];
+        phoneticAugmented.push({
+          phones: nextPhones,
+          cost: v.cost + 0.12 * opts.costScale,
+          source: 'phonetic',
+          text: v.text,
+        });
+      }
+    }
+  }
+  const phoneticRawVars = dedupeByTrack(phoneticAugmented, MAX_VARIANTS_PER_SOURCE);
   const classicalRawUnfiltered = compileCharSequence(
     syl.classicalChars.map((ch) => ({ ch, sub: false })),
     lookup,

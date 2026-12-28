@@ -21,7 +21,7 @@
  * so the graph has no epsilon arcs and a step is a single linear sweep.
  */
 
-import { PHONE_CLASS_COUNT } from './phoneInventory';
+import { PHONE_CLASS_COUNT, TRACK_PHONE_COUNT, TRACK_TO_COARSE_CLASS } from './phoneInventory';
 
 export interface DecoderVariant {
   classes: number[];
@@ -91,10 +91,16 @@ export const NEG_INF = -1e30;
 
 const MAX_REPEAT_VARIANTS = 2;
 
-function isPrefixOrEqualClasses(prefix: readonly number[], target: readonly number[]): boolean {
+function isPrefixOrEqualClasses(
+  prefix: readonly number[],
+  target: readonly number[],
+  coarseMap?: Uint8Array
+): boolean {
   if (prefix.length === 0 || prefix.length > target.length) return false;
   for (let i = 0; i < prefix.length; i++) {
-    if (prefix[i] !== target[i]) return false;
+    const a = coarseMap ? coarseMap[prefix[i]] : prefix[i];
+    const b = coarseMap ? coarseMap[target[i]] : target[i];
+    if (a !== b) return false;
   }
   return true;
 }
@@ -225,6 +231,7 @@ export function buildRecitationGraph(
     // variant of the next target syllable `k` (e.g. `gate gate`, `nā nāṃ`), so genuine consecutive
     // reduplicated mantra syllables are never stolen by self-repeat loops.
     if (enableRepeatArcs && k >= 1) {
+      const coarseMap = numClasses === TRACK_PHONE_COUNT ? TRACK_TO_COARSE_CLASS : undefined;
       const nextCanonical =
         k < K
           ? syllables[k].variants.filter((nv) => nv.classes.length > 0 && nv.cost <= 1.0)
@@ -235,8 +242,8 @@ export function buildRecitationGraph(
             v.classes.length > 0 &&
             !nextCanonical.some(
               (nv) =>
-                isPrefixOrEqualClasses(v.classes, nv.classes) ||
-                isPrefixOrEqualClasses(nv.classes, v.classes)
+                isPrefixOrEqualClasses(v.classes, nv.classes, coarseMap) ||
+                isPrefixOrEqualClasses(nv.classes, v.classes, coarseMap)
             )
         )
         .slice()

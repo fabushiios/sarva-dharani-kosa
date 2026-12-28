@@ -69,7 +69,7 @@ export interface SpeakerVerifierConfig {
 
 export const DEFAULT_SPEAKER_VERIFIER_CONFIG: SpeakerVerifierConfig = {
   minEnrollSec: 0.85,
-  verifyWindowSec: 1.0,
+  verifyWindowSec: 1.35,
   verifyHopFrames: 24, // 480 ms hop (~2 runs/sec when voiced -> < 4% WASM CPU)
   cosLow: 0.21,
   cosHigh: 0.38,
@@ -79,10 +79,12 @@ export const DEFAULT_SPEAKER_VERIFIER_CONFIG: SpeakerVerifierConfig = {
 };
 
 const ACTIVE_SPEECH_RMS_FLOOR = 0.008;
-const MIN_VERIFY_ACTIVE_SAMPLES = Math.round(0.48 * CAMPPLUS_SAMPLE_RATE); // >= 480 ms active speech
+const MIN_VERIFY_ACTIVE_SAMPLES = Math.round(0.68 * CAMPPLUS_SAMPLE_RATE); // >= 680 ms active speech (prevents 2-syllable CMN collapse)
+const RECENT_TAIL_SAMPLES = Math.round(0.24 * CAMPPLUS_SAMPLE_RATE); // 240 ms pause detector
+const MIN_RECENT_TAIL_ACTIVE_SAMPLES = Math.round(0.06 * CAMPPLUS_SAMPLE_RATE); // >= 60 ms voiced in recent tail
 const MIN_ADAPT_ACTIVE_SAMPLES = Math.round(0.85 * CAMPPLUS_SAMPLE_RATE); // >= 850 ms accumulated confirmed speech
 const MAX_SPEAKER_PROTOTYPES = 3;
-const NEW_REGISTER_MIN_COS = 0.30;
+const NEW_REGISTER_MIN_COS = 0.26;
 /** Cosine at/below which an audio window is unmistakably a different speaker (immediate hard reject). */
 const HARD_IMPOSTER_COS = 0.15;
 
@@ -480,8 +482,21 @@ export class SpeakerVerifier {
       this.lastVerifiedFrame = endFrame;
     };
 
-    // Never score silent pauses or sparse single-syllable retries as an imposter speaker:
-    // strip silent frames first and fail-open to 1.0 when < 480 ms of active speech is present.
+    // If the most recent 240 ms is silent (< 60 ms active speech), the practitioner has paused:
+    // fail-open to 1.0 and reset low-gain streak so a stale trailing fragment never bleeds
+    // rejectGain across the pause and swallows the onset of the next line or retry.
+    const recentTailLen = Math.min(seg.length, RECENT_TAIL_SAMPLES);
+    const recentActive = extractActiveSpeechPcm(seg.subarray(seg.length - recentTailLen));
+    if (recentActive.length < MIN_RECENT_TAIL_ACTIVE_SAMPLES) {
+      this.lastCosine = 1.0;
+      this.lastGain = 1.0;
+      this.consecutiveLowCount = 0;
+      stampGain(1.0);
+      return null;
+    }
+
+    // Never score silent pauses or short 2-syllable fragments as an imposter speaker:
+    // strip silent frames first and fail-open to 1.0 when < 680 ms of active speech is present.
     const activeSeg = extractActiveSpeechPcm(seg);
     if (activeSeg.length < MIN_VERIFY_ACTIVE_SAMPLES) {
       this.lastCosine = 1.0;
