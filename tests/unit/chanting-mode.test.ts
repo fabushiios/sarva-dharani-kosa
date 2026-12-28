@@ -32,10 +32,27 @@ import {
 } from '../../src/services/chanting/chantingVideoRecorder';
 import {
   encodeRecordedChantingToWav,
+  LiveChantingController,
   mergeInt16ChunksToFloat32,
   type CompletedChantingRecording,
 } from '../../src/services/chanting/liveChantingController';
+import {
+  findNextChantableCollectionEpisode,
+  isCollectionEpisodeChantingTargetReady,
+  resolveChantingCompletionAction,
+} from '../../src/core/chanting/chantingCompletionPolicy';
+import {
+  clampEntryScopedFocus,
+  resolveEntryScopedFocus,
+} from '../../src/core/theater/theaterPlaybackPolicy';
+import { PhoneticChantSession } from '../../src/core/chanting/phonetic/phoneticChantSession';
+import { chantingTargetToLexicon } from '../../src/services/chanting/phoneticChantingEngine';
+import type { TheaterSutraCollection } from '../../src/core/theater/theaterSmartFacets';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { ChantingBottomControls } from '../../src/components/chanting/ChantingBottomControls';
 import { DouyinMantraTheater } from '../../src/components/theater/DouyinMantraTheater';
+import { fuseSpeechProbability } from '../../src/core/chanting/phonetic/acousticSpeechGate';
 import { DEFAULT_SCRIPT_CONFIG } from '../../src/services/storage/storageService';
 import type { PlaybackState } from '../../src/services/audio/sanskritAudioEngine';
 
@@ -475,7 +492,10 @@ describe('Chanting Mode (念诵模式): Voice Tracking, Dual-Color Highlight & E
     expect(chantingHtml).toContain('is-chant-done');
     expect(chantingHtml).toContain('is-chant-current');
     expect(chantingHtml).toContain('is-chant-pending');
-    // Native bottom chanting dock controls present (single unified 跟诵 mode + pronunciation standard)
+    // Native bottom chanting dock controls + mobile/desktop bottom rainbow progress bar present
+    expect(chantingHtml).toContain('id="theater-video-scrubber"');
+    expect(chantingHtml).toContain('data-practice-mode="chant"');
+    expect(chantingHtml).toContain('data-intra-fill="0.656"');
     expect(chantingHtml).toContain('id="chant-bottom-dock"');
     expect(chantingHtml).toContain('id="chant-start-pause-btn"');
     expect(chantingHtml).toContain('id="chant-model-status"');
@@ -921,4 +941,474 @@ describe('Chanting Mode (念诵模式): Voice Tracking, Dual-Color Highlight & E
     expect(vibratoFrame.spectralFlux ?? 1).toBeLessThan(0.05);
     expect(vowelShiftFrame.spectralFlux ?? 0).toBeGreaterThan(0.45);
   });
+
+  it('truthfully displays model-switching state in ChantingBottomControls, preserves anti-jitter CSS layout locks, and protects monotone chanting in speech gate', () => {
+    const noop = () => {};
+    const baseProps = {
+      theme: 'dark' as const,
+      phase: 'listening' as const,
+      settings: {
+        recognitionMode: 'model' as const,
+        sensitivity: 'balanced' as const,
+        enginePreference: 'auto' as const,
+        pronunciationStandard: 'auto' as const,
+        noiseDefense: 'auto' as const,
+        practiceMode: 'recite' as const,
+        showClassicalLayer: false,
+        videoAspect: '9:16' as const,
+        videoResolution: '1080p' as const,
+        videoFormat: 'mp4' as const,
+      },
+      phoneModelStatus: { state: 'loading' as const, loaded: 35_000_000, total: 70_000_000 },
+      verseNumber: 1,
+      totalVerses: 20,
+      segmentIdx: 0,
+      segmentCount: 1,
+      completedSyllables: 2,
+      totalSyllables: 6,
+      elapsedSec: 12,
+      hasRecordedAudio: false,
+      isFinalizingExport: false,
+      canStepPrev: false,
+      canStepNext: true,
+      onStartOrPause: noop,
+      onFinishAndExport: noop,
+      onStepPrev: noop,
+      onStepNext: noop,
+      onResetLine: noop,
+      onAuditionVerse: noop,
+      isBrowserFullscreen: false,
+      onToggleBrowserFullscreen: noop,
+      onUpdateSettings: noop,
+    };
+
+    // While model is still downloading and programmatic is temporarily active, badge MUST NOT falsely claim 模型精准!
+    const htmlLoading = renderToStaticMarkup(
+      React.createElement(ChantingBottomControls, { ...baseProps, activeEngine: 'programmatic' })
+    );
+    expect(htmlLoading).toContain('加载模型 50%');
+    expect(htmlLoading).not.toContain('模型精准');
+
+    // Once model worker is ready and live engine switched to phonetic, badge shows 模型精准
+    const htmlReady = renderToStaticMarkup(
+      React.createElement(ChantingBottomControls, {
+        ...baseProps,
+        activeEngine: 'phonetic',
+        phoneModelStatus: { state: 'ready', loadMs: 800, backend: 'wasm' },
+      })
+    );
+    expect(htmlReady).toContain('模型精准');
+
+    // Anti-jitter CSS invariants: fixed single-line whisper bar height & zero 3D rotateX/scale wobble on slots
+    const css = readFileSync(resolve(process.cwd(), 'src/styles/chanting.css'), 'utf8');
+    expect(css).toMatch(/\.theater-chant-whisper-bar\s*\{[\s\S]*?height:\s*34px;/);
+    expect(css).toMatch(/\.theater-chant-whisper-bar\s*\{[\s\S]*?flex-wrap:\s*nowrap;/);
+    expect(css).not.toContain('rotateX(-18deg)');
+    expect(css).not.toContain('scale(0.985)');
+
+    // Monotone chanting vowel protection in fuseSpeechProbability (high periodicity + dipped conversational VAD)
+    expect(fuseSpeechProbability(0.84, 0.06)).toBeGreaterThanOrEqual(0.55);
+    expect(fuseSpeechProbability(0.10, 0.05)).toBeLessThan(0.08);
+  });
+
+  it('never auto-exports on completion, auto-advances inside a sutra collection when 连播 is ON, and opens video export strictly on manual export trigger', async () => {
+    const ep1: DharaniEntry = {
+      ...makeChantingTestEntry(),
+      id: 'db1-fangshan-F28n1071_ep1',
+      titleZh: '大佛顶大白伞盖总持陀罗尼（第一会）',
+    };
+    const ep2ImageFolio: DharaniEntry = {
+      ...makeChantingTestEntry(),
+      id: 'db23-zuzo-vol1-p1',
+      titleZh: '白伞盖图像版画',
+      verses: [],
+      provenance: {
+        ...makeChantingTestEntry().provenance,
+        databaseId: 'db23_sat_iconography_hbg',
+        gretilRawUrl: 'https://example.org/iiif/zuzoubu/manifest.json',
+      },
+    };
+    const ep3: DharaniEntry = {
+      ...makeChantingTestEntry(),
+      id: 'db1-fangshan-F28n1071_ep3',
+      titleZh: '大佛顶大白伞盖总持陀罗尼（第二会）',
+    };
+
+    const collection: TheaterSutraCollection = {
+      tag: {
+        id: 'sutra:f28n1071',
+        kind: 'sutra',
+        labelZh: '释教最上乘秘密藏陀罗尼集',
+        shortLabelZh: '秘密藏陀罗尼集',
+        searchQuery: '释教最上乘秘密藏陀罗尼集',
+        count: 3,
+      },
+      dbId: 'db1_fangshan',
+      dbLabelZh: '房山石经',
+      episodes: [ep1, ep2ImageFolio, ep3],
+      currentIndex: 0,
+      totalCount: 3,
+    };
+
+    // 1. Inside a collection with 连播 ON -> automatically advance to the next chantable episode (skipping pure image folios)
+    const nextAction = resolveChantingCompletionAction({
+      autoAdvance: true,
+      currentSutraCollection: collection,
+      currentEntryId: ep1.id,
+    });
+    expect(nextAction.kind).toBe('advance-collection');
+    if (nextAction.kind === 'advance-collection') {
+      expect(nextAction.nextEpisode.id).toBe(ep3.id);
+      expect(nextAction.nextEpisodeIndex).toBe(2);
+      expect(nextAction.collectionEpisodes.map((e) => e.id)).toEqual([
+        ep1.id,
+        ep2ImageFolio.id,
+        ep3.id,
+      ]);
+      expect(nextAction.collectionTitleZh).toBe('秘密藏陀罗尼集');
+    }
+
+    // 2. Final episode of a collection even with 连播 ON -> complete quietly without auto-export
+    const lastAction = resolveChantingCompletionAction({
+      autoAdvance: true,
+      currentSutraCollection: { ...collection, currentIndex: 2 },
+      currentEntryId: ep3.id,
+    });
+    expect(lastAction.kind).toBe('complete-without-export');
+    expect(findNextChantableCollectionEpisode({ ...collection, currentIndex: 2 }, ep3.id)).toBeNull();
+
+    // 3. Inside a collection with 连播 OFF -> do NOT auto-switch and do NOT auto-export
+    const singleModeAction = resolveChantingCompletionAction({
+      autoAdvance: false,
+      currentSutraCollection: collection,
+      currentEntryId: ep1.id,
+    });
+    expect(singleModeAction.kind).toBe('complete-without-export');
+
+    // 4. Standalone mantra outside any collection (even with 连播 ON) -> do NOT jump to unrelated feed item and do NOT auto-export
+    const standaloneAction = resolveChantingCompletionAction({
+      autoAdvance: true,
+      currentSutraCollection: null,
+      currentEntryId: ep1.id,
+    });
+    expect(standaloneAction.kind).toBe('complete-without-export');
+
+    // 5. ChantingBottomControls renders synced 连播 switch + completed-state manual 导出视频 & 再念一遍 controls
+    const noop = () => {};
+    const completedDockHtml = renderToStaticMarkup(
+      React.createElement(ChantingBottomControls, {
+        theme: 'light',
+        phase: 'completed',
+        settings: {
+          recognitionMode: 'programmatic',
+          sensitivity: 'balanced',
+          engine: 'auto',
+          pronunciationStandard: 'auto',
+          noiseDefense: 'auto',
+          practiceMode: 'flow',
+          colorTheme: 'vermilion-indigo',
+          videoAspect: '9:16',
+        },
+        verseNumber: 3,
+        totalVerses: 3,
+        segmentIdx: 0,
+        segmentCount: 1,
+        completedSyllables: 5,
+        totalSyllables: 5,
+        elapsedSec: 1064,
+        hasRecordedAudio: true,
+        isFinalizingExport: false,
+        canStepPrev: true,
+        canStepNext: false,
+        onStartOrPause: noop,
+        onFinishAndExport: noop,
+        onStepPrev: noop,
+        onStepNext: noop,
+        onResetLine: noop,
+        autoAdvance: true,
+        onToggleAutoAdvance: noop,
+        inSutraCollection: true,
+        hasNextCollectionEpisode: true,
+        collectionLabelZh: '秘密藏陀罗尼集',
+        isBrowserFullscreen: false,
+        onToggleBrowserFullscreen: noop,
+        onUpdateSettings: noop,
+      })
+    );
+    expect(completedDockHtml).toContain('id="chant-finish-export-btn"');
+    expect(completedDockHtml).toContain('导出视频');
+    expect(completedDockHtml).toContain('is-ready-export');
+    expect(completedDockHtml).toContain('再念一遍');
+    expect(completedDockHtml).toContain('id="chant-dock-autoadvance"');
+    expect(completedDockHtml).toContain('id="chant-settings-autoadvance-btn"');
+    expect(completedDockHtml).toContain('自动连播');
+
+    // 6. LiveChantingController quiet completion stops capture without discarding PCM/video until manual finishAndFinalize()
+    const telemetryEvents: Array<{ elapsedSec: number; isVoiced: boolean }> = [];
+    const ctrl = new LiveChantingController({
+      onProgressUpdate: noop,
+      onLineCompleted: noop,
+      onTelemetry: (t) => telemetryEvents.push({ elapsedSec: t.elapsedSec, isVoiced: t.isVoiced }),
+      onError: noop,
+    });
+    const internal = ctrl as unknown as {
+      state: 'idle' | 'listening' | 'paused' | 'completed';
+      activeElapsedMs: number;
+      lastResumeWallMs: number;
+      pcmChunks: Int16Array[];
+      pcmSampleCount: number;
+      sampleRate: number;
+      dharaniTitle: string;
+      currentEntryId: string;
+      countedEntryIds: Set<string>;
+      totalLinesCount: number;
+      completedLinesSet: Set<string>;
+    };
+    internal.state = 'listening';
+    internal.activeElapsedMs = 4500;
+    internal.lastResumeWallMs = performance.now();
+    internal.sampleRate = 16000;
+    internal.pcmChunks = [new Int16Array(1600).fill(1200)];
+    internal.pcmSampleCount = 1600;
+    internal.dharaniTitle = ep1.titleZh;
+    internal.currentEntryId = ep1.id;
+    internal.countedEntryIds = new Set([ep1.id]);
+    internal.totalLinesCount = 3;
+    internal.completedLinesSet.add(`${ep1.id}::0:0`);
+
+    // Seamlessly transitioning to Episode 3 inside a collection preserves session and accumulates line count cleanly
+    const seg3 = buildSemanticTheaterVerseSegments({
+      verse: ep3.verses[0],
+      verseIdx: 0,
+      display: resolveTheaterVerseDisplay(ep3.verses[0], false),
+      layers: ALL_LAYERS,
+    })[0];
+    const target3 = buildChantingLineTarget(seg3);
+    ctrl.prepareEntryTransition();
+    ctrl.transitionToNextEntry({
+      entryId: ep3.id,
+      dharaniTitle: ep3.titleZh,
+      collectionTitle: '秘密藏陀罗尼集',
+      totalLinesCount: ep3.verses.length,
+      target: target3,
+      upcomingTargets: [target3],
+      videoFrame: {
+        dharaniTitle: ep3.titleZh,
+        sourceBadge: '@房山石经',
+        theme: 'light',
+        colorTheme: 'vermilion-indigo',
+        activeLayers: ['siddham', 'phonetic', 'iast'],
+        verseNumber: 1,
+        totalVerses: ep3.verses.length,
+        segmentIdx: 0,
+        segmentCount: 1,
+        lineTarget: target3,
+        completedCount: 0,
+        prevLinesByLayer: {},
+        nextLinesByLayer: {},
+        recognizedSnippet: '',
+        meterLevel: 0,
+        waveformBars: [],
+        elapsedSec: 4.5,
+      },
+    });
+    expect(internal.totalLinesCount).toBe(3 + ep3.verses.length);
+    expect(internal.dharaniTitle).toBe('秘密藏陀罗尼集');
+
+    await ctrl.completeCapture();
+    expect(ctrl.hasCapturedRecording()).toBe(true);
+    expect(telemetryEvents.length).toBeGreaterThanOrEqual(1);
+    expect(telemetryEvents[telemetryEvents.length - 1].isVoiced).toBe(false);
+
+    // Manual export later finalizes the preserved buffers cleanly
+    const finalized = await ctrl.finishAndFinalize();
+    expect(finalized.dharaniTitle).toBe('秘密藏陀罗尼集');
+    expect(finalized.pcmMono.length).toBe(1600);
+    expect(finalized.totalLinesCount).toBe(3 + ep3.verses.length);
+    expect(finalized.completedLinesCount).toBe(1);
+
+    // 7. Source-level invariant in DouyinMantraTheater: end-of-mantra completion routes through
+    //    handleChantingMantraCompleted (never auto-calling handleFinishAndExportChanting) and
+    //    ChantingExportModal is strictly gated behind chantingExportModalOpen.
+    const theaterSrc = readFileSync(
+      resolve(process.cwd(), 'src/components/theater/DouyinMantraTheater.tsx'),
+      'utf8'
+    );
+    expect(theaterSrc).toContain('void ctx.onMantraCompleted();');
+    expect(theaterSrc).not.toContain('void ctx.finishFn(true);');
+    expect(theaterSrc).toContain('{chantingExportModalOpen && completedChantRecording && (');
+    expect(theaterSrc).toContain('onClose={() => setChantingExportModalOpen(false)}');
+  });
+
+  it('starts a shorter next mantra at verse 1 (never jumping to its last line) and avoids cross-mantra pronCache collisions in continuous chanting', () => {
+    const entryAId = 'db1-fangshan-F28n1071_pF28p0116b1101'; // 12 verses (不空羂索自在王陀羅尼)
+    const entryBId = 'db1-fangshan-F28n1071_pF28p0116b1901'; // 10 verses (不空羂索心陀羅尼)
+
+    // 1. Render 1 immediately after Entry A (verse 12 / idx 11) switches to Entry B (10 verses):
+    //    even before any effect commits, resolveEntryScopedFocus MUST return verse 0, segment 0
+    //    (NEVER leaking Entry A's idx 11 or clamping it to Entry B's final line idx 9!).
+    const stalePrevFocus = { entryId: entryAId, verseIdx: 11, segmentIdx: 2 };
+    const resolvedB = resolveEntryScopedFocus({
+      focusState: stalePrevFocus,
+      currentEntryId: entryBId,
+      stageVersesCount: 10,
+      pendingInitialVerse: null,
+    });
+    expect(resolvedB).toEqual({ verseIdx: 0, segmentIdx: 0, isStaleEntry: true });
+
+    // Explicit initialVerseIdx for Entry B is respected and safely clamped
+    const resolvedPending = resolveEntryScopedFocus({
+      focusState: stalePrevFocus,
+      currentEntryId: entryBId,
+      stageVersesCount: 10,
+      pendingInitialVerse: { entryId: entryBId, verseIdx: 3 },
+    });
+    expect(resolvedPending).toEqual({ verseIdx: 3, segmentIdx: 0, isStaleEntry: true });
+
+    // 2. Hydration clamp MUST strictly no-op when focusState still belongs to Entry A
+    //    (preventing the old effect race where setFocusVerseIdx(9) overwrote setFocusVerseIdx(0)!).
+    expect(clampEntryScopedFocus(stalePrevFocus, entryBId, entryBId, 10)).toBe(stalePrevFocus);
+    // And once focusState belongs to Entry B at verse 0, clamp preserves verse 0!
+    const freshBFocus = { entryId: entryBId, verseIdx: 0, segmentIdx: 0 };
+    expect(clampEntryScopedFocus(freshBFocus, entryBId, entryBId, 10)).toBe(freshBFocus);
+    // Clamping still protects same-entry shortening (e.g. starter verses shorter after hydration)
+    expect(
+      clampEntryScopedFocus({ entryId: entryBId, verseIdx: 14, segmentIdx: 0 }, entryBId, entryBId, 10)
+    ).toEqual({ entryId: entryBId, verseIdx: 9, segmentIdx: 0 });
+
+    // 3. Collection auto-advance binder readiness guard rejects stale non-zero targets & unhydrated stubs
+    expect(
+      isCollectionEpisodeChantingTargetReady({
+        targetEntryId: entryBId,
+        currentEntryId: entryBId,
+        stageEntryId: entryBId,
+        isHydratingFullText: false,
+        isWaitingCloudMantraHydration: false,
+        focusVerseIdx: 9,
+        focusSegmentIdx: 0,
+        activeTarget: { verseIdx: 9, segmentIdx: 0 },
+      })
+    ).toBe(false);
+    expect(
+      isCollectionEpisodeChantingTargetReady({
+        targetEntryId: entryBId,
+        currentEntryId: entryBId,
+        stageEntryId: entryBId,
+        isHydratingFullText: false,
+        isWaitingCloudMantraHydration: true,
+        focusVerseIdx: 0,
+        focusSegmentIdx: 0,
+        activeTarget: { verseIdx: 0, segmentIdx: 0 },
+      })
+    ).toBe(false);
+    expect(
+      isCollectionEpisodeChantingTargetReady({
+        targetEntryId: entryBId,
+        currentEntryId: entryBId,
+        stageEntryId: entryBId,
+        isHydratingFullText: false,
+        isWaitingCloudMantraHydration: false,
+        focusVerseIdx: 0,
+        focusSegmentIdx: 0,
+        activeTarget: { verseIdx: 0, segmentIdx: 0 },
+      })
+    ).toBe(true);
+
+    // 4. Cross-mantra PhoneticChantSession pronCache regression:
+    //    Mantra A and Mantra B share identical segmentKeys ("3:0", "4:0", "7:0", "9:0") with the SAME
+    //    syllable counts (5, 5, 1, 2) but totally different Sanskrit words (bodhisattvāya vs amoghapāśa,
+    //    oṃ vs hūṃ, hūṃ hūṃ vs svāhā). Replacing lines on entry switch MUST compile Mantra B's lexicon,
+    //    never returning Mantra A's cached pronunciation!
+    const buildTarget = (verseIdx: number, iast: string, modernPhoneticZh: string) =>
+      buildChantingLineTarget(
+        buildSemanticTheaterVerseSegments({
+          verse: {
+            ...makeChantingTestEntry().verses[0],
+            id: `v-${verseIdx}-${iast}`,
+            index: verseIdx + 1,
+            iast,
+            modernPhoneticZh,
+            classicalTranslitZh: '',
+          },
+          verseIdx,
+          display: resolveTheaterVerseDisplay(
+            {
+              ...makeChantingTestEntry().verses[0],
+              id: `v-${verseIdx}-${iast}`,
+              index: verseIdx + 1,
+              iast,
+              modernPhoneticZh,
+              classicalTranslitZh: '',
+            },
+            false
+          ),
+          layers: ALL_LAYERS,
+        })[0]
+      );
+
+    const mantraATargets = [
+      buildTarget(7, 'oṃ', '嗡'),
+      buildTarget(9, 'hūṃ hūṃ', '吽 吽'),
+    ];
+    const mantraBTargets = [
+      buildTarget(7, 'hūṃ', '吽'),
+      buildTarget(9, 'svāhā', '斯瓦 哈'),
+    ];
+
+    const session = new PhoneticChantSession(
+      mantraATargets.map(chantingTargetToLexicon),
+      getMandarinPinyinsForChar,
+      {},
+      {},
+      mantraATargets.map((t) => t.segmentKey)
+    );
+    const getPronSignature = (s: PhoneticChantSession) => {
+      const prons = (
+        s as unknown as {
+          pronunciations: Array<{
+            variants: Array<{ text: string; phones: Array<{ label: string; track: number }> }>;
+          }>;
+        }
+      ).pronunciations;
+      return prons.map(
+        (p) =>
+          `${p.variants[0]?.text ?? ''}:${p.variants[0]?.phones.map((ph) => `${ph.label}#${ph.track}`).join(',') ?? ''}`
+      );
+    };
+    const sigA = getPronSignature(session);
+
+    session.replaceLines(
+      mantraBTargets.map(chantingTargetToLexicon),
+      mantraBTargets.map((t) => t.segmentKey),
+      session.latestFrame,
+      false
+    );
+    const sigB = getPronSignature(session);
+
+    const freshSessionB = new PhoneticChantSession(
+      mantraBTargets.map(chantingTargetToLexicon),
+      getMandarinPinyinsForChar,
+      {},
+      {},
+      mantraBTargets.map((t) => t.segmentKey)
+    );
+    const expectedSigB = getPronSignature(freshSessionB);
+
+    expect(sigB.length).toBe(3);
+    expect(sigB.every((x) => x.length > 2)).toBe(true);
+    expect(sigB).toEqual(expectedSigB);
+    expect(sigB).not.toEqual(sigA);
+
+    // 5. Source-level guardrails in DouyinMantraTheater: entry-scoped focus & collection readiness guard wired
+    const theaterSrc = readFileSync(
+      resolve(process.cwd(), 'src/components/theater/DouyinMantraTheater.tsx'),
+      'utf8'
+    );
+    expect(theaterSrc).toContain('resolveEntryScopedFocus({');
+    expect(theaterSrc).toContain('clampEntryScopedFocus(prev, currentEntry.id, stageEntry.id');
+    expect(theaterSrc).toContain('setFocusPosition({ entryId: target.id, verseIdx: 0, segmentIdx: 0 });');
+    expect(theaterSrc).toContain('isCollectionEpisodeChantingTargetReady({');
+  });
 });
+
+

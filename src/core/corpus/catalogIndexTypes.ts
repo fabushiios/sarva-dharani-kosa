@@ -39,6 +39,12 @@ export interface CompactCatalogEntryRow {
   sh: number;
   /** Compact authentic preview snippet (<= 96 chars) */
   sn?: string;
+  /** Direct IIIF cover / thumbnail image URL for instant Discovery Home & Douyin photo stage preview */
+  im?: string;
+  /** IIIF manifest URL preserved on catalog stubs so image-folio cards resolve without full shard hydration */
+  mf?: string;
+  /** Total known folio / plate count for instant Douyin multi-photo badges */
+  ic?: number;
 }
 
 export interface CatalogIndexV1Payload {
@@ -62,6 +68,9 @@ export interface CatalogStubHint {
   verseCount: number;
   hasSanskrit: boolean;
   shardFile?: string;
+  coverImageUrl?: string;
+  manifestUrl?: string;
+  folioCount?: number;
 }
 
 const CATALOG_STUB_HINTS = new WeakMap<object, CatalogStubHint>();

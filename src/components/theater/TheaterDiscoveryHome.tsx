@@ -26,6 +26,7 @@ import { extractReaderDisplayTitle } from '../../core/reader/readingPresentation
 import type { SmartFacetKind } from '../../core/catalog/smartDirectoryFacets';
 import {
   extractCardOriginalExcerpt,
+  getInstantCoverPreview,
   hasAssociatedImageFolios,
   resolveTheaterCardKind,
   resolveTheaterCardMeta,
@@ -107,6 +108,7 @@ function buildFastFallbackSmartTags(entry: DharaniEntry): TheaterClickableSmartT
 import {
   getCachedCardFolioPreview,
   resolveCardFolioPreview,
+  toFallbackProxiedImageUrl,
   type CardFolioPreview,
 } from '../../core/theater/theaterCardPreviewLoader';
 import { MantraWheelSvg } from './MantraWheelSvg';
@@ -162,6 +164,41 @@ export const DISCOVERY_CATEGORIES: readonly DiscoveryCategoryItem[] = [
   { id: 'db29_turfan_silkroad', labelZh: '吐鲁番残片' },
 ] as const;
 
+const NON_DB_CATEGORY_ALIASES: Readonly<Record<string, string>> = {
+  all: '全部 全库 总览 all',
+  kind_han_sutra: '古汉经典 汉文 佛经 经文 大藏经 sutra han',
+  kind_image_folio: '图卷画册 图像 写本 贝叶 曼荼罗 画卷 folio image iiif',
+  kind_source_text: '多语原典 梵文 藏文 巴利 犍陀罗 西域 原文 source',
+};
+
+export function filterDiscoveryCategories(
+  categories: readonly DiscoveryCategoryItem[],
+  rawQuery: string
+): DiscoveryCategoryItem[] {
+  const q = rawQuery.trim().toLowerCase();
+  if (!q) return categories.slice();
+  return categories.filter((cat) => {
+    if (cat.labelZh.toLowerCase().includes(q) || cat.id.toLowerCase().includes(q)) {
+      return true;
+    }
+    const alias = NON_DB_CATEGORY_ALIASES[cat.id];
+    if (alias && alias.toLowerCase().includes(q)) {
+      return true;
+    }
+    if (
+      cat.id !== 'all' &&
+      cat.id !== 'kind_han_sutra' &&
+      cat.id !== 'kind_image_folio' &&
+      cat.id !== 'kind_source_text'
+    ) {
+      const meta = getDatabaseMeta(cat.id);
+      const haystack = `${meta.labelZh} ${meta.shortLabelZh} ${meta.descriptionZh} ${meta.primaryLanguage}`.toLowerCase();
+      if (haystack.includes(q)) return true;
+    }
+    return false;
+  });
+}
+
 function hashCardPalette(id: string): number {
   let h = 2166136261;
   for (let i = 0; i < id.length; i++) {
@@ -169,6 +206,84 @@ function hashCardPalette(id: string): number {
     h = Math.imul(h, 16777619);
   }
   return Math.abs(h) % 6;
+}
+
+/**
+ * Resolves the museum/archive visual collection bucket for interleaving `图卷画册` so
+ * the opening viewport showcases diverse Mandalas, Sanskrit palm-leaf manuscripts, Kyoto
+ * scrolls, Tibetan Kanjur folios, and Dunhuang scans instead of a single alphabetical prefix.
+ */
+function resolveImageCollectionBucket(entry: DharaniEntry): string {
+  const id = entry.id || '';
+  if (id.startsWith('db23-zuzo-')) return 'sat-zuzo';
+  if (id.startsWith('db7-cudl-ms-')) return 'cambridge-cudl';
+  if (id.startsWith('db24-rmda-')) return 'kyoto-rmda';
+  if (id.startsWith('db24-tb-kanjur-')) return 'toyo-kanjur';
+  if (id.startsWith('db27-otdo-')) return 'dunhuang-otdo';
+  if (id.startsWith('db13-sat-zuzo-')) return 'sat-vol';
+  if (id.startsWith('db14-') || id.startsWith('cat5-db14-')) return 'utokyo-skt';
+  if (id.startsWith('db23-omeka-')) return 'sat-omeka';
+  if (id.startsWith('db24-kokusho-')) return 'jp-kokusho';
+  return resolveEntryDatabaseId(entry);
+}
+
+function interleaveImageFolioEntries(list: DharaniEntry[]): DharaniEntry[] {
+  if (list.length <= 2) return list;
+  const preferredOrder = [
+    'sat-zuzo',
+    'cambridge-cudl',
+    'kyoto-rmda',
+    'toyo-kanjur',
+    'dunhuang-otdo',
+    'sat-vol',
+    'utokyo-skt',
+    'sat-omeka',
+    'jp-kokusho',
+  ];
+  const buckets = new Map<string, DharaniEntry[]>();
+  for (const e of list) {
+    const key = resolveImageCollectionBucket(e);
+    let arr = buckets.get(key);
+    if (!arr) {
+      arr = [];
+      buckets.set(key, arr);
+    }
+    arr.push(e);
+  }
+  // Sort each bucket by open-CORS IIIF reliability first (demoting hotlink-restricted Gallica below open IDP/IIIF),
+  // then by richer folio count so flagship multi-plate scrolls surface immediately with 100% live photos.
+  for (const arr of buckets.values()) {
+    arr.sort((a, b) => {
+      const pa = getInstantCoverPreview(a);
+      const pb = getInstantCoverPreview(b);
+      const openA = pa && !/gallica\.bnf\.fr/i.test(pa.imageUrl) ? 1 : 0;
+      const openB = pb && !/gallica\.bnf\.fr/i.test(pb.imageUrl) ? 1 : 0;
+      if (openB !== openA) return openB - openA;
+      const ca = pa?.folioCount ?? 0;
+      const cb = pb?.folioCount ?? 0;
+      if (cb !== ca) return cb - ca;
+      return a.id.localeCompare(b.id);
+    });
+  }
+  const orderedKeys = [
+    ...preferredOrder.filter((k) => buckets.has(k)),
+    ...Array.from(buckets.keys()).filter((k) => !preferredOrder.includes(k)),
+  ];
+  const out: DharaniEntry[] = [];
+  let cursor = 0;
+  let added = true;
+  while (added) {
+    added = false;
+    for (const k of orderedKeys) {
+      const arr = buckets.get(k)!;
+      if (cursor < arr.length) {
+        out.push(arr[cursor]);
+        added = true;
+      }
+    }
+    cursor++;
+  }
+  return out;
 }
 
 /**
@@ -192,13 +307,15 @@ function rankDiscoveryEntries(list: DharaniEntry[], classicIds: ReadonlySet<stri
         ? 1
         : 0;
     const isImageFolio = hasAssociatedImageFolios(e) ? 1 : 0;
+    const hasDirectCover = getInstantCoverPreview(e) ? 1 : 0;
     const score =
       isClassic * 1_000_000_000 +
       hasContent * 100_000_000 +
       isChant * 10_000_000 +
+      hasDirectCover * 8_000_000 +
       isImageFolio * 5_000_000 +
       hasRichSnippet * 1_000_000 +
-      Math.min(999_999, verses);
+      Math.min(999_999, verses + (stub?.folioCount ?? 0));
     scored[i] = { entry: e, score };
   }
   scored.sort((a, b) => {
@@ -290,18 +407,25 @@ export function filterDiscoveryEntries(params: {
   }
 
   if (category === 'kind_image_folio') {
-    const imageCards: DharaniEntry[] = [];
+    const directCoverPure: DharaniEntry[] = [];
+    const manifestOnlyPure: DharaniEntry[] = [];
+    const hybridImages: DharaniEntry[] = [];
     for (let i = 0; i < fullPool.length; i++) {
       const e = fullPool[i];
-      if (resolveTheaterCardKind(e) === 'image-folio' || hasAssociatedImageFolios(e)) {
-        imageCards.push(e);
+      const kind = resolveTheaterCardKind(e);
+      if (kind !== 'image-folio' && !hasAssociatedImageFolios(e)) continue;
+      if (kind === 'image-folio') {
+        if (getInstantCoverPreview(e)) directCoverPure.push(e);
+        else manifestOnlyPure.push(e);
+      } else {
+        hybridImages.push(e);
       }
     }
-    // Prefer pure image-folio databases (DB23 SAT Zuzoubu, DB24 JP IIIF, DB7 CUDL, DB27 OTDO) first
-    const pureImages = imageCards.filter((e) => resolveTheaterCardKind(e) === 'image-folio');
-    const hybridImages = imageCards.filter((e) => resolveTheaterCardKind(e) !== 'image-folio');
+    // Showcase diverse instant-cover collections (SAT Zuzō Mandalas, Cambridge CUDL Palm-Leaf,
+    // Kyoto RMDA, Toyo Bunko Kanjur, Dunhuang Gallica) first, then live-manifest & hybrid IIIF cards
     const combined = [
-      ...rankDiscoveryEntries(pureImages, classicIds),
+      ...interleaveImageFolioEntries(directCoverPure),
+      ...interleaveImageFolioEntries(manifestOnlyPure),
       ...rankDiscoveryEntries(hybridImages, classicIds),
     ];
     cache.rankedByCategory.set(category, combined);
@@ -363,6 +487,8 @@ export interface TheaterDiscoveryHomeProps {
   activeEntryId?: string;
   emptyKind?: 'bookmarks' | 'default';
   onResetToAll?: () => void;
+  /** Optional initial Level-1 category drawer expansion state (useful for SSR & tests) */
+  initialCatExpanded?: boolean;
 }
 
 const PAGE_SIZE = 16;
@@ -399,16 +525,35 @@ const DiscoveryMantraCard: React.FC<{
 
   const cardRef = useRef<HTMLElement | null>(null);
   const [folioPreview, setFolioPreview] = useState<CardFolioPreview | null>(() =>
-    effectiveVisualKind === 'image-folio' ? (getCachedCardFolioPreview(entry.id) ?? null) : null
+    effectiveVisualKind === 'image-folio'
+      ? (getCachedCardFolioPreview(entry.id, entry) ?? null)
+      : null
   );
   const [imgLoaded, setImgLoaded] = useState(false);
   const [imgErrored, setImgErrored] = useState(false);
+  const [useProxyFallback, setUseProxyFallback] = useState(false);
 
-  // Lazily resolve real IIIF cover photo ONLY when an image-folio card enters the viewport
+  // Sync instant preview & reset image state whenever card entry changes
+  useEffect(() => {
+    if (effectiveVisualKind !== 'image-folio') {
+      setFolioPreview(null);
+      setImgLoaded(false);
+      setImgErrored(false);
+      setUseProxyFallback(false);
+      return;
+    }
+    const instant = getCachedCardFolioPreview(entry.id, entry);
+    setFolioPreview(instant ?? null);
+    setImgLoaded(false);
+    setImgErrored(false);
+    setUseProxyFallback(false);
+  }, [effectiveVisualKind, entry]);
+
+  // Lazily resolve real IIIF cover photo when no instant stub cover is present
   useEffect(() => {
     if (effectiveVisualKind !== 'image-folio' || typeof window === 'undefined') return;
-    const cached = getCachedCardFolioPreview(entry.id);
-    if (cached !== undefined) {
+    const cached = getCachedCardFolioPreview(entry.id, entry);
+    if (cached !== undefined && cached !== null) {
       setFolioPreview(cached);
       return;
     }
@@ -418,6 +563,7 @@ const DiscoveryMantraCard: React.FC<{
         if (!cancelled && res) {
           setFolioPreview(res);
           setImgErrored(false);
+          setUseProxyFallback(false);
         }
       });
     };
@@ -437,7 +583,7 @@ const DiscoveryMantraCard: React.FC<{
           loadNow();
         }
       },
-      { rootMargin: '220px' }
+      { rootMargin: '260px' }
     );
     obs.observe(el);
     return () => {
@@ -446,15 +592,27 @@ const DiscoveryMantraCard: React.FC<{
     };
   }, [effectiveVisualKind, entry]);
 
+  const activeFolioImgSrc = useMemo(() => {
+    const raw = folioPreview?.imageUrl;
+    if (!raw) return '';
+    if (!useProxyFallback) return raw;
+    return toFallbackProxiedImageUrl(raw) || raw;
+  }, [folioPreview?.imageUrl, useProxyFallback]);
+
   const verseCount =
     entry.verses.length > 0 ? entry.verses.length : (getCatalogStubHint(entry)?.verseCount ?? 0);
 
   const handleOpen = () => onOpenEntry(entry);
 
+  const knownFolioCount = Math.max(
+    folioPreview?.folioCount ?? 0,
+    getCatalogStubHint(entry)?.folioCount ?? 0
+  );
+
   const footerRightLabel =
     effectiveVisualKind === 'image-folio'
-      ? folioPreview && folioPreview.folioCount > 1
-        ? `${folioPreview.folioCount} 幅图卷`
+      ? knownFolioCount > 1
+        ? `${knownFolioCount} 张图卷`
         : '高清图卷'
       : effectiveVisualKind === 'han-sutra'
         ? entry.provenance?.manuscriptNotesZh?.match(/[\d,]+\s*字/)?.[0] || '古汉原典'
@@ -469,10 +627,12 @@ const DiscoveryMantraCard: React.FC<{
     : effectiveVisualKind === 'han-sutra'
       ? '48kHz正音'
       : effectiveVisualKind === 'image-folio'
-        ? 'IIIF图卷'
+        ? '抖音图文'
         : effectiveVisualKind === 'source-text'
           ? '原典放映'
           : '48kHz';
+
+  const isDecodingRealPhoto = Boolean(activeFolioImgSrc && !imgLoaded && !imgErrored);
 
   return (
     <article
@@ -484,7 +644,7 @@ const DiscoveryMantraCard: React.FC<{
       <div
         role="button"
         tabIndex={0}
-        className={`th-card-thumb is-palette-${paletteIdx} is-kind-${effectiveVisualKind}`}
+        className={`th-card-thumb is-palette-${paletteIdx} is-kind-${effectiveVisualKind} ${imgLoaded && !imgErrored ? 'has-real-photo' : ''}`}
         onClick={handleOpen}
         onKeyDown={(e) => {
           if (e.key === 'Enter' || e.key === ' ') {
@@ -504,6 +664,14 @@ const DiscoveryMantraCard: React.FC<{
           )}
         </div>
 
+        {/* Douyin-style top-right multi-photo album badge on image-folio cards */}
+        {effectiveVisualKind === 'image-folio' && (
+          <div className="th-card-photo-stack-badge" aria-hidden="true">
+            <ImageIcon size={11} />
+            <span>{knownFolioCount > 1 ? `图文 ${knownFolioCount}` : '图文'}</span>
+          </div>
+        )}
+
         {/* Center Visual Stage: Tailored per database content type! */}
         {effectiveVisualKind === 'mantra' ? (
           <div className="th-card-wheel-stage">
@@ -512,17 +680,37 @@ const DiscoveryMantraCard: React.FC<{
             </div>
           </div>
         ) : effectiveVisualKind === 'image-folio' ? (
-          <div className="th-card-folio-stage">
-            {folioPreview?.imageUrl && !imgErrored && (
-              <img
-                src={folioPreview.imageUrl}
-                alt={folioPreview.label || titleInfo.shortTitle}
-                loading="lazy"
-                decoding="async"
-                className={`th-card-folio-img ${imgLoaded ? 'is-loaded' : ''}`}
-                onLoad={() => setImgLoaded(true)}
-                onError={() => setImgErrored(true)}
-              />
+          <div
+            className={`th-card-folio-stage ${imgLoaded && !imgErrored ? 'has-loaded-img' : ''} ${isDecodingRealPhoto ? 'is-decoding' : ''}`}
+          >
+            {activeFolioImgSrc && !imgErrored && (
+              <>
+                <img
+                  src={activeFolioImgSrc}
+                  alt=""
+                  aria-hidden="true"
+                  loading="lazy"
+                  decoding="async"
+                  referrerPolicy="no-referrer"
+                  className={`th-card-folio-backdrop ${imgLoaded ? 'is-loaded' : ''}`}
+                />
+                <img
+                  src={activeFolioImgSrc}
+                  alt={folioPreview?.label || titleInfo.shortTitle}
+                  loading="lazy"
+                  decoding="async"
+                  referrerPolicy="no-referrer"
+                  className={`th-card-folio-img ${imgLoaded ? 'is-loaded' : ''}`}
+                  onLoad={() => setImgLoaded(true)}
+                  onError={() => {
+                    if (!useProxyFallback && folioPreview?.imageUrl && toFallbackProxiedImageUrl(folioPreview.imageUrl)) {
+                      setUseProxyFallback(true);
+                    } else {
+                      setImgErrored(true);
+                    }
+                  }}
+                />
+              </>
             )}
             <div className={`th-card-folio-fallback ${imgLoaded && !imgErrored ? 'is-hidden' : ''}`}>
               <div className="th-card-folio-frame">
@@ -555,10 +743,12 @@ const DiscoveryMantraCard: React.FC<{
           </div>
         )}
 
-        {/* Hover play pill */}
-        <div className="th-card-hover-play" aria-hidden="true">
-          <Play size={22} fill="currentColor" />
-        </div>
+        {/* Hover play pill (for video/audio cards; photo cards show crisp image zoom instead of covering the artwork) */}
+        {effectiveVisualKind !== 'image-folio' && (
+          <div className="th-card-hover-play" aria-hidden="true">
+            <Play size={22} fill="currentColor" />
+          </div>
+        )}
 
         {/* Bottom overlay bar (exact Douyin Jingxuan card footer) */}
         <div className="th-card-thumb-footer">
@@ -653,6 +843,7 @@ export const TheaterDiscoveryHome: React.FC<TheaterDiscoveryHomeProps> = React.m
     activeEntryId,
     emptyKind = 'default',
     onResetToAll,
+    initialCatExpanded = false,
   }) => {
     const [lazySmartMod, setLazySmartMod] = useState<TheaterSmartFacetsModule | null>(
       () => externalSmartFacetsMod ?? cachedTheaterSmartFacetsMod
@@ -687,6 +878,9 @@ export const TheaterDiscoveryHome: React.FC<TheaterDiscoveryHomeProps> = React.m
     const [internalSmartTagId, setInternalSmartTagId] = useState<string | null>(null);
     const [selectedFacetKind, setSelectedFacetKind] = useState<SmartFacetKind | null>(null);
     const [cbetaCollection, setCbetaCollection] = useState<CbetaCollectionCode>('all');
+    const [catExpanded, setCatExpanded] = useState<boolean>(initialCatExpanded);
+    const [catSearchQuery, setCatSearchQuery] = useState<string>('');
+    const deferredCatQuery = useDeferredValue(catSearchQuery);
     const [subcatExpanded, setSubcatExpanded] = useState<boolean>(false);
     const [subcatSearchQuery, setSubcatSearchQuery] = useState<string>('');
     const [expandedTagLimit, setExpandedTagLimit] = useState<number>(SUBCAT_EXPANDED_STEP);
@@ -940,6 +1134,43 @@ export const TheaterDiscoveryHome: React.FC<TheaterDiscoveryHomeProps> = React.m
       catStripRef.current?.scrollBy({ left: delta, behavior: 'smooth' });
     };
 
+    const displayedCategories = useMemo(
+      () => filterDiscoveryCategories(DISCOVERY_CATEGORIES, deferredCatQuery),
+      [deferredCatQuery]
+    );
+
+    // Keep active category pinned right next to 「全部」 when collapsed so deep DB selections remain visible
+    const collapsedCategories = useMemo(() => {
+      if (category === 'all') return DISCOVERY_CATEGORIES;
+      const activeIdx = DISCOVERY_CATEGORIES.findIndex((c) => c.id === category);
+      if (activeIdx < 3) return DISCOVERY_CATEGORIES;
+      const activeItem = DISCOVERY_CATEGORIES[activeIdx];
+      return [
+        DISCOVERY_CATEGORIES[0],
+        activeItem,
+        ...DISCOVERY_CATEGORIES.filter((c) => c.id !== 'all' && c.id !== category),
+      ];
+    }, [category]);
+
+    useEffect(() => {
+      if (catExpanded) return;
+      if (catStripRef.current) {
+        catStripRef.current.scrollTo?.({ left: 0, behavior: 'smooth' });
+      }
+    }, [category, catExpanded]);
+
+    useEffect(() => {
+      if (!catExpanded || typeof window === 'undefined') return;
+      const onKeyDown = (e: KeyboardEvent) => {
+        if (e.key === 'Escape') {
+          setCatExpanded(false);
+          setCatSearchQuery('');
+        }
+      };
+      window.addEventListener('keydown', onKeyDown);
+      return () => window.removeEventListener('keydown', onKeyDown);
+    }, [catExpanded]);
+
     const preferImageCover =
       category === 'kind_image_folio' ||
       category === 'db23_sat_iconography_hbg' ||
@@ -971,46 +1202,128 @@ export const TheaterDiscoveryHome: React.FC<TheaterDiscoveryHomeProps> = React.m
 
     return (
       <div id="theater-discovery-home" className="th-home-shell">
-        {/* Level-1 Horizontal Douyin-Jingxuan Category Ribbon (All 32 Databases + Media Modes) */}
-        <div className="th-cat-bar">
-          <div
-            ref={catStripRef}
-            className="th-cat-strip"
-            role="tablist"
-            aria-label="全库 32 大佛典与形态精选筛选"
-          >
-            {DISCOVERY_CATEGORIES.map((cat) => (
-              <button
-                key={cat.id}
-                id={`th-cat-${cat.id}`}
-                type="button"
-                role="tab"
-                aria-selected={category === cat.id}
-                className={`th-cat-pill ${category === cat.id ? 'active' : ''}`}
-                onClick={() => onCategoryChange(cat.id)}
-              >
-                {cat.labelZh}
-              </button>
-            ))}
-          </div>
+        {/* Level-1 Horizontal Douyin-Jingxuan Category Ribbon + Expandable All-Categories Panel */}
+        <div
+          id="theater-cat-bar"
+          className={`th-cat-bar ${catExpanded ? 'is-expanded' : ''}`}
+        >
+          {catExpanded && (
+            <div className="th-cat-expanded-head">
+              <div className="th-cat-expanded-title">
+                <span>全部分类</span>
+                <span className="th-cat-expanded-badge">{DISCOVERY_CATEGORIES.length}</span>
+              </div>
 
-          <div className="th-cat-scroll-arrows">
-            <button
-              type="button"
-              className="th-cat-arrow-btn"
-              onClick={() => scrollCategoryStrip(-240)}
-              aria-label="向左滚动分类"
+              <div className="th-cat-search-box">
+                <Search size={12} className="th-cat-search-icon" aria-hidden="true" />
+                <input
+                  id="th-cat-search-input"
+                  type="search"
+                  className="th-cat-search-input"
+                  placeholder="搜索分类或经库，如「房山」「藏文」「贝叶」…"
+                  value={catSearchQuery}
+                  onChange={(e) => setCatSearchQuery(e.target.value)}
+                />
+                {catSearchQuery && (
+                  <button
+                    type="button"
+                    className="th-cat-search-clear"
+                    onClick={() => setCatSearchQuery('')}
+                    aria-label="清空分类搜索"
+                  >
+                    <X size={12} />
+                  </button>
+                )}
+              </div>
+
+              <button
+                id="th-cat-expand-toggle"
+                type="button"
+                className="th-cat-expand-btn is-open"
+                aria-expanded={true}
+                aria-controls="theater-cat-strip"
+                onClick={() => {
+                  setCatExpanded(false);
+                  setCatSearchQuery('');
+                }}
+              >
+                <span>收起</span>
+                <ChevronUp size={13} aria-hidden="true" />
+              </button>
+            </div>
+          )}
+
+          <div className="th-cat-row-main">
+            <div
+              id="theater-cat-strip"
+              ref={catStripRef}
+              className={`th-cat-strip ${catExpanded ? 'is-multiline' : ''}`}
+              role="tablist"
+              aria-label="全库 32 大佛典与形态精选筛选"
             >
-              <ChevronLeft size={15} />
-            </button>
-            <button
-              type="button"
-              className="th-cat-arrow-btn"
-              onClick={() => scrollCategoryStrip(240)}
-              aria-label="向右滚动分类"
-            >
-              <ChevronRight size={15} />
-            </button>
+              {(catExpanded ? displayedCategories : collapsedCategories).map((cat) => (
+                <button
+                  key={cat.id}
+                  id={`th-cat-${cat.id}`}
+                  type="button"
+                  role="tab"
+                  aria-selected={category === cat.id}
+                  className={`th-cat-pill ${category === cat.id ? 'active' : ''}`}
+                  onClick={() => {
+                    onCategoryChange(cat.id);
+                    if (catExpanded) {
+                      setCatExpanded(false);
+                      setCatSearchQuery('');
+                    }
+                  }}
+                >
+                  {cat.labelZh}
+                </button>
+              ))}
+
+              {catExpanded && displayedCategories.length === 0 && (
+                <span className="th-cat-empty-hint">
+                  未找到包含「{catSearchQuery.trim()}」的分类或经库
+                </span>
+              )}
+            </div>
+
+            {!catExpanded && (
+              <div className="th-cat-right-actions">
+                <div className="th-cat-scroll-arrows">
+                  <button
+                    type="button"
+                    className="th-cat-arrow-btn"
+                    onClick={() => scrollCategoryStrip(-240)}
+                    aria-label="向左滚动分类"
+                  >
+                    <ChevronLeft size={15} />
+                  </button>
+                  <button
+                    type="button"
+                    className="th-cat-arrow-btn"
+                    onClick={() => scrollCategoryStrip(240)}
+                    aria-label="向右滚动分类"
+                  >
+                    <ChevronRight size={15} />
+                  </button>
+                </div>
+
+                <button
+                  id="th-cat-expand-toggle"
+                  type="button"
+                  className="th-cat-expand-btn"
+                  aria-expanded={false}
+                  aria-controls="theater-cat-strip"
+                  onClick={() => setCatExpanded(true)}
+                  title={`展开查看全部 ${DISCOVERY_CATEGORIES.length} 个分类与权威经库`}
+                >
+                  <span className="th-cat-expand-label">展开</span>
+                  <span className="th-cat-expand-count">{DISCOVERY_CATEGORIES.length}</span>
+                  <ChevronDown size={13} aria-hidden="true" />
+                </button>
+              </div>
+            )}
           </div>
         </div>
 

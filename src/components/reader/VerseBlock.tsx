@@ -7,9 +7,12 @@ import type { DharaniVerse, ScriptVisibilityConfig } from '../../types/kosaTypes
 import { iastToDevanagari, iastToSiddham } from '../../core/sanskrit/transliterator';
 import { analyzeSanskritProsody } from '../../core/sanskrit/prosody';
 import {
+  coalesceSubscriptRuns,
   enrichSyllablesWithPhonetics,
   formatModernPhoneticWithIastOption,
   generateVerseChinesePhonetics,
+  mapAksharaIastSequenceToPhonetics,
+  type AksharaPhoneticInput,
 } from '../../core/sanskrit/phoneticMapper';
 import {
   alignClassicalTranslitToSyllables,
@@ -19,6 +22,7 @@ import {
   classifySiddhamUpperTier,
   groupAlignedSiddhamTokensByWord,
   groupSiddhamSyllableTokensBySubword,
+  resolveSiddhamAksharaIastRuby,
 } from '../../core/sanskrit/translitPlaybackAlign';
 import {
   isCbetaSiddhamRomanizedIast,
@@ -310,6 +314,108 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
     () => groupAlignedSiddhamTokensByWord(alignedOriginalSiddhamTokens),
     [alignedOriginalSiddhamTokens]
   );
+
+  // When Siddhaṃ is enabled in Reader mode, align interactive IAST/Phonetic tokens and the live
+  // reading spotlight to the exact orthographic Siddhaṃ akṣara boundaries (`tyu/₍蒂₎尤`, `tpa/₍特₎巴`).
+  const siddhamAlignedMap = useMemo(() => {
+    if (
+      showStrictChineseOnly ||
+      !enableInteractiveTokens ||
+      !effective ||
+      !shouldShowLayer(config.showSiddham, effective.siddhamOrigin) ||
+      enrichedSyllables.length === 0
+    ) {
+      return null;
+    }
+    const sylByIndex = new Map<number, (typeof enrichedSyllables)[number]>();
+    for (const s of enrichedSyllables) sylByIndex.set(s.index, s);
+
+    type AnchorItem = {
+      firstSylIndex: number;
+      lastSylIndex: number;
+      siddham: string;
+      iast: string;
+    };
+    const anchors: AnchorItem[] = [];
+    if (siddhamSyllableTokens.length > 0) {
+      for (const t of siddhamSyllableTokens) {
+        const akIast = (t.aksharaIast || resolveSiddhamAksharaIastRuby(t.siddham, t.iast) || t.iast).trim();
+        anchors.push({
+          firstSylIndex: t.sylIndex,
+          lastSylIndex: t.lastSylIndex,
+          siddham: t.siddham,
+          iast: akIast,
+        });
+      }
+    } else if (alignedOriginalSiddhamTokens.length > 0) {
+      for (const t of alignedOriginalSiddhamTokens) {
+        if (t.kind !== 'token') continue;
+        const akIast = (
+          t.aksharaIast ||
+          resolveSiddhamAksharaIastRuby(t.text, t.iastToSpeak) ||
+          t.iastToSpeak
+        ).trim();
+        anchors.push({
+          firstSylIndex: t.firstSylIndex,
+          lastSylIndex: t.lastSylIndex,
+          siddham: t.text,
+          iast: akIast,
+        });
+      }
+    }
+    if (anchors.length === 0) return null;
+
+    const inputs: AksharaPhoneticInput[] = anchors.map((a, idx) => {
+      const firstSyl = sylByIndex.get(a.firstSylIndex);
+      const lastSyl = sylByIndex.get(a.lastSylIndex) ?? firstSyl;
+      const nextA = idx + 1 < anchors.length ? anchors[idx + 1] : undefined;
+      const nextFirstSyl = nextA ? sylByIndex.get(nextA.firstSylIndex) : undefined;
+      const prevA = idx > 0 ? anchors[idx - 1] : undefined;
+      const prevLastSyl = prevA ? sylByIndex.get(prevA.lastSylIndex) : undefined;
+      const sameSubwordNext = Boolean(
+        nextFirstSyl &&
+          lastSyl &&
+          lastSyl.subwordIndex !== undefined &&
+          lastSyl.subwordIndex === nextFirstSyl.subwordIndex
+      );
+      const sameSubwordPrev = Boolean(
+        prevLastSyl &&
+          firstSyl &&
+          firstSyl.subwordIndex !== undefined &&
+          firstSyl.subwordIndex === prevLastSyl.subwordIndex
+      );
+      return {
+        iast: a.iast,
+        isWordStart: !sameSubwordPrev && Boolean(firstSyl?.isWordStart),
+        isWordEnd: !sameSubwordNext && Boolean(lastSyl?.isWordEnd),
+        sameSubwordNext,
+        acrossPauseNext: Boolean(lastSyl?.dandaAfter || nextFirstSyl?.dandaBefore),
+      };
+    });
+
+    const mapped = mapAksharaIastSequenceToPhonetics(inputs);
+    const out = new Map<number, { iast: string; modernZh: string; siddham: string }>();
+    for (let i = 0; i < anchors.length; i++) {
+      const a = anchors[i];
+      const existing = out.get(a.firstSylIndex);
+      const nextIast = existing ? `${existing.iast}${a.iast}` : a.iast;
+      const nextMod = coalesceSubscriptRuns(
+        existing ? `${existing.modernZh}${mapped[i]?.modernZh || ''}` : mapped[i]?.modernZh || ''
+      );
+      const nextSid = existing ? `${existing.siddham}${a.siddham}` : a.siddham;
+      out.set(a.firstSylIndex, { iast: nextIast, modernZh: nextMod, siddham: nextSid });
+    }
+    return out;
+  }, [
+    showStrictChineseOnly,
+    enableInteractiveTokens,
+    effective,
+    config.showSiddham,
+    config.hideDerivedReference,
+    enrichedSyllables,
+    siddhamSyllableTokens,
+    alignedOriginalSiddhamTokens,
+  ]);
 
   const alignedOriginalDevanagariTokens = useMemo(
     () =>
@@ -704,46 +810,52 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
         <>
           <VerseLiveProgressBar verseIndex={verse.index} fallbackProgress={verseProgress} />
 
-          {activeSyl && (
-            <div className="live-reading-spotlight" role="status" aria-live="polite">
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', flexWrap: 'wrap' }}>
-                <span className="spotlight-badge-now">
-                  ● {isLoadingAudio ? '准备发音' : `正在跟读 (${activeSyl.index}/${enrichedSyllables.length})`}
-                </span>
-                <div className="spotlight-syllable-focus">
-                  <span className="spotlight-token-chip">
-                    <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>梵音</span>
-                    <strong style={{ fontFamily: 'var(--font-iast)', fontSize: '1.1rem', color: 'var(--accent-vermilion)' }}>
-                      {activeSyl.iast}
-                    </strong>
+          {activeSyl && (() => {
+            const spotAk = siddhamAlignedMap?.get(activeSyl.index);
+            const spotIast = spotAk?.iast || activeSyl.iast;
+            const spotModern = spotAk?.modernZh || activeSyl.modernZh;
+            const spotSiddham = spotAk?.siddham || activeSyl.siddham;
+            return (
+              <div className="live-reading-spotlight" role="status" aria-live="polite">
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', flexWrap: 'wrap' }}>
+                  <span className="spotlight-badge-now">
+                    ● {isLoadingAudio ? '准备发音' : `正在跟读 (${activeSyl.index}/${enrichedSyllables.length})`}
                   </span>
-                  <span className="spotlight-token-chip">
-                    <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>拼读</span>
-                    <strong style={{ fontSize: '1.02rem', color: 'var(--accent-jade)' }}>
-                      <PhoneticText text={activeSyl.modernZh} />
-                    </strong>
-                  </span>
-                  {activeClassicalSegmentText && (
+                  <div className="spotlight-syllable-focus">
                     <span className="spotlight-token-chip">
-                      <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>古汉</span>
-                      <strong style={{ fontSize: '1.04rem', color: 'var(--accent-vermilion)' }}>
-                        {activeClassicalSegmentText}
+                      <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>梵音</span>
+                      <strong style={{ fontFamily: 'var(--font-iast)', fontSize: '1.1rem', color: 'var(--accent-vermilion)' }}>
+                        {spotIast}
                       </strong>
                     </span>
-                  )}
-                  <span className="spotlight-token-chip">
-                    <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>悉昙</span>
-                    <strong style={{ fontFamily: 'var(--font-siddham)', fontSize: '1.15rem', color: 'var(--accent-vermilion)' }}>
-                      {activeSyl.siddham}
-                    </strong>
-                  </span>
+                    <span className="spotlight-token-chip">
+                      <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>拼读</span>
+                      <strong style={{ fontSize: '1.02rem', color: 'var(--accent-jade)' }}>
+                        <PhoneticText text={spotModern} />
+                      </strong>
+                    </span>
+                    {activeClassicalSegmentText && (
+                      <span className="spotlight-token-chip">
+                        <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>古汉</span>
+                        <strong style={{ fontSize: '1.04rem', color: 'var(--accent-vermilion)' }}>
+                          {activeClassicalSegmentText}
+                        </strong>
+                      </span>
+                    )}
+                    <span className="spotlight-token-chip">
+                      <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>悉昙</span>
+                      <strong style={{ fontFamily: 'var(--font-siddham)', fontSize: '1.15rem', color: 'var(--accent-vermilion)' }}>
+                        {spotSiddham}
+                      </strong>
+                    </span>
+                  </div>
                 </div>
+                <span style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--accent-gold)' }}>
+                  {activeSyl.weight === 'guru' ? '— Guru 重音' : '⏑ Laghu 轻音'}
+                </span>
               </div>
-              <span style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--accent-gold)' }}>
-                {activeSyl.weight === 'guru' ? '— Guru 重音' : '⏑ Laghu 轻音'}
-              </span>
-            </div>
-          )}
+            );
+          })()}
         </>
       )}
 
@@ -814,24 +926,25 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
                               ? 'prov-token-orig'
                               : 'prov-token-ref'
                             : '';
+                        const akIast = tok.aksharaIast || tok.iast;
                         return (
                           <span
                             key={tokKey}
                             role="button"
                             tabIndex={0}
                             className={`inline-syl-token ${mixedTokClass} ${isSpoken ? 'active-spoken' : isPast ? 'past-spoken' : ''}${isHoverMatch ? ' hover-synced' : ''}`}
-                            onClick={() => onPlaySyllable(tok.iast)}
+                            onClick={() => onPlaySyllable(akIast)}
                             onKeyDown={(e) => {
                               if (e.key === 'Enter' || e.key === ' ') {
                                 e.preventDefault();
-                                onPlaySyllable(tok.iast);
+                                onPlaySyllable(akIast);
                               }
                             }}
                             {...makeTokenHoverProps(tok.sylIndex, tok.lastSylIndex, tokKey)}
                           >
                             <SiddhamAksharaRuby
                               glyph={tok.siddham}
-                              fallbackIast={tok.iast}
+                              fallbackIast={akIast}
                               enabled={Boolean(config.showIast)}
                             />
                           </span>
@@ -879,24 +992,25 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
                       const isPast =
                         effectiveActiveSylIndex !== null && tok.lastSylIndex < effectiveActiveSylIndex;
                       const isHoverMatch = isHoverMatched(tok.firstSylIndex, tok.lastSylIndex);
+                      const akIast = tok.aksharaIast || tok.iastToSpeak;
                       return (
                         <span
                           key={tokKey}
                           role="button"
                           tabIndex={0}
                           className={`inline-syl-token ${isSpoken ? 'active-spoken' : isPast ? 'past-spoken' : ''}${isHoverMatch ? ' hover-synced' : ''}`}
-                          onClick={() => onPlaySyllable(tok.iastToSpeak)}
+                          onClick={() => onPlaySyllable(akIast)}
                           onKeyDown={(e) => {
                             if (e.key === 'Enter' || e.key === ' ') {
                               e.preventDefault();
-                              onPlaySyllable(tok.iastToSpeak);
+                              onPlaySyllable(akIast);
                             }
                           }}
                           {...makeTokenHoverProps(tok.firstSylIndex, tok.lastSylIndex, tokKey)}
                         >
                           <SiddhamAksharaRuby
                             glyph={tok.text}
-                            fallbackIast={tok.iastToSpeak}
+                            fallbackIast={akIast}
                             enabled={Boolean(config.showIast)}
                           />
                         </span>
@@ -1093,6 +1207,8 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
                       ? 'prov-token-orig'
                       : 'prov-token-ref'
                     : '';
+                const ak = siddhamAlignedMap?.get(syl.index);
+                const dispIast = ak?.iast || syl.iast;
                 return (
                   <span
                     key={tokKey}
@@ -1100,16 +1216,16 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
                     role="button"
                     tabIndex={0}
                     className={`inline-syl-token ${mixedTokClass} ${isSpoken ? 'active-spoken' : isPast ? 'past-spoken' : ''}${isHoverMatch ? ' hover-synced' : ''}`}
-                    onClick={() => onPlaySyllable(syl.iast)}
+                    onClick={() => onPlaySyllable(dispIast)}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' || e.key === ' ') {
                         e.preventDefault();
-                        onPlaySyllable(syl.iast);
+                        onPlaySyllable(dispIast);
                       }
                     }}
                     {...makeTokenHoverProps(syl.index, syl.index, tokKey)}
                   >
-                    {syl.iast}
+                    {dispIast}
                   </span>
                 );
               })}
@@ -1140,6 +1256,9 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
                 const isPast = effectiveActiveSylIndex !== null && syl.index < effectiveActiveSylIndex;
                 const isHoverMatch = isHoverMatched(syl.index, syl.index);
                 const isLastSyl = sIdx === enrichedSyllables.length - 1;
+                const ak = siddhamAlignedMap?.get(syl.index);
+                const dispIast = ak?.iast || syl.iast;
+                const dispModern = ak?.modernZh || syl.modernZh;
                 return (
                   <React.Fragment key={tokKey}>
                     <span
@@ -1147,17 +1266,17 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
                       role="button"
                       tabIndex={0}
                       className={`inline-syl-token ${isSpoken ? 'active-spoken' : isPast ? 'past-spoken' : ''}${isHoverMatch ? ' hover-synced' : ''}`}
-                      onClick={() => onPlaySyllable(syl.iast)}
+                      onClick={() => onPlaySyllable(dispIast)}
                       onKeyDown={(e) => {
                         if (e.key === 'Enter' || e.key === ' ') {
                           e.preventDefault();
-                          onPlaySyllable(syl.iast);
+                          onPlaySyllable(dispIast);
                         }
                       }}
                       {...makeTokenHoverProps(syl.index, syl.index, tokKey)}
                     >
                       <PhoneticText
-                        text={config.showPhoneticIastBracket ? `${syl.modernZh}(${syl.iast})` : syl.modernZh}
+                        text={config.showPhoneticIastBracket ? `${dispModern}(${dispIast})` : dispModern}
                       />
                     </span>
                     {syl.dandaAfter && !isLastSyl && (

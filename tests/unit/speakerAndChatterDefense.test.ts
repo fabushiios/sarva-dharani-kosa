@@ -238,4 +238,56 @@ describe('Solution 1: Near-Field RMS Gate, Chatter Circuit Breaker & Column Prun
     session.setStandard('modern');
     expect(session.line).toBe(0);
   });
+
+  it('fails open on sustained monotone chanting hum (ooommm) in SpeakerVerifier without locking out primary chanter', async () => {
+    const makeUnit = (idx: number) => {
+      const v = new Float32Array(192);
+      v[idx] = 1;
+      return v;
+    };
+    const targetEmb = makeUnit(5);
+    const wrongEmb = makeUnit(61);
+    let runnerCalls = 0;
+    let activeEmb = targetEmb;
+
+    const sv = new SpeakerVerifier(async () => {
+      runnerCalls += 1;
+      return activeEmb.slice();
+    });
+
+    // Enroll on a dynamic speech-like multi-frequency sweep (high CMN variance & spectral flux)
+    const enrollLen = Math.round(1.6 * CAMPPLUS_SAMPLE_RATE);
+    const enrollPcm = new Float32Array(enrollLen);
+    for (let i = 0; i < enrollLen; i++) {
+      const t = i / CAMPPLUS_SAMPLE_RATE;
+      const mod = 0.5 + 0.5 * Math.sin(2 * Math.PI * 5 * t);
+      const fFormant = 500 + 900 * ((Math.floor(t * 6) % 3) / 2);
+      enrollPcm[i] = 0.12 * mod * (Math.sin(2 * Math.PI * 160 * t) + 0.7 * Math.sin(2 * Math.PI * fFormant * t));
+    }
+    sv.pushPcm(enrollPcm);
+    expect(await sv.enrollFromFrameRange(0, 80)).toBe(true);
+    expect(sv.isEnrolled).toBe(true);
+
+    // Now push a steady, sustained monotone harmonic hum ("ooommm" with constant formant spectrum):
+    // CMN collapses temporal variance -> SpeakerVerifier must fail open (gain=1.0) instead of calling runner & rejecting!
+    activeEmb = wrongEmb;
+    const callsBeforeHum = runnerCalls;
+    const humLen = Math.round(1.4 * CAMPPLUS_SAMPLE_RATE);
+    const humPcm = new Float32Array(humLen);
+    let rng = 1234567;
+    for (let i = 0; i < humLen; i++) {
+      rng = (Math.imul(rng, 1664525) + 1013904223) | 0;
+      const noise = ((rng >>> 0) / 0xffffffff - 0.5) * 0.0016;
+      const t = i / CAMPPLUS_SAMPLE_RATE;
+      const env = 0.85 + 0.15 * Math.sin(2 * Math.PI * 1.2 * t);
+      humPcm[i] =
+        noise +
+        0.06 * env * (Math.sin(2 * Math.PI * 150 * t) + 0.8 * Math.sin(2 * Math.PI * 450 * t) + 0.4 * Math.sin(2 * Math.PI * 900 * t));
+    }
+    sv.pushPcm(humPcm);
+    await sv.verifyUpToFrame(150);
+    expect(sv.latestGain).toBeCloseTo(1.0, 4);
+    expect(runnerCalls).toBe(callsBeforeHum);
+  });
 });
+

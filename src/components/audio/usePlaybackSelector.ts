@@ -50,7 +50,7 @@ export const DEFAULT_IDLE_PLAYBACK_STATE: PlaybackState = {
   rate: 1.0,
   loopVerse: false,
   autoScroll: true,
-  mode: 'neural-vits-48k',
+  mode: 'programmatic-sanskrit-48k',
   voice: 'male',
   omDroneActive: false,
   backendOnline: true,
@@ -65,6 +65,7 @@ export const DEFAULT_IDLE_PLAYBACK_STATE: PlaybackState = {
     percent: 0,
   },
   activePlaybackSource: null,
+  articulationPreset: 'classical-siksha',
 };
 
 const DEFAULT_PROGRESS_SNAPSHOT: PlaybackProgressSnapshot = {
@@ -108,7 +109,9 @@ function isPlaybackCoarseMetaEqual(a: PlaybackState, b: PlaybackState): boolean 
     a.onnxProgress?.phase === b.onnxProgress?.phase &&
     a.onnxProgress?.status === b.onnxProgress?.status &&
     a.onnxProgress?.loadedBytes === b.onnxProgress?.loadedBytes &&
-    a.onnxProgress?.totalBytes === b.onnxProgress?.totalBytes
+    a.onnxProgress?.totalBytes === b.onnxProgress?.totalBytes &&
+    a.articulationPreset === b.articulationPreset &&
+    a.articulation === b.articulation
   );
 }
 

@@ -92,11 +92,17 @@ jobs:
             tests/unit/recitation-flashcard.test.ts \
             tests/unit/chanting-mode.test.ts \
             tests/unit/chanting-phonetic.test.ts \
+            tests/unit/chantingMonotonicAndProgrammatic.test.ts \
+            tests/unit/chantingRecitationAccuracy.test.ts \
+            tests/unit/programmaticChantingStream.test.ts \
+            tests/unit/programmatic-sanskrit-tts.test.ts \
             tests/unit/chanting-smart-trim.test.ts \
             tests/unit/antiNoiseRecitation.test.ts \
             tests/unit/speakerAndChatterDefense.test.ts \
             tests/unit/acousticSpeechGate.test.ts \
-            tests/unit/chantingSotaUpgrade.test.ts
+            tests/unit/chantingSotaUpgrade.test.ts \
+            tests/unit/sutra-chapters-and-untruncated-scroll.test.ts \
+            tests/unit/akshara-phonetic-alignment.test.ts
 
       - name: Sync on-device ASR model (ZIPA int8) to HF CDN (idempotent)
         env:

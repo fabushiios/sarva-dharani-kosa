@@ -1,3 +1,4 @@
+import '../../styles/mobileProgressBar.css';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Play,
@@ -18,6 +19,7 @@ import {
 import type { DharaniVerse } from '../../types/kosaTypes';
 import {
   isNeuralEngineMode,
+  isProgrammaticEngineMode,
   sanskritAudioEngine,
   type AudioEngineMode,
   type PlaybackState,
@@ -30,6 +32,7 @@ import {
 import { useDharaniAudioExport } from '../../services/audio/dharaniAudioExportStore';
 import { extractReaderDisplayTitle } from '../../core/reader/readingPresentation';
 import { PhoneticText } from '../common/PhoneticText';
+import { ProgrammaticArticulationTuner } from './ProgrammaticArticulationTuner';
 import {
   usePlaybackProgressBar,
   usePlaybackSyllable,
@@ -126,10 +129,13 @@ const AudioBarProgressTrack: React.FC<{
   isPlaying: boolean;
   isExporting: boolean;
   fallbackProgress: number;
+  pausedProgress?: number;
   exportPercent: number;
-}> = React.memo(({ isPlaying, isExporting, fallbackProgress, exportPercent }) => {
+}> = React.memo(({ isPlaying, isExporting, fallbackProgress, pausedProgress = 0, exportPercent }) => {
   const fillRef = useRef<HTMLDivElement | null>(null);
-  const idleFraction = isExporting ? Math.min(1, Math.max(0.04, exportPercent / 100)) : 0;
+  const idleFraction = isExporting
+    ? Math.min(1, Math.max(0.04, exportPercent / 100))
+    : Math.min(1, Math.max(0, pausedProgress));
 
   usePlaybackProgressBar(fillRef, {
     active: isPlaying,
@@ -226,7 +232,12 @@ const AudioPlayerBarInner: React.FC<AudioPlayerBarProps> = ({
         <AudioBarProgressTrack
           isPlaying={playbackState.isPlaying}
           isExporting={isExporting}
-          fallbackProgress={playbackState.verseProgress}
+          fallbackProgress={playbackState.verseProgress ?? 0}
+          pausedProgress={
+            playbackState.currentVerseIndex !== null && verses.length > 0
+              ? Math.min(1, Math.max(0.04, playbackState.currentVerseIndex / verses.length))
+              : 0
+          }
           exportPercent={exportProgress?.percent ?? 5}
         />
 
@@ -364,7 +375,8 @@ const AudioPlayerBarInner: React.FC<AudioPlayerBarProps> = ({
                   fallbackModernZh={playbackState.currentSyllableModernZh}
                   dharaniTitleZh={shortTitle}
                 />
-                {!isLocalEngineReady &&
+                {!isProgrammaticEngineMode(playbackState.mode) &&
+                  !isLocalEngineReady &&
                   (playbackState.activePlaybackSource === 'api' ||
                     playbackState.onnxStatus === 'loading') && (
                     <div
@@ -438,14 +450,18 @@ const AudioPlayerBarInner: React.FC<AudioPlayerBarProps> = ({
                 className="audio-idle-title"
                 data-onnx-status={playbackState.onnxStatus || 'idle'}
                 title={
-                  isLocalEngineReady
-                    ? `${shortTitle} · 本地 48kHz 梵音神经引擎已就绪`
-                    : `${shortTitle} · 48kHz 古典梵音跟诵就绪`
+                  isProgrammaticEngineMode(playbackState.mode)
+                    ? `${shortTitle} · 零下载 48kHz 程序化标准梵音引擎已就绪（支持实时发音微调）`
+                    : isLocalEngineReady
+                      ? `${shortTitle} · 本地 48kHz 梵音神经引擎已就绪`
+                      : `${shortTitle} · 48kHz 古典梵音跟诵就绪`
                 }
               >
                 <strong>{shortTitle}</strong>
                 <span className="audio-idle-sub">
-                  {' '}· 48kHz 古典梵音
+                  {isProgrammaticEngineMode(playbackState.mode)
+                    ? ' · ⚡ 程序梵音 48kHz'
+                    : ' · 48kHz 古典梵音'}
                 </span>
               </div>
             )}
@@ -626,6 +642,15 @@ const AudioPlayerBarInner: React.FC<AudioPlayerBarProps> = ({
                 value={playbackState.mode}
                 onChange={(e) => onChangeMode(e.target.value as AudioEngineMode)}
               >
+                <option value="programmatic-sanskrit-48k">
+                  ⚡ 程序标准梵音 · 48kHz 零下载
+                </option>
+                <option value="programmatic-sanskrit-vedic">
+                  ⚡ 程序定调梵呗 · 原生 136.1Hz
+                </option>
+                <option value="programmatic-sanskrit-hall">
+                  ⚡ 程序殿堂共鸣 · 立体声场 (136.1Hz)
+                </option>
                 <option value="neural-vits-48k">
                   {isLocalEngineReady ? '🟢 48kHz 神经VITS (sa.onnx)' : '清净原声 · 48kHz 神经梵音'}
                 </option>
@@ -663,6 +688,13 @@ const AudioPlayerBarInner: React.FC<AudioPlayerBarProps> = ({
               </select>
             </div>
           </div>
+
+          {isProgrammaticEngineMode(playbackState.mode) && (
+            <ProgrammaticArticulationTuner
+              preset={playbackState.articulationPreset}
+              articulation={playbackState.articulation}
+            />
+          )}
 
           <div className="audio-popover-exports">
             {onSharePoster && (

@@ -55,7 +55,7 @@ interface InitMsg {
 }
 
 export interface WorkerTelemetry {
-  backend: 'webgpu' | 'wasm';
+  backend: 'programmatic' | 'webgpu' | 'wasm';
   vadReady: boolean;
   svReady: boolean;
   svEnrolled: boolean;
@@ -459,16 +459,16 @@ async function pump(): Promise<void> {
   let hadError = false;
   const genAtStart = currentSessionGen;
   try {
-    if (vad) {
-      try {
-        await vad.processPending();
-      } catch {
-        vad = null;
-      }
-    }
     // Run ZIPA streaming inference & emit highlight chunks FIRST so CAM++ verification
     // never adds blocking latency to live karaoke cursor updates.
     while (frontend.hasPendingHop()) {
+      if (vad) {
+        try {
+          await vad.processPending();
+        } catch {
+          vad = null;
+        }
+      }
       const gen = currentSessionGen;
       const seqBeforeStep = receivedPcmSeq;
       const ch = await frontend.step(false);
@@ -506,6 +506,13 @@ async function pump(): Promise<void> {
     }
     if (flushRequested) {
       flushRequested = false;
+      if (vad) {
+        try {
+          await vad.processPending();
+        } catch {
+          vad = null;
+        }
+      }
       const gen = currentSessionGen;
       const ch = await frontend.step(true);
       if (ch && gen === currentSessionGen) postChunk(ch, gen);

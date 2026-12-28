@@ -159,9 +159,12 @@ export function fuseSpeechProbability(
     return clamp01(Math.max(blended, vp * 0.72));
   }
   // Protect sustained/monotone harmonic chanting vowels (e.g. prolonged "oṃ / āāā")
-  // when Silero VAD (trained on conversational speech) dips to 0.12..0.45.
+  // when Silero VAD (trained on conversational speech) dips to 0.04..0.45.
   if (ac >= 0.62 && vp >= 0.12) {
     return clamp01(Math.max(blended, ac * 0.78));
+  }
+  if (ac >= 0.78 && vp >= 0.04) {
+    return clamp01(Math.max(blended, ac * 0.72));
   }
   const vetoFactor = Math.min(1, Math.max(ac, 0.15) / 0.35);
   return clamp01(blended * vetoFactor);

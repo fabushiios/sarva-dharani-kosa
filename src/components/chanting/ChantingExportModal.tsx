@@ -236,6 +236,7 @@ export const ChantingExportModal: React.FC<ChantingExportModalProps> = ({
 
   const engineLabelZh = useMemo(() => {
     if (recording.engineUsed === 'manual') return '手动跟诵';
+    if (recording.engineUsed === 'programmatic') return '程序精准跟诵';
     return '端侧音素精准跟诵';
   }, [recording.engineUsed]);
 

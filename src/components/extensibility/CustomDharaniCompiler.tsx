@@ -25,9 +25,12 @@ import {
 import { analyzeSanskritProsody } from '../../core/sanskrit/prosody';
 import {
   buildWordGlossesFromIast,
+  coalesceSubscriptRuns,
   enrichSyllablesWithPhonetics,
   formatModernPhoneticWithIastOption,
   generateVerseChinesePhonetics,
+  mapAksharaIastSequenceToPhonetics,
+  type AksharaPhoneticInput,
 } from '../../core/sanskrit/phoneticMapper';
 import {
   buildSiddhamSyllableTokens,
@@ -322,6 +325,7 @@ interface CompiledVerseRenderModel {
   hasCustomClassical: boolean;
   enrichedSyllables: ReturnType<typeof enrichSyllablesWithPhonetics>;
   siddhamWordGroups: SiddhamSyllableWordGroup[];
+  akAlignedMap: Map<number, { iast: string; modernZh: string; siddham: string }>;
   subwordGroups: Array<{
     key: number;
     iast: string;
@@ -471,9 +475,52 @@ const CustomDharaniCompilerInner: React.FC<CustomDharaniCompilerProps> = ({
         g.devanagari = iastToDevanagari(g.iast);
       }
 
-      const siddhamWordGroups = groupSiddhamSyllableTokensBySubword(
-        buildSiddhamSyllableTokens(enrichedSyllables)
-      );
+      const siddhamTokens = buildSiddhamSyllableTokens(enrichedSyllables);
+      const siddhamWordGroups = groupSiddhamSyllableTokensBySubword(siddhamTokens);
+
+      const sylByIdx = new Map<number, (typeof enrichedSyllables)[number]>();
+      for (const s of enrichedSyllables) sylByIdx.set(s.index, s);
+      const akInputs: AksharaPhoneticInput[] = siddhamTokens.map((t, tIdx) => {
+        const firstSyl = sylByIdx.get(t.sylIndex);
+        const lastSyl = sylByIdx.get(t.lastSylIndex) ?? firstSyl;
+        const nextTok = tIdx + 1 < siddhamTokens.length ? siddhamTokens[tIdx + 1] : undefined;
+        const nextFirstSyl = nextTok ? sylByIdx.get(nextTok.sylIndex) : undefined;
+        const prevTok = tIdx > 0 ? siddhamTokens[tIdx - 1] : undefined;
+        const prevLastSyl = prevTok ? sylByIdx.get(prevTok.lastSylIndex) : undefined;
+        const sameSubwordNext = Boolean(
+          nextFirstSyl &&
+            lastSyl &&
+            lastSyl.subwordIndex !== undefined &&
+            lastSyl.subwordIndex === nextFirstSyl.subwordIndex
+        );
+        const sameSubwordPrev = Boolean(
+          prevLastSyl &&
+            firstSyl &&
+            firstSyl.subwordIndex !== undefined &&
+            firstSyl.subwordIndex === prevLastSyl.subwordIndex
+        );
+        return {
+          iast: (t.aksharaIast || t.iast).trim(),
+          isWordStart: !sameSubwordPrev && Boolean(firstSyl?.isWordStart),
+          isWordEnd: !sameSubwordNext && Boolean(lastSyl?.isWordEnd),
+          sameSubwordNext,
+          acrossPauseNext: Boolean(lastSyl?.dandaAfter || nextFirstSyl?.dandaBefore),
+        };
+      });
+      const akMapped = mapAksharaIastSequenceToPhonetics(akInputs);
+      const akAlignedMap = new Map<number, { iast: string; modernZh: string; siddham: string }>();
+      for (let i = 0; i < siddhamTokens.length; i++) {
+        const t = siddhamTokens[i];
+        const akIast = akInputs[i].iast;
+        const prev = akAlignedMap.get(t.sylIndex);
+        akAlignedMap.set(t.sylIndex, {
+          iast: prev ? `${prev.iast}${akIast}` : akIast,
+          modernZh: coalesceSubscriptRuns(
+            prev ? `${prev.modernZh}${akMapped[i]?.modernZh || ''}` : akMapped[i]?.modernZh || ''
+          ),
+          siddham: prev ? `${prev.siddham}${t.siddham}` : t.siddham,
+        });
+      }
 
       return {
         verse,
@@ -485,6 +532,7 @@ const CustomDharaniCompilerInner: React.FC<CustomDharaniCompilerProps> = ({
         hasCustomClassical: customClassical.length > 0,
         enrichedSyllables,
         siddhamWordGroups,
+        akAlignedMap,
         subwordGroups,
       };
     });
@@ -1087,6 +1135,15 @@ const CustomDharaniCompilerInner: React.FC<CustomDharaniCompilerProps> = ({
                       : '本地 48kHz 梵音神经模型加载中（加载前由 API 瞬时响应）'
                   }
                 >
+                  <option value="programmatic-sanskrit-48k">
+                    ⚡ 程序标准梵音 · 48kHz 零下载 (可微调)
+                  </option>
+                  <option value="programmatic-sanskrit-vedic">
+                    ⚡ 程序定调梵呗 · 原生 136.1Hz 零下载
+                  </option>
+                  <option value="programmatic-sanskrit-hall">
+                    ⚡ 程序殿堂共鸣 · 136.1Hz 零下载
+                  </option>
                   <option value="neural-vits-48k">
                     {playbackState.onnxStatus === 'ready' ? '🟢 ' : ''}48kHz 神经VITS (sa.onnx)
                   </option>
@@ -1222,25 +1279,32 @@ const CustomDharaniCompilerInner: React.FC<CustomDharaniCompilerProps> = ({
                   </div>
 
                   {/* Active Syllable Spotlight Banner when Playing */}
-                  {isVersePlaying && effectiveSyllableInfo && (
-                    <div className="live-reading-spotlight">
-                      <span className="spotlight-badge-now">正在讽诵</span>
-                      <div className="spotlight-syllable-focus">
-                        <span className="spotlight-token-chip siddham-glyph" style={{ color: 'var(--accent-vermilion)', fontSize: '1.1rem' }}>
-                          {effectiveSyllableInfo.siddham}
-                        </span>
-                        <span className="spotlight-token-chip devanagari-glyph">
-                          {effectiveSyllableInfo.devanagari}
-                        </span>
-                        <span className="spotlight-token-chip" style={{ fontWeight: 700 }}>
-                          {effectiveSyllableInfo.iast}
-                        </span>
-                        <span className="spotlight-token-chip" style={{ color: 'var(--accent-jade)', fontWeight: 700 }}>
-                          <PhoneticText text={effectiveSyllableModernZh} />
-                        </span>
+                  {isVersePlaying && effectiveSyllableInfo && (() => {
+                    const spotAk = m.akAlignedMap.get(effectiveSyllableInfo.index);
+                    const spotIast = spotAk?.iast || effectiveSyllableInfo.iast;
+                    const spotModern = spotAk?.modernZh || effectiveSyllableModernZh;
+                    const spotSiddham = spotAk?.siddham || effectiveSyllableInfo.siddham;
+                    const spotDeva = spotAk ? iastToDevanagari(spotAk.iast) : effectiveSyllableInfo.devanagari;
+                    return (
+                      <div className="live-reading-spotlight">
+                        <span className="spotlight-badge-now">正在讽诵</span>
+                        <div className="spotlight-syllable-focus">
+                          <span className="spotlight-token-chip siddham-glyph" style={{ color: 'var(--accent-vermilion)', fontSize: '1.1rem' }}>
+                            {spotSiddham}
+                          </span>
+                          <span className="spotlight-token-chip devanagari-glyph">
+                            {spotDeva}
+                          </span>
+                          <span className="spotlight-token-chip" style={{ fontWeight: 700 }}>
+                            {spotIast}
+                          </span>
+                          <span className="spotlight-token-chip" style={{ color: 'var(--accent-jade)', fontWeight: 700 }}>
+                            <PhoneticText text={spotModern} />
+                          </span>
+                        </div>
                       </div>
-                    </div>
-                  )}
+                    );
+                  })()}
 
                   {/* 1. Siddhaṃ Script (Subword-grouped so conjunct ligatures stay intact + live karaoke highlight) */}
                   <div className="script-row is-reference-row">
@@ -1267,15 +1331,16 @@ const CustomDharaniCompilerInner: React.FC<CustomDharaniCompilerProps> = ({
                                 activeSylIdx <= tok.lastSylIndex;
                               const isPast =
                                 activeSylIdx !== null && activeSylIdx > tok.lastSylIndex;
+                              const akIast = tok.aksharaIast || tok.iast;
                               return (
                                 <span
                                   key={`sid-ak-${tok.sylIndex}-${flatIdx}`}
                                   role="button"
                                   tabIndex={0}
                                   className={`inline-syl-token ${isActive ? 'active-spoken' : isPast ? 'past-spoken' : ''}`}
-                                  onClick={() => onPlaySyllable(tok.iast)}
-                                  onKeyDown={onSylKeyDown(tok.iast)}
-                                  title={`点击单字试听：${tok.iast}`}
+                                  onClick={() => onPlaySyllable(akIast)}
+                                  onKeyDown={onSylKeyDown(akIast)}
+                                  title={`点击单字试听：${akIast}`}
                                 >
                                   {tok.siddham}
                                 </span>
@@ -1306,6 +1371,9 @@ const CustomDharaniCompilerInner: React.FC<CustomDharaniCompilerProps> = ({
                         {m.enrichedSyllables.map((syl) => {
                           const isActive = activeSylIdx === syl.index;
                           const isPast = activeSylIdx !== null && activeSylIdx > syl.index;
+                          const ak = m.akAlignedMap.get(syl.index);
+                          const dispIast = ak?.iast || syl.iast;
+                          const dispModern = ak?.modernZh || syl.modernZh;
                           return (
                             <React.Fragment key={`mod-syl-${syl.index}`}>
                               {syl.dandaBefore && <span style={{ opacity: 0.55 }}>{syl.dandaBefore}</span>}
@@ -1313,11 +1381,11 @@ const CustomDharaniCompilerInner: React.FC<CustomDharaniCompilerProps> = ({
                                 role="button"
                                 tabIndex={0}
                                 className={`inline-syl-token ${isActive ? 'active-spoken' : isPast ? 'past-spoken' : ''}`}
-                                onClick={() => onPlaySyllable(syl.iast)}
-                                onKeyDown={onSylKeyDown(syl.iast)}
-                                title={`${syl.iast} → ${syl.modernZh}`}
+                                onClick={() => onPlaySyllable(dispIast)}
+                                onKeyDown={onSylKeyDown(dispIast)}
+                                title={`${dispIast} → ${dispModern}`}
                               >
-                                <PhoneticText text={syl.modernZh} />
+                                <PhoneticText text={dispModern} />
                               </span>
                               {syl.dandaAfter && <span style={{ opacity: 0.55 }}>{syl.dandaAfter}</span>}
                             </React.Fragment>
@@ -1385,6 +1453,8 @@ const CustomDharaniCompilerInner: React.FC<CustomDharaniCompilerProps> = ({
                       {m.enrichedSyllables.map((syl) => {
                         const isActive = activeSylIdx === syl.index;
                         const isPast = activeSylIdx !== null && activeSylIdx > syl.index;
+                        const ak = m.akAlignedMap.get(syl.index);
+                        const dispIast = ak?.iast || syl.iast;
                         return (
                           <React.Fragment key={`iast-syl-${syl.index}`}>
                             {syl.dandaBefore && <span style={{ opacity: 0.55 }}>{syl.dandaBefore}</span>}
@@ -1392,11 +1462,11 @@ const CustomDharaniCompilerInner: React.FC<CustomDharaniCompilerProps> = ({
                               role="button"
                               tabIndex={0}
                               className={`inline-syl-token ${isActive ? 'active-spoken' : isPast ? 'past-spoken' : ''}`}
-                              onClick={() => onPlaySyllable(syl.iast)}
-                              onKeyDown={onSylKeyDown(syl.iast)}
-                              title={`点击单音节试听：${syl.iast}`}
+                              onClick={() => onPlaySyllable(dispIast)}
+                              onKeyDown={onSylKeyDown(dispIast)}
+                              title={`点击单音节试听：${dispIast}`}
                             >
-                              {syl.iast}
+                              {dispIast}
                             </span>
                             {syl.dandaAfter && <span style={{ opacity: 0.55 }}>{syl.dandaAfter}</span>}
                           </React.Fragment>

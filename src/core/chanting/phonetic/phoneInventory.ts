@@ -279,6 +279,15 @@ function buildSoftNeighbors(mode: SoftConfusionMode): SoftNeighbor[][] {
   directed(TrackPhone.TT, TrackPhone.D, 0.65);
   directed(TrackPhone.DD, TrackPhone.T, 0.65);
 
+  // One-directional velar-from-dental burst tolerance: short Mandarin unaspirated velar stops
+  // (`gā / ka` after coronals `n`/`l`) occasionally surface as dental `[t]` in the compact model.
+  // Penalty 3.05 (2.20 in flow, 3.05 balanced, 7.32 strict) stays strictly BELOW Gate 2 (-1.90)
+  // and mid-line silentTail (-2.15), so wrong `ta` on `ka` (and `ka` on `ta`) still never advance
+  // standalone, while connected mid-line and line-final `ka` recover cleanly without stalling.
+  directed(TrackPhone.K, TrackPhone.T, 3.05);
+  directed(TrackPhone.G, TrackPhone.T, 3.05);
+  directed(TrackPhone.G, TrackPhone.D, 3.05);
+
   // Note: palatal stops C/J are intentionally NOT linked to dental stops T/D so
   // dental syllables (`ti/te/ta`) never falsely match palatal/affricate syllables (`ji/cai/ca`).
 
@@ -299,14 +308,17 @@ function buildSoftNeighbors(mode: SoftConfusionMode): SoftNeighbor[][] {
   link(TrackPhone.M, TrackPhone.N, 2.80);
   link(TrackPhone.M, TrackPhone.NG, 2.80);
 
-  // Liquids & labiodental/labial glides: r/l, v/w (keep p/f, f/h, v/f strictly separated)
+  // Liquids & Southern Mandarin coronal liquid/nasal allophony (`l <-> n` 1-hop; M stays separated!)
   link(TrackPhone.R, TrackPhone.L, 0.50);
+  link(TrackPhone.L, TrackPhone.N, 0.62);
   link(TrackPhone.R, TrackPhone.ZH, 0.50); // Mandarin r [ʐ] <-> [ɻ/r]
   link(TrackPhone.V, TrackPhone.W, 0.22);
   link(TrackPhone.V, TrackPhone.U, 0.45);
   link(TrackPhone.V, TrackPhone.F, 2.20);
   link(TrackPhone.P, TrackPhone.F, 2.80);
   link(TrackPhone.F, TrackPhone.H, 2.80);
+  directed(TrackPhone.S, TrackPhone.F, 1.85);
+  directed(TrackPhone.H, TrackPhone.K, 1.55);
 
   return table;
 }

@@ -39,10 +39,12 @@ import type {
 } from '../../types/kosaTypes';
 import type { CanonCatalogItem } from '../../core/canon/canonLibraryTypes';
 import {
+  isProgrammaticEngineMode,
   sanskritAudioEngine,
   type AudioEngineMode,
   type PlaybackState,
 } from '../../services/audio/sanskritAudioEngine';
+import { ProgrammaticArticulationTuner } from '../audio/ProgrammaticArticulationTuner';
 import { useDharaniAudioExport } from '../../services/audio/dharaniAudioExportStore';
 import { FullDharaniSummaryCard } from './FullDharaniSummaryCard';
 import { VerseBlock } from './VerseBlock';
@@ -75,6 +77,7 @@ import {
   getActiveScrollContainer,
   scrollToReaderElement,
 } from '../../core/dom/scrollUtils';
+import { normalizeRareCharsForOsFilename } from '../../core/share/filenameSanitizer';
 import * as meritsServiceModule from '../../services/corpus/meritsService';
 import {
   MERIT_TARGET_OBJECTS,
@@ -98,6 +101,12 @@ import {
   formatMeritTargetObjectLabel,
   type MeritJumpTarget,
 } from '../../core/merits/meritHighlighter';
+import {
+  PROGRAMMATIC_MERIT_ENGINE_MODEL,
+  SHARED_COMPENDIUM_CIDS,
+  extractBareCbetaId,
+  recognizeLiveScriptureMerits,
+} from '../../core/merits/programmaticMeritEngine';
 import {
   READING_MODES,
   extractReaderDisplayTitle,
@@ -514,14 +523,60 @@ const DharaniReaderInner: React.FC<DharaniReaderProps> = ({
     }
   };
 
-  // Strict own merit lookup; when absent, automatically resolve smart cross-scripture wiki-linked merits!
-  const meritProfile = useMemo(() => {
+  const staticMeritProfile = useMemo(() => {
     if (meritIndex) return lookupOwnMeritProfile(meritIndex, entry);
     if (singleEntryMeritState?.entryId === entry.id) return singleEntryMeritState.profile;
     return null;
   }, [meritIndex, singleEntryMeritState, entry]);
+
+  const activeMeritSourceId = firstReadableSource?.id ?? entry.provenance.cbetaId ?? entry.id;
+  const activeMeritSourceLang =
+    meritOrigSource?.lang === 'zh-Hant' ? 'lzh' : meritOrigSource?.lang;
+  const canLiveRecognizeOwnScripture = useMemo(() => {
+    const isCanonSutra = entry.id.startsWith('canon-scripture-');
+    if (isCanonSutra || staticMeritProfile?.hasMerits) return true;
+    const bareCid = extractBareCbetaId(firstReadableSource?.id ?? entry.provenance.cbetaId);
+    if (bareCid && SHARED_COMPENDIUM_CIDS.has(bareCid)) return false;
+    return Boolean(
+      firstReadableSource?.exists &&
+        (firstReadableSource.kind === 'cbeta' ||
+          firstReadableSource.kind === 'canon-gz' ||
+          firstReadableSource.kind === 'gretil') &&
+        entry.verses.length === 0
+    );
+  }, [entry.id, entry.verses.length, entry.provenance.cbetaId, firstReadableSource, staticMeritProfile?.hasMerits]);
+
+  const liveReaderMeritRecognition = useMemo(() => {
+    if (!meritOrigSource || !canLiveRecognizeOwnScripture) return null;
+    return recognizeLiveScriptureMerits(meritOrigSource.paragraphs, {
+      sourceId: activeMeritSourceId,
+      title: meritOrigSource.title || entry.titleZh,
+      sourceLang: activeMeritSourceLang,
+      staticProfile: staticMeritProfile,
+    });
+  }, [
+    meritOrigSource,
+    canLiveRecognizeOwnScripture,
+    activeMeritSourceId,
+    activeMeritSourceLang,
+    entry.titleZh,
+    staticMeritProfile,
+  ]);
+
+  const meritProfile = useMemo(() => {
+    if (
+      liveReaderMeritRecognition &&
+      (liveReaderMeritRecognition.profile.hasMerits ||
+        liveReaderMeritRecognition.profile.provenance === 'rule-non-merit-genre')
+    ) {
+      return liveReaderMeritRecognition.profile;
+    }
+    return staticMeritProfile;
+  }, [liveReaderMeritRecognition, staticMeritProfile]);
+
   const meritSummaryZh = meritProfile?.shortSummaryZh || meritProfile?.summaryZh || '';
-  const meritModelLabel = meritProfile?.modelUsed || meritProfile?.model || 'Qwen3.5 / MITRA';
+  const meritModelLabel =
+    meritProfile?.modelUsed || meritProfile?.model || PROGRAMMATIC_MERIT_ENGINE_MODEL;
 
   const linkedMerits = useMemo<MeritWikiLink[]>(() => {
     if (meritProfile?.hasMerits) return [];
@@ -602,7 +657,7 @@ const DharaniReaderInner: React.FC<DharaniReaderProps> = ({
     if (
       !needsMeritsOrig ||
       !firstReadableSource?.exists ||
-      !meritProfile?.hasMerits ||
+      !canLiveRecognizeOwnScripture ||
       meritOrigSource
     ) {
       return;
@@ -632,23 +687,32 @@ const DharaniReaderInner: React.FC<DharaniReaderProps> = ({
     companionOpen,
     companionTab,
     firstReadableSource,
-    meritProfile?.hasMerits,
+    canLiveRecognizeOwnScripture,
     meritOrigSource,
     entry,
     meritOrigRetryNonce,
   ]);
 
-  const activeMeritSourceId = firstReadableSource?.id ?? entry.provenance.cbetaId ?? entry.id;
-  const activeMeritSourceLang =
-    meritOrigSource?.lang === 'zh-Hant' ? 'lzh' : meritOrigSource?.lang;
-
   const directMeritMatches = useMemo(() => {
-    if (!meritOrigSource || !meritProfile?.hasMerits) return null;
+    if (!meritOrigSource) return null;
+    if (
+      liveReaderMeritRecognition &&
+      liveReaderMeritRecognition.matches.sentences.length > 0
+    ) {
+      return liveReaderMeritRecognition.matches;
+    }
+    if (!meritProfile?.hasMerits) return null;
     return findMeritMatchesInParagraphs(meritOrigSource.paragraphs, meritProfile, {
       sourceId: activeMeritSourceId,
       sourceLang: activeMeritSourceLang,
     });
-  }, [meritOrigSource, meritProfile, activeMeritSourceId, activeMeritSourceLang]);
+  }, [
+    meritOrigSource,
+    liveReaderMeritRecognition,
+    meritProfile,
+    activeMeritSourceId,
+    activeMeritSourceLang,
+  ]);
 
   useEffect(() => {
     if (
@@ -1390,6 +1454,9 @@ const DharaniReaderInner: React.FC<DharaniReaderProps> = ({
                     <div className="reader-more-chips">
                       {(
                         [
+                          { id: 'programmatic-sanskrit-48k', label: '⚡ 程序标准梵音', isNeural: false },
+                          { id: 'programmatic-sanskrit-vedic', label: '⚡ 程序·定调梵呗', isNeural: false },
+                          { id: 'programmatic-sanskrit-hall', label: '⚡ 程序·殿堂共鸣', isNeural: false },
                           { id: 'neural-vits-48k', label: '48kHz 神经VITS', isNeural: true },
                           { id: 'neural-resonance-hall', label: '神经·殿堂共鸣', isNeural: true },
                           { id: 'neural-vedic-chant', label: '神经·定调梵呗', isNeural: true },
@@ -1450,6 +1517,13 @@ const DharaniReaderInner: React.FC<DharaniReaderProps> = ({
                         {playbackState.omDroneActive ? 'Om共振中' : 'Om共振场'}
                       </button>
                     </div>
+                    {isProgrammaticEngineMode(playbackState.mode) && (
+                      <ProgrammaticArticulationTuner
+                        preset={playbackState.articulationPreset}
+                        articulation={playbackState.articulation}
+                        compact
+                      />
+                    )}
                     <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap', marginTop: '0.45rem' }}>
                       <button
                         id="hero-export-mp3-btn"
@@ -2804,7 +2878,7 @@ const DharaniReaderInner: React.FC<DharaniReaderProps> = ({
                         >
                           <span className="obsidian-bracket">[[</span>
                           <span className="obsidian-link-title">
-                            {bl.titleZh.replace(/^【[^】]+】\s*/, '')}
+                            {normalizeRareCharsForOsFilename(bl.titleZh, { normalizeExtA: true }).replace(/^【[^】]+】\s*/, '')}
                           </span>
                           <span className="obsidian-link-db">{bl.dbLabel}</span>
                           <span className="obsidian-bracket">]]</span>
@@ -3100,7 +3174,7 @@ const DharaniReaderInner: React.FC<DharaniReaderProps> = ({
                       onClick={() => onOpenWikiLinkEntry(lnk.targetEntry)}
                     >
                       <span className="companion-link-title">
-                        [[ {lnk.targetEntry.titleZh.replace(/^【[^】]+】\s*/, '')} ]]
+                        [[ {normalizeRareCharsForOsFilename(lnk.targetEntry.titleZh, { normalizeExtA: true }).replace(/^【[^】]+】\s*/, '')} ]]
                       </span>
                       <span className="companion-link-db">{lnk.targetDbLabel} ↗</span>
                     </button>
@@ -3130,7 +3204,7 @@ const DharaniReaderInner: React.FC<DharaniReaderProps> = ({
                       }}
                     >
                       <span className="companion-link-title">
-                        [[ {bl.titleZh.replace(/^【[^】]+】\s*/, '')} ]]
+                        [[ {normalizeRareCharsForOsFilename(bl.titleZh, { normalizeExtA: true }).replace(/^【[^】]+】\s*/, '')} ]]
                       </span>
                       <span className="companion-link-db">{bl.dbLabel} ↗</span>
                     </button>

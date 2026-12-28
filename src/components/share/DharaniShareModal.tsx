@@ -90,6 +90,9 @@ type AccordionPanelId = 'none' | 'range' | 'advanced';
 type LayerPresetId = 'core3' | 'siddham-only' | 'chanting' | 'sync-reader' | 'custom';
 
 const MODE_LABELS_ZH: Record<AudioEngineMode, string> = {
+  'programmatic-sanskrit-48k': '48kHz 程序标准梵音',
+  'programmatic-sanskrit-vedic': '48kHz 程序·原生定调梵呗',
+  'programmatic-sanskrit-hall': '48kHz 程序·殿堂共鸣',
   'neural-vits-48k': '48kHz 神经VITS',
   'neural-resonance-hall': '48kHz 神经·殿堂共鸣',
   'neural-vedic-chant': '48kHz 神经·定调梵呗',

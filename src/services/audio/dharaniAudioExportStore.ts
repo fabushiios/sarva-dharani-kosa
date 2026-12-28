@@ -226,11 +226,17 @@ class DharaniAudioExportStore {
     const modeBucket =
       params.mode === 'studio-vocal-chant'
         ? 'chant'
-        : params.mode === 'neural-resonance-hall'
-          ? 'neural-hall'
-          : params.mode === 'neural-vedic-chant'
-            ? 'neural-vedic'
-            : 'neural';
+        : params.mode === 'programmatic-sanskrit-48k'
+          ? 'prog-sanskrit'
+          : params.mode === 'programmatic-sanskrit-vedic'
+            ? 'prog-vedic'
+            : params.mode === 'programmatic-sanskrit-hall'
+              ? 'prog-hall'
+              : params.mode === 'neural-resonance-hall'
+                ? 'neural-hall'
+                : params.mode === 'neural-vedic-chant'
+                  ? 'neural-vedic'
+                  : 'neural';
     const verseTag = this.hashVersesContent(params.verses);
     return `${params.entryId}|${params.voice}|${params.rate.toFixed(2)}|${modeBucket}${verseTag}`;
   }

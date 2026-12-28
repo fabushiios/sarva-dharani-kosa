@@ -8,7 +8,12 @@
  */
 
 import type { SyllableAnalysis } from './prosody';
-import { iastToDevanagari, iastToSiddham, siddhamToIast } from './transliterator';
+import {
+  devanagariToIast,
+  iastToDevanagari,
+  iastToSiddham,
+  siddhamToIast,
+} from './transliterator';
 
 export interface AlignedTranslitToken {
   kind: 'token' | 'separator';
@@ -16,6 +21,8 @@ export interface AlignedTranslitToken {
   firstSylIndex: number;
   lastSylIndex: number;
   iastToSpeak: string;
+  /** Exact orthographic akṣara IAST when token text is a Siddhaṃ/Devanāgarī akṣara (e.g. `tyu`, `tpa`, `nne`) */
+  aksharaIast?: string;
 }
 
 export interface AlignedSiddhamSyllableToken {
@@ -25,8 +32,10 @@ export interface AlignedSiddhamSyllableToken {
   sylIndex: number;
   /** Last 1-based syllable index covered (equals `sylIndex` on exact 1:1 alignment) */
   lastSylIndex: number;
-  /** Syllable IAST used for single-syllable audition & tooltip */
+  /** Underlying prosodic syllable IAST (preserved for backward compatibility) */
   iast: string;
+  /** Exact orthographic IAST of this Siddhaṃ akṣara (e.g. `tyu`, `tpa`, `nne`, `rva`) */
+  aksharaIast: string;
   /** Word index from `SyllableAnalysis` */
   wordIndex: number;
   /** Subword index from `SyllableAnalysis` (advances on spaces and compound hyphens) */
@@ -742,6 +751,7 @@ export function buildSiddhamSyllableTokens(
           sylIndex: syl.index,
           lastSylIndex: syl.index,
           iast: syl.iast,
+          aksharaIast: resolveSiddhamAksharaIastRuby(aksharas[j], syl.iast),
           wordIndex: syl.wordIndex ?? syl.index,
           subwordIndex: swKey,
           needsWordGap: gIdx > 0 && j === 0,
@@ -763,6 +773,7 @@ export function buildSiddhamSyllableTokens(
             sylIndex: syl.index,
             lastSylIndex: syl.index,
             iast: syl.iast,
+            aksharaIast: resolveSiddhamAksharaIastRuby(aksharas[k], syl.iast),
             wordIndex: syl.wordIndex ?? syl.index,
             subwordIndex: swKey,
             needsWordGap: gIdx > 0 && k === 0,
@@ -796,11 +807,13 @@ export function buildSiddhamSyllableTokens(
           const b = buckets[k];
           const primaryPos = b.firstPos >= 0 ? b.firstPos : 0;
           const primary = items[primaryPos];
+          const fallbackIast = b.iastParts.join('') || primary.iast;
           out.push({
             siddham: aksharas[k],
             sylIndex: Number.isFinite(b.first) ? b.first : items[0].index,
             lastSylIndex: b.last >= 0 ? b.last : items[items.length - 1].index,
-            iast: b.iastParts.join('') || primary.iast,
+            iast: fallbackIast,
+            aksharaIast: resolveSiddhamAksharaIastRuby(aksharas[k], fallbackIast),
             wordIndex: primary.wordIndex ?? primary.index,
             subwordIndex: swKey,
             needsWordGap: gIdx > 0 && k === 0,
@@ -816,11 +829,13 @@ export function buildSiddhamSyllableTokens(
     // Defensive fallback if `iastToSiddham` yielded no Siddhaṃ akṣaras
     for (let j = 0; j < items.length; j++) {
       const syl = items[j];
+      const fallbackSid = syl.siddham || iastToSiddham(syl.iast);
       out.push({
-        siddham: syl.siddham || iastToSiddham(syl.iast),
+        siddham: fallbackSid,
         sylIndex: syl.index,
         lastSylIndex: syl.index,
         iast: syl.iast,
+        aksharaIast: resolveSiddhamAksharaIastRuby(fallbackSid, syl.iast) || syl.iast,
         wordIndex: syl.wordIndex ?? syl.index,
         subwordIndex: swKey,
         needsWordGap: gIdx > 0 && j === 0,
@@ -839,6 +854,7 @@ export function buildSiddhamSyllableTokens(
     if (origAks.length === out.length) {
       for (let i = 0; i < out.length; i++) {
         out[i].siddham = origAks[i];
+        out[i].aksharaIast = resolveSiddhamAksharaIastRuby(origAks[i], out[i].iast);
       }
     }
   }
@@ -936,12 +952,14 @@ export function alignSiddhamAksharasToSyllables(
         iastToSpeak: '',
       };
     }
+    const akIast = resolveSiddhamAksharaIastRuby(p.text, mapped.iast) || mapped.iast;
     return {
       kind: 'token',
       text: p.text,
       firstSylIndex: mapped.first,
       lastSylIndex: mapped.last,
-      iastToSpeak: mapped.iast,
+      iastToSpeak: akIast,
+      aksharaIast: akIast,
     };
   });
 }
@@ -1032,8 +1050,10 @@ export interface AlignedDevanagariSyllableToken {
   sylIndex: number;
   /** Last 1-based syllable index covered (equals `sylIndex` on exact 1:1 alignment) */
   lastSylIndex: number;
-  /** Syllable IAST used for single-syllable audition & tooltip */
+  /** Underlying prosodic syllable IAST (preserved for backward compatibility) */
   iast: string;
+  /** Exact orthographic IAST of this Devanāgarī akṣara (e.g. `tyu`, `tpa`, `nne`, `rva`) */
+  aksharaIast: string;
   /** Word index from `SyllableAnalysis` */
   wordIndex: number;
   /** Subword index from `SyllableAnalysis` */
@@ -1059,6 +1079,82 @@ export interface AlignedDevanagariSyllableToken {
  */
 export const DEVANAGARI_AKSHARA_RE =
   /\u0950[\u0900-\u0903\u0951-\u0954]*|\u093D?(?:[\u0904-\u0914\u0960-\u0961\u0972-\u0977]|[\u0915-\u0939\u0958-\u095F\u0978-\u097F]\u093C?(?:\u094D[\u200C\u200D]?[\u0915-\u0939\u0958-\u095F\u0978-\u097F]\u093C?)*(?:\u094D\u093D[\u0904-\u0914\u0960-\u0961\u0972-\u0977]|\u094D(?![\u0915-\u0939\u0958-\u095F\u0978-\u097F]))?)[\u093A-\u093B\u093E-\u094C\u094E-\u094F\u0955-\u0957\u0962-\u0963\u0900-\u0903\u0951-\u0954]*(?:[\u0915-\u0939\u0958-\u095F\u0978-\u097F]\u093C?(?:\u094D[\u200C\u200D]?[\u0915-\u0939\u0958-\u095F\u0978-\u097F]\u093C?)*\u094D(?![\u0915-\u0939\u0958-\u095F\u0978-\u097F\u093D])[\u0900-\u0903\u0951-\u0954]*)*/gu;
+
+const HAS_DEVANAGARI_LETTER_RE = /[\u0904-\u0939\u0950\u0958-\u0961\u0972-\u097F]/;
+const DEVANAGARI_AKSHARA_RUBY_CACHE = new Map<string, string>();
+const DEVANAGARI_AKSHARA_RUBY_CACHE_MAX = 4096;
+
+/**
+ * Resolves the exact orthographic IAST string for a single Devanāgarī akṣara
+ * (e.g. `त्यु` -> `tyu`, `त्प` -> `tpa`, `न्ने` -> `nne`, `र्व` -> `rva`, `ॐ` -> `oṃ`).
+ */
+export function resolveDevanagariAksharaIastRuby(
+  devanagariGlyph: string,
+  fallbackIast?: string
+): string {
+  const glyph = (devanagariGlyph || '').trim();
+  if (!glyph || !HAS_DEVANAGARI_LETTER_RE.test(glyph)) {
+    return '';
+  }
+
+  let converted = DEVANAGARI_AKSHARA_RUBY_CACHE.get(glyph);
+  if (converted === undefined) {
+    converted = devanagariToIast(glyph)
+      .replace(/\|+/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (DEVANAGARI_AKSHARA_RUBY_CACHE.size >= DEVANAGARI_AKSHARA_RUBY_CACHE_MAX) {
+      DEVANAGARI_AKSHARA_RUBY_CACHE.clear();
+    }
+    DEVANAGARI_AKSHARA_RUBY_CACHE.set(glyph, converted);
+  }
+
+  if (converted) return converted;
+  return (fallbackIast || '').trim();
+}
+
+export interface DevanagariIastRubySegment {
+  kind: 'akshara' | 'other';
+  devanagari: string;
+  iast: string;
+}
+
+/**
+ * Splits any Devanāgarī string into individual orthographic akṣaras + separators,
+ * attaching exact orthographic IAST to every akṣara.
+ */
+export function annotateDevanagariStringWithIastRuby(
+  devanagariText: string
+): DevanagariIastRubySegment[] {
+  if (!devanagariText || !HAS_DEVANAGARI_LETTER_RE.test(devanagariText)) {
+    return devanagariText ? [{ kind: 'other', devanagari: devanagariText, iast: '' }] : [];
+  }
+
+  const out: DevanagariIastRubySegment[] = [];
+  let cursor = 0;
+
+  for (const m of devanagariText.matchAll(DEVANAGARI_AKSHARA_RE)) {
+    const start = m.index ?? 0;
+    if (start > cursor) {
+      out.push({ kind: 'other', devanagari: devanagariText.slice(cursor, start), iast: '' });
+    }
+    const ak = m[0];
+    if (ak) {
+      out.push({
+        kind: 'akshara',
+        devanagari: ak,
+        iast: resolveDevanagariAksharaIastRuby(ak),
+      });
+    }
+    cursor = start + ak.length;
+  }
+
+  if (cursor < devanagariText.length) {
+    out.push({ kind: 'other', devanagari: devanagariText.slice(cursor), iast: '' });
+  }
+
+  return out;
+}
 
 /**
  * Builds 1-to-1 orthographic Devanāgarī akṣara tokens aligned to Sanskrit prosodic syllables.
@@ -1101,6 +1197,7 @@ export function buildDevanagariSyllableTokens(
           sylIndex: syl.index,
           lastSylIndex: syl.index,
           iast: syl.iast,
+          aksharaIast: resolveDevanagariAksharaIastRuby(aksharas[j], syl.iast),
           wordIndex: syl.wordIndex ?? syl.index,
           subwordIndex: swKey,
           needsWordGap: gIdx > 0 && j === 0,
@@ -1122,6 +1219,7 @@ export function buildDevanagariSyllableTokens(
             sylIndex: syl.index,
             lastSylIndex: syl.index,
             iast: syl.iast,
+            aksharaIast: resolveDevanagariAksharaIastRuby(aksharas[k], syl.iast),
             wordIndex: syl.wordIndex ?? syl.index,
             subwordIndex: swKey,
             needsWordGap: gIdx > 0 && k === 0,
@@ -1155,11 +1253,13 @@ export function buildDevanagariSyllableTokens(
           const b = buckets[k];
           const primaryPos = b.firstPos >= 0 ? b.firstPos : 0;
           const primary = items[primaryPos];
+          const fallbackIast = b.iastParts.join('') || primary.iast;
           out.push({
             devanagari: aksharas[k],
             sylIndex: Number.isFinite(b.first) ? b.first : items[0].index,
             lastSylIndex: b.last >= 0 ? b.last : items[items.length - 1].index,
-            iast: b.iastParts.join('') || primary.iast,
+            iast: fallbackIast,
+            aksharaIast: resolveDevanagariAksharaIastRuby(aksharas[k], fallbackIast),
             wordIndex: primary.wordIndex ?? primary.index,
             subwordIndex: swKey,
             needsWordGap: gIdx > 0 && k === 0,
@@ -1174,11 +1274,13 @@ export function buildDevanagariSyllableTokens(
 
     for (let j = 0; j < items.length; j++) {
       const syl = items[j];
+      const fallbackDeva = syl.devanagari || iastToDevanagari(syl.iast);
       out.push({
-        devanagari: syl.devanagari || iastToDevanagari(syl.iast),
+        devanagari: fallbackDeva,
         sylIndex: syl.index,
         lastSylIndex: syl.index,
         iast: syl.iast,
+        aksharaIast: resolveDevanagariAksharaIastRuby(fallbackDeva, syl.iast) || syl.iast,
         wordIndex: syl.wordIndex ?? syl.index,
         subwordIndex: swKey,
         needsWordGap: gIdx > 0 && j === 0,
@@ -1195,6 +1297,7 @@ export function buildDevanagariSyllableTokens(
     if (origAks.length === out.length) {
       for (let i = 0; i < out.length; i++) {
         out[i].devanagari = origAks[i];
+        out[i].aksharaIast = resolveDevanagariAksharaIastRuby(origAks[i], out[i].iast);
       }
     }
   }

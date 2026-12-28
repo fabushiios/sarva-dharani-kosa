@@ -502,9 +502,17 @@ describe('Recitation Flashcard Engine & Interactive Stage (背诵闪卡模式)',
     );
     expect(sattveCard.tokensByLayer.phonetic!.map((t) => t.text)).toEqual(['萨', '₍特₎威', '₍比₎呀₍赫₎']);
     expect(sattveCard.tokensByLayer.classical!.map((t) => t.text)).toEqual(['薩', '怛吠', '毗藥']);
-    expect(sattveCard.tokensByLayer.iast!.map((t) => t.text)).toEqual(['sat', 'tve', 'bhyaḥ']);
+    expect(sattveCard.tokensByLayer.iast!.map((t) => t.text)).toEqual(['sa', 'ttve', 'bhyaḥ']);
     expect(sattveCard.tokensByLayer.siddham!.length).toBe(3);
     expect(sattveCard.tokensByLayer.devanagari!.length).toBe(3);
+
+    // When both Siddhaṃ and Devanāgarī are OFF, IAST stays prosodic-aligned (`sat / tve / bhyaḥ`)
+    const sattveProsodicCard = buildMultiColumnRecitationCard(
+      winSattve.focalItem!.segment,
+      ['phonetic', 'iast', 'classical'],
+      1
+    );
+    expect(sattveProsodicCard.tokensByLayer.iast!.map((t) => t.text)).toEqual(['sat', 'tve', 'bhyaḥ']);
 
     // Corpus-wide invariant across ALL entries in FIRST_SCREEN_CORPUS (including rare multi-syllable spans / gaps):
     // Every active non-empty aligned layer on a segment MUST have identical block count!
@@ -707,7 +715,9 @@ describe('Recitation Flashcard Engine & Interactive Stage (背诵闪卡模式)',
     expect(theaterRecalling2ColsHtml).toContain('data-bank-col-layer="phonetic"');
     expect(theaterRecalling2ColsHtml).toContain('data-bank-col-layer="classical"');
 
-    // 6. Left rainbow rail hover on a future verse during recitation mode masks preview text (anti-peek!)
+    // 6. Bottom rainbow scrubber is mounted in Recitation Mode & hovering future verse masks preview text (anti-peek!)
+    expect(theaterOnHtml).toContain('id="theater-video-scrubber"');
+    expect(theaterOnHtml).toContain('data-practice-mode="recite"');
     const theaterHoverFutureHtml = renderToStaticMarkup(
       React.createElement(DouyinMantraTheater, {
         ...baseProps,
@@ -718,6 +728,18 @@ describe('Recitation Flashcard Engine & Interactive Stage (背诵闪卡模式)',
     );
     expect(theaterHoverFutureHtml).toContain('背诵模式已隐藏后续句内容');
     expect(theaterHoverFutureHtml).not.toContain('唵嘛呢叭咪吽');
+
+    const theaterScrubberHoverFutureHtml = renderToStaticMarkup(
+      React.createElement(DouyinMantraTheater, {
+        ...baseProps,
+        initialRecitationMode: true,
+        initialFocusVerseIdx: 0,
+        overrideScrubberHoveredSlotIndex: 2,
+      })
+    );
+    expect(theaterScrubberHoverFutureHtml).toContain('id="theater-video-scrubber"');
+    expect(theaterScrubberHoverFutureHtml).toContain('背诵模式已隐藏后续句内容');
+    expect(theaterScrubberHoverFutureHtml).not.toContain('唵嘛呢叭咪吽');
 
     // 7. Scriptorium DharaniReader (藏经阁精读) also hides cards after current active line while showing preceding cards above
     const readerPausedHtml = renderToStaticMarkup(
@@ -759,5 +781,6 @@ describe('Recitation Flashcard Engine & Interactive Stage (背诵闪卡模式)',
     expect(readerHtml).toContain('id="reader-recite-toggle-btn"');
     expect(readerHtml).toContain('aria-checked="true"');
     expect(readerHtml).toContain('id="recitation-flashcard-stage"');
+    expect(readerHtml).toContain('id="recite-dock-progress-bar"');
   });
 });

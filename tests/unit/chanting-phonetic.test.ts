@@ -119,7 +119,6 @@ describe('recitation graph + streaming tracker', () => {
     const tracker = new StreamingRecitationTracker(g);
     const { data, numFrames } = synthTokens(tokens);
     const cls = tokenMatrixToClassMatrix(data, numFrames);
-    // stream in 16-frame hops, committing everything older than the hop
     let upd = tracker.ingest(0, new Float32Array(0), 0, 0);
     for (let f = 0; f < numFrames; f += 16) {
       const n = Math.min(16, numFrames - f);
@@ -166,7 +165,6 @@ describe('recitation graph + streaming tracker', () => {
     }));
     const g = buildRecitationGraph(repDec);
     const tracker = new StreamingRecitationTracker(g);
-    // First "prabhe", then a short pause, then second "prabhe"
     const part1 = synthTokens(['p', 'r', 'a', 'b', 'e'], { lead: 4, gap: 2, tail: 14 });
     const part2 = synthTokens(['p', 'r', 'a', 'b', 'e'], { lead: 4, gap: 2, tail: 16 });
     const totalFrames = part1.numFrames + part2.numFrames;
@@ -177,7 +175,6 @@ describe('recitation graph + streaming tracker', () => {
     let upd = tracker.ingest(0, new Float32Array(0), 0, 0);
     for (let f = 0; f < totalFrames; f += 4) {
       const n = Math.min(4, totalFrames - f);
-      // Simulate uncommitted 1s tail so provisional decode is exercised across the repeat
       const commitBefore = Math.max(0, f + n - 50);
       upd = tracker.ingest(f, cls.subarray(f * PHONE_CLASS_COUNT, (f + n) * PHONE_CLASS_COUNT), n, commitBefore);
     }
@@ -252,7 +249,6 @@ describe('phonetic chant session', () => {
       { disableScoring: true },
       ['line-0', 'line-1']
     );
-    // Chant KOTINAM followed immediately by NAMO in one continuous stream
     const { data, numFrames } = synthTokens(
       ['k', 'o', 't', 'i', 'n', 'a', 'm', 'n', 'a', 'm', 'o', 'l', 'o', 'k', 'e'],
       { tail: 30 }
@@ -270,7 +266,6 @@ describe('phonetic chant session', () => {
       });
       if (!replaced && completed.includes('line-0')) {
         replaced = true;
-        // Rotate window onto NAMO (re-decoding from currentLineEntryFrame)
         session.replaceLines([NAMO], ['line-1'], session.currentLineEntryFrame);
       }
     }
@@ -342,7 +337,6 @@ describe('phonetic chant session', () => {
       return { completedLines, lastGlobal };
     };
 
-    // 1. Repeat `ca` 3x after reaching (3/5) -> previously triggered JG_K terminal black-hole deadlock!
     const retryRes = runSession([
       's', 'm', 'a', 'p', 'a', 'n', 't', 'ɕ', 'a',
       null, 't', 'ɕ', 'a', null, 't', 'ɕ', 'a', null, 't', 'ɕ', 'a',
@@ -351,26 +345,22 @@ describe('phonetic chant session', () => {
     expect(retryRes.lastGlobal).toBe(5);
     expect(retryRes.completedLines).toEqual([0]);
 
-    // 2. Restart from the beginning of line after reaching (3/5)
     const restartRes = runSession([
       's', 'm', 'a', 'p', 'a', 'n', 't', 'ɕ', 'a', null, null,
       's', 'm', 'a', 'p', 'a', 'n', 't', 'ɕ', 'a', 's', 'k', 'a', 'n', 'd', 'a', 's', null, null,
     ]);
     expect(restartRes.lastGlobal).toBe(5);
 
-    // 3. Full Mandarin pronunciation of subscript characters: 斯玛 班 佳 斯干 达斯
     const mandarinRes = runSession([
       's', 'ɨ', 'm', 'a', 'p', 'a', 'n', 't', 'ɕ', 'i', 'a', 's', 'ɨ', 'k', 'a', 'n', 't', 'a', 's', 'ɨ', null, null,
     ]);
     expect(mandarinRes.lastGlobal).toBe(5);
 
-    // 4. Siddhaṃ akṣara Sanskrit boundary split: sma · pa · ñca · ska · ndhās
     const aksharaRes = runSession([
       's', 'm', 'a', 'p', 'a', null, 'ɲ', 'c', 'a', 's', 'k', 'a', null, 'n', 'd', 'a', 's', null, null,
     ]);
     expect(aksharaRes.lastGlobal).toBe(5);
 
-    // 5. Mid-line noise + brief silence + single syllable `skan` advances immediately (no permanent gap poison)
     const singleAfterPause = runSession([
       's', 'm', 'a', 'p', 'a', 'n', 't', 'ɕ', 'a',
       'f', 'u', 'l', 'o', null, null,
@@ -378,7 +368,6 @@ describe('phonetic chant session', () => {
     ]);
     expect(singleAfterPause.lastGlobal).toBe(4);
 
-    // 6. 50+ seconds of realistic Mandarin chatter (triggers store compaction) -> zero false advances, then resumes cleanly!
     const chatterBlock = Array.from({ length: 40 }, () => [
       null, 't', 'ɕ', 'i', 'n', 't', 'i', 'e', 'n', 't', 'i', 'e', 'n', 't', 'ɕ', 'i', 't', 'ʂ', 'ə', 'n', 'x', 'a', 'o', null,
     ]).flat();
@@ -407,7 +396,7 @@ describe('streaming frontend speed, incremental fbank exactness, hangover, right
       '../../src/core/chanting/phonetic/streamingFrontend'
     );
     const { FBANK_SILENCE_VALUE } = await import('../../src/core/chanting/phonetic/kaldiFbank');
-    const pcm = new Float32Array(32000); // 2.0 s @ 16 kHz
+    const pcm = new Float32Array(32000);
     for (let i = 0; i < pcm.length; i++) {
       pcm[i] = Math.sin(i * 0.08) * 0.25 + Math.cos(i * 0.19) * 0.12;
     }
@@ -436,7 +425,6 @@ describe('streaming frontend speed, incremental fbank exactness, hangover, right
           const d = Math.abs(ref.data[i] - captured[i]);
           if (d > maxDiff) maxDiff = d;
         }
-        // Trailing right-pad frames must equal exact Kaldi silence floor
         for (let i = ref.data.length; i < captured.length; i++) {
           expect(captured[i]).toBeCloseTo(FBANK_SILENCE_VALUE, 5);
         }
@@ -446,7 +434,6 @@ describe('streaming frontend speed, incremental fbank exactness, hangover, right
     expect(maxDiff).toBe(0);
     expect(padChecked).toBeGreaterThan(20);
 
-    // Trailing silence hangover: runs inference for 240 ms (6 x 40 ms hops) after voice stops, then skips
     let calls = 0;
     const feHang = new ZipaStreamingFrontend(async (_feats, numFeatFrames) => {
       calls += 1;
@@ -465,7 +452,6 @@ describe('streaming frontend speed, incremental fbank exactness, hangover, right
     }
     expect(calls).toBe(6);
 
-    // Reset during in-flight inference discards stale result and never corrupts processedEnd
     let releaseRunner!: () => void;
     const feRace = new ZipaStreamingFrontend(async (_feats, numFeatFrames) => {
       await new Promise<void>((r) => {
@@ -480,8 +466,8 @@ describe('streaming frontend speed, incremental fbank exactness, hangover, right
     releaseRunner();
     expect(await inflight).toBeNull();
     feRace.pushPcm(new Float32Array(640).fill(0.1));
-    expect(feRace.hasPendingHop()).toBe(false); // 40 ms is below ZIPA Conv2dSubsampling min window
-    feRace.pushPcm(new Float32Array(1920).fill(0.1)); // total 2560 samples (160 ms)
+    expect(feRace.hasPendingHop()).toBe(false);
+    feRace.pushPcm(new Float32Array(1920).fill(0.1));
     expect(feRace.hasPendingHop()).toBe(true);
   });
 
@@ -490,28 +476,26 @@ describe('streaming frontend speed, incremental fbank exactness, hangover, right
       '../../src/core/chanting/phonetic/streamingFrontend'
     );
     const seenFeatFrames: number[] = [];
-    // Strict mock of ZIPA's 3-layer Conv2dSubsampling (/encoder_embed/conv/0, /4, /7):
     const strictZipaConvRunner = async (_feats: Float32Array, numFeatFrames: number) => {
-      const h1 = numFeatFrames - 2; // conv/0: kernel=3, padding=(0,1)
+      const h1 = numFeatFrames - 2;
       if (h1 < 3) {
         throw new Error(
           `Name:'/encoder_embed/conv/4/Conv' Status Message: Invalid input shape: {${h1},80}`
         );
       }
-      const h2 = Math.floor((h1 - 3) / 2) + 1; // conv/4: kernel=3, stride=2
+      const h2 = Math.floor((h1 - 3) / 2) + 1;
       if (h2 < 3) {
         throw new Error(
           `Name:'/encoder_embed/conv/7/Conv' Status Message: Invalid input shape: {${h2},39}`
         );
       }
-      const numOutFrames = h2 - 2; // conv/7: kernel=3, stride=(1,2) == (T - 7) // 2
+      const numOutFrames = h2 - 2;
       seenFeatFrames.push(numFeatFrames);
       const logProbs = new Float32Array(numOutFrames * ZIPA_VOCAB_SIZE).fill(-10);
       for (let f = 0; f < numOutFrames; f++) logProbs[f * ZIPA_VOCAB_SIZE] = 0;
       return { logProbs, numOutFrames };
     };
 
-    // 1. Real-time 20 ms streaming from t = 0 through 1.5 s — every chunk covers up to exact audioEndFrame!
     const fe = new ZipaStreamingFrontend(strictZipaConvRunner);
     for (let pos = 0; pos < 24000; pos += 320) {
       const chunk = new Float32Array(320);
@@ -520,14 +504,12 @@ describe('streaming frontend speed, incremental fbank exactness, hangover, right
       if (fe.hasPendingHop()) {
         const out = await fe.step(false);
         expect(out).not.toBeNull();
-        // Zero 80 ms right-edge blind spot: chunk writes all the way up to audioEndFrame
         expect(out!.startFrame + out!.numFrames).toBe(out!.audioEndFrame);
       }
     }
     expect(seenFeatFrames.length).toBeGreaterThan(20);
     expect(Math.min(...seenFeatFrames)).toBeGreaterThanOrEqual(16 + ZIPA_DEFAULT_RIGHT_PAD_FRAMES);
 
-    // 2. Micro-flush after only 40 ms (640 samples = 4 fbank frames) or 80 ms (8 fbank frames)
     for (const microSamples of [320, 640, 960, 1280]) {
       const feMicro = new ZipaStreamingFrontend(strictZipaConvRunner);
       feMicro.pushPcm(new Float32Array(microSamples).fill(0.15));
@@ -538,15 +520,14 @@ describe('streaming frontend speed, incremental fbank exactness, hangover, right
       expect(flushed!.numFrames).toBe(microSamples / 320);
     }
 
-    // 3. Even if caller forces tiny minWindowSec=0.04 and rightPadFrames=0, hard floor (>= 10 frames) protects ONNX
     const feOverride = new ZipaStreamingFrontend(strictZipaConvRunner, {
       hopSec: 0.04,
       minWindowSec: 0.04,
       rightPadFrames: 0,
     });
-    feOverride.pushPcm(new Float32Array(640).fill(0.15)); // 40 ms -> must wait
+    feOverride.pushPcm(new Float32Array(640).fill(0.15));
     expect(feOverride.hasPendingHop()).toBe(false);
-    feOverride.pushPcm(new Float32Array(960).fill(0.15)); // 100 ms (1600 samples = 10 frames) -> safe
+    feOverride.pushPcm(new Float32Array(960).fill(0.15));
     expect(feOverride.hasPendingHop()).toBe(true);
     const first = await feOverride.step(false);
     expect(first).not.toBeNull();
@@ -556,10 +537,11 @@ describe('streaming frontend speed, incremental fbank exactness, hangover, right
   it('adaptively compacts windowSec on slow inference and skips stale intermediate hops with zero frame gaps', async () => {
     const { ZipaStreamingFrontend } = await import('../../src/core/chanting/phonetic/streamingFrontend');
     let delayMs = 155;
+    const origDesc = Object.getOwnPropertyDescriptor(performance, 'now');
     const origNow = performance.now.bind(performance);
     let fakeClock = 1000;
     const spyNow = () => fakeClock;
-    (performance as unknown as { now: () => number }).now = spyNow;
+    Object.defineProperty(performance, 'now', { value: spyNow, configurable: true, writable: true });
     try {
       const fe = new ZipaStreamingFrontend(async (_feats, numFeatFrames) => {
         fakeClock += delayMs;
@@ -569,23 +551,19 @@ describe('streaming frontend speed, incremental fbank exactness, hangover, right
         return { logProbs, numOutFrames };
       });
       expect(fe.activeWindowSec).toBeCloseTo(0.96, 2);
-      // Push 1.0 s + several coalesced 160 ms chunks simulating slow-device single-flight
       const loud = new Float32Array(16000).map((_, i) => Math.sin(i * 0.1) * 0.25);
       fe.pushPcm(loud);
       let prevEnd = 0;
       const c1 = await fe.step(false);
       expect(c1).not.toBeNull();
       prevEnd = c1!.startFrame + c1!.numFrames;
-      // After steady-state 155 ms inference, activeWindowSec compacts to 0.72 s
       expect(fe.activeWindowSec).toBeCloseTo(0.72, 2);
-      const batch = new Float32Array(2560).map((_, i) => Math.sin(i * 0.12) * 0.25); // 160 ms coalesced
+      const batch = new Float32Array(2560).map((_, i) => Math.sin(i * 0.12) * 0.25);
       fe.pushPcm(batch);
       const c2 = await fe.step(false);
       expect(c2).not.toBeNull();
-      // Zero gap: c2 starts at or before prevEnd and extends to the newest audioEndFrame
       expect(c2!.startFrame).toBeLessThanOrEqual(prevEnd);
       expect(c2!.startFrame + c2!.numFrames).toBe(c2!.audioEndFrame);
-      // When device speeds back up (< 105 ms), activeWindowSec restores to 0.96 s
       delayMs = 50;
       for (let i = 0; i < 6; i++) {
         fe.pushPcm(batch);
@@ -593,7 +571,11 @@ describe('streaming frontend speed, incremental fbank exactness, hangover, right
       }
       expect(fe.activeWindowSec).toBeCloseTo(0.96, 2);
     } finally {
-      (performance as unknown as { now: () => number }).now = origNow;
+      if (origDesc) {
+        Object.defineProperty(performance, 'now', origDesc);
+      } else {
+        Object.defineProperty(performance, 'now', { value: origNow, configurable: true, writable: true });
+      }
     }
   });
 
@@ -603,7 +585,6 @@ describe('streaming frontend speed, incremental fbank exactness, hangover, right
       variants: p.variants.map((v) => ({ classes: v.phones.map((ph) => ph.cls), cost: v.cost })),
     }));
     const g = buildRecitationGraph(dec);
-    // High advanceMarginNats keeps displayedCompleted at 0 while bestCompleted reaches 1
     const tracker = new StreamingRecitationTracker(g, { advanceMarginNats: 50 });
     const { data, numFrames } = synthTokens(['k', 'o'], { lead: 2, gap: 1, tail: 6 });
     const cls = tokenMatrixToClassMatrix(data, numFrames);
@@ -640,15 +621,25 @@ describe('streaming resampler (48 kHz & 44.1 kHz -> 16 kHz)', () => {
       for (let i = 500; i < 4500; i++) {
         if (merged[i - 1] <= 0 && merged[i] > 0) crossings++;
       }
-      // 4000 samples at 16 kHz = 0.25 s -> 440 * 0.25 = 110 rising zero crossings
       expect(crossings).toBeGreaterThanOrEqual(108);
       expect(crossings).toBeLessThanOrEqual(112);
     }
   });
 });
 
-describe('strict model-download gating (no basic chanting fallback)', () => {
-  it('refuses to start LiveChantingController before the phonetic model is ready and never falls back to basic mode', async () => {
+describe('zero-wait programmatic default + strict model-download gating in model mode', () => {
+  it('runs ProgrammaticPhoneRecognizer end-to-end with zero model download and enforces model readiness in model mode', async () => {
+    const { ProgrammaticPhoneRecognizer } = await import(
+      '../../src/core/chanting/phonetic/programmaticPhoneRecognizer'
+    );
+    const rec = new ProgrammaticPhoneRecognizer();
+    // Silence produces pure <blk> posteriors
+    rec.pushPcm(new Float32Array(1600));
+    const silChunk = rec.step(true);
+    expect(silChunk).not.toBeNull();
+    expect(silChunk!.numFrames).toBe(5);
+    expect(silChunk!.tokenLogProbs[0]).toBeGreaterThan(-0.05);
+
     const { LiveChantingController } = await import('../../src/services/chanting/liveChantingController');
     const errors: string[] = [];
     const ctrl = new LiveChantingController({
@@ -661,6 +652,7 @@ describe('strict model-download gating (no basic chanting fallback)', () => {
       target: null,
       totalLinesCount: 1,
       dharaniTitle: '心经',
+      recognitionMode: 'model',
       sensitivity: 'balanced',
       videoAspect: '16:9',
       initialVideoFrame: {
@@ -686,10 +678,11 @@ describe('strict model-download gating (no basic chanting fallback)', () => {
     });
     expect(res.ok).toBe(false);
     expect(errors.length).toBeGreaterThan(0);
+    expect(errors[0]).toContain('模型');
     expect(errors[0]).not.toContain('基础跟诵');
   });
 
-  it('disables start button with live progress while downloading, enables on ready, and offers retry on error without basic mode', async () => {
+  it('enables 开始念诵 immediately in default 程序识别 mode and gates with progress in 模型识别 mode', async () => {
     const React = await import('react');
     const { renderToStaticMarkup } = await import('react-dom/server');
     const { ChantingBottomControls } = await import('../../src/components/chanting/ChantingBottomControls');
@@ -719,9 +712,24 @@ describe('strict model-download gating (no basic chanting fallback)', () => {
       onToggleBrowserFullscreen: () => {},
     };
 
+    // Default programmatic mode: zero wait, 开始念诵 enabled immediately!
+    const defaultHtml = renderToStaticMarkup(
+      React.createElement(ChantingBottomControls, {
+        ...baseProps,
+        phoneModelStatus: { state: 'idle' },
+      })
+    );
+    expect(defaultHtml).toContain('开始念诵');
+    expect(defaultHtml).toContain('程序精准');
+    expect(defaultHtml).toContain('程序识别');
+    expect(defaultHtml).toContain('模型识别');
+
+    const modelSettings = { ...DEFAULT_CHANTING_SETTINGS, recognitionMode: 'model' as const };
+
     const loadingHtml = renderToStaticMarkup(
       React.createElement(ChantingBottomControls, {
         ...baseProps,
+        settings: modelSettings,
         phoneModelStatus: { state: 'loading', loaded: 35_000_000, total: 70_000_000 },
       })
     );
@@ -732,6 +740,7 @@ describe('strict model-download gating (no basic chanting fallback)', () => {
     const initHtml = renderToStaticMarkup(
       React.createElement(ChantingBottomControls, {
         ...baseProps,
+        settings: modelSettings,
         phoneModelStatus: { state: 'loading', loaded: 70_000_000, total: 70_000_000 },
       })
     );
@@ -742,6 +751,7 @@ describe('strict model-download gating (no basic chanting fallback)', () => {
     const errorHtml = renderToStaticMarkup(
       React.createElement(ChantingBottomControls, {
         ...baseProps,
+        settings: modelSettings,
         phoneModelStatus: { state: 'error', message: 'network timeout' },
       })
     );
@@ -751,6 +761,7 @@ describe('strict model-download gating (no basic chanting fallback)', () => {
     const readyHtml = renderToStaticMarkup(
       React.createElement(ChantingBottomControls, {
         ...baseProps,
+        settings: modelSettings,
         phoneModelStatus: { state: 'ready', loadMs: 800 },
       })
     );
@@ -823,7 +834,6 @@ describe('strict model-download gating (no basic chanting fallback)', () => {
       expect(resetMsg?.gen).toBeDefined();
       const gen = resetMsg!.gen!;
 
-      // Push 6 consecutive 20 ms chunks while the worker has NOT yet replied to the first one
       for (let i = 0; i < 6; i++) {
         engine.pushPcm(new Float32Array(320).fill(0.1));
       }
@@ -831,13 +841,11 @@ describe('strict model-download gating (no basic chanting fallback)', () => {
       expect(pcmMsgsBeforeReply.length).toBe(1);
       expect(pcmMsgsBeforeReply[0].samples?.length).toBe(320);
 
-      // Worker finishes first message (returns ack) -> remaining 5 x 320 = 1600 samples arrive as ONE coalesced buffer!
       workerInstance!.onmessage?.({ data: { type: 'ack', gen } } as MessageEvent);
       const pcmMsgsAfterAck = posted.filter((m) => m.type === 'pcm');
       expect(pcmMsgsAfterAck.length).toBe(2);
       expect(pcmMsgsAfterAck[1].samples?.length).toBe(1600);
 
-      // Push 3 more chunks during second in-flight inference, then simulate a chunk reply
       for (let i = 0; i < 3; i++) {
         engine.pushPcm(new Float32Array(320).fill(0.1));
       }
@@ -869,9 +877,6 @@ describe('strict model-download gating (no basic chanting fallback)', () => {
   });
 
   it('never replays previous-line audio or skips 1-syllable lines (oṃ / hūṃ / trūṃ) across window rotation or trailing vowels', () => {
-    // Exact reproduction of DB1 Fangshan F28n1071_pF28p0006a1401 verses #130 -> #138:
-    // #130 sarvasattvānāṃ ca (6 syls) -> #131 oṃ (1 syl, rotation boundary!) -> #132 ṛṣigaṇa praśastāya
-    // -> #133 sarva tathāgatoṣṇīṣāya -> #134 hūṃ (1 syl) -> #135 trūṃ (1 syl)
     const v130: LexiconSyllableInput[] = [
       syl('sar', '萨₍尔₎', '薩'),
       syl('va', '瓦', '嚩'),
@@ -894,7 +899,6 @@ describe('strict model-download gating (no basic chanting fallback)', () => {
     const v134Hum: LexiconSyllableInput[] = [syl('hūṃ', '吽', '吽')];
     const v135Trum: LexiconSyllableInput[] = [syl('trūṃ', '₍特₎隆', '豽嚕唵')];
 
-    // 1. Lexicon must NEVER emit bare single-vowel variants ([o], [u], [a]) for oṃ / 嗡 / 唵
     const omPron = compileSyllablePronunciation(v131Om[0], getMandarinPinyinsForChar);
     const omSigs = omPron.variants.map(classSig);
     expect(omSigs).not.toContain('o');
@@ -930,7 +934,6 @@ describe('strict model-download gating (no basic chanting fallback)', () => {
         t === null ? ([[null, 4]] as Array<[string | null, number]>) : ([[t, dur], [null, gap]] as Array<[string | null, number]>)
       );
 
-    // 2. Window rotation right after #130 (previously replayed 400ms of nāṃ ca onto #131 oṃ!)
     const allLines = [v130, v131Om, v132, v134Hum, v135Trum];
     const allTags = ['v130', 'v131-om', 'v132', 'v134-hum', 'v135-trum'];
     const runWithRotation = (seq: Array<[string | null, number]>, forceRotateAfterV130: boolean) => {
@@ -952,7 +955,6 @@ describe('strict model-download gating (no basic chanting fallback)', () => {
         allTags
       );
       const { data, numFrames } = buildSeq(seq, 45);
-      // Overlapping 36-frame sliding windows matching ZipaStreamingFrontend
       for (let we = 8; we <= numFrames; we += 2) {
         const startF = Math.max(0, we - 36);
         session.ingest({
@@ -970,22 +972,18 @@ describe('strict model-download gating (no basic chanting fallback)', () => {
     const sarva130Mandarin = tokSeq(['s', 'a', 'ə', 'ɹ', 'w', 'a', 's', 'a', 't', 'ə', 'w', 'a', 'n', 'a', 'n', 't', 'ɕ', 'i', 'a'], 1, 1);
     const sarva130Sanskrit = tokSeq(['s', 'a', 'r', 'v', 'a', 's', 'a', 't', 'v', 'a', 'n', 'a', 'm', 't', 'ɕ', 'a'], 2, 1);
 
-    // With forced window rotation right after #130: must stop cleanly on v131-om!
     expect(runWithRotation(sarva130Mandarin, true)).toEqual({ done: ['v130'], currentTag: 'v131-om' });
     expect(runWithRotation(sarva130Sanskrit, true)).toEqual({ done: ['v130'], currentTag: 'v131-om' });
 
-    // Re-reading #130 (no rotation) with trailing vowel offglides [o]/[u]/[a] + long silence: must NOT skip v131-om!
     expect(runWithRotation([...sarva130Sanskrit, ['o', 3]], false)).toEqual({ done: ['v130'], currentTag: 'v131-om' });
     expect(runWithRotation([...sarva130Sanskrit, ['u', 3]], false)).toEqual({ done: ['v130'], currentTag: 'v131-om' });
     expect(runWithRotation([...sarva130Sanskrit, ['a', 4]], false)).toEqual({ done: ['v130'], currentTag: 'v131-om' });
 
-    // Chanting #130 followed seamlessly by #131 oṃ across rotation: completes both cleanly without losing oṃ!
     expect(runWithRotation([...sarva130Sanskrit, ...tokSeq(['o', 'm'], 2, 1)], true)).toEqual({
       done: ['v130', 'v131-om'],
       currentTag: 'v132',
     });
 
-    // Chanting #130 + pause + #131 嗡 (weng) + #132 + #134 hūṃ (only): stops right on #135 trūṃ!
     const fullChain = runWithRotation(
       [
         ...sarva130Sanskrit,
@@ -1015,20 +1013,16 @@ describe('strict model-download gating (no basic chanting fallback)', () => {
       return { logProbs, numOutFrames };
     });
 
-    // Feed 0.64 s (32 frames) before boundary
     const tone = new Float32Array(10240).map((_, i) => Math.sin(i * 0.1) * 0.2);
     fe.pushPcm(tone);
     const before = await fe.step(false);
     expect(before).not.toBeNull();
     expect(before!.audioEndFrame).toBe(32);
 
-    // Mark boundary (manual seek or pause/resume)
     fe.markBoundary();
-    // 40 ms after boundary is below minWindowSec (0.16 s) -> must wait (no pre-boundary bleed!)
     fe.pushPcm(tone.subarray(0, 640));
     expect(fe.hasPendingHop()).toBe(false);
 
-    // 160 ms total after boundary -> runs cleanly starting AT global frame 32 (never <= 31!)
     fe.pushPcm(tone.subarray(0, 1920));
     expect(fe.hasPendingHop()).toBe(true);
     const after = await fe.step(false);
@@ -1045,7 +1039,6 @@ describe('strict model-download gating (no basic chanting fallback)', () => {
       '../../src/core/chanting/phonetic/sileroVad'
     );
 
-    // 1. DB1 v13 (2/2) `si ddha vi dyā dhā ra rṣi nāṃ` with 1-frame `师=[ʂ]` spike + prior retry chatter
     const v13Line: LexiconSyllableInput[] = [
       { iastRaw: 'sid', modernCoreChars: ['悉'], modernSubChars: [], classicalChars: ['悉'] },
       { iastRaw: 'dha', modernCoreChars: ['达'], modernSubChars: [], classicalChars: ['馱'] },
@@ -1113,7 +1106,6 @@ describe('strict model-download gating (no basic chanting fallback)', () => {
       ['s', 2], ['i', 2], [null, 1], ['d', 2], ['a', 2], [null, 1],
       ['v', 2], ['i', 2], [null, 1], ['d', 2], ['i', 2], ['a', 2], [null, 1],
     ];
-    // Chant first 4 syllables, then re-read first 4 twice (trips chatter breaker!), then chant last 4 with a 1-frame `ʂ` (师)
     feedSpecs(first4);
     feedSpecs(first4);
     feedSpecs(first4);
@@ -1127,7 +1119,6 @@ describe('strict model-download gating (no basic chanting fallback)', () => {
     expect(completed).toEqual(['v13-seg-1']);
     expect(sess.currentTag).toBe('v14-seg-0');
 
-    // 2. SileroVadFrontend.resetStateOnly() interrupting mid-processPending() must never double-count chunks
     let calls = 0;
     const vad = new SileroVadFrontend(async () => {
       calls += 1;
@@ -1140,10 +1131,8 @@ describe('strict model-download gating (no basic chanting fallback)', () => {
     await vad.processPending();
     expect(vad.processedChunks).toBe(1);
     await vad.processPending();
-    // Exactly 3 total chunks processed for 3*512 pushed samples (zero clock drift!)
     expect(vad.processedChunks).toBe(3);
 
-    // 3. Worker must use monotonic receivedPcmSeq/ackedPcmSeq (never racy postedChunkForGen) and engine has watchdog
     const workerSrc = fs.readFileSync(
       path.resolve(__dirname, '../../src/services/chanting/phoneRecognizer.worker.ts'),
       'utf8'

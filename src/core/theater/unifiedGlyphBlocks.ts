@@ -27,7 +27,17 @@ import {
   type TheaterScriptLayerId,
   type TheaterStageLayerFlags,
 } from './theaterInterlinear';
-import { iastToDevanagari, iastToSiddham } from '../sanskrit/transliterator';
+import {
+  buildDevanagariSyllableTokens,
+  buildSiddhamSyllableTokens,
+  resolveDevanagariAksharaIastRuby,
+  resolveSiddhamAksharaIastRuby,
+} from '../sanskrit/translitPlaybackAlign';
+import {
+  coalesceSubscriptRuns,
+  mapAksharaIastSequenceToPhonetics,
+  type AksharaPhoneticInput,
+} from '../sanskrit/phoneticMapper';
 
 export interface UnifiedLayerHierarchy {
   /** Primary largest center script layer, or null if no layer has content */
@@ -183,6 +193,8 @@ interface PositionedSpan {
   startPos: number;
   endPos: number;
   iastToSpeak?: string;
+  /** Exact orthographic akṣara IAST when extracted from Siddhaṃ or Devanāgarī */
+  aksharaIast?: string;
 }
 
 function extractAlignedSpansForLayer(
@@ -278,11 +290,15 @@ function extractAlignedSpansForLayer(
       return origToks.map((t) => {
         const a = clampPos(t.firstSylIndex);
         const b = Math.max(a, clampPos(t.lastSylIndex));
+        const text = t.text.trim();
+        const akIast =
+          t.aksharaIast || resolveSiddhamAksharaIastRuby(text, t.iastToSpeak) || t.iastToSpeak;
         return {
-          text: t.text.trim(),
+          text,
           startPos: a,
           endPos: b,
-          iastToSpeak: t.iastToSpeak,
+          iastToSpeak: akIast,
+          aksharaIast: akIast,
         };
       });
     }
@@ -293,21 +309,31 @@ function extractAlignedSpansForLayer(
       return aksharas.map((t) => {
         const a = clampPos(t.sylIndex);
         const b = Math.max(a, clampPos(t.lastSylIndex));
+        const text = t.siddham.trim();
+        const akIast = t.aksharaIast || resolveSiddhamAksharaIastRuby(text, t.iast) || t.iast;
         return {
-          text: t.siddham.trim(),
+          text,
           startPos: a,
           endPos: b,
-          iastToSpeak: t.iast,
+          iastToSpeak: akIast,
+          aksharaIast: akIast,
         };
       });
     }
-    // Fallback per-syllable transliteration
-    return syls.map((s, i) => ({
-      text: iastToSiddham(s.iast),
-      startPos: i,
-      endPos: i,
-      iastToSpeak: s.iast,
-    }));
+    // Fallback via intact subword Siddhaṃ akṣara builder (preserves stacked conjunct ligatures)
+    return buildSiddhamSyllableTokens(syls).map((t) => {
+      const a = clampPos(t.sylIndex);
+      const b = Math.max(a, clampPos(t.lastSylIndex));
+      const text = t.siddham.trim();
+      const akIast = t.aksharaIast || resolveSiddhamAksharaIastRuby(text, t.iast) || t.iast;
+      return {
+        text,
+        startPos: a,
+        endPos: b,
+        iastToSpeak: akIast,
+        aksharaIast: akIast,
+      };
+    });
   }
 
   if (layerId === 'devanagari') {
@@ -318,23 +344,212 @@ function extractAlignedSpansForLayer(
       return aksharas.map((t) => {
         const a = clampPos(t.sylIndex);
         const b = Math.max(a, clampPos(t.lastSylIndex));
+        const text = t.devanagari.trim();
+        const akIast = t.aksharaIast || resolveDevanagariAksharaIastRuby(text, t.iast) || t.iast;
         return {
-          text: t.devanagari.trim(),
+          text,
           startPos: a,
           endPos: b,
-          iastToSpeak: t.iast,
+          iastToSpeak: akIast,
+          aksharaIast: akIast,
         };
       });
     }
-    return syls.map((s, i) => ({
-      text: iastToDevanagari(s.iast),
-      startPos: i,
-      endPos: i,
-      iastToSpeak: s.iast,
-    }));
+    return buildDevanagariSyllableTokens(syls).map((t) => {
+      const a = clampPos(t.sylIndex);
+      const b = Math.max(a, clampPos(t.lastSylIndex));
+      const text = t.devanagari.trim();
+      const akIast = t.aksharaIast || resolveDevanagariAksharaIastRuby(text, t.iast) || t.iast;
+      return {
+        text,
+        startPos: a,
+        endPos: b,
+        iastToSpeak: akIast,
+        aksharaIast: akIast,
+      };
+    });
   }
 
   return [];
+}
+
+function buildAksharaAlignedSpansFromAnchor(
+  plan: TheaterInterlinearPlan,
+  anchorSpans: readonly PositionedSpan[]
+): {
+  iastSpans: PositionedSpan[];
+  phoneticSpans: PositionedSpan[];
+  classicalTexts: string[];
+} {
+  const syls = plan.enrichedSyllables;
+  if (anchorSpans.length === 0 || syls.length === 0) {
+    return { iastSpans: [], phoneticSpans: [], classicalTexts: [] };
+  }
+
+  const inputs: AksharaPhoneticInput[] = anchorSpans.map((sp, idx) => {
+    const firstSyl = syls[sp.startPos];
+    const lastSyl = syls[sp.endPos] ?? firstSyl;
+    const nextSp = idx + 1 < anchorSpans.length ? anchorSpans[idx + 1] : undefined;
+    const nextFirstSyl = nextSp ? syls[nextSp.startPos] : undefined;
+    const prevSp = idx > 0 ? anchorSpans[idx - 1] : undefined;
+    const prevLastSyl = prevSp ? syls[prevSp.endPos] : undefined;
+
+    const sameSubwordNext = Boolean(
+      nextFirstSyl &&
+        lastSyl &&
+        lastSyl.subwordIndex !== undefined &&
+        lastSyl.subwordIndex === nextFirstSyl.subwordIndex
+    );
+    const sameSubwordPrev = Boolean(
+      prevLastSyl &&
+        firstSyl &&
+        firstSyl.subwordIndex !== undefined &&
+        firstSyl.subwordIndex === prevLastSyl.subwordIndex
+    );
+    const acrossPauseNext = Boolean(lastSyl?.dandaAfter || nextFirstSyl?.dandaBefore);
+    const akIast = (sp.aksharaIast || sp.iastToSpeak || firstSyl?.iast || '').trim();
+
+    return {
+      iast: akIast,
+      isWordStart: !sameSubwordPrev && Boolean(firstSyl?.isWordStart),
+      isWordEnd: !sameSubwordNext && Boolean(lastSyl?.isWordEnd),
+      sameSubwordNext,
+      acrossPauseNext,
+    };
+  });
+
+  const mapped = mapAksharaIastSequenceToPhonetics(inputs);
+  const iastSpans: PositionedSpan[] = [];
+  const phoneticSpans: PositionedSpan[] = [];
+  const classicalTexts: string[] = [];
+
+  for (let i = 0; i < anchorSpans.length; i++) {
+    const sp = anchorSpans[i];
+    const akIast = inputs[i].iast;
+    const modernZh = mapped[i]?.modernZh || '';
+    const classicalZh = mapped[i]?.classicalZh || '';
+    classicalTexts.push(classicalZh);
+
+    if (hasMeaningfulText(akIast)) {
+      iastSpans.push({
+        text: akIast,
+        startPos: sp.startPos,
+        endPos: sp.endPos,
+        iastToSpeak: akIast,
+        aksharaIast: akIast,
+      });
+    }
+    if (hasMeaningfulText(modernZh)) {
+      phoneticSpans.push({
+        text: modernZh,
+        startPos: sp.startPos,
+        endPos: sp.endPos,
+        iastToSpeak: akIast,
+        aksharaIast: akIast,
+      });
+    }
+  }
+
+  return { iastSpans, phoneticSpans, classicalTexts };
+}
+
+export interface AksharaAlignedSpan {
+  text: string;
+  startPos: number;
+  endPos: number;
+  iastToSpeak?: string;
+}
+
+/**
+ * Resolves positioned orthographic-akṣara-aligned `iast` and `phonetic` spans from the
+ * active Siddhaṃ or Devanāgarī anchor layer on a `TheaterInterlinearPlan`.
+ * Shared by Unified Theater display and Multi-Column / Unified Recitation cards.
+ */
+export function resolveAksharaAlignedLayerSpans(
+  plan: TheaterInterlinearPlan,
+  anchorLayer: 'siddham' | 'devanagari',
+  sylPosByIndex: ReadonlyMap<number, number>
+): { iastSpans: AksharaAlignedSpan[]; phoneticSpans: AksharaAlignedSpan[] } {
+  const anchorSpans = extractAlignedSpansForLayer(plan, anchorLayer, sylPosByIndex);
+  if (anchorSpans.length === 0) {
+    return { iastSpans: [], phoneticSpans: [] };
+  }
+  const { iastSpans, phoneticSpans } = buildAksharaAlignedSpansFromAnchor(plan, anchorSpans);
+  return { iastSpans, phoneticSpans };
+}
+
+export interface AksharaAlignedSyllableText {
+  iast: string;
+  modernZh: string;
+  classicalZh: string;
+}
+
+/**
+ * Resolves a per-`sylIndex` map of orthographic akṣara-aligned IAST and Modern Mandarin
+ * phonetics anchored to Siddhaṃ or Devanāgarī akṣaras.
+ *
+ * Shared single-source-of-truth for Parallel Theater columns, Chanting ASR targets & video export,
+ * hover callouts, and Recitation tiles so `tyu` ALWAYS pairs with `₍蒂₎尤` and `tpa` ALWAYS pairs
+ * with `₍特₎巴` whenever Siddhaṃ or Devanāgarī akṣaras are displayed.
+ */
+export function resolvePlanAksharaPhoneticMap(
+  plan: TheaterInterlinearPlan,
+  anchorLayer: 'siddham' | 'devanagari'
+): Map<number, AksharaAlignedSyllableText> {
+  const out = new Map<number, AksharaAlignedSyllableText>();
+  const syls = plan.enrichedSyllables;
+  const n = syls.length;
+  if (n === 0) return out;
+
+  const sylPosByIndex = new Map<number, number>();
+  for (let i = 0; i < n; i++) {
+    sylPosByIndex.set(syls[i].index, i);
+  }
+
+  const anchorSpans = extractAlignedSpansForLayer(plan, anchorLayer, sylPosByIndex);
+  if (anchorSpans.length === 0) return out;
+
+  const { iastSpans, phoneticSpans, classicalTexts } = buildAksharaAlignedSpansFromAnchor(
+    plan,
+    anchorSpans
+  );
+
+  // Bucket per syllable position (1:1 for 99%+ of lines; gracefully merges if multiple akṣaras share a syl)
+  const iastBuckets: string[][] = Array.from({ length: n }, () => []);
+  const phonBuckets: string[][] = Array.from({ length: n }, () => []);
+  const clsBuckets: string[][] = Array.from({ length: n }, () => []);
+
+  for (let i = 0; i < anchorSpans.length; i++) {
+    const sp = anchorSpans[i];
+    const akIast = iastSpans[i]?.text || sp.aksharaIast || '';
+    const mod = phoneticSpans[i]?.text || '';
+    const cls = classicalTexts[i] || '';
+    if (sp.startPos === sp.endPos) {
+      if (akIast) iastBuckets[sp.startPos].push(akIast);
+      if (mod) phonBuckets[sp.startPos].push(mod);
+      if (cls) clsBuckets[sp.startPos].push(cls);
+    } else {
+      // Multi-syllable anchor span (rare): attach to first syllable and leave followers falling back cleanly
+      if (akIast) iastBuckets[sp.startPos].push(akIast);
+      if (mod) phonBuckets[sp.startPos].push(mod);
+      if (cls) clsBuckets[sp.startPos].push(cls);
+    }
+  }
+
+  for (let i = 0; i < n; i++) {
+    const iast = iastBuckets[i].join('').trim();
+    const modernZh = coalesceSubscriptRuns(phonBuckets[i].join('').trim());
+    const classicalZh = clsBuckets[i].join('').trim();
+    if (iast || modernZh) {
+      out.set(syls[i].index, {
+        iast: iast || syls[i].iast,
+        modernZh: modernZh || syls[i].modernZh,
+        classicalZh,
+      });
+    }
+  }
+
+  return out;
 }
 
 interface ResolvedWordGlossEntry {
@@ -548,6 +763,37 @@ export function buildUnifiedGlyphLineModel(params: {
     }
   }
 
+  // Whenever an orthographic Brahmic script (Siddhaṃ or Devanāgarī) is the primary glyph layer,
+  // re-derive the aligned IAST, inline Modern Mandarin phonetics, and click-to-audition IAST
+  // directly from the primary akṣara boundaries so top IAST, center glyph, bottom phonetics,
+  // and single-tile audition ALWAYS agree 1-to-1 (e.g. `pratyutpannebhyaḥ`: `pra/₍普₎啦`,
+  // `tyu/₍蒂₎尤`, `tpa/₍特₎巴`, `nne/₍恩₎内`, `bhyaḥ/₍比₎呀₍赫₎`). When neither Siddhaṃ nor
+  // Devanāgarī is active, all layers remain aligned to Chandas prosodic syllables.
+  const orthographicAnchorLayer: 'siddham' | 'devanagari' | null =
+    hierarchy.primaryLayer === 'siddham' || hierarchy.primaryLayer === 'devanagari'
+      ? hierarchy.primaryLayer
+      : null;
+  let alignedIastSpansForSpeak: PositionedSpan[] | null = null;
+  if (orthographicAnchorLayer) {
+    const anchorSpans = spansByLayer.get(orthographicAnchorLayer);
+    if (anchorSpans && anchorSpans.length > 0) {
+      const { iastSpans, phoneticSpans } = buildAksharaAlignedSpansFromAnchor(plan, anchorSpans);
+      if (iastSpans.length > 0) {
+        alignedIastSpansForSpeak = iastSpans;
+        if (layersToAlign.includes('iast')) {
+          spansByLayer.set('iast', iastSpans);
+        }
+      }
+      if (
+        phoneticSpans.length > 0 &&
+        layersToAlign.includes('phonetic') &&
+        plan.canUseInlineModernSyllables
+      ) {
+        spansByLayer.set('phonetic', phoneticSpans);
+      }
+    }
+  }
+
   // Partition syllables into 1-to-1 glyph groups (merging only when an active layer has a
   // multi-syllable indivisible span such as a fused classical transliteration or conjunct)
   let groups: Array<{ start: number; end: number }> = Array.from({ length: n }, (_, i) => ({
@@ -601,16 +847,35 @@ export function buildUnifiedGlyphLineModel(params: {
         }
         joined += sp.text;
       }
-      const trimmed = joined.trim();
+      const trimmed = layerId === 'phonetic' ? coalesceSubscriptRuns(joined.trim()) : joined.trim();
       if (trimmed) {
         textByLayer[layerId] = trimmed;
       }
     }
 
-    const iastJoined = syls
-      .slice(g.start, g.end + 1)
-      .map((s) => s.iast)
-      .join('');
+    let iastJoined = '';
+    if (alignedIastSpansForSpeak) {
+      const speakInGroup = alignedIastSpansForSpeak.filter(
+        (sp) => sp.startPos >= g.start && sp.startPos <= g.end
+      );
+      for (let i = 0; i < speakInGroup.length; i++) {
+        const sp = speakInGroup[i];
+        if (i > 0) {
+          const prevSp = speakInGroup[i - 1];
+          if (syls[prevSp.endPos]?.wordIndex !== syls[sp.startPos]?.wordIndex) {
+            iastJoined += ' ';
+          }
+        }
+        iastJoined += sp.text;
+      }
+      iastJoined = iastJoined.trim();
+    }
+    if (!iastJoined) {
+      iastJoined = syls
+        .slice(g.start, g.end + 1)
+        .map((s) => s.iast)
+        .join('');
+    }
 
     const wordIdx = typeof firstSyl.wordIndex === 'number' ? firstSyl.wordIndex : 0;
     const needsWordGapBefore = Boolean(

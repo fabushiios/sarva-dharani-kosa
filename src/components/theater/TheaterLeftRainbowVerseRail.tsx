@@ -59,12 +59,15 @@ const TheaterLeftRainbowVerseRailInner: React.FC<TheaterLeftRainbowVerseRailProp
     [rainbowPlan, verses.length, activeVerseIdx]
   );
 
-  // Clear hover state cleanly when switching to another mantra
+  const onHoverSlotChangeRef = useRef(onHoverSlotChange);
+  onHoverSlotChangeRef.current = onHoverSlotChange;
+
+  // Clear hover state cleanly ONLY when switching to another mantra
   useEffect(() => {
     setHoveredSlotIdx(null);
     setTooltipTopPx(null);
-    onHoverSlotChange?.(null);
-  }, [verses, onHoverSlotChange]);
+    onHoverSlotChangeRef.current?.(null);
+  }, [verses]);
 
   const activeSlotIdx = useMemo(() => findActiveRainbowSlotIndex(plan), [plan]);
 
@@ -152,23 +155,31 @@ const TheaterLeftRainbowVerseRailInner: React.FC<TheaterLeftRainbowVerseRailProp
       verses[hoveredSlot.verseIdx],
       hoveredSlot,
       verses.length,
-      stageLayers
+      stageLayers,
+      plan.totalChapters
     );
-  }, [hoveredSlot, verses, stageLayers]);
+  }, [hoveredSlot, verses, stageLayers, plan.totalChapters]);
 
   if (plan.slots.length === 0) {
     return null;
   }
 
+  const isChapterRail = Boolean(plan.isChapterMode);
+
   return (
     <nav
       ref={railRef}
       id="theater-rainbow-verse-rail"
-      className={`theater-rainbow-verse-rail is-dot-rail is-density-${plan.density} ${isParallelDesktop ? 'is-parallel-desktop' : 'is-stacked-mode'} ${hoveredSlot ? 'has-hover' : ''} ${isExternalHover && hoveredSlot ? 'is-synced-hover' : ''}`}
-      aria-label={`经咒彩虹句段导览（共 ${verses.length} 句，悬停圆点展开横条预览、点击直达）`}
+      className={`theater-rainbow-verse-rail is-dot-rail is-density-${plan.density} ${isChapterRail ? 'is-chapter-rail' : ''} ${isParallelDesktop ? 'is-parallel-desktop' : 'is-stacked-mode'} ${hoveredSlot ? 'has-hover' : ''} ${isExternalHover && hoveredSlot ? 'is-synced-hover' : ''}`}
+      aria-label={
+        isChapterRail
+          ? `经文章节导览（共 ${plan.totalChapters ?? plan.slots.length} 章 · ${verses.length} 句，悬停预览章节、点击直达）`
+          : `经咒彩虹句段导览（共 ${verses.length} 句，悬停圆点展开横条预览、点击直达）`
+      }
       data-total-verses={verses.length}
       data-slot-count={plan.slots.length}
       data-sampled={plan.isSampled ? 'true' : 'false'}
+      data-chapter-mode={isChapterRail ? 'true' : undefined}
       data-rail-shape="dot-to-bar"
       data-hover-source={hoverSource ?? undefined}
       data-hovered-slot={hoveredSlot ? hoveredSlot.slotIndex : undefined}
@@ -205,7 +216,11 @@ const TheaterLeftRainbowVerseRailInner: React.FC<TheaterLeftRainbowVerseRailProp
               data-verse-idx={slot.verseIdx}
               data-hovered={isHovered ? 'true' : undefined}
               aria-current={slot.isActive ? 'true' : undefined}
-              aria-label={`跳至第 ${slot.verseNumber} / ${verses.length} 句`}
+              aria-label={
+                slot.chapterTitle
+                  ? `跳至 ${slot.chapterOrdinalLabel || ''} ${slot.chapterTitle}`.trim()
+                  : `跳至第 ${slot.verseNumber} / ${verses.length} 句`
+              }
               style={
                 {
                   '--rb-color': color.fill,
@@ -230,7 +245,7 @@ const TheaterLeftRainbowVerseRailInner: React.FC<TheaterLeftRainbowVerseRailProp
               }}
               onClick={(e) => {
                 e.stopPropagation();
-                onSeekVerse(slot.verseIdx);
+                onSeekVerse(isChapterRail && !slot.isActive ? slot.rangeStartIdx : slot.verseIdx);
               }}
             >
               <span className="theater-rainbow-block-bar" aria-hidden="true" />
@@ -239,10 +254,10 @@ const TheaterLeftRainbowVerseRailInner: React.FC<TheaterLeftRainbowVerseRailProp
         })}
       </div>
 
-      {hoveredPreview && hoveredColor && (
+      {hoveredPreview && hoveredColor && !(isChapterRail && hoverSource === 'scrubber') && (
         <div
           id="theater-rainbow-verse-tooltip"
-          className={`theater-rainbow-verse-tooltip ${isExternalHover ? 'is-from-scrubber' : ''}`}
+          className={`theater-rainbow-verse-tooltip ${isExternalHover ? 'is-from-scrubber' : ''} ${hoveredPreview.chapterTitle ? 'is-chapter-tooltip' : ''}`}
           role="tooltip"
           data-hover-source={hoverSource ?? undefined}
           style={
@@ -257,7 +272,9 @@ const TheaterLeftRainbowVerseRailInner: React.FC<TheaterLeftRainbowVerseRailProp
           <div className="theater-rainbow-tip-head">
             <span className="theater-rainbow-tip-dot" aria-hidden="true" />
             <strong className="theater-rainbow-tip-num">
-              第 {hoveredPreview.verseNumber} / {hoveredPreview.totalVerses} 句
+              {hoveredPreview.chapterTitle
+                ? `${hoveredPreview.chapterOrdinalLabel || `第 ${(hoveredPreview.chapterIndex ?? 0) + 1} 章`}${hoveredPreview.chapterJuanLabel ? ` · ${hoveredPreview.chapterJuanLabel}` : ''}`
+                : `第 ${hoveredPreview.verseNumber} / ${hoveredPreview.totalVerses} 句`}
             </strong>
             {hoveredPreview.isActive && (
               <span className="theater-rainbow-tip-current">当前</span>
@@ -267,14 +284,29 @@ const TheaterLeftRainbowVerseRailInner: React.FC<TheaterLeftRainbowVerseRailProp
             </span>
           </div>
 
+          {hoveredPreview.chapterTitle && (
+            <div className="theater-rainbow-tip-chapter-title">{hoveredPreview.chapterTitle}</div>
+          )}
+
           {hoveredPreview.rangeLabelZh && (
-            <div className="theater-rainbow-tip-range">{hoveredPreview.rangeLabelZh}</div>
+            <div className="theater-rainbow-tip-range">
+              {hoveredPreview.rangeLabelZh}
+              {hoveredPreview.chapterVerseCount
+                ? ` · 共 ${hoveredPreview.chapterVerseCount} 句`
+                : ''}
+            </div>
           )}
 
           {hidePreviewFromVerseIdx !== null &&
           hoveredSlot &&
           hoveredSlot.verseIdx >= hidePreviewFromVerseIdx ? (
             <div className="theater-rainbow-tip-range">背诵模式已隐藏后续句内容</div>
+          ) : hoveredPreview.chapterExcerpt ? (
+            <div className="theater-rainbow-tip-lines">
+              <div className="theater-rainbow-tip-line is-layer-classical">
+                {hoveredPreview.chapterExcerpt}
+              </div>
+            </div>
           ) : (
             hoveredPreview.lines.length > 0 && (
               <div className="theater-rainbow-tip-lines">

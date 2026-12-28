@@ -1,8 +1,10 @@
-import React from 'react';
+import '../../styles/mobileProgressBar.css';
+import React, { useCallback, useEffect, useMemo } from 'react';
 import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  Film,
   Layers,
   LayoutGrid,
   Loader2,
@@ -12,6 +14,7 @@ import {
   Pause,
   Play,
   RefreshCw,
+  Repeat,
   RotateCcw,
   SlidersHorizontal,
   Volume2,
@@ -23,11 +26,22 @@ import {
   type ChantingNoiseDefenseMode,
   type ChantingPracticeMode,
   type ChantingPronunciationStandard,
+  type ChantingRecognitionMode,
   type ChantingSettings,
   type ChantingVideoAspect,
 } from '../../core/chanting/chantingAlignmentEngine';
+import type { DharaniVerse } from '../../types/kosaTypes';
 import { formatChantingDuration } from '../../services/chanting/chantingVideoRecorder';
-import type { PhoneRecognizerStatus } from '../../services/chanting/phoneticChantingEngine';
+import {
+  getNeuralPhoneRecognizerStatus,
+  primeChantingRecognitionMode,
+  setActiveChantingRecognitionMode,
+  type PhoneRecognizerStatus,
+} from '../../services/chanting/phoneticChantingEngine';
+import { TheaterBottomRainbowScrubber } from '../theater/TheaterBottomRainbowScrubber';
+import type { RainbowRailPlan } from '../../core/theater/theaterRainbowRail';
+
+const EMPTY_CHANT_VERSES: readonly DharaniVerse[] = [];
 
 export interface ChantingBottomControlsProps {
   theme: 'light' | 'dark';
@@ -36,6 +50,8 @@ export interface ChantingBottomControlsProps {
   onUpdateSettings: (patch: Partial<ChantingSettings>) => void;
   /** On-device phone recognizer download/readiness state */
   phoneModelStatus?: PhoneRecognizerStatus;
+  /** Actual currently active recognition engine reported by LiveChantingController */
+  activeEngine?: string;
   /** Retry downloading/initializing the on-device phone model after an error */
   onRetryPhoneModel?: () => void;
   verseNumber: number;
@@ -55,6 +71,20 @@ export interface ChantingBottomControlsProps {
   onStepNext: () => void;
   onResetLine: () => void;
   onAuditionVerse?: () => void;
+  /** Optional direct verse seek handler (falls back to synced #theater-rainbow-verse-rail slot click) */
+  onSeekVerse?: (verseIdx: number) => void;
+  /** Optional shared chapter-aware rainbow rail plan */
+  rainbowPlan?: RainbowRailPlan;
+  /** Optional chapter selector callback when clicking/dragging a chapter bar */
+  onSelectChapter?: (chapterIndex: number, targetVerseIdx: number) => void;
+  /** Theater continuous-play ("连播") switch state, synced with Listen Mode */
+  autoAdvance?: boolean;
+  onToggleAutoAdvance?: () => void;
+  /** True when the current entry belongs to a multi-entry sutra collection (合集) */
+  inSutraCollection?: boolean;
+  /** True when the collection has another chantable episode after the current entry */
+  hasNextCollectionEpisode?: boolean;
+  collectionLabelZh?: string;
   isBrowserFullscreen: boolean;
   onToggleBrowserFullscreen: () => void;
   /** Unified script layers trigger (opens the shared 文字与排版 popover/sheet) */
@@ -73,9 +103,8 @@ export interface ChantingBottomControlsProps {
 
 /**
  * Minimalist Bottom Cinema Dock when Chanting Mode ("念诵模式") is active.
- * Keeps the primary mic CTA, line stepper, and contextual export actions calm and uncluttered,
- * while consolidating pronunciation standard, dual-color palette, and video aspect inside a
- * serene on-demand popover (`#chant-settings-popover`).
+ * Includes the bottom rainbow verse & intra-verse syllable progress bar (`#theater-video-scrubber`)
+ * so mobile & desktop always display live bottom progress and allow tap/drag verse seeking.
  */
 export const ChantingBottomControls: React.FC<ChantingBottomControlsProps> = ({
   theme,
@@ -83,6 +112,7 @@ export const ChantingBottomControls: React.FC<ChantingBottomControlsProps> = ({
   settings,
   onUpdateSettings,
   phoneModelStatus,
+  activeEngine,
   onRetryPhoneModel,
   verseNumber,
   totalVerses,
@@ -101,6 +131,14 @@ export const ChantingBottomControls: React.FC<ChantingBottomControlsProps> = ({
   onStepNext,
   onResetLine,
   onAuditionVerse,
+  onSeekVerse,
+  rainbowPlan,
+  onSelectChapter,
+  autoAdvance = true,
+  onToggleAutoAdvance,
+  inSutraCollection = false,
+  hasNextCollectionEpisode = false,
+  collectionLabelZh,
   isBrowserFullscreen,
   onToggleBrowserFullscreen,
   showLayersButton = false,
@@ -115,27 +153,120 @@ export const ChantingBottomControls: React.FC<ChantingBottomControlsProps> = ({
 }) => {
   const isListening = phase === 'listening';
   const isPaused = phase === 'paused';
+  const isCompleted = phase === 'completed';
   const isLight = theme === 'light';
 
-  const modelReady = phoneModelStatus?.state === 'ready';
-  const modelError = phoneModelStatus?.state === 'error';
-  const modelWaiting = !isListening && !isPaused && !modelReady && !modelError;
+  const focusVerseIdx = Math.max(0, Math.min(Math.max(0, totalVerses - 1), verseNumber - 1));
+
+  const intraVerseProgress = useMemo<number>(() => {
+    const safeSegCount = Math.max(1, segmentCount);
+    const clampedSeg = Math.max(0, Math.min(safeSegCount - 1, segmentIdx));
+    const subRatio =
+      phase === 'completed'
+        ? 1
+        : totalSyllables > 0
+          ? Math.min(1, Math.max(0, completedSyllables / totalSyllables))
+          : 0;
+    return Math.min(1, Math.max(0, (clampedSeg + subRatio) / safeSegCount));
+  }, [phase, segmentCount, segmentIdx, completedSyllables, totalSyllables]);
+
+  const handleSeekVerseFromScrubber = useCallback(
+    (targetVerseIdx: number) => {
+      const clampedTarget = Math.max(0, Math.min(Math.max(0, totalVerses - 1), targetVerseIdx));
+      if (onSeekVerse) {
+        onSeekVerse(clampedTarget);
+        return;
+      }
+      if (typeof document !== 'undefined') {
+        const rail = document.getElementById('theater-rainbow-verse-rail');
+        if (rail) {
+          const exactBtn = rail.querySelector<HTMLButtonElement>(
+            `.theater-rainbow-block-btn[data-verse-idx="${clampedTarget}"]`
+          );
+          if (exactBtn) {
+            exactBtn.click();
+            return;
+          }
+          const buttons = rail.querySelectorAll<HTMLButtonElement>('.theater-rainbow-block-btn');
+          let bestBtn: HTMLButtonElement | null = null;
+          let bestDist = Number.POSITIVE_INFINITY;
+          buttons.forEach((btn) => {
+            const vIdx = Number(btn.getAttribute('data-verse-idx'));
+            if (Number.isFinite(vIdx)) {
+              const dist = Math.abs(vIdx - clampedTarget);
+              if (dist < bestDist) {
+                bestDist = dist;
+                bestBtn = btn;
+              }
+            }
+          });
+          if (bestBtn) {
+            (bestBtn as HTMLButtonElement).click();
+            return;
+          }
+        }
+      }
+      if (clampedTarget < focusVerseIdx && canStepPrev) {
+        onStepPrev();
+      } else if (clampedTarget > focusVerseIdx && canStepNext) {
+        onStepNext();
+      }
+    },
+    [totalVerses, onSeekVerse, focusVerseIdx, canStepPrev, canStepNext, onStepPrev, onStepNext]
+  );
+
+  const effectiveRecMode: ChantingRecognitionMode =
+    settings.recognitionMode === 'model' ? 'model' : 'programmatic';
+  primeChantingRecognitionMode(effectiveRecMode);
+  useEffect(() => {
+    setActiveChantingRecognitionMode(effectiveRecMode);
+  }, [effectiveRecMode]);
+
+  const isModelMode = effectiveRecMode === 'model';
+  const effectiveModelSt = isModelMode
+    ? phoneModelStatus ?? getNeuralPhoneRecognizerStatus()
+    : undefined;
+  const modelReady = !isModelMode || effectiveModelSt?.state === 'ready';
+  const modelError = isModelMode && effectiveModelSt?.state === 'error';
+  const modelWaiting = isModelMode && !isListening && !isPaused && !modelReady && !modelError;
 
   const modelDownloadPct =
-    phoneModelStatus?.state === 'loading' && phoneModelStatus.total > 0
-      ? Math.min(100, Math.round((phoneModelStatus.loaded / phoneModelStatus.total) * 100))
+    isModelMode && effectiveModelSt?.state === 'loading' && effectiveModelSt.total > 0
+      ? Math.min(100, Math.round((effectiveModelSt.loaded / effectiveModelSt.total) * 100))
       : null;
   const modelInitializing =
-    phoneModelStatus?.state === 'loading' &&
-    phoneModelStatus.total > 0 &&
-    phoneModelStatus.loaded >= phoneModelStatus.total;
+    isModelMode &&
+    effectiveModelSt?.state === 'loading' &&
+    effectiveModelSt.total > 0 &&
+    effectiveModelSt.loaded >= effectiveModelSt.total;
   const modelLoadedMb =
-    phoneModelStatus?.state === 'loading' && phoneModelStatus.loaded > 0
-      ? `${Math.round(phoneModelStatus.loaded / (1024 * 1024))}MB`
+    isModelMode && effectiveModelSt?.state === 'loading' && effectiveModelSt.loaded > 0
+      ? `${Math.round(effectiveModelSt.loaded / (1024 * 1024))}MB`
       : null;
 
   const modelStatusMeta = (() => {
-    const st = phoneModelStatus;
+    if (!isModelMode) {
+      return {
+        cls: 'is-ready',
+        label: '程序精准',
+        shortLabel: '设置',
+        title: '纯程序零等待精准识音已就绪（点开即念）· 点击调整识别方式、发音标准与双色高亮',
+      };
+    }
+    const st = effectiveModelSt;
+    if ((isListening || isPaused) && activeEngine === 'programmatic' && st?.state !== 'error') {
+      const pct = modelDownloadPct !== null ? Math.min(99, modelDownloadPct) : null;
+      return {
+        cls: 'is-loading',
+        label: modelInitializing
+          ? '切换模型中…'
+          : pct !== null
+            ? `加载模型 ${pct}%`
+            : '加载模型中',
+        shortLabel: pct !== null ? `${pct}%` : '切换中',
+        title: '神经网络模型加载中，当前由程序识音无缝衔接，模型就绪后将自动切换为模型识别',
+      };
+    }
     if (!st || st.state === 'idle') {
       return {
         cls: 'is-loading',
@@ -147,9 +278,9 @@ export const ChantingBottomControls: React.FC<ChantingBottomControlsProps> = ({
     if (st.state === 'ready') {
       return {
         cls: 'is-ready',
-        label: '精准跟诵',
+        label: '模型精准',
         shortLabel: '设置',
-        title: '端侧音素模型已就绪 · 点击调整发音标准、双色高亮与视频画幅',
+        title: '端侧神经网络音素模型已就绪 · 点击调整识别方式、发音标准与双色高亮',
       };
     }
     if (st.state === 'loading') {
@@ -186,388 +317,486 @@ export const ChantingBottomControls: React.FC<ChantingBottomControlsProps> = ({
         : '准备发音模型…';
 
   return (
-    <div
-      id="chant-bottom-dock"
-      className="theater-dock-bar is-chant-dock-bar"
-      data-theme-mode={theme}
-      role="region"
-      aria-label="念诵模式语音识别与录制控制"
-    >
-      <div className="theater-dock-left is-chant-left">
-        <button
-          id="chant-start-pause-btn"
-          type="button"
-          disabled={totalVerses === 0 || isFinalizingExport || modelWaiting}
-          className={`chant-dock-mic-btn ${
-            isListening
-              ? 'is-listening'
-              : isPaused
-                ? 'is-paused'
-                : modelError
-                  ? 'is-model-error'
-                  : modelWaiting
-                    ? 'is-model-loading'
-                    : ''
-          }`}
-          style={
-            modelWaiting && modelDownloadPct !== null
-              ? ({ '--model-progress': `${modelDownloadPct}%` } as React.CSSProperties)
-              : undefined
-          }
-          onClick={modelError && onRetryPhoneModel ? onRetryPhoneModel : onStartOrPause}
-          aria-label={
-            isListening
-              ? '暂停念诵'
-              : isPaused
-                ? '继续念诵'
-                : modelError
-                  ? '重试下载模型'
-                  : modelWaiting
-                    ? startWaitingLabel
-                    : '开始念诵'
-          }
-          title={
-            isListening
-              ? '暂停念诵识别与录制 (Space)'
-              : isPaused
-                ? '继续念诵识别与录制 (Space)'
-                : modelError
-                  ? '点击重新下载端侧发音模型'
-                  : modelWaiting
-                    ? '正在下载并初始化端侧发音模型，完成后即可开始精准跟诵'
-                    : '开启麦克风开始精准跟诵，实时高亮并录制视频/音频 (Space)'
-          }
-        >
-          {isListening ? (
-            <>
-              <Pause size={14} fill="currentColor" aria-hidden="true" />
-              <span>暂停念诵</span>
-            </>
-          ) : isPaused ? (
-            <>
-              <Play size={14} fill="currentColor" aria-hidden="true" />
-              <span>继续念诵</span>
-            </>
-          ) : modelError ? (
-            <>
-              <RefreshCw size={14} aria-hidden="true" />
-              <span>重试下载模型</span>
-            </>
-          ) : modelWaiting ? (
-            <>
-              <Loader2 size={14} className="chant-spin-icon" aria-hidden="true" />
-              <span>{startWaitingLabel}</span>
-            </>
-          ) : (
-            <>
-              <Mic size={14} aria-hidden="true" />
-              <span>开始念诵</span>
-            </>
-          )}
-        </button>
-
-        {(isListening || isPaused || elapsedSec > 0) && (
-          <span id="chant-recording-timer" className="chant-dock-timer-pill" role="status">
-            {isListening && <span className="chant-live-dot" aria-hidden="true" />}
-            <span>{formatChantingDuration(elapsedSec)}</span>
-          </span>
-        )}
-
-        {totalVerses > 0 && (
-          <div className="recite-line-stepper is-dock-compact" aria-label="切换念诵句段">
-            <button
-              id="chant-prev-line-btn"
-              type="button"
-              disabled={!canStepPrev}
-              onClick={onStepPrev}
-              aria-label="上一句"
-            >
-              <ChevronLeft size={13} />
-            </button>
-            <span className="recite-line-counter">
-              第 {verseNumber} / {totalVerses} 句
-              {segmentCount > 1 ? ` · ${segmentIdx + 1}/${segmentCount}` : ''}
-              {totalSyllables > 0 ? ` (${completedSyllables}/${totalSyllables})` : ''}
-            </span>
-            <button
-              id="chant-next-line-btn"
-              type="button"
-              disabled={!canStepNext}
-              onClick={onStepNext}
-              aria-label="下一句"
-            >
-              <ChevronRight size={13} />
-            </button>
-          </div>
-        )}
-
-        {completedSyllables > 0 && (
-          <button
-            id="chant-reset-line-btn"
-            type="button"
-            className="chant-dock-mini-btn"
-            onClick={onResetLine}
-            title="重置本句高亮进度"
-          >
-            <RotateCcw size={12} aria-hidden="true" />
-            <span>重念</span>
-          </button>
-        )}
-
-        {onAuditionVerse && !isListening && (
-          <button
-            id="chant-audition-verse-btn"
-            type="button"
-            className="chant-dock-mini-btn"
-            onClick={onAuditionVerse}
-            title="试听当前句 48kHz 梵音示范"
-          >
-            <Volume2 size={12} aria-hidden="true" />
-            <span>示范</span>
-          </button>
-        )}
-
-        {(isListening || isPaused || hasRecordedAudio) && (
-          <button
-            id="chant-finish-export-btn"
-            type="button"
-            disabled={isFinalizingExport}
-            className="chant-dock-finish-btn"
-            onClick={onFinishAndExport}
-            title="完成本次念诵并导出念诵视频或音频"
-          >
-            <CheckCircle2 size={13} aria-hidden="true" />
-            <span>{isFinalizingExport ? '生成中…' : '完成导出'}</span>
-          </button>
-        )}
-      </div>
-
-      <div className="theater-dock-right is-chant-right">
-        {showLayersButton && onToggleLayers && (
-          <button
-            id="chant-dock-layers-btn"
-            type="button"
-            className={`theater-dock-text-btn theater-dock-layers-btn is-always-visible ${layersOpen ? 'is-open' : ''}`}
-            onClick={onToggleLayers}
-            aria-label="切换显示文字层与排版"
-            aria-expanded={layersOpen}
-            title="切换显示文字层（悉昙/拼读/IAST/古汉/天城/释义）与全文复制"
-          >
-            <Layers size={13} aria-hidden="true" />
-            <span>字层</span>
-            {activeLayersCount > 0 && (
-              <em className="theater-dock-layers-count">{activeLayersCount}</em>
-            )}
-          </button>
-        )}
-
-        {isParallelLayout && onExitParallelLayout && (
-          <button
-            type="button"
-            className="theater-dock-text-btn theater-dock-unified-btn"
-            onClick={onExitParallelLayout}
-            title="切回多行合一悉昙标注视图"
-          >
-            <LayoutGrid size={13} aria-hidden="true" />
-            <span>合一</span>
-          </button>
-        )}
-
-        <button
-          id="chant-settings-toggle-btn"
-          type="button"
-          className={`theater-dock-text-btn chant-dock-settings-btn ${modelStatusMeta.cls} ${settingsOpen ? 'is-open' : ''}`}
-          onClick={onToggleSettings}
-          aria-expanded={settingsOpen}
-          aria-controls="chant-settings-popover"
-          title={modelStatusMeta.title}
-        >
-          <span className="chant-model-status-dot" aria-hidden="true" />
-          <SlidersHorizontal size={12} aria-hidden="true" />
-          <span>{modelStatusMeta.shortLabel}</span>
-        </button>
-
-        <button
-          type="button"
-          className="theater-dock-icon-btn theater-dock-fullscreen-btn"
-          onClick={onToggleBrowserFullscreen}
-          title={isBrowserFullscreen ? '退出浏览器全屏' : '进入浏览器全屏'}
-          aria-label={isBrowserFullscreen ? '退出浏览器全屏' : '进入浏览器全屏'}
-        >
-          {isBrowserFullscreen ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
-        </button>
-      </div>
-
-      {/* Serene Progressive-Disclosure Chanting Settings Popover (Desktop card / Mobile bottom sheet) */}
+    <>
+      {totalVerses > 0 && (
+        <TheaterBottomRainbowScrubber
+          verses={EMPTY_CHANT_VERSES}
+          totalVerses={totalVerses}
+          focusVerseIdx={focusVerseIdx}
+          isPlaying={false}
+          theme={theme}
+          practiceMode="chant"
+          intraVerseProgress={intraVerseProgress}
+          rainbowPlan={rainbowPlan}
+          onSeekVerse={handleSeekVerseFromScrubber}
+          onSelectChapter={onSelectChapter}
+        />
+      )}
       <div
-        id="chant-settings-popover"
-        className={`theater-mode-settings-popover is-chant-popover ${settingsOpen ? 'is-open' : ''}`}
+        id="chant-bottom-dock"
+        className="theater-dock-bar is-chant-dock-bar"
         data-theme-mode={theme}
-        role="dialog"
-        aria-label="念诵偏好设置"
-        aria-hidden={!settingsOpen}
-        onClick={(e) => e.stopPropagation()}
-        onPointerDown={(e) => e.stopPropagation()}
+        role="region"
+        aria-label="念诵模式语音识别与录制控制"
       >
-        <div className="theater-layer-sheet-grabber" aria-hidden="true" />
-        <div className="theater-popover-head">
-          <span>
-            <SlidersHorizontal size={13} aria-hidden="true" />
-            念诵设置
-          </span>
-          <div className="theater-mode-popover-head-right">
-            <span
-              id="chant-model-status"
-              className={`chant-model-status-pill ${modelStatusMeta.cls}`}
-              title={modelStatusMeta.title}
-            >
-              <span className="chant-model-status-dot" aria-hidden="true" />
-              <span>{modelStatusMeta.label}</span>
-            </span>
-            {onCloseSettings && (
-              <button
-                type="button"
-                className="theater-popover-close"
-                onClick={onCloseSettings}
-                aria-label="关闭念诵设置"
-              >
-                <X size={14} />
-              </button>
-            )}
-          </div>
-        </div>
-
-        <div className="theater-mode-popover-section is-inline-row">
-          <div className="theater-popover-label">跟诵模式</div>
+        <div className="theater-dock-left is-chant-left">
           <button
-            id="chant-practice-mode-toggle-btn"
+            id="chant-start-pause-btn"
             type="button"
-            className="chant-aspect-segmented-btn"
-            onClick={() => {
-              const nextMode: ChantingPracticeMode =
-                (settings.practiceMode ?? 'flow') === 'coach' ? 'flow' : 'coach';
-              onUpdateSettings({ practiceMode: nextMode });
-            }}
-            title="流畅持诵：容错顺滑，专注持诵节奏；梵音正音：更细颗粒度发音校验"
-          >
-            <span className={(settings.practiceMode ?? 'flow') === 'flow' ? 'is-active' : ''}>
-              流畅持诵
-            </span>
-            <span className={settings.practiceMode === 'coach' ? 'is-active' : ''}>
-              梵音正音
-            </span>
-          </button>
-        </div>
-
-        <div className="theater-mode-popover-section">
-          <div className="theater-popover-label">发音评判标准</div>
-          <select
-            id="chant-standard-select"
-            className="chant-dock-select is-popover-select"
-            aria-label="发音评判标准"
-            value={settings.pronunciationStandard}
-            onChange={(e) =>
-              onUpdateSettings({
-                pronunciationStandard: e.target.value as ChantingPronunciationStandard,
-              })
+            disabled={totalVerses === 0 || isFinalizingExport || modelWaiting}
+            className={`chant-dock-mic-btn ${
+              isListening
+                ? 'is-listening'
+                : isPaused
+                  ? 'is-paused'
+                  : modelError
+                    ? 'is-model-error'
+                    : modelWaiting
+                      ? 'is-model-loading'
+                      : ''
+            }`}
+            style={
+              modelWaiting && modelDownloadPct !== null
+                ? ({ '--model-progress': `${modelDownloadPct}%` } as React.CSSProperties)
+                : undefined
             }
-            title="智能识音：根据你实际念诵的声音自动识别梵音、拼读或古汉，并动态匹配评分"
-          >
-            <option value="auto">智能识音（自动匹配梵音 / 拼读 / 古汉）</option>
-            <option value="sanskrit-strict">严格梵音（检查送气、长短音、卷舌）</option>
-            <option value="modern">拼读跟诵（现代汉字音读）</option>
-            <option value="classical">古汉跟诵（传统汉译音读）</option>
-            <option value="any-column">任意栏宽松（不限定栏位）</option>
-          </select>
-        </div>
-
-        <div className="theater-mode-popover-section is-inline-row">
-          <div className="theater-popover-label">收音环境</div>
-          <button
-            id="chant-noise-defense-toggle-btn"
-            type="button"
-            className="chant-aspect-segmented-btn"
-            onClick={() => {
-              const nextDefense: ChantingNoiseDefenseMode =
-                (settings.noiseDefense ?? 'auto') === 'quiet' ? 'auto' : 'quiet';
-              onUpdateSettings({ noiseDefense: nextDefense });
-            }}
-            title="抗干扰：过滤旁人交谈与远场杂音；纯净独诵：安静环境下取消声纹与音量门控，极轻声也可识别"
-          >
-            <span className={(settings.noiseDefense ?? 'auto') === 'auto' ? 'is-active' : ''}>
-              抗干扰
-            </span>
-            <span className={settings.noiseDefense === 'quiet' ? 'is-active' : ''}>
-              纯净独诵
-            </span>
-          </button>
-        </div>
-
-        <div className="theater-mode-popover-section">
-          <div className="theater-popover-label">已念 / 未念双色配色</div>
-          <div
-            className="chant-dock-color-dots is-popover-palettes"
-            role="group"
-            aria-label="已念与未念双色字体方案"
-          >
-            {CHANTING_COLOR_PALETTES.map((pal) => {
-              const c = isLight ? pal.light : pal.dark;
-              const active = settings.colorTheme === pal.id;
-              return (
-                <button
-                  key={pal.id}
-                  id={`chant-color-${pal.id}`}
-                  type="button"
-                  aria-pressed={active}
-                  className={`chant-color-preset-btn is-labeled ${active ? 'is-active' : ''}`}
-                  onClick={() =>
-                    onUpdateSettings({ colorTheme: pal.id as ChantingColorThemeId })
-                  }
-                  title={`双色配色：${pal.labelZh}（已念 / 未念）`}
-                >
-                  <span className="chant-color-swatch-pair" aria-hidden="true">
-                    <span
-                      className="chant-color-dot-pair"
-                      style={{ background: c.doneColor }}
-                    />
-                    <span
-                      className="chant-color-dot-pair"
-                      style={{ background: c.pendingColor }}
-                    />
-                  </span>
-                  <span className="chant-color-preset-name">{pal.labelZh}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        <div className="theater-mode-popover-section is-inline-row">
-          <div className="theater-popover-label">录制视频画幅</div>
-          <button
-            id="chant-aspect-toggle-btn"
-            type="button"
-            disabled={isListening || isPaused}
-            className="chant-aspect-segmented-btn"
-            onClick={() =>
-              onUpdateSettings({
-                videoAspect: (settings.videoAspect === '16:9'
-                  ? '9:16'
-                  : '16:9') as ChantingVideoAspect,
-              })
+            onClick={modelError && onRetryPhoneModel ? onRetryPhoneModel : onStartOrPause}
+            aria-label={
+              isListening
+                ? '暂停念诵'
+                : isPaused
+                  ? '继续念诵'
+                  : isCompleted
+                    ? '再念一遍'
+                    : modelError
+                      ? '重试下载模型'
+                      : modelWaiting
+                        ? startWaitingLabel
+                        : '开始念诵'
             }
             title={
-              isListening || isPaused
-                ? '录制过程中画幅已锁定'
-                : '切换导出念诵视频的画幅比例（16:9 横屏 / 9:16 竖屏）'
+              isListening
+                ? '暂停念诵识别与录制 (Space)'
+                : isPaused
+                  ? '继续念诵识别与录制 (Space)'
+                  : isCompleted
+                    ? '本篇已念完 · 点击重新从第 1 句开始念诵 (Space)'
+                    : modelError
+                      ? '点击重新下载端侧发音模型'
+                      : modelWaiting
+                        ? '正在下载并初始化端侧发音模型，完成后即可开始精准跟诵'
+                        : '开启麦克风开始精准跟诵，实时高亮并录制视频/音频 (Space)'
             }
           >
-            <span className={settings.videoAspect === '16:9' ? 'is-active' : ''}>16:9 横屏</span>
-            <span className={settings.videoAspect === '9:16' ? 'is-active' : ''}>9:16 竖屏</span>
+            {isListening ? (
+              <>
+                <Pause size={14} fill="currentColor" aria-hidden="true" />
+                <span>暂停念诵</span>
+              </>
+            ) : isPaused ? (
+              <>
+                <Play size={14} fill="currentColor" aria-hidden="true" />
+                <span>继续念诵</span>
+              </>
+            ) : isCompleted ? (
+              <>
+                <RotateCcw size={14} aria-hidden="true" />
+                <span>再念一遍</span>
+              </>
+            ) : modelError ? (
+              <>
+                <RefreshCw size={14} aria-hidden="true" />
+                <span>重试下载模型</span>
+              </>
+            ) : modelWaiting ? (
+              <>
+                <Loader2 size={14} className="chant-spin-icon" aria-hidden="true" />
+                <span>{startWaitingLabel}</span>
+              </>
+            ) : (
+              <>
+                <Mic size={14} aria-hidden="true" />
+                <span>开始念诵</span>
+              </>
+            )}
+          </button>
+
+          {(isListening || isPaused || elapsedSec > 0) && (
+            <span id="chant-recording-timer" className="chant-dock-timer-pill" role="status">
+              {isListening && <span className="chant-live-dot" aria-hidden="true" />}
+              <span>{formatChantingDuration(elapsedSec)}</span>
+            </span>
+          )}
+
+          {totalVerses > 0 && (
+            <div className="recite-line-stepper is-dock-compact" aria-label="切换念诵句段">
+              <button
+                id="chant-prev-line-btn"
+                type="button"
+                disabled={!canStepPrev}
+                onClick={onStepPrev}
+                aria-label="上一句"
+              >
+                <ChevronLeft size={13} />
+              </button>
+              <span className="recite-line-counter">
+                第 {verseNumber} / {totalVerses} 句
+                {segmentCount > 1 ? ` · ${segmentIdx + 1}/${segmentCount}` : ''}
+                {totalSyllables > 0 ? ` (${completedSyllables}/${totalSyllables})` : ''}
+              </span>
+              <button
+                id="chant-next-line-btn"
+                type="button"
+                disabled={!canStepNext}
+                onClick={onStepNext}
+                aria-label="下一句"
+              >
+                <ChevronRight size={13} />
+              </button>
+            </div>
+          )}
+
+          {completedSyllables > 0 && (
+            <button
+              id="chant-reset-line-btn"
+              type="button"
+              className="chant-dock-mini-btn"
+              onClick={onResetLine}
+              title="重置本句高亮进度"
+            >
+              <RotateCcw size={12} aria-hidden="true" />
+              <span>重念</span>
+            </button>
+          )}
+
+          {onAuditionVerse && !isListening && (
+            <button
+              id="chant-audition-verse-btn"
+              type="button"
+              className="chant-dock-mini-btn"
+              onClick={onAuditionVerse}
+              title="试听当前句 48kHz 梵音示范"
+            >
+              <Volume2 size={12} aria-hidden="true" />
+              <span>示范</span>
+            </button>
+          )}
+
+          {(isListening || isPaused || hasRecordedAudio) && (
+            <button
+              id="chant-finish-export-btn"
+              type="button"
+              disabled={isFinalizingExport}
+              className={`chant-dock-finish-btn ${isCompleted ? 'is-ready-export' : ''}`}
+              onClick={onFinishAndExport}
+              title={
+                isCompleted
+                  ? '手动打开导出窗口并开始生成念诵视频或音频'
+                  : '结束本次念诵并打开导出窗口生成念诵视频或音频'
+              }
+            >
+              {isCompleted ? (
+                <Film size={13} aria-hidden="true" />
+              ) : (
+                <CheckCircle2 size={13} aria-hidden="true" />
+              )}
+              <span>
+                {isFinalizingExport ? '生成中…' : isCompleted ? '导出视频' : '完成导出'}
+              </span>
+            </button>
+          )}
+        </div>
+
+        <div className="theater-dock-right is-chant-right">
+          {showLayersButton && onToggleLayers && (
+            <button
+              id="chant-dock-layers-btn"
+              type="button"
+              className={`theater-dock-text-btn theater-dock-layers-btn is-always-visible ${layersOpen ? 'is-open' : ''}`}
+              onClick={onToggleLayers}
+              aria-label="切换显示文字层与排版"
+              aria-expanded={layersOpen}
+              title="切换显示文字层（悉昙/拼读/IAST/古汉/天城/释义）与全文复制"
+            >
+              <Layers size={13} aria-hidden="true" />
+              <span>字层</span>
+              {activeLayersCount > 0 && (
+                <em className="theater-dock-layers-count">{activeLayersCount}</em>
+              )}
+            </button>
+          )}
+
+          {isParallelLayout && onExitParallelLayout && (
+            <button
+              type="button"
+              className="theater-dock-text-btn theater-dock-unified-btn"
+              onClick={onExitParallelLayout}
+              title="切回多行合一悉昙标注视图"
+            >
+              <LayoutGrid size={13} aria-hidden="true" />
+              <span>合一</span>
+            </button>
+          )}
+
+          {onToggleAutoAdvance && (
+            <button
+              id="chant-dock-autoadvance"
+              type="button"
+              className={`theater-dock-switch ${autoAdvance ? 'is-on' : ''}`}
+              role="switch"
+              aria-checked={autoAdvance}
+              onClick={onToggleAutoAdvance}
+              title={
+                autoAdvance
+                  ? hasNextCollectionEpisode
+                    ? `合集连播已开启：念完本篇将自动切换《${collectionLabelZh || '当前合集'}》下一篇继续读诵 · 点击关闭`
+                    : inSutraCollection
+                      ? '合集连播已开启（当前为合集最后一篇）· 点击关闭'
+                      : '连播已开启：在合集内念完将自动切换下一篇继续读诵 · 点击关闭'
+                  : '开启合集连播：在合集内念完本篇后自动切换下一篇继续读诵'
+              }
+            >
+              <Repeat size={13} aria-hidden="true" />
+              <span>连播</span>
+            </button>
+          )}
+
+          <button
+            id="chant-settings-toggle-btn"
+            type="button"
+            className={`theater-dock-text-btn chant-dock-settings-btn ${modelStatusMeta.cls} ${settingsOpen ? 'is-open' : ''}`}
+            onClick={onToggleSettings}
+            aria-expanded={settingsOpen}
+            aria-controls="chant-settings-popover"
+            title={modelStatusMeta.title}
+          >
+            <span className="chant-model-status-dot" aria-hidden="true" />
+            <SlidersHorizontal size={12} aria-hidden="true" />
+            <span>{modelStatusMeta.shortLabel}</span>
+          </button>
+
+          <button
+            type="button"
+            className="theater-dock-icon-btn theater-dock-fullscreen-btn"
+            onClick={onToggleBrowserFullscreen}
+            title={isBrowserFullscreen ? '退出浏览器全屏' : '进入浏览器全屏'}
+            aria-label={isBrowserFullscreen ? '退出浏览器全屏' : '进入浏览器全屏'}
+          >
+            {isBrowserFullscreen ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
           </button>
         </div>
+
+        {/* Serene Progressive-Disclosure Chanting Settings Popover (Desktop card / Mobile bottom sheet) */}
+        <div
+          id="chant-settings-popover"
+          className={`theater-mode-settings-popover is-chant-popover ${settingsOpen ? 'is-open' : ''}`}
+          data-theme-mode={theme}
+          role="dialog"
+          aria-label="念诵偏好设置"
+          aria-hidden={!settingsOpen}
+          onClick={(e) => e.stopPropagation()}
+          onPointerDown={(e) => e.stopPropagation()}
+        >
+          <div className="theater-layer-sheet-grabber" aria-hidden="true" />
+          <div className="theater-popover-head">
+            <span>
+              <SlidersHorizontal size={13} aria-hidden="true" />
+              念诵设置
+            </span>
+            <div className="theater-mode-popover-head-right">
+              <span
+                id="chant-model-status"
+                className={`chant-model-status-pill ${modelStatusMeta.cls}`}
+                title={modelStatusMeta.title}
+              >
+                <span className="chant-model-status-dot" aria-hidden="true" />
+                <span>{modelStatusMeta.label}</span>
+              </span>
+              {onCloseSettings && (
+                <button
+                  type="button"
+                  className="theater-popover-close"
+                  onClick={onCloseSettings}
+                  aria-label="关闭念诵设置"
+                >
+                  <X size={14} />
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="theater-mode-popover-section is-inline-row">
+            <div className="theater-popover-label">识别方式</div>
+            <button
+              id="chant-recognition-mode-toggle-btn"
+              type="button"
+              className="chant-aspect-segmented-btn"
+              onClick={() => {
+                const nextMode: ChantingRecognitionMode =
+                  settings.recognitionMode === 'model' ? 'programmatic' : 'model';
+                setActiveChantingRecognitionMode(nextMode);
+                onUpdateSettings({ recognitionMode: nextMode });
+              }}
+              title="程序识别：纯程序声学共振峰精准追踪，无需下载模型，点开即念；模型识别：使用端侧神经网络音素模型识音"
+            >
+              <span className={settings.recognitionMode !== 'model' ? 'is-active' : ''}>
+                程序识别
+              </span>
+              <span className={settings.recognitionMode === 'model' ? 'is-active' : ''}>
+                模型识别
+              </span>
+            </button>
+          </div>
+
+          <div className="theater-mode-popover-section is-inline-row">
+            <div className="theater-popover-label">跟诵模式</div>
+            <button
+              id="chant-practice-mode-toggle-btn"
+              type="button"
+              className="chant-aspect-segmented-btn"
+              onClick={() => {
+                const nextMode: ChantingPracticeMode =
+                  (settings.practiceMode ?? 'flow') === 'coach' ? 'flow' : 'coach';
+                onUpdateSettings({ practiceMode: nextMode });
+              }}
+              title="流畅持诵：容错顺滑，专注持诵节奏；梵音正音：更细颗粒度发音校验"
+            >
+              <span className={(settings.practiceMode ?? 'flow') === 'flow' ? 'is-active' : ''}>
+                流畅持诵
+              </span>
+              <span className={settings.practiceMode === 'coach' ? 'is-active' : ''}>
+                梵音正音
+              </span>
+            </button>
+          </div>
+
+          <div className="theater-mode-popover-section">
+            <div className="theater-popover-label">发音评判标准</div>
+            <select
+              id="chant-standard-select"
+              className="chant-dock-select is-popover-select"
+              aria-label="发音评判标准"
+              value={settings.pronunciationStandard}
+              onChange={(e) =>
+                onUpdateSettings({
+                  pronunciationStandard: e.target.value as ChantingPronunciationStandard,
+                })
+              }
+              title="智能识音：根据你实际念诵的声音自动识别梵音、拼读或古汉，并动态匹配评分"
+            >
+              <option value="auto">智能识音（自动匹配梵音 / 拼读 / 古汉）</option>
+              <option value="sanskrit-strict">严格梵音（检查送气、长短音、卷舌）</option>
+              <option value="modern">拼读跟诵（现代汉字音读）</option>
+              <option value="classical">古汉跟诵（传统汉译音读）</option>
+              <option value="any-column">任意栏宽松（不限定栏位）</option>
+            </select>
+          </div>
+
+          <div className="theater-mode-popover-section is-inline-row">
+            <div className="theater-popover-label">收音环境</div>
+            <button
+              id="chant-noise-defense-toggle-btn"
+              type="button"
+              className="chant-aspect-segmented-btn"
+              onClick={() => {
+                const nextDefense: ChantingNoiseDefenseMode =
+                  (settings.noiseDefense ?? 'auto') === 'quiet' ? 'auto' : 'quiet';
+                onUpdateSettings({ noiseDefense: nextDefense });
+              }}
+              title="抗干扰：过滤旁人交谈与远场杂音；纯净独诵：安静环境下取消声纹与音量门控，极轻声也可识别"
+            >
+              <span className={(settings.noiseDefense ?? 'auto') === 'auto' ? 'is-active' : ''}>
+                抗干扰
+              </span>
+              <span className={settings.noiseDefense === 'quiet' ? 'is-active' : ''}>
+                纯净独诵
+              </span>
+            </button>
+          </div>
+
+          <div className="theater-mode-popover-section">
+            <div className="theater-popover-label">已念 / 未念双色配色</div>
+            <div
+              className="chant-dock-color-dots is-popover-palettes"
+              role="group"
+              aria-label="已念与未念双色字体方案"
+            >
+              {CHANTING_COLOR_PALETTES.map((pal) => {
+                const c = isLight ? pal.light : pal.dark;
+                const active = settings.colorTheme === pal.id;
+                return (
+                  <button
+                    key={pal.id}
+                    id={`chant-color-${pal.id}`}
+                    type="button"
+                    aria-pressed={active}
+                    className={`chant-color-preset-btn is-labeled ${active ? 'is-active' : ''}`}
+                    onClick={() =>
+                      onUpdateSettings({ colorTheme: pal.id as ChantingColorThemeId })
+                    }
+                    title={`双色配色：${pal.labelZh}（已念 / 未念）`}
+                  >
+                    <span className="chant-color-swatch-pair" aria-hidden="true">
+                      <span
+                        className="chant-color-dot-pair"
+                        style={{ background: c.doneColor }}
+                      />
+                      <span
+                        className="chant-color-dot-pair"
+                        style={{ background: c.pendingColor }}
+                      />
+                    </span>
+                    <span className="chant-color-preset-name">{pal.labelZh}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="theater-mode-popover-section is-inline-row">
+            <div className="theater-popover-label">录制视频画幅</div>
+            <button
+              id="chant-aspect-toggle-btn"
+              type="button"
+              disabled={isListening || isPaused}
+              className="chant-aspect-segmented-btn"
+              onClick={() =>
+                onUpdateSettings({
+                  videoAspect: (settings.videoAspect === '16:9'
+                    ? '9:16'
+                    : '16:9') as ChantingVideoAspect,
+                })
+              }
+              title={
+                isListening || isPaused
+                  ? '录制过程中画幅已锁定'
+                  : '切换导出念诵视频的画幅比例（16:9 横屏 / 9:16 竖屏）'
+              }
+            >
+              <span className={settings.videoAspect === '16:9' ? 'is-active' : ''}>16:9 横屏</span>
+              <span className={settings.videoAspect === '9:16' ? 'is-active' : ''}>9:16 竖屏</span>
+            </button>
+          </div>
+
+          {onToggleAutoAdvance && (
+            <div className="theater-mode-popover-section is-inline-row">
+              <div className="theater-popover-label">合集连播</div>
+              <button
+                id="chant-settings-autoadvance-btn"
+                type="button"
+                role="switch"
+                aria-checked={autoAdvance}
+                className="chant-aspect-segmented-btn"
+                onClick={onToggleAutoAdvance}
+                title="开启后，在合集内念完本篇将自动切换下一篇继续读诵（不自动弹出导出）"
+              >
+                <span className={autoAdvance ? 'is-active' : ''}>自动连播</span>
+                <span className={!autoAdvance ? 'is-active' : ''}>单篇停驻</span>
+              </button>
+            </div>
+          )}
+        </div>
       </div>
-    </div>
+    </>
   );
 };
-

@@ -21,7 +21,7 @@
  * so the graph has no epsilon arcs and a step is a single linear sweep.
  */
 
-import { PHONE_CLASS_COUNT } from './phoneInventory';
+import { PHONE_CLASS_COUNT, TRACK_PHONE_COUNT, TRACK_TO_COARSE_CLASS } from './phoneInventory';
 
 export interface DecoderVariant {
   classes: number[];
@@ -71,7 +71,12 @@ export const DEFAULT_DECODER_PARAMS: RecitationDecoderParams = {
   garbagePenalty: 1.8,
   skipCost: 8,
   mispronounceCost: 6,
-  blankScale: 1,
+  // Scale CTC blank log-prob uniformly on JB, INTRA_BLANK, and JG's blank branch:
+  // on silence (`p(blk) >= 0.98`, `log p ≈ -0.01`), `1.7 * log p` is virtually identical,
+  // whereas on 40–70% speech transition frames where posterior splits across phones
+  // (`blk=0.43, m=0.15, n=0.13`), JB/JG can no longer outscore the winning speech phone
+  // or swallow soft syllables (`mu`, `hu`) before they enter the syllable chain.
+  blankScale: 1.7,
   syllableCost: 0,
   intraBlankLoopCost: 0.15,
   midGarbageExtra: 0,
@@ -90,6 +95,20 @@ export const STATE_KIND_INTRA_BLANK = 3;
 export const NEG_INF = -1e30;
 
 const MAX_REPEAT_VARIANTS = 2;
+
+function isPrefixOrEqualClasses(
+  prefix: readonly number[],
+  target: readonly number[],
+  coarseMap?: Uint8Array
+): boolean {
+  if (prefix.length === 0 || prefix.length > target.length) return false;
+  for (let i = 0; i < prefix.length; i++) {
+    const a = coarseMap ? coarseMap[prefix[i]] : prefix[i];
+    const b = coarseMap ? coarseMap[target[i]] : target[i];
+    if (a !== b) return false;
+  }
+  return true;
+}
 
 export interface RecitationGraph {
   numSyllables: number;
@@ -213,12 +232,50 @@ export function buildRecitationGraph(
     // Disfluency self-repeat absorption chains at junction k >= 1:
     // Allows repeating syllable k-1 cleanly (JB_k/JG_k -> repeat_chain(k-1) -> JB_k/JG_k)
     // without moving backward, double-counting, or accumulating garbage/chatter debt.
+    // Reduplication guard: omit ALL self-repeat chains at junction `k` whenever canonical variants
+    // of syllable `k - 1` match or prefix canonical variants of:
+    //   - Period-1 (`A | A`): syllable `k` (e.g. `nā nāṃ`, `ta ta`)
+    //   - Period-2 (`A B | A B`): syllable `k + 1` within the same line (e.g. `mu hu | mu hu`,
+    //     `ma ra | ma ra`, `gate | gate`), preventing `J_1 -> repeat(A) -> J_1 -> B -> J_2`
+    //     from stealing the second half `A_2 B_2` and collapsing Viterbi margin
+    //   - Period-3 (`A B C | A B C`): syllable `k + 2` within the same line when `k` also
+    //     overlaps `k + 3` (e.g. `oṃ ma ṇi | oṃ ma ṇi`)
     if (enableRepeatArcs && k >= 1) {
-      const prevVars = syllables[k - 1].variants
-        .filter((v) => v.classes.length > 0)
-        .slice()
-        .sort((a, b) => a.cost - b.cost)
-        .slice(0, MAX_REPEAT_VARIANTS);
+      const coarseMap = numClasses === TRACK_PHONE_COUNT ? TRACK_TO_COARSE_CLASS : undefined;
+      const canonicalOf = (idx: number) =>
+        idx >= 0 && idx < K
+          ? syllables[idx].variants.filter((nv) => nv.classes.length > 0 && nv.cost <= 1.0)
+          : [];
+      const variantsOverlap = (
+        a: readonly { classes: number[] }[],
+        b: readonly { classes: number[] }[]
+      ): boolean =>
+        a.some((va) =>
+          b.some(
+            (vb) =>
+              isPrefixOrEqualClasses(va.classes, vb.classes, coarseMap) ||
+              isPrefixOrEqualClasses(vb.classes, va.classes, coarseMap)
+          )
+        );
+      const prevCanonical = canonicalOf(k - 1);
+      const nextCanonical = canonicalOf(k);
+      const sameLineNext2 = k + 1 < K && isLineStart[k] === 0 && isLineStart[k + 1] === 0;
+      const sameLineNext3 = sameLineNext2 && k + 2 < K && isLineStart[k + 2] === 0;
+      const sameLineNext4 = sameLineNext3 && k + 3 < K && isLineStart[k + 3] === 0;
+      const isPeriod1Redup = nextCanonical.length > 0 && variantsOverlap(prevCanonical, nextCanonical);
+      const isPeriod2Redup = sameLineNext2 && variantsOverlap(prevCanonical, canonicalOf(k + 1));
+      const isPeriod3Redup =
+        sameLineNext4 &&
+        variantsOverlap(prevCanonical, canonicalOf(k + 2)) &&
+        variantsOverlap(nextCanonical, canonicalOf(k + 3));
+      const isReduplicatedJunction = isPeriod1Redup || isPeriod2Redup || isPeriod3Redup;
+      const prevVars = isReduplicatedJunction
+        ? []
+        : syllables[k - 1].variants
+            .filter((v) => v.classes.length > 0)
+            .slice()
+            .sort((a, b) => a.cost - b.cost)
+            .slice(0, MAX_REPEAT_VARIANTS);
       for (const rv of prevVars) {
         const cls = rv.classes;
         const n = cls.length;
@@ -352,7 +409,8 @@ export function garbageEmission(
   classFrame: Float32Array,
   offset: number,
   penalty: number,
-  numClasses = PHONE_CLASS_COUNT
+  numClasses = PHONE_CLASS_COUNT,
+  blankScale = 1
 ): number {
   let bestNb = NEG_INF;
   for (let c = 1; c < numClasses; c++) {
@@ -360,7 +418,7 @@ export function garbageEmission(
     if (v > bestNb) bestNb = v;
   }
   const blank = classFrame[offset];
-  return Math.max(blank, bestNb - penalty);
+  return Math.max(blank * blankScale, bestNb - penalty);
 }
 
 export interface DynamicRestartArc {

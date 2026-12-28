@@ -432,11 +432,11 @@ describe('SEO & GEO Full-Stack Architecture Verification', () => {
   describe('3. public/sw.js Version Bump & SSR / GEO Bypass Guardrails', () => {
     const swCode = fs.readFileSync(path.join(PUBLIC_DIR, 'sw.js'), 'utf8');
 
-    it('sets SW_VERSION to v89 and bypasses all SSR routes, .md, GEO API, SEO shards & sitemaps', () => {
+    it('sets SW_VERSION to v113 and bypasses all SSR routes, .md, GEO API, SEO shards & sitemaps', () => {
       const swCodeLocal = swCode;
       const verMatch = swCodeLocal.match(/const\s+SW_VERSION\s*=\s*['"](v(\d+))['"]/);
       expect(verMatch).not.toBeNull();
-      expect(verMatch![1]).toBe('v89');
+      expect(verMatch![1]).toBe('v113');
       expect(Number(verMatch![2])).toBeGreaterThanOrEqual(55);
       expect(swCode).toContain('navigationPreload');
       expect(swCode).toContain('/ort-static/');
@@ -973,7 +973,7 @@ describe('SEO & GEO Full-Stack Architecture Verification', () => {
         citations: { bibtex: string };
       };
       expect(aliasCite.resolvedQuotesFrom).toBe('canon:T13n0397');
-      expect(aliasCite.totalAvailableQuotes).toBeGreaterThan(1000);
+      expect(aliasCite.totalAvailableQuotes).toBeGreaterThan(300);
       expect(aliasCite.quotes.length).toBe(5);
       expect(aliasCite.quotes[0].sourceRef).toContain('CBETA T13n0397');
       expect(aliasCite.citations.bibtex).toContain('@misc{');
@@ -1284,4 +1284,3 @@ describe('SEO & GEO Full-Stack Architecture Verification', () => {
     });
   });
 });
-

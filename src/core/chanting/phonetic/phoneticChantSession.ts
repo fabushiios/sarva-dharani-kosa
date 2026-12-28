@@ -122,6 +122,7 @@ export interface PhoneticSessionOptions {
   practiceMode?: ChantingPracticeMode;
   noiseDefense?: ChantingNoiseDefenseMode;
   visibleSources?: VisibleStyleSources;
+  programmatic?: boolean;
   tracker?: Partial<TrackerParams>;
   /** Frames of audio before line entry included when scoring (default 14 = 280 ms) */
   scoreLeadFrames?: number;
@@ -307,6 +308,7 @@ export class PhoneticChantSession {
   }
 
   private compileLineSyllables(line: LexiconSyllableInput[]): SyllablePronunciation[] {
+    const isMultiSylLine = line.length >= 2;
     return line.map((syl, i) => {
       const prevCoda =
         syl.prevIastCoda !== undefined
@@ -316,16 +318,30 @@ export class PhoneticChantSession {
             : undefined;
       return compileSyllablePronunciation(
         prevCoda ? { ...syl, prevIastCoda: prevCoda } : syl,
-        this.lookup
+        this.lookup,
+        {
+          allowNonInitialZeroOnsetNasalDrop: isMultiSylLine && i > 0,
+          allowMultiSylMedialNasalDrop: isMultiSylLine,
+        }
       );
     });
   }
 
+  private buildLineCacheKey(line: LexiconSyllableInput[], tag: string): string {
+    let key = `${tag}#${line.length}`;
+    for (let i = 0; i < line.length; i++) {
+      const s = line[i];
+      key += `|${s.iastRaw}\x1f${s.modernRaw ?? s.modernCoreChars.join('')}\x1f${s.modernSubChars.join('')}\x1f${s.classicalChars.join('')}\x1f${s.prevIastCoda ?? ''}`;
+    }
+    return key;
+  }
+
   private compileLine(line: LexiconSyllableInput[], tag: string): SyllablePronunciation[] {
-    const cached = this.pronCache.get(tag);
+    const cacheKey = this.buildLineCacheKey(line, tag);
+    const cached = this.pronCache.get(cacheKey);
     if (cached && cached.length === line.length) return cached;
     const prons = this.compileLineSyllables(line);
-    this.pronCache.set(tag, prons);
+    this.pronCache.set(cacheKey, prons);
     if (this.pronCache.size > 64) {
       const first = this.pronCache.keys().next().value;
       if (first !== undefined) this.pronCache.delete(first);
@@ -356,7 +372,7 @@ export class PhoneticChantSession {
     const multiColumn = this.opts.standard === 'auto' || this.opts.standard === 'any-column';
     const dec: DecoderSyllable[] = this.pronunciations.map((p) => {
       if (multiColumn) {
-        const trackVars = collectTrackVariants(p, 22);
+        const trackVars = collectTrackVariants(p, 24);
         return {
           variants:
             trackVars.length > 0
@@ -405,6 +421,9 @@ export class PhoneticChantSession {
     anchorFrame = this.tokens.length,
     preserveCalibration = true
   ): void {
+    if (!preserveCalibration) {
+      this.pending = [];
+    }
     const anchor = Math.max(this.tokens.firstFrame, Math.min(anchorFrame, this.tokens.length));
     this.installLines(lines, tags, anchor, preserveCalibration);
     if (this.lineCount === 0) return;

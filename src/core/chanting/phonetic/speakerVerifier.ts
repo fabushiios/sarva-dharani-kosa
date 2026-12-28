@@ -69,7 +69,7 @@ export interface SpeakerVerifierConfig {
 
 export const DEFAULT_SPEAKER_VERIFIER_CONFIG: SpeakerVerifierConfig = {
   minEnrollSec: 0.85,
-  verifyWindowSec: 1.0,
+  verifyWindowSec: 1.35,
   verifyHopFrames: 24, // 480 ms hop (~2 runs/sec when voiced -> < 4% WASM CPU)
   cosLow: 0.21,
   cosHigh: 0.38,
@@ -79,10 +79,12 @@ export const DEFAULT_SPEAKER_VERIFIER_CONFIG: SpeakerVerifierConfig = {
 };
 
 const ACTIVE_SPEECH_RMS_FLOOR = 0.008;
-const MIN_VERIFY_ACTIVE_SAMPLES = Math.round(0.48 * CAMPPLUS_SAMPLE_RATE); // >= 480 ms active speech
+const MIN_VERIFY_ACTIVE_SAMPLES = Math.round(0.68 * CAMPPLUS_SAMPLE_RATE); // >= 680 ms active speech (prevents 2-syllable CMN collapse)
+const RECENT_TAIL_SAMPLES = Math.round(0.24 * CAMPPLUS_SAMPLE_RATE); // 240 ms pause detector
+const MIN_RECENT_TAIL_ACTIVE_SAMPLES = Math.round(0.06 * CAMPPLUS_SAMPLE_RATE); // >= 60 ms voiced in recent tail
 const MIN_ADAPT_ACTIVE_SAMPLES = Math.round(0.85 * CAMPPLUS_SAMPLE_RATE); // >= 850 ms accumulated confirmed speech
 const MAX_SPEAKER_PROTOTYPES = 3;
-const NEW_REGISTER_MIN_COS = 0.30;
+const NEW_REGISTER_MIN_COS = 0.26;
 /** Cosine at/below which an audio window is unmistakably a different speaker (immediate hard reject). */
 const HARD_IMPOSTER_COS = 0.15;
 
@@ -480,8 +482,21 @@ export class SpeakerVerifier {
       this.lastVerifiedFrame = endFrame;
     };
 
-    // Never score silent pauses or sparse single-syllable retries as an imposter speaker:
-    // strip silent frames first and fail-open to 1.0 when < 480 ms of active speech is present.
+    // If the most recent 240 ms is silent (< 60 ms active speech), the practitioner has paused:
+    // fail-open to 1.0 and reset low-gain streak so a stale trailing fragment never bleeds
+    // rejectGain across the pause and swallows the onset of the next line or retry.
+    const recentTailLen = Math.min(seg.length, RECENT_TAIL_SAMPLES);
+    const recentActive = extractActiveSpeechPcm(seg.subarray(seg.length - recentTailLen));
+    if (recentActive.length < MIN_RECENT_TAIL_ACTIVE_SAMPLES) {
+      this.lastCosine = 1.0;
+      this.lastGain = 1.0;
+      this.consecutiveLowCount = 0;
+      stampGain(1.0);
+      return null;
+    }
+
+    // Never score silent pauses or short 2-syllable fragments as an imposter speaker:
+    // strip silent frames first and fail-open to 1.0 when < 680 ms of active speech is present.
     const activeSeg = extractActiveSpeechPcm(seg);
     if (activeSeg.length < MIN_VERIFY_ACTIVE_SAMPLES) {
       this.lastCosine = 1.0;
@@ -494,6 +509,34 @@ export class SpeakerVerifier {
     const gen = this.generation;
     const { data, numFrames } = extractCampplusFbankCmn(activeSeg);
     if (numFrames < 45) {
+      this.lastCosine = 1.0;
+      this.lastGain = 1.0;
+      this.consecutiveLowCount = 0;
+      stampGain(1.0);
+      return null;
+    }
+
+    // Sustained monotone harmonic chanting (`oṃ`, `hūṃ`, prolonged vowel hums) has nearly static
+    // mel spectra across a 1 s window; per-bin CMN removes the static vocal tract and leaves noise,
+    // causing CAM++ to emit low cosine on the genuine chanter. Detect real low-flux sustained hums
+    // (0.20 < std < 1.60 && 0.10 < flux < 0.72; normal multi-syllable speech has std >= 2.0, flux >= 0.85)
+    // and fail-open to 1.0 without affecting conversational imposter rejection.
+    let sumSq = 0;
+    for (let i = 0; i < data.length; i++) sumSq += data[i] * data[i];
+    const cmnStd = Math.sqrt(sumSq / Math.max(1, data.length));
+    let fluxSum = 0;
+    for (let t = 1; t < numFrames; t++) {
+      const curOff = t * FBANK_NUM_BINS;
+      const prevOff = (t - 1) * FBANK_NUM_BINS;
+      let d2 = 0;
+      for (let b = 0; b < FBANK_NUM_BINS; b++) {
+        const d = data[curOff + b] - data[prevOff + b];
+        d2 += d * d;
+      }
+      fluxSum += Math.sqrt(d2 / FBANK_NUM_BINS);
+    }
+    const spectralFlux = numFrames > 1 ? fluxSum / (numFrames - 1) : 0;
+    if (cmnStd > 0.20 && cmnStd < 1.60 && spectralFlux > 0.10 && spectralFlux < 0.72) {
       this.lastCosine = 1.0;
       this.lastGain = 1.0;
       this.consecutiveLowCount = 0;

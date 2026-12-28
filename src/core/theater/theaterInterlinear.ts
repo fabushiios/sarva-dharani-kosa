@@ -889,12 +889,16 @@ export function buildTheaterInterlinearPlan(
       }
     }
   } else if (activeAllLayers.length > 0) {
-    // Non-IAST fallback (e.g. pure Classical Chinese + Meaning, or raw Siddhaṃ without IAST)
+    // Non-IAST fallback (e.g. pure Classical Chinese + Meaning, or raw Siddhaṃ without IAST).
+    // When only a single script layer is active (such as Classical Chinese sutras already segmented
+    // into crisp single-line clauses by buildTheaterHanClauses), keep the entire clause intact as
+    // ONE unit so multi-character Buddhist terms (e.g. 食時 / 般若 / 舍衛) are never split mid-word
+    // and rainbow indexing / ruby baselines remain 100% continuous.
     const primaryText = getLayerDisplayText(display, activeAllLayers[0]);
-    const approxChunkCount = Math.max(
-      1,
-      Math.ceil(Array.from(primaryText.trim()).length / 8)
-    );
+    const isSinglePlainLayer = activeAlignedLayers.length <= 1 && !interleaveMeaningInUnits;
+    const approxChunkCount = isSinglePlainLayer
+      ? 1
+      : Math.max(1, Math.ceil(Array.from(primaryText.trim()).length / 8));
     const siddhamChunks = display.siddham
       ? splitPlainTextIntoChunks(display.siddham, approxChunkCount)
       : [];
