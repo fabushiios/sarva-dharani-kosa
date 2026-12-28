@@ -214,6 +214,12 @@ export function renderHtmlDocument({
   return `<!doctype html>
 <html lang="${escapeAttr(lang)}" data-theme="light">
 <head>
+<script async src="https://www.googletagmanager.com/gtm.js?id=GTM-M7BGQS87"></script>
+<script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  gtag('js', new Date());
+</script>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <title>${escapeHtml(fullTitle)}</title>
