@@ -1503,12 +1503,12 @@ class SanskritAudioEngine {
   private formatActiveProgrammaticLabel(mode: AudioEngineMode): string {
     const voiceTag = this.state.voice === 'female' ? '女声' : '男声';
     if (mode === 'programmatic-sanskrit-vedic') {
-      return `Matcha-HN-Vocos v3 48kHz (${voiceTag} · 原生${SA_FUNDAMENTAL_HZ}Hz梵呗定调)`;
+      return `Matcha-NSF-iSTFTNet v4 48kHz (${voiceTag} · 原生${SA_FUNDAMENTAL_HZ}Hz梵呗定调)`;
     }
     if (mode === 'programmatic-sanskrit-hall') {
-      return `Matcha-HN-Vocos v3 48kHz (${voiceTag} · ${SA_FUNDAMENTAL_HZ}Hz殿堂共鸣)`;
+      return `Matcha-NSF-iSTFTNet v4 48kHz (${voiceTag} · ${SA_FUNDAMENTAL_HZ}Hz殿堂共鸣)`;
     }
-    return `Matcha-HN-Vocos v3 48kHz (${voiceTag} · 零下载流匹配梵音)`;
+    return `Matcha-NSF-iSTFTNet v4 48kHz (${voiceTag} · 零下载亚周期梵音)`;
   }
 
   private getArticulationCacheSig(): string {
