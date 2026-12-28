@@ -1,8 +1,8 @@
 /**
  * src/services/audio/programmaticSanskritTts.ts
  *
- * Zero-Download Pure-TypeScript 48,000 Hz Dual-Voice Classical Sanskrit Neural Programmatic TTS Engine (v4)
- * Architecture: **Matcha-NSF-iSTFTNet v4** (Embedded ~1.72 MiB Int8-QAT, Real-Time Pure TS)
+ * Zero-Download Pure-TypeScript 48,000 Hz Dual-Voice Classical Sanskrit Neural Programmatic TTS Engine (v5)
+ * Architecture: **Matcha-NSF-BigVGAN-iSTFTNet v5** (Embedded ~1.98 MiB Int8-QAT, Off-Thread Web Worker)
  *
  * End-to-End Pipeline (fused with `ProgrammaticPhoneRecognizer v4` in `beta`):
  *   1. Unified 52-Phone Śikṣā Phonetic Blueprint (`sanskritPhoneticBlueprint.ts`):
@@ -19,11 +19,11 @@
  *   4. Matcha-TTS Optimal-Transport Conditional Flow Matching Decoder (`CFMDecoderV3`):
  *      6-step cosine-scheduled ODE from `x_0 = mu_mel + sigma * eps` -> razor-sharp 80-Mel
  *      spectrograms with crisp plosive bursts, vivid sibilants, and zero L1 over-smoothing.
- *   5. Real-Time Surgical Programmatic Articulation Modulator + Joint GAN-Trained `NSFSnakeISTFTNet v4`:
- *      Kokoro/BigVGAN-grade 32x sub-period time-domain upsampling (`hop=256->64->16->8`, 0.333 ms grid)
- *      with Voice-FiLM, continuous-phase low-order NSF harmonics + polyphase Gaussian noise,
- *      Depthwise-Separable BigVGAN `Snake1d` MRF ResBlocks, and 32-point `iSTFT(32, 8)` (1.33 ms window) ->
- *      eliminates 100% of deep-male Schroeder buzz while staying smaller and faster than v3!
+ *   5. Real-Time Surgical Programmatic Articulation Modulator + Joint GAN-Trained `NSFBigVGANISTFTNet v5`:
+ *      Studio-purity 16x sub-period time-domain upsampling (`hop=256->64->32->16`, 0.667 ms grid)
+ *      with true 24,000 Hz VUV-gated 16-harmonic `SourceModuleHnNSF` (zero sandy vowel veil & zero
+ *      >4 kHz Schroeder buzz!), Full-Rank 3-dilation BigVGAN `Snake1d` MRF ResBlocks (`d=[1,3,5]`),
+ *      and direct Mel-anchored 64-point `iSTFT(64, 16)` (2.67 ms window).
  *   6. 31-tap Kaiser Polyphase Half-Band 24 kHz -> 48 kHz Studio Mastering + optional Stereo Hall.
  */
 
@@ -33,6 +33,7 @@ import {
   FRAME_HOP_SEC,
   SANSKRIT_PHONE_COUNT,
   SANSKRIT_PHONE_TABLE,
+  buildCoachingArticulationForIssues,
   planSanskritUtterance,
   type PlannedPhone,
   type PlannedSyllableTiming,
@@ -41,7 +42,6 @@ import {
   type SanskritArticulationConfig,
 } from '../../core/sanskrit/sanskritPhoneticBlueprint';
 import type { SyllableAnalysis } from '../../core/sanskrit/prosody';
-import type { PronunciationIssue } from '../../core/chanting/phonetic/pronunciationScorer';
 import {
   PROGRAMMATIC_TTS_CFM_DILATIONS,
   PROGRAMMATIC_TTS_CFM_DIM,
@@ -60,12 +60,13 @@ import {
   PROGRAMMATIC_TTS_PRIOR_DILATIONS,
   PROGRAMMATIC_TTS_PRIOR_DIM,
   PROGRAMMATIC_TTS_TOTAL_BYTES,
-  PROGRAMMATIC_TTS_V4_CHS,
-  PROGRAMMATIC_TTS_V4_ISTFT_BINS,
-  PROGRAMMATIC_TTS_V4_ISTFT_HOP,
-  PROGRAMMATIC_TTS_V4_ISTFT_N,
-  PROGRAMMATIC_TTS_V4_PRE_DILATIONS,
-  PROGRAMMATIC_TTS_V4_PRE_DIM,
+  PROGRAMMATIC_TTS_V5_CHS,
+  PROGRAMMATIC_TTS_V5_ISTFT_BINS,
+  PROGRAMMATIC_TTS_V5_ISTFT_HOP,
+  PROGRAMMATIC_TTS_V5_ISTFT_N,
+  PROGRAMMATIC_TTS_V5_N_HARMS,
+  PROGRAMMATIC_TTS_V5_PRE_DILATIONS,
+  PROGRAMMATIC_TTS_V5_PRE_DIM,
   PROGRAMMATIC_TTS_WEIGHT_SHARDS,
 } from './programmaticSanskritWeights';
 import { renderNeuralResonanceStereoPcm } from './neuralResonanceDsp';
@@ -74,29 +75,31 @@ export const PROGRAMMATIC_NATIVE_SR = 24000;
 export const PROGRAMMATIC_TARGET_SR = 48000;
 const HOP_24K = PROGRAMMATIC_TTS_HOP; // 256 samples (10.6667 ms @ 24 kHz)
 const N_MEL = PROGRAMMATIC_TTS_N_MEL; // 80
-const V4_ISTFT_N = PROGRAMMATIC_TTS_V4_ISTFT_N;       // 32 samples (1.333 ms)
-const V4_ISTFT_HOP = PROGRAMMATIC_TTS_V4_ISTFT_HOP;   // 8 samples (0.333 ms)
-const V4_ISTFT_BINS = PROGRAMMATIC_TTS_V4_ISTFT_BINS; // 17 complex bins
+const V5_ISTFT_N = PROGRAMMATIC_TTS_V5_ISTFT_N;       // 64 samples (2.667 ms)
+const V5_ISTFT_HOP = PROGRAMMATIC_TTS_V5_ISTFT_HOP;   // 16 samples (0.667 ms)
+const V5_ISTFT_BINS = PROGRAMMATIC_TTS_V5_ISTFT_BINS; // 33 complex bins
+const V5_N_HARMS = PROGRAMMATIC_TTS_V5_N_HARMS;       // 16 natural-rolloff harmonics
+const LOG_16 = Math.log(16.0);
 const PH_FLAG_DIM = 7;
 const FRAME_POS_DIM = 10;
 const CFM_STEPS = 6;
-const CFM_TEMP_NATURAL = 0.50;
-const CFM_TEMP_VEDIC = 0.45;
+const CFM_TEMP_NATURAL = 0.42;
+const CFM_TEMP_VEDIC = 0.37;
 const RMS_EPS = 1e-5;
 const LOG_F0_CENTER = Math.log(185.0);
 const LOG_F0_SCALE = 0.45;
 const PEAK_TARGET_LINEAR = 0.8912509381337456; // -1.0 dBFS
 
 // ============================================================================
-// Precomputed 32-pt Radix-2 IFFT, Periodic Hann(32), CFM Time & Half-Band Tables
+// Precomputed 64-pt Radix-2 IFFT, Periodic Hann(64), Mel->33 & CFM Time Tables
 // ============================================================================
 
-const BIT_REV_32 = (() => {
-  const rev = new Uint8Array(V4_ISTFT_N);
-  for (let i = 0; i < V4_ISTFT_N; i++) {
+const BIT_REV_64 = (() => {
+  const rev = new Uint8Array(V5_ISTFT_N);
+  for (let i = 0; i < V5_ISTFT_N; i++) {
     let x = i;
     let y = 0;
-    for (let b = 0; b < 5; b++) {
+    for (let b = 0; b < 6; b++) {
       y = (y << 1) | (x & 1);
       x >>= 1;
     }
@@ -105,17 +108,17 @@ const BIT_REV_32 = (() => {
   return rev;
 })();
 
-const IFFT_COS_32 = new Float64Array(V4_ISTFT_N / 2);
-const IFFT_SIN_32 = new Float64Array(V4_ISTFT_N / 2);
-for (let i = 0; i < V4_ISTFT_N / 2; i++) {
-  const ang = (2 * Math.PI * i) / V4_ISTFT_N;
-  IFFT_COS_32[i] = Math.cos(ang);
-  IFFT_SIN_32[i] = Math.sin(ang);
+const IFFT_COS_64 = new Float64Array(V5_ISTFT_N / 2);
+const IFFT_SIN_64 = new Float64Array(V5_ISTFT_N / 2);
+for (let i = 0; i < V5_ISTFT_N / 2; i++) {
+  const ang = (2 * Math.PI * i) / V5_ISTFT_N;
+  IFFT_COS_64[i] = Math.cos(ang);
+  IFFT_SIN_64[i] = Math.sin(ang);
 }
 
-function ifft32InPlace(re: Float64Array, im: Float64Array): void {
-  for (let i = 0; i < V4_ISTFT_N; i++) {
-    const j = BIT_REV_32[i];
+function ifft64InPlace(re: Float64Array, im: Float64Array): void {
+  for (let i = 0; i < V5_ISTFT_N; i++) {
+    const j = BIT_REV_64[i];
     if (j > i) {
       const tr = re[i];
       re[i] = re[j];
@@ -125,14 +128,14 @@ function ifft32InPlace(re: Float64Array, im: Float64Array): void {
       im[j] = ti;
     }
   }
-  for (let size = 2; size <= V4_ISTFT_N; size <<= 1) {
+  for (let size = 2; size <= V5_ISTFT_N; size <<= 1) {
     const half = size >> 1;
-    const step = V4_ISTFT_N / size;
-    for (let start = 0; start < V4_ISTFT_N; start += size) {
+    const step = V5_ISTFT_N / size;
+    for (let start = 0; start < V5_ISTFT_N; start += size) {
       for (let k = 0; k < half; k++) {
         const tw = k * step;
-        const wr = IFFT_COS_32[tw];
-        const wi = IFFT_SIN_32[tw];
+        const wr = IFFT_COS_64[tw];
+        const wi = IFFT_SIN_64[tw];
         const a = start + k;
         const b = a + half;
         const vr = re[b];
@@ -146,24 +149,48 @@ function ifft32InPlace(re: Float64Array, im: Float64Array): void {
       }
     }
   }
-  const invN = 1 / V4_ISTFT_N;
-  for (let i = 0; i < V4_ISTFT_N; i++) {
+  const invN = 1 / V5_ISTFT_N;
+  for (let i = 0; i < V5_ISTFT_N; i++) {
     re[i] *= invN;
   }
 }
 
-const HANN_32 = (() => {
-  const w = new Float64Array(V4_ISTFT_N);
-  for (let n = 0; n < V4_ISTFT_N; n++) {
-    w[n] = 0.5 * (1 - Math.cos((2 * Math.PI * n) / V4_ISTFT_N));
+const HANN_64 = (() => {
+  const w = new Float64Array(V5_ISTFT_N);
+  for (let n = 0; n < V5_ISTFT_N; n++) {
+    w[n] = 0.5 * (1 - Math.cos((2 * Math.PI * n) / V5_ISTFT_N));
   }
   return w;
 })();
 
-const HANN_32_SQ = (() => {
-  const w2 = new Float64Array(V4_ISTFT_N);
-  for (let n = 0; n < V4_ISTFT_N; n++) w2[n] = HANN_32[n] * HANN_32[n];
+const HANN_64_SQ = (() => {
+  const w2 = new Float64Array(V5_ISTFT_N);
+  for (let n = 0; n < V5_ISTFT_N; n++) w2[n] = HANN_64[n] * HANN_64[n];
   return w2;
+})();
+
+const V5_HARM_BASE_W = (() => {
+  const w = new Float32Array(V5_N_HARMS);
+  for (let m = 1; m <= V5_N_HARMS; m++) w[m - 1] = Math.pow(m, -0.65);
+  return w;
+})();
+
+const MEL80_TO_33_IDX = new Uint8Array(V5_ISTFT_BINS);
+const MEL80_TO_33_FRAC = new Float32Array(V5_ISTFT_BINS);
+(() => {
+  const hzToMel = (hz: number) => 2595.0 * Math.log10(1.0 + hz / 700.0);
+  const melMin = hzToMel(0);
+  const melMax = hzToMel(PROGRAMMATIC_NATIVE_SR * 0.5);
+  const step = (melMax - melMin) / (N_MEL + 1);
+  const first = melMin + step;
+  for (let k = 0; k < V5_ISTFT_BINS; k++) {
+    const hz = (k * (PROGRAMMATIC_NATIVE_SR * 0.5)) / (V5_ISTFT_BINS - 1);
+    const m = hzToMel(hz);
+    const pos = Math.max(0, Math.min(N_MEL - 1, (m - first) / step));
+    const idx = Math.min(N_MEL - 2, Math.floor(pos));
+    MEL80_TO_33_IDX[k] = idx;
+    MEL80_TO_33_FRAC[k] = Math.max(0, Math.min(1, pos - idx));
+  }
 })();
 
 // 16 log-spaced sinusoidal frequencies for Matcha OT-CFM time embedding (bit-exact with PyTorch!)
@@ -293,30 +320,37 @@ interface UnpackedConvK3Weights {
   bias: Float32Array;
 }
 
-interface UnpackedSepSnakeBlock {
-  channels: number;
-  kernelSize: number;
-  act1: UnpackedSnakeWeights;
-  dw1Taps: Float32Array[]; // kernelSize x Float32Array(channels)
-  dw1Bias: Float32Array;
-  pw1W: Float32Array;      // (channels, channels)
-  pw1B: Float32Array;
-  act2: UnpackedSnakeWeights;
-  dw2Taps: Float32Array[]; // kernelSize x Float32Array(channels)
-  dw2Bias: Float32Array;
-  pw2W: Float32Array;      // (channels, channels)
-  pw2B: Float32Array;
+interface UnpackedSepSnakeStep {
+  act: UnpackedSnakeWeights;
+  dwTaps: Float32Array[]; // kernelSize x Float32Array(channels)
+  dwBias: Float32Array;
+  pwW: Float32Array;      // (channels, channels)
+  pwB: Float32Array;
+  dilation: number;
 }
 
-interface UnpackedV4Stage {
+interface UnpackedFullSnakeStep {
+  act: UnpackedSnakeWeights;
+  conv: UnpackedConvK3Weights;
+  dilation: number;
+}
+
+interface UnpackedV5MrfBranch {
+  kind: 'sep' | 'full';
+  channels: number;
+  sepSteps?: UnpackedSepSnakeStep[];
+  fullSteps?: UnpackedFullSnakeStep[];
+}
+
+interface UnpackedV5Stage {
   up: UnpackedPolyUpWeights;
   srcProj: UnpackedConvK3Weights;
   film: Float32Array;
-  mrfA: UnpackedSepSnakeBlock;
-  mrfB: UnpackedSepSnakeBlock;
+  mrfA: UnpackedV5MrfBranch;
+  mrfB: UnpackedV5MrfBranch;
 }
 
-interface UnpackedMatchaV4Model {
+interface UnpackedMatchaV5Model {
   // 1. PhoneEncoderV3
   phoneEmb: Float32Array;
   phInProjW: Float32Array;
@@ -372,22 +406,22 @@ interface UnpackedMatchaV4Model {
   cfmOutHeadW: Float32Array;
   cfmOutHeadB: Float32Array;
 
-  // 6. NSFSnakeISTFTNetV4 (Kokoro/BigVGAN-grade 32x sub-period vocoder)
-  v4InProjW: Float32Array;
-  v4InProjB: Float32Array;
-  v4InNormG: Float32Array;
-  v4PreBlocks: UnpackedBlockWeights[];
-  v4PreNormG: Float32Array;
-  v4Stages: UnpackedV4Stage[];
-  v4PostAct: UnpackedSnakeWeights;
-  v4ConvPost: UnpackedConvK3Weights;
+  // 6. NSFBigVGANISTFTNetV5 (Studio-Purity 16x sub-period vocoder)
+  v5InProjW: Float32Array;
+  v5InProjB: Float32Array;
+  v5InNormG: Float32Array;
+  v5PreBlocks: UnpackedBlockWeights[];
+  v5PreNormG: Float32Array;
+  v5Stages: UnpackedV5Stage[];
+  v5PostAct: UnpackedSnakeWeights;
+  v5ConvPost: UnpackedConvK3Weights;
 
   // Shared 80-Mel stats
   melMean: Float32Array;
   melStd: Float32Array;
 }
 
-let cachedModel: UnpackedMatchaV4Model | null = null;
+let cachedModel: UnpackedMatchaV5Model | null = null;
 
 function decodeBase64ToBytes(b64: string): Uint8Array {
   if (typeof Buffer !== 'undefined' && typeof Buffer.from === 'function') {
@@ -485,7 +519,7 @@ function repackDwTaps(raw: Float32Array, channels: number, kernelSize: number): 
   return taps;
 }
 
-function getUnpackedModel(): UnpackedMatchaV4Model {
+function getUnpackedModel(): UnpackedMatchaV5Model {
   if (cachedModel) return cachedModel;
 
   const rawBytes = new Uint8Array(PROGRAMMATIC_TTS_TOTAL_BYTES);
@@ -518,7 +552,7 @@ function getUnpackedModel(): UnpackedMatchaV4Model {
     if (q) return q;
     const f = PROGRAMMATIC_TTS_F32[name];
     if (f) return Float32Array.from(f);
-    throw new Error(`Missing programmatic Sanskrit TTS v4 tensor: ${name}`);
+    throw new Error(`Missing programmatic Sanskrit TTS v5 tensor: ${name}`);
   };
 
   const loadBlocks = (
@@ -567,43 +601,52 @@ function getUnpackedModel(): UnpackedMatchaV4Model {
     normG: getT(`${prefix}.bigru.norm.weight`),
   });
 
-  const loadSepSnake = (prefix: string, channels: number, kernelSize: number): UnpackedSepSnakeBlock => ({
+  const V5_DILS = [1, 3, 5] as const;
+  const loadSepSnake3 = (prefix: string, channels: number, kernelSize: number): UnpackedV5MrfBranch => ({
+    kind: 'sep',
     channels,
-    kernelSize,
-    act1: makeSnake(getT(`${prefix}.act1.alpha`)),
-    dw1Taps: repackDwTaps(getT(`${prefix}.dw1.weight`), channels, kernelSize),
-    dw1Bias: getT(`${prefix}.dw1.bias`),
-    pw1W: getT(`${prefix}.pw1.weight`),
-    pw1B: getT(`${prefix}.pw1.bias`),
-    act2: makeSnake(getT(`${prefix}.act2.alpha`)),
-    dw2Taps: repackDwTaps(getT(`${prefix}.dw2.weight`), channels, kernelSize),
-    dw2Bias: getT(`${prefix}.dw2.bias`),
-    pw2W: getT(`${prefix}.pw2.weight`),
-    pw2B: getT(`${prefix}.pw2.bias`),
+    sepSteps: V5_DILS.map((dil, idx) => ({
+      act: makeSnake(getT(`${prefix}.acts.${idx}.alpha`)),
+      dwTaps: repackDwTaps(getT(`${prefix}.dws.${idx}.weight`), channels, kernelSize),
+      dwBias: getT(`${prefix}.dws.${idx}.bias`),
+      pwW: getT(`${prefix}.pws.${idx}.weight`),
+      pwB: getT(`${prefix}.pws.${idx}.bias`),
+      dilation: dil,
+    })),
   });
 
-  const [c1, c2, c3] = PROGRAMMATIC_TTS_V4_CHS;
-  const v4Stages: UnpackedV4Stage[] = [
+  const loadFullSnake3 = (prefix: string, channels: number): UnpackedV5MrfBranch => ({
+    kind: 'full',
+    channels,
+    fullSteps: V5_DILS.map((dil, idx) => ({
+      act: makeSnake(getT(`${prefix}.acts.${idx}.alpha`)),
+      conv: repackConvK3(getT(`${prefix}.convs.${idx}.weight`), getT(`${prefix}.convs.${idx}.bias`), channels, channels),
+      dilation: dil,
+    })),
+  });
+
+  const [c1, c2, c3] = PROGRAMMATIC_TTS_V5_CHS;
+  const v5Stages: UnpackedV5Stage[] = [
     {
-      up: repackPolyphaseUp(getT('v4.up1.weight'), getT('v4.up1.bias'), PROGRAMMATIC_TTS_V4_PRE_DIM, c1, 4),
-      srcProj: repackConvK3(getT('v4.src1_proj.weight'), getT('v4.src1_proj.bias'), 6, c1),
-      film: getT('v4.film1'),
-      mrfA: loadSepSnake('v4.mrf1_a', c1, 3),
-      mrfB: loadSepSnake('v4.mrf1_b', c1, 7),
+      up: repackPolyphaseUp(getT('v5.up1.weight'), getT('v5.up1.bias'), PROGRAMMATIC_TTS_V5_PRE_DIM, c1, 4),
+      srcProj: repackConvK3(getT('v5.src1_proj.weight'), getT('v5.src1_proj.bias'), 20, c1),
+      film: getT('v5.film1'),
+      mrfA: loadSepSnake3('v5.mrf1_a', c1, 3),
+      mrfB: loadSepSnake3('v5.mrf1_b', c1, 7),
     },
     {
-      up: repackPolyphaseUp(getT('v4.up2.weight'), getT('v4.up2.bias'), c1, c2, 4),
-      srcProj: repackConvK3(getT('v4.src2_proj.weight'), getT('v4.src2_proj.bias'), 12, c2),
-      film: getT('v4.film2'),
-      mrfA: loadSepSnake('v4.mrf2_a', c2, 3),
-      mrfB: loadSepSnake('v4.mrf2_b', c2, 7),
+      up: repackPolyphaseUp(getT('v5.up2.weight'), getT('v5.up2.bias'), c1, c2, 2),
+      srcProj: repackConvK3(getT('v5.src2_proj.weight'), getT('v5.src2_proj.bias'), 24, c2),
+      film: getT('v5.film2'),
+      mrfA: loadFullSnake3('v5.mrf2_a', c2),
+      mrfB: loadSepSnake3('v5.mrf2_b', c2, 7),
     },
     {
-      up: repackPolyphaseUp(getT('v4.up3.weight'), getT('v4.up3.bias'), c2, c3, 2),
-      srcProj: repackConvK3(getT('v4.src3_proj.weight'), getT('v4.src3_proj.bias'), 16, c3),
-      film: getT('v4.film3'),
-      mrfA: loadSepSnake('v4.mrf3_a', c3, 3),
-      mrfB: loadSepSnake('v4.mrf3_b', c3, 5),
+      up: repackPolyphaseUp(getT('v5.up3.weight'), getT('v5.up3.bias'), c2, c3, 2),
+      srcProj: repackConvK3(getT('v5.src3_proj.weight'), getT('v5.src3_proj.bias'), 32, c3),
+      film: getT('v5.film3'),
+      mrfA: loadFullSnake3('v5.mrf3_a', c3),
+      mrfB: loadSepSnake3('v5.mrf3_b', c3, 7),
     },
   ];
 
@@ -658,14 +701,14 @@ function getUnpackedModel(): UnpackedMatchaV4Model {
     cfmOutHeadW: getT('m.cfm_net.out_head.weight'),
     cfmOutHeadB: getT('m.cfm_net.out_head.bias'),
 
-    v4InProjW: getT('v4.in_proj.weight'),
-    v4InProjB: getT('v4.in_proj.bias'),
-    v4InNormG: getT('v4.in_norm.weight'),
-    v4PreBlocks: loadBlocks('v4', PROGRAMMATIC_TTS_V4_PRE_DILATIONS, 'pre_blocks'),
-    v4PreNormG: getT('v4.pre_norm.weight'),
-    v4Stages,
-    v4PostAct: makeSnake(getT('v4.post_act.alpha')),
-    v4ConvPost: repackConvK3(getT('v4.conv_post.weight'), getT('v4.conv_post.bias'), c3, V4_ISTFT_BINS * 3),
+    v5InProjW: getT('v5.in_proj.weight'),
+    v5InProjB: getT('v5.in_proj.bias'),
+    v5InNormG: getT('v5.in_norm.weight'),
+    v5PreBlocks: loadBlocks('v5', PROGRAMMATIC_TTS_V5_PRE_DILATIONS, 'pre_blocks'),
+    v5PreNormG: getT('v5.pre_norm.weight'),
+    v5Stages,
+    v5PostAct: makeSnake(getT('v5.post_act.alpha')),
+    v5ConvPost: repackConvK3(getT('v5.conv_post.weight'), getT('v5.conv_post.bias'), c3, V5_ISTFT_BINS * 3),
 
     melMean: getT('mel_mean'),
     melStd: getT('mel_std'),
@@ -1401,11 +1444,13 @@ function runMatchaSanskritV3(
     }
   }
   const syllableTimings: PlannedSyllableTiming[] = [];
-  let prevEndF = activePhones[0]?.endFrame ?? 0;
+  let prevEndF = Math.min(Math.max(0, T - 1), activePhones[0]?.endFrame ?? 0);
   for (let si = 0; si < sylCount; si++) {
-    const sf = sylStart[si] >= 0 ? sylStart[si] : prevEndF;
-    const ef = sylEnd[si] > sf ? sylEnd[si] : Math.min(T, sf + 4);
-    prevEndF = ef;
+    const rawStart = sylStart[si] >= 0 ? sylStart[si] : prevEndF;
+    const sf = Math.max(prevEndF, Math.min(Math.max(0, T - 1), rawStart));
+    const rawEnd = sylEnd[si] > sf ? sylEnd[si] : sf + 4;
+    const ef = Math.max(sf + 1, Math.min(T, rawEnd));
+    prevEndF = Math.min(Math.max(0, T - 1), ef);
     syllableTimings.push({
       syllableIndex: si,
       startFrame: sf,
@@ -1565,7 +1610,7 @@ function applyArticulationModulation(
 }
 
 // ============================================================================
-// Stage 3: Pure-TypeScript Joint GAN-Trained NSFSnakeISTFTNet v4 Vocoder
+// Stage 3: Pure-TypeScript Joint GAN-Trained NSFBigVGANISTFTNet v5 Vocoder
 // ============================================================================
 
 function matVecAccum(
@@ -1686,18 +1731,18 @@ function runSepSnakeSubstep(
   x: Float32Array,
   T: number,
   C: number,
-  snake: UnpackedSnakeWeights,
-  dwTaps: readonly Float32Array[],
-  dwBias: Float32Array,
-  pwW: Float32Array,
-  pwB: Float32Array,
-  dilation: number,
+  step: UnpackedSepSnakeStep,
   actBuf: Float32Array,
   dwFrame: Float32Array,
   pwFrame: Float32Array,
   outBuf: Float32Array
 ): void {
-  applySnakeInto(x, T, C, snake, actBuf);
+  applySnakeInto(x, T, C, step.act, actBuf);
+  const dwTaps = step.dwTaps;
+  const dwBias = step.dwBias;
+  const pwW = step.pwW;
+  const pwB = step.pwB;
+  const dilation = step.dilation;
   const K = dwTaps.length;
   const halfK = K >> 1;
 
@@ -1721,28 +1766,76 @@ function runSepSnakeSubstep(
   }
 }
 
-function runParallelMrfStage(
+function runFullSnakeSubstep(
   x: Float32Array,
   T: number,
-  mrfA: UnpackedSepSnakeBlock,
-  mrfB: UnpackedSepSnakeBlock
+  C: number,
+  step: UnpackedFullSnakeStep,
+  actBuf: Float32Array,
+  outBuf: Float32Array
+): void {
+  applySnakeInto(x, T, C, step.act, actBuf);
+  const { w0, w1, w2, bias } = step.conv;
+  const dilation = step.dilation;
+
+  for (let t = 0; t < T; t++) {
+    const dstOff = t * C;
+    for (let c = 0; c < C; c++) outBuf[dstOff + c] = x[dstOff + c] + bias[c];
+    matVecAccum(actBuf, dstOff, w1, C, C, outBuf, dstOff);
+    const tPrev = t - dilation;
+    if (tPrev >= 0) {
+      matVecAccum(actBuf, tPrev * C, w0, C, C, outBuf, dstOff);
+    }
+    const tNext = t + dilation;
+    if (tNext < T) {
+      matVecAccum(actBuf, tNext * C, w2, C, C, outBuf, dstOff);
+    }
+  }
+}
+
+function runV5MrfBranch(
+  x: Float32Array,
+  T: number,
+  branch: UnpackedV5MrfBranch,
+  actBuf: Float32Array,
+  tmp1: Float32Array,
+  tmp2: Float32Array,
+  dwFrame: Float32Array,
+  pwFrame: Float32Array,
+  outBuf: Float32Array
+): void {
+  const C = branch.channels;
+  if (branch.kind === 'full' && branch.fullSteps) {
+    const steps = branch.fullSteps;
+    runFullSnakeSubstep(x, T, C, steps[0], actBuf, tmp1);
+    runFullSnakeSubstep(tmp1, T, C, steps[1], actBuf, tmp2);
+    runFullSnakeSubstep(tmp2, T, C, steps[2], actBuf, outBuf);
+  } else if (branch.sepSteps) {
+    const steps = branch.sepSteps;
+    runSepSnakeSubstep(x, T, C, steps[0], actBuf, dwFrame, pwFrame, tmp1);
+    runSepSnakeSubstep(tmp1, T, C, steps[1], actBuf, dwFrame, pwFrame, tmp2);
+    runSepSnakeSubstep(tmp2, T, C, steps[2], actBuf, dwFrame, pwFrame, outBuf);
+  }
+}
+
+function runV5MrfStage(
+  x: Float32Array,
+  T: number,
+  mrfA: UnpackedV5MrfBranch,
+  mrfB: UnpackedV5MrfBranch
 ): Float32Array {
   const C = mrfA.channels;
   const len = T * C;
   const actBuf = new Float32Array(len);
   const tmp1 = new Float32Array(len);
+  const tmp2 = new Float32Array(len);
   const branchA = new Float32Array(len);
   const branchB = new Float32Array(len);
   const dwFrame = new Float32Array(C);
   const pwFrame = new Float32Array(C);
 
-  // Branch A: Snake -> dw(d=1) -> pw + x -> Snake -> dw(d=3) -> pw + x1
-  runSepSnakeSubstep(x, T, C, mrfA.act1, mrfA.dw1Taps, mrfA.dw1Bias, mrfA.pw1W, mrfA.pw1B, 1, actBuf, dwFrame, pwFrame, tmp1);
-  runSepSnakeSubstep(tmp1, T, C, mrfA.act2, mrfA.dw2Taps, mrfA.dw2Bias, mrfA.pw2W, mrfA.pw2B, 3, actBuf, dwFrame, pwFrame, branchA);
-
-  // Branch B: Snake -> dw(d=1) -> pw + x -> Snake -> dw(d=3) -> pw + x1
-  runSepSnakeSubstep(x, T, C, mrfB.act1, mrfB.dw1Taps, mrfB.dw1Bias, mrfB.pw1W, mrfB.pw1B, 1, actBuf, dwFrame, pwFrame, tmp1);
-  runSepSnakeSubstep(tmp1, T, C, mrfB.act2, mrfB.dw2Taps, mrfB.dw2Bias, mrfB.pw2W, mrfB.pw2B, 3, actBuf, dwFrame, pwFrame, branchB);
+  runV5MrfBranch(x, T, mrfA, actBuf, tmp1, tmp2, dwFrame, pwFrame, branchA);
+  runV5MrfBranch(x, T, mrfB, actBuf, tmp1, tmp2, dwFrame, pwFrame, branchB);
 
   for (let i = 0; i < len; i++) {
     branchA[i] = 0.5 * (branchA[i] + branchB[i]);
@@ -1750,7 +1843,7 @@ function runParallelMrfStage(
   return branchA;
 }
 
-function synthesizeNSFSnakeISTFT24k(
+function synthesizeNSFBigVGANISTFT24k(
   mel80: Float32Array,
   f0Hz: Float32Array,
   vuv: Float32Array,
@@ -1758,11 +1851,11 @@ function synthesizeNSFSnakeISTFT24k(
   T: number
 ): Float32Array {
   const m = getUnpackedModel();
-  const preD = PROGRAMMATIC_TTS_V4_PRE_DIM; // 160
+  const preD = PROGRAMMATIC_TTS_V5_PRE_DIM; // 160
   const voiceIdx = voice === 'female' ? 1 : 0;
   const vFeat = voiceIdx === 1 ? 1.0 : -1.0;
 
-  // 1. Pre-backbone at hop=256 (in_proj + in_norm + silu + 2 ConvNeXt-GLU + pre_norm)
+  // 1. Pre-backbone at hop=256 (in_proj + in_norm + silu + 3 ConvNeXt-GLU [1,2,4] + pre_norm)
   const VOC_IN = N_MEL + 3; // 83
   const inFrame = new Float32Array(VOC_IN);
   let x = new Float32Array(T * preD);
@@ -1778,31 +1871,35 @@ function synthesizeNSFSnakeISTFT24k(
     inFrame[N_MEL + 2] = vFeat;
 
     const xOff = t * preD;
-    matVecAdd(inFrame, 0, m.v4InProjW, m.v4InProjB, VOC_IN, preD, x, xOff);
-    rmsNormFrame(x, xOff, m.v4InNormG, preD, x, xOff);
+    matVecAdd(inFrame, 0, m.v5InProjW, m.v5InProjB, VOC_IN, preD, x, xOff);
+    rmsNormFrame(x, xOff, m.v5InNormG, preD, x, xOff);
     for (let d = 0; d < preD; d++) {
       const v = x[xOff + d];
       x[xOff + d] = v * sigmoid(v);
     }
   }
 
-  runConvNeXtBlocks(x, T, preD, m.v4PreBlocks, voiceIdx);
+  runConvNeXtBlocks(x, T, preD, m.v5PreBlocks, voiceIdx);
   for (let t = 0; t < T; t++) {
     const off = t * preD;
-    rmsNormFrame(x, off, m.v4PreNormG, preD, x, off);
+    rmsNormFrame(x, off, m.v5PreNormG, preD, x, off);
   }
 
-  // 2. Exact Sub-Period NSF Phase Harmonics (m=1..4) + Full-Band Polyphase Gaussian Noise
-  const T1 = T * 4;
-  const T2 = T * 16;
-  const T3 = T * 32;
-  const src1 = new Float32Array(T1 * 6);
-  const src2 = new Float32Array(T2 * 12);
-  const src3 = new Float32Array(T3 * 16);
+  // 2. True 24,000 Hz `SourceModuleHnNSF` (16 natural-rolloff harmonics + VUV-gated noise)
+  //    folded losslessly into polyphase frames at hop=64 (src1), hop=32 (src2), hop=16 (src3).
+  const L = T * HOP_24K;
+  const h24 = new Float32Array(L);
+  const n24 = new Float32Array(L);
 
   let rngState = 0x51a7c3d9 ^ (T * 0x9e3779b1) ^ (voiceIdx * 0x85ebca6b);
   if (rngState === 0) rngState = 0x1361a55a;
+  let hasSpareGauss = false;
+  let spareGauss = 0;
   const nextGauss = (): number => {
+    if (hasSpareGauss) {
+      hasSpareGauss = false;
+      return spareGauss;
+    }
     rngState ^= rngState << 13;
     rngState ^= rngState >>> 17;
     rngState ^= rngState << 5;
@@ -1811,21 +1908,27 @@ function synthesizeNSFSnakeISTFT24k(
     rngState ^= rngState >>> 17;
     rngState ^= rngState << 5;
     const u2 = ((rngState >>> 0) + 1) / 4294967297;
-    return Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
+    const mag = Math.sqrt(-2 * Math.log(u1));
+    const ang = 2 * Math.PI * u2;
+    spareGauss = mag * Math.sin(ang);
+    hasSpareGauss = true;
+    return mag * Math.cos(ang);
   };
 
-  const dtSec = V4_ISTFT_HOP / PROGRAMMATIC_NATIVE_SR;
+  const dtSec = 1.0 / PROGRAMMATIC_NATIVE_SR;
   const twoPiDt = 2 * Math.PI * dtSec;
   const jW1 = 2 * Math.PI * 11.7 * dtSec;
   const jW2 = 2 * Math.PI * 27.3 * dtSec;
+  const invHop = 1.0 / HOP_24K;
+  const invRollSpan = 1.0 / 1400.0;
   const tMax = T - 1;
   let phi = 0;
 
-  for (let n = 0; n < T3; n++) {
-    const pos = (n + 0.5) / 32.0 - 0.5;
+  for (let n = 0; n < L; n++) {
+    const pos = (n + 0.5) * invHop - 0.5;
     let f0s: number;
     let vuvs: number;
-    if (pos <= 0) {
+    if (pos <= 0 || tMax <= 0) {
       f0s = f0Hz[0];
       vuvs = vuv[0];
     } else if (pos >= tMax) {
@@ -1842,75 +1945,114 @@ function synthesizeNSFSnakeISTFT24k(
     if (vuvs < 0) vuvs = 0;
     else if (vuvs > 1) vuvs = 1;
 
-    const jitter = 1.0 + 0.0025 * Math.sin(jW1 * n) + 0.0016 * Math.sin(jW2 * n);
+    const jitter = 1.0 + 0.0020 * Math.sin(jW1 * n) + 0.0012 * Math.sin(jW2 * n);
     phi += twoPiDt * f0s * jitter;
 
-    // Stage 3 source (hop=8, 16 ch: 4 harmonics sin/cos + 8 noise)
-    const o3 = n * 16;
-    for (let h = 1; h <= 4; h++) {
-      let aa = (1480.0 - f0s * h) / 220.0;
-      if (aa < 0) aa = 0;
-      else if (aa > 1) aa = 1;
-      const amp = aa * vuvs;
-      const ang = phi * h;
-      src3[o3 + (h - 1) * 2] = Math.sin(ang) * amp;
-      src3[o3 + (h - 1) * 2 + 1] = Math.cos(ang) * amp;
-    }
-    for (let k = 8; k < 16; k++) src3[o3 + k] = nextGauss();
-
-    // Stage 2 source (hop=16, every 2nd step: 4 harmonics sin/cos + 4 noise)
-    if ((n & 1) === 0) {
-      const o2 = (n >> 1) * 12;
-      for (let h = 1; h <= 4; h++) {
-        let aa = (740.0 - f0s * h) / 140.0;
-        if (aa < 0) aa = 0;
-        else if (aa > 1) aa = 1;
-        const amp = aa * vuvs;
-        const ang = phi * h;
-        src2[o2 + (h - 1) * 2] = Math.sin(ang) * amp;
-        src2[o2 + (h - 1) * 2 + 1] = Math.cos(ang) * amp;
+    if (vuvs > 1e-5) {
+      // Exact Chebyshev sine recurrence: sin(h * phi) = 2*cos(phi)*sin((h-1)*phi) - sin((h-2)*phi)
+      const s1 = Math.sin(phi);
+      const twoC1 = 2.0 * Math.cos(phi);
+      let sPrev = 0.0;
+      let sCur = s1;
+      let hAcc = 0.0;
+      let normAcc = 0.0;
+      for (let h = 1; h <= V5_N_HARMS; h++) {
+        const hz = f0s * h;
+        if (hz >= 3800.0) break;
+        let roll = (3800.0 - hz) * invRollSpan;
+        if (roll > 1.0) roll = 1.0;
+        const w = V5_HARM_BASE_W[h - 1] * roll;
+        hAcc += w * sCur;
+        normAcc += w * w;
+        const sNext = twoC1 * sCur - sPrev;
+        sPrev = sCur;
+        sCur = sNext;
       }
-      for (let k = 8; k < 12; k++) src2[o2 + k] = nextGauss();
+      h24[n] = (hAcc / Math.sqrt(0.5 * normAcc + 1e-4)) * vuvs;
     }
 
-    // Stage 1 source (hop=64, every 8th step: 2 harmonics sin/cos + 2 noise)
-    if ((n & 7) === 0) {
-      const o1 = (n >> 3) * 6;
-      src1[o1] = Math.sin(phi) * vuvs;
-      src1[o1 + 1] = Math.cos(phi) * vuvs;
-      src1[o1 + 2] = Math.sin(phi * 2.0) * vuvs;
-      src1[o1 + 3] = Math.cos(phi * 2.0) * vuvs;
-      src1[o1 + 4] = nextGauss();
-      src1[o1 + 5] = nextGauss();
+    // VUV-gated breath/fricative noise (0.006 on voiced vowels vs 0.22 on unvoiced consonants)
+    n24[n] = nextGauss() * (0.006 * vuvs + 0.22 * (1.0 - vuvs));
+  }
+
+  const T1 = T * 4;
+  const T2 = T * 8;
+  const T3 = T * 16;
+  const src1 = new Float32Array(T1 * 20);
+  const src2 = new Float32Array(T2 * 24);
+  const src3 = new Float32Array(T3 * 32);
+
+  for (let t3 = 0; t3 < T3; t3++) {
+    const base = t3 * 16;
+    const o3 = t3 * 32;
+    for (let k = 0; k < 16; k++) {
+      src3[o3 + k] = h24[base + k];
+      src3[o3 + 16 + k] = n24[base + k];
+    }
+  }
+  for (let t2 = 0; t2 < T2; t2++) {
+    const base = t2 * 32;
+    const o2 = t2 * 24;
+    for (let k = 0; k < 16; k++) {
+      src2[o2 + k] = h24[base + k * 2];
+    }
+    for (let k = 0; k < 8; k++) {
+      const nb = base + k * 4;
+      src2[o2 + 16 + k] = 0.5 * (n24[nb] + n24[nb + 1] + n24[nb + 2] + n24[nb + 3]);
+    }
+  }
+  for (let t1 = 0; t1 < T1; t1++) {
+    const base = t1 * 64;
+    const o1 = t1 * 20;
+    for (let k = 0; k < 16; k++) {
+      src1[o1 + k] = h24[base + k * 4];
+    }
+    for (let k = 0; k < 4; k++) {
+      const nb = base + k * 16;
+      let ns = 0;
+      for (let j = 0; j < 16; j++) ns += n24[nb + j];
+      src1[o1 + 16 + k] = ns * 0.25;
     }
   }
 
-  // 3. 3-Stage Sub-Period Upsampling (hop=256 -> 64 -> 16 -> 8) + BigVGAN Snake MRF
+  // 3. 3-Stage Sub-Period Upsampling (hop=256 -> 64 -> 32 -> 16) + Full-Rank BigVGAN Snake MRF
   const sources = [src1, src2, src3];
   let curT = T;
-  for (let si = 0; si < m.v4Stages.length; si++) {
-    const st = m.v4Stages[si];
+  for (let si = 0; si < m.v5Stages.length; si++) {
+    const st = m.v5Stages[si];
     const upOut = runPolyphaseUpAddSrcFilm(x, curT, st.up, sources[si], st.srcProj, st.film, voiceIdx);
     curT *= st.up.stride;
-    x = runParallelMrfStage(upOut, curT, st.mrfA, st.mrfB);
+    x = runV5MrfStage(upOut, curT, st.mrfA, st.mrfB);
   }
 
-  // 4. Post Snake1d -> conv_post (36 -> 51, k=3, p=1) -> exact 32-pt periodic-Hann iSTFT(32, 8)
-  const c3 = m.v4ConvPost.inC;
-  const postC = m.v4ConvPost.outC; // 51
+  // 4. Direct Mel-80 -> 33-bin log-magnitude anchor (calibrated for 64-pt vs 1024-pt Hann ratio = 1/16)
+  const base33Coarse = new Float32Array(T * V5_ISTFT_BINS);
+  for (let t = 0; t < T; t++) {
+    const mOff = t * N_MEL;
+    const bOff = t * V5_ISTFT_BINS;
+    for (let k = 0; k < V5_ISTFT_BINS; k++) {
+      const idx = MEL80_TO_33_IDX[k];
+      const frac = MEL80_TO_33_FRAC[k];
+      base33Coarse[bOff + k] =
+        mel80[mOff + idx] * (1.0 - frac) + mel80[mOff + idx + 1] * frac - LOG_16;
+    }
+  }
+
+  // 5. Post Snake1d -> conv_post (56 -> 99, k=3, p=1) -> exact 64-pt periodic-Hann iSTFT(64, 16)
+  const c3 = m.v5ConvPost.inC;
+  const postC = m.v5ConvPost.outC; // 99
   const postIn = new Float32Array(curT * c3);
-  applySnakeInto(x, curT, c3, m.v4PostAct, postIn);
+  applySnakeInto(x, curT, c3, m.v5PostAct, postIn);
 
   const postFrame = new Float32Array(postC);
-  const re = new Float64Array(V4_ISTFT_N);
-  const im = new Float64Array(V4_ISTFT_N);
-  const L = T * HOP_24K;
-  const pad = V4_ISTFT_N >> 1; // 16
-  const padLen = L + V4_ISTFT_N;
+  const re = new Float64Array(V5_ISTFT_N);
+  const im = new Float64Array(V5_ISTFT_N);
+  const pad = V5_ISTFT_N >> 1; // 32
+  const padLen = L + V5_ISTFT_N;
   const outBuf = new Float64Array(padLen);
   const winSqBuf = new Float64Array(padLen);
 
-  const cp = m.v4ConvPost;
+  const cp = m.v5ConvPost;
   const cBias = cp.bias;
 
   for (let tf = 0; tf <= curT; tf++) {
@@ -1925,33 +2067,55 @@ function synthesizeNSFSnakeISTFT24k(
       }
     }
 
-    // Reconstruct Hermitian 32-pt spectrum from (log_mag, cos, sin)
-    for (let k = 0; k < V4_ISTFT_BINS; k++) {
-      let lm = postFrame[k];
-      if (lm < -10.0) lm = -10.0;
-      else if (lm > 3.5) lm = 3.5;
+    // Interpolate base33 anchor to frame tf (replicating last frame at tf === curT)
+    const srcTf = tf < curT ? tf : curT - 1;
+    const bPos = (srcTf + 0.5) / 16.0 - 0.5;
+    let bi0: number;
+    let bi1: number;
+    let bFrac: number;
+    if (bPos <= 0 || tMax <= 0) {
+      bi0 = 0;
+      bi1 = 0;
+      bFrac = 0;
+    } else if (bPos >= tMax) {
+      bi0 = tMax;
+      bi1 = tMax;
+      bFrac = 0;
+    } else {
+      bi0 = Math.floor(bPos);
+      bi1 = bi0 + 1;
+      bFrac = bPos - bi0;
+    }
+    const bOff0 = bi0 * V5_ISTFT_BINS;
+    const bOff1 = bi1 * V5_ISTFT_BINS;
+
+    // Reconstruct Hermitian 64-pt spectrum from (base33 + 4.5*tanh(delta*0.25), cos, sin)
+    for (let k = 0; k < V5_ISTFT_BINS; k++) {
+      const b33 = base33Coarse[bOff0 + k] + (base33Coarse[bOff1 + k] - base33Coarse[bOff0 + k]) * bFrac;
+      const deltaLm = 4.5 * Math.tanh(postFrame[k] * 0.25);
+      let lm = b33 + deltaLm;
+      if (lm < -12.0) lm = -12.0;
+      else if (lm > 3.0) lm = 3.0;
       const mag = Math.exp(lm);
-      const cr = postFrame[V4_ISTFT_BINS + k];
-      const sr = postFrame[V4_ISTFT_BINS * 2 + k];
+      const cr = postFrame[V5_ISTFT_BINS + k];
+      const sr = postFrame[V5_ISTFT_BINS * 2 + k];
       const invN = 1.0 / Math.sqrt(cr * cr + sr * sr + 1e-6);
-      const rk = mag * cr * invN;
-      const ik = mag * sr * invN;
-      re[k] = rk;
-      im[k] = ik;
+      re[k] = mag * cr * invN;
+      im[k] = mag * sr * invN;
     }
     im[0] = 0;
-    im[V4_ISTFT_BINS - 1] = 0;
-    for (let k = 1; k < V4_ISTFT_BINS - 1; k++) {
-      re[V4_ISTFT_N - k] = re[k];
-      im[V4_ISTFT_N - k] = -im[k];
+    im[V5_ISTFT_BINS - 1] = 0;
+    for (let k = 1; k < V5_ISTFT_BINS - 1; k++) {
+      re[V5_ISTFT_N - k] = re[k];
+      im[V5_ISTFT_N - k] = -im[k];
     }
 
-    ifft32InPlace(re, im);
+    ifft64InPlace(re, im);
 
-    const fStart = tf * V4_ISTFT_HOP;
-    for (let n = 0; n < V4_ISTFT_N; n++) {
-      outBuf[fStart + n] += re[n] * HANN_32[n];
-      winSqBuf[fStart + n] += HANN_32_SQ[n];
+    const fStart = tf * V5_ISTFT_HOP;
+    for (let n = 0; n < V5_ISTFT_N; n++) {
+      outBuf[fStart + n] += re[n] * HANN_64[n];
+      winSqBuf[fStart + n] += HANN_64_SQ[n];
     }
   }
 
@@ -2080,7 +2244,7 @@ export function synthesizeProgrammaticSanskrit(
   });
 
   applyArticulationModulation(matcha.mel80, matcha.f0Hz, matcha.vuv, matcha.blueprint, cfg);
-  const pcm24k = synthesizeNSFSnakeISTFT24k(matcha.mel80, matcha.f0Hz, matcha.vuv, voice, matcha.blueprint.totalFrames);
+  const pcm24k = synthesizeNSFBigVGANISTFT24k(matcha.mel80, matcha.f0Hz, matcha.vuv, voice, matcha.blueprint.totalFrames);
   const pcm48kMono = master24kTo48k(pcm24k);
 
   let channels: Float32Array[] = [pcm48kMono];
@@ -2118,39 +2282,4 @@ export function synthesizeProgrammaticSanskrit(
   };
 }
 
-/**
- * Recognition -> Synthesis Mutual Synergy Helper:
- * Translates diagnosed `PronunciationIssue[]` from `ProgrammaticPhoneRecognizer` / `PronunciationScorer`
- * into an automatically boosted `SanskritArticulationConfig` so coaching audition emphasizes the exact
- * classical Sanskrit phonetic distinctions the practitioner missed!
- */
-export function buildCoachingArticulationForIssues(
-  issues: readonly PronunciationIssue[],
-  base: Partial<SanskritArticulationConfig> = {}
-): SanskritArticulationConfig {
-  const cfg: SanskritArticulationConfig = {
-    ...DEFAULT_SANSKRIT_ARTICULATION,
-    ...base,
-  };
-  for (const iss of issues) {
-    if (iss.kind === 'retroflex') {
-      cfg.retroflexDepth = Math.max(cfg.retroflexDepth, 1.48);
-      cfg.sibilantClarity = Math.max(cfg.sibilantClarity, 1.32);
-    } else if (iss.kind === 'aspiration-missing') {
-      const exp = (iss.expected || '').toLowerCase();
-      if (/^(gh|jh|ḍh|dh|bh|h)$/.test(exp)) {
-        cfg.breathyStrength = Math.max(cfg.breathyStrength, 1.46);
-      } else {
-        cfg.aspirationStrength = Math.max(cfg.aspirationStrength, 1.48);
-      }
-    } else if (iss.kind === 'length-short') {
-      cfg.vowelLengthRatio = Math.max(cfg.vowelLengthRatio, 2.38);
-    } else if (iss.kind === 'substitution' || iss.kind === 'voicing') {
-      cfg.inherentAClarity = Math.max(cfg.inherentAClarity, 1.2);
-      cfg.sibilantClarity = Math.max(cfg.sibilantClarity, 1.25);
-    }
-  }
-  return cfg;
-}
-
-export { FRAME_HOP_SEC, SANSKRIT_PHONE_COUNT };
+export { buildCoachingArticulationForIssues, FRAME_HOP_SEC, SANSKRIT_PHONE_COUNT };

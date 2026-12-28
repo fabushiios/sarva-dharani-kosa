@@ -232,4 +232,34 @@ describe('Unified Programmatic Classical Sanskrit Phonetic Blueprint & Zero-Down
       DEFAULT_SANSKRIT_ARTICULATION.vowelLengthRatio
     );
   });
+
+  it('guarantees strictly monotonic non-overlapping syllableTimings and deduplicated off-thread client synthesis', async () => {
+    const { synthesizeProgrammaticSanskritAsync } = await import(
+      '../../src/services/audio/programmaticSanskritClient'
+    );
+    const verses = [
+      'namaḥ sarva buddha bodhisattvebhyaḥ',
+      'gate gate pāragate pārasaṃgate bodhi svāhā',
+      'namo bhagavate bhaiṣajyaguru vaiḍūryaprabharājāya',
+    ];
+    for (const verse of verses) {
+      const cacheKey = `test-sync|${verse}|male|1.00|natural`;
+      const [r1, r2] = await Promise.all([
+        synthesizeProgrammaticSanskritAsync(verse, { voice: 'male', prosodyStyle: 'natural', rate: 1.0 }, cacheKey, 'high'),
+        synthesizeProgrammaticSanskritAsync(verse, { voice: 'male', prosodyStyle: 'natural', rate: 1.0 }, cacheKey, 'high'),
+      ]);
+      expect(r1).toBe(r2);
+      expect(r1.syllableTimings.length).toBeGreaterThanOrEqual(10);
+      expect(r1.durationSec).toBeGreaterThan(1.5);
+      for (let i = 0; i < r1.syllableTimings.length; i++) {
+        const cur = r1.syllableTimings[i];
+        expect(cur.syllableIndex).toBe(i);
+        expect(cur.endSec).toBeGreaterThan(cur.startSec);
+        expect(cur.endSec).toBeLessThanOrEqual(r1.durationSec + 0.02);
+        if (i > 0) {
+          expect(cur.startSec).toBeGreaterThanOrEqual(r1.syllableTimings[i - 1].endSec - 1e-6);
+        }
+      }
+    }
+  });
 });

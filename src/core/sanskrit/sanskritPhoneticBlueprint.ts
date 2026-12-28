@@ -985,3 +985,39 @@ export function planSanskritUtterance(
     tonicHz,
   };
 }
+
+/**
+ * Recognition -> Synthesis Mutual Synergy Helper:
+ * Translates diagnosed `PronunciationIssue[]` from `ProgrammaticPhoneRecognizer` / `PronunciationScorer`
+ * into an automatically boosted `SanskritArticulationConfig` so coaching audition emphasizes the exact
+ * classical Sanskrit phonetic distinctions the practitioner missed.
+ */
+export function buildCoachingArticulationForIssues(
+  issues: readonly { kind: string; expected?: string }[],
+  base: Partial<SanskritArticulationConfig> = {}
+): SanskritArticulationConfig {
+  const cfg: SanskritArticulationConfig = {
+    ...DEFAULT_SANSKRIT_ARTICULATION,
+    ...base,
+  };
+  for (const iss of issues) {
+    if (iss.kind === 'retroflex') {
+      cfg.retroflexDepth = Math.max(cfg.retroflexDepth, 1.48);
+      cfg.sibilantClarity = Math.max(cfg.sibilantClarity, 1.32);
+    } else if (iss.kind === 'aspiration-missing') {
+      const exp = (iss.expected || '').toLowerCase();
+      if (/^(gh|jh|ḍh|dh|bh|h)$/.test(exp)) {
+        cfg.breathyStrength = Math.max(cfg.breathyStrength, 1.46);
+      } else {
+        cfg.aspirationStrength = Math.max(cfg.aspirationStrength, 1.48);
+      }
+    } else if (iss.kind === 'length-short') {
+      cfg.vowelLengthRatio = Math.max(cfg.vowelLengthRatio, 2.38);
+    } else if (iss.kind === 'substitution' || iss.kind === 'voicing') {
+      cfg.inherentAClarity = Math.max(cfg.inherentAClarity, 1.2);
+      cfg.sibilantClarity = Math.max(cfg.sibilantClarity, 1.25);
+    }
+  }
+  return cfg;
+}
+
