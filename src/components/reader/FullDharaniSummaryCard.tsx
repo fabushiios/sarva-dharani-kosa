@@ -26,6 +26,10 @@ interface FullDharaniSummaryCardProps {
   entry: DharaniEntry;
   config: ScriptVisibilityConfig;
   activeVerseIndex?: number | null;
+  /** Optional 0-based global offset when rendering a single chapter slice of an ultra-long sutra */
+  verseArrayIndexOffset?: number;
+  /** Optional heading override when displaying a canonical chapter slice inside 全卷 */
+  summaryTitleOverride?: string;
   onPlayVerse?: (verseArrayIdx: number) => void;
   onPlaySyllable?: (iast: string) => void;
   onOpenInterlinearTab?: () => void;
@@ -125,6 +129,8 @@ const FullDharaniSummaryBodyInner: React.FC<FullDharaniSummaryBodyProps> = ({
   entry,
   config,
   activeVerseIndex = null,
+  verseArrayIndexOffset = 0,
+  summaryTitleOverride,
   onPlayVerse,
   onPlaySyllable,
   onOpenInterlinearTab,
@@ -164,7 +170,7 @@ const FullDharaniSummaryBodyInner: React.FC<FullDharaniSummaryBodyProps> = ({
   const showStrictChineseOnlyView =
     chineseOnlyEntry && (!isFangshanReconstructed || Boolean(config.hideDerivedReference));
   const rainbowEnabled = config.showRainbowLineGuide !== false;
-  const summaryMeasureKey = `${entry.id}|${entry.verses.length}|${config.showPhoneticIastBracket ? 1 : 0}|${config.hideDerivedReference ? 1 : 0}|${showAllStoneTokens ? 1 : 0}`;
+  const summaryMeasureKey = `${entry.id}|${verseArrayIndexOffset}|${entry.verses.length}|${config.showPhoneticIastBracket ? 1 : 0}|${config.hideDerivedReference ? 1 : 0}|${showAllStoneTokens ? 1 : 0}`;
   const provSummary = useMemo(() => summarizeEntryFieldProvenance(entry), [entry]);
 
   const combined = useMemo(() => {
@@ -197,16 +203,17 @@ const FullDharaniSummaryBodyInner: React.FC<FullDharaniSummaryBodyProps> = ({
       let strictStoneMatchedTokenCount = 0;
 
       entry.verses.forEach((v, idx) => {
+        const globalIdx = verseArrayIndexOffset + idx;
         const t = v.classicalTranslitZh?.trim() || '';
         if (t) {
-          classicalZhItems.push({ verseId: v.id, verseIndex: v.index, verseArrayIdx: idx, text: t });
+          classicalZhItems.push({ verseId: v.id, verseIndex: v.index, verseArrayIdx: globalIdx, text: t });
         }
         const stonePiece = extractStrictOriginalSiddhamForVerse(v);
         if (stonePiece) {
           strictStoneSiddhamItems.push({
             verseId: v.id,
             verseIndex: v.index,
-            verseArrayIdx: idx,
+            verseArrayIdx: globalIdx,
             text: stonePiece.text,
             tokenCount: stonePiece.tokenCount,
           });
@@ -246,6 +253,7 @@ const FullDharaniSummaryBodyInner: React.FC<FullDharaniSummaryBodyProps> = ({
     const meaningEnItems: SummaryVerseItem[] = [];
 
     entry.verses.forEach((v, idx) => {
+      const globalIdx = verseArrayIndexOffset + idx;
       const eff = resolveEffectiveVerseFields(v, config.showPhoneticIastBracket);
       const pushIfNonEmpty = (arr: SummaryVerseItem[], raw: string) => {
         const cleaned = raw.trim();
@@ -253,7 +261,7 @@ const FullDharaniSummaryBodyInner: React.FC<FullDharaniSummaryBodyProps> = ({
           arr.push({
             verseId: v.id,
             verseIndex: v.index,
-            verseArrayIdx: idx,
+            verseArrayIdx: globalIdx,
             text: cleaned,
           });
         }
@@ -299,6 +307,7 @@ const FullDharaniSummaryBodyInner: React.FC<FullDharaniSummaryBodyProps> = ({
     };
   }, [
     entry.verses,
+    verseArrayIndexOffset,
     showStrictChineseOnlyView,
     config.showFullCombinedSummary,
     config.showSiddham,
@@ -334,7 +343,7 @@ const FullDharaniSummaryBodyInner: React.FC<FullDharaniSummaryBodyProps> = ({
       out[field] = entry.verses
         .map((v, idx) => ({
           verse: v,
-          idx,
+          idx: verseArrayIndexOffset + idx,
           segments: trimMixedSegments(
             resolveVerseMixedSegments(v, field, config.showPhoneticIastBracket)
           ),
@@ -344,6 +353,7 @@ const FullDharaniSummaryBodyInner: React.FC<FullDharaniSummaryBodyProps> = ({
     return out;
   }, [
     entry.verses,
+    verseArrayIndexOffset,
     showStrictChineseOnlyView,
     config.showFullCombinedSummary,
     config.showSiddham,
@@ -527,9 +537,11 @@ const FullDharaniSummaryBodyInner: React.FC<FullDharaniSummaryBodyProps> = ({
           <div className="verse-index-badge" style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
             <Layers size={15} color="var(--accent-vermilion)" />
             <span style={{ fontSize: '0.92rem', fontWeight: 700, color: 'var(--text-primary)' }}>
-              {hasStoneTokens
-                ? `仅看原典实载（共 ${entry.verses.length} 句 · 实刻 ${stoneTokens.length} 组悉昙/IAST）`
-                : `原库古汉语陀罗尼全文（共 ${entry.verses.length} 句）`}
+              {summaryTitleOverride
+                ? summaryTitleOverride
+                : hasStoneTokens
+                  ? `仅看原典实载（共 ${entry.verses.length} 句 · 实刻 ${stoneTokens.length} 组悉昙/IAST）`
+                  : `原库古汉语陀罗尼全文（共 ${entry.verses.length} 句）`}
             </span>
           </div>
 
@@ -911,11 +923,13 @@ const FullDharaniSummaryBodyInner: React.FC<FullDharaniSummaryBodyProps> = ({
         <div className="verse-index-badge" style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
           <Layers size={15} color="var(--accent-vermilion)" />
           <span style={{ fontSize: '0.9rem', fontWeight: 700, color: 'var(--text-primary)' }}>
-            {isFangshanReconstructed
-              ? fullViewStoneCount > 0
-                ? `全咒汇总（共 ${entry.verses.length} 句 · 原刻悉昙 ${fullViewStoneCount} 字＋林氏法拟构补全）`
-                : `全咒汇总（共 ${entry.verses.length} 句 · 林氏法拟构补全参考）`
-              : `全咒汇总（共 ${entry.verses.length} 句）`}
+            {summaryTitleOverride
+              ? summaryTitleOverride
+              : isFangshanReconstructed
+                ? fullViewStoneCount > 0
+                  ? `全咒汇总（共 ${entry.verses.length} 句 · 原刻悉昙 ${fullViewStoneCount} 字＋林氏法拟构补全）`
+                  : `全咒汇总（共 ${entry.verses.length} 句 · 林氏法拟构补全参考）`
+                : `全咒汇总（共 ${entry.verses.length} 句）`}
           </span>
         </div>
 
@@ -1312,6 +1326,8 @@ export const FullDharaniSummaryCard = React.memo(
     prev.entry === next.entry &&
     prev.config === next.config &&
     prev.activeVerseIndex === next.activeVerseIndex &&
+    prev.verseArrayIndexOffset === next.verseArrayIndexOffset &&
+    prev.summaryTitleOverride === next.summaryTitleOverride &&
     prev.sanskritLinks === next.sanskritLinks &&
     prev.onOpenWikiLinkEntry === next.onOpenWikiLinkEntry &&
     Boolean(prev.onPlayVerse) === Boolean(next.onPlayVerse) &&

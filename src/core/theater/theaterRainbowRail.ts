@@ -8,6 +8,7 @@
 import type { DharaniVerse } from '../../types/kosaTypes';
 import { resolveTheaterVerseDisplay } from './theaterFeed';
 import type { TheaterScriptLayerId, TheaterStageLayerFlags } from './theaterInterlinear';
+import { findChapterIndexForVerse, type SutraChapter } from './sutraChapters';
 
 export type RainbowRailDensity = 'spacious' | 'comfortable' | 'compact';
 
@@ -23,6 +24,16 @@ export interface RainbowRailSlot {
   readonly rangeEndIdx: number;
   /** Whether this slot corresponds to the currently focused/playing verse */
   readonly isActive: boolean;
+  /** Optional chapter metadata when rendered in canonical Chapter Mode */
+  readonly chapterIndex?: number;
+  readonly chapterEndIndex?: number;
+  readonly chapterOrdinalLabel?: string;
+  readonly chapterTitle?: string;
+  readonly chapterShortTitle?: string;
+  readonly chapterJuanLabel?: string;
+  readonly chapterExcerpt?: string;
+  /** Fast precomputed character weight for O(1) chapter scrubber layout */
+  readonly chapterCharCount?: number;
 }
 
 export interface RainbowRailPlan {
@@ -30,6 +41,9 @@ export interface RainbowRailPlan {
   readonly totalVerses: number;
   readonly isSampled: boolean;
   readonly density: RainbowRailDensity;
+  /** True when slots represent canonical scripture chapters (品/卷/章/分) */
+  readonly isChapterMode?: boolean;
+  readonly totalChapters?: number;
 }
 
 export interface RainbowSlotColor {
@@ -72,6 +86,13 @@ export interface RainbowVerseTooltipPreview {
   readonly isActive: boolean;
   readonly rangeLabelZh: string | null;
   readonly lines: readonly RainbowTooltipLine[];
+  readonly chapterIndex?: number;
+  readonly totalChapters?: number;
+  readonly chapterOrdinalLabel?: string;
+  readonly chapterTitle?: string;
+  readonly chapterJuanLabel?: string;
+  readonly chapterVerseCount?: number;
+  readonly chapterExcerpt?: string;
 }
 
 /** Up to 96 verses render 1-to-1 (covers 98.8% of corpus including 87-verse & 84-verse dhāraṇīs). */
@@ -230,7 +251,7 @@ export function estimateVerseDurationWeight(verse: DharaniVerse | undefined): nu
 
 /**
  * Builds duration-weighted horizontal rainbow segments matching `plan.slots` 1-to-1 so each
- * colored bar on the bottom progress bar visually reflects that sentence's (or range's)
+ * colored bar on the bottom progress bar visually reflects that sentence's or chapter's
  * relative chanting duration and content length.
  */
 export function buildRainbowScrubberSegments(
@@ -241,13 +262,23 @@ export function buildRainbowScrubberSegments(
 
   const rawWeights: number[] = [];
   let totalWeight = 0;
+  const isChapterMode = Boolean(plan.isChapterMode);
+
   for (let i = 0; i < plan.slots.length; i++) {
     const slot = plan.slots[i];
     let w = 0;
     const start = Math.max(0, slot.rangeStartIdx);
     const end = Math.max(start, Math.min(Math.max(0, verses.length - 1), slot.rangeEndIdx));
-    if (verses.length === 0) {
+
+    if (isChapterMode && typeof slot.chapterCharCount === 'number' && slot.chapterCharCount > 0) {
+      // Gentle perceptual power compression (`charCount^0.45`) keeps long chapters visually wider
+      // while ensuring short chapters remain clearly visible and comfortably clickable/tappable.
+      w = Math.min(48, Math.max(4, Math.pow(slot.chapterCharCount, 0.45)));
+    } else if (verses.length === 0) {
       w = 4;
+    } else if (end - start > 120) {
+      // Fast O(1) estimate for huge sampled ranges (> 120 verses) so 76k-206k sutras stay 60fps
+      w = Math.max(4, (end - start + 1) * 8);
     } else {
       for (let v = start; v <= end; v++) {
         w += estimateVerseDurationWeight(verses[v]);
@@ -302,7 +333,7 @@ export function resolveRainbowSegmentIndexFromRatio(
 /**
  * Computes the sub-segment progress span `[baseFraction, baseFraction + verseSpanFraction]`
  * for `activeVerseIdx` inside `slot`, so the active horizontal rainbow bar fills smoothly
- * left-to-right across both single-verse slots (0..1) and sampled multi-verse ranges.
+ * left-to-right across single-verse slots, sampled ranges, and canonical chapter bars.
  */
 export function resolveActiveSlotProgressSpan(
   slot: RainbowRailSlot | null | undefined,
@@ -315,6 +346,14 @@ export function resolveActiveSlotProgressSpan(
   const start = Math.max(0, slot.rangeStartIdx);
   const end = Math.max(start, Math.min(verses.length - 1, slot.rangeEndIdx));
   const clampedVerse = Math.max(start, Math.min(end, activeVerseIdx));
+  const spanCount = end - start + 1;
+  if (spanCount > 120) {
+    const before = clampedVerse - start;
+    return {
+      baseFraction: Math.max(0, Math.min(1, before / spanCount)),
+      verseSpanFraction: Math.max(0.015, Math.min(1, 1 / spanCount)),
+    };
+  }
   let total = 0;
   let before = 0;
   let current = 0;
@@ -328,6 +367,112 @@ export function resolveActiveSlotProgressSpan(
   return {
     baseFraction: Math.max(0, Math.min(1, before / total)),
     verseSpanFraction: Math.max(0.05, Math.min(1, current / total)),
+  };
+}
+
+/**
+ * Builds a chapter-aligned `RainbowRailPlan` where each horizontal bar segment represents
+ * one canonical scripture chapter (品/卷/章/分) — matching Douyin's segmented chapter progress bar.
+ * For colossal 100+ chapter canons (e.g. 200-fascicle Mahāprajñāpāramitā), groups contiguous
+ * chapters cleanly into <= `maxDirectSlots` chapter-aligned buckets without ever splitting mid-chapter.
+ */
+export function buildChapterRainbowRailPlan(
+  chapters: readonly SutraChapter[],
+  totalVerses: number,
+  activeVerseIdx: number,
+  maxDirectSlots = MAX_DIRECT_RAINBOW_SLOTS
+): RainbowRailPlan {
+  if (chapters.length < 2 || totalVerses <= 0) {
+    return buildRainbowRailSlots(totalVerses, activeVerseIdx, maxDirectSlots);
+  }
+
+  const safeTotal = Math.max(1, Math.floor(totalVerses));
+  const clampedActive = Math.max(0, Math.min(safeTotal - 1, Math.floor(activeVerseIdx || 0)));
+  const activeChapterIdx = Math.max(0, findChapterIndexForVerse(chapters, clampedActive));
+
+  if (chapters.length <= maxDirectSlots) {
+    const density: RainbowRailDensity =
+      chapters.length <= 16 ? 'spacious' : chapters.length <= 42 ? 'comfortable' : 'compact';
+    const slots: RainbowRailSlot[] = chapters.map((ch, idx) => {
+      const isActive = idx === activeChapterIdx;
+      const verseIdx = isActive ? clampedActive : ch.startVerseIdx;
+      return {
+        slotIndex: idx,
+        verseIdx,
+        verseNumber: verseIdx + 1,
+        rangeStartIdx: ch.startVerseIdx,
+        rangeEndIdx: ch.endVerseIdx,
+        isActive,
+        chapterIndex: idx,
+        chapterEndIndex: idx,
+        chapterOrdinalLabel: ch.ordinalLabel,
+        chapterTitle: ch.title,
+        chapterShortTitle: ch.shortTitle,
+        chapterJuanLabel: ch.juanRangeLabel,
+        chapterExcerpt: ch.excerpt,
+        chapterCharCount: ch.charCount,
+      };
+    });
+    return {
+      slots,
+      totalVerses: safeTotal,
+      isSampled: false,
+      density,
+      isChapterMode: true,
+      totalChapters: chapters.length,
+    };
+  }
+
+  // Group contiguous chapters cleanly into <= SAMPLED_RAINBOW_SLOTS chapter-aligned slots
+  const count = Math.min(chapters.length, Math.max(32, SAMPLED_RAINBOW_SLOTS));
+  const slots: RainbowRailSlot[] = [];
+  for (let s = 0; s < count; s++) {
+    const chStart = Math.floor((s * chapters.length) / count);
+    const chEnd = Math.max(
+      chStart,
+      Math.min(chapters.length - 1, Math.floor(((s + 1) * chapters.length) / count) - 1)
+    );
+    const firstCh = chapters[chStart];
+    const lastCh = chapters[chEnd];
+    const isActive = activeChapterIdx >= chStart && activeChapterIdx <= chEnd;
+    const focusCh = isActive ? chapters[activeChapterIdx] : firstCh;
+    const verseIdx = isActive ? clampedActive : firstCh.startVerseIdx;
+    let charSum = 0;
+    for (let c = chStart; c <= chEnd; c++) charSum += chapters[c].charCount;
+
+    const groupTitle =
+      chEnd > chStart
+        ? `${focusCh.title}（含 ${chEnd - chStart + 1} 章）`
+        : focusCh.title;
+
+    slots.push({
+      slotIndex: s,
+      verseIdx,
+      verseNumber: verseIdx + 1,
+      rangeStartIdx: firstCh.startVerseIdx,
+      rangeEndIdx: lastCh.endVerseIdx,
+      isActive,
+      chapterIndex: isActive ? activeChapterIdx : chStart,
+      chapterEndIndex: chEnd,
+      chapterOrdinalLabel:
+        chEnd > chStart && !isActive
+          ? `${firstCh.ordinalLabel}–${lastCh.ordinalLabel}`
+          : focusCh.ordinalLabel,
+      chapterTitle: groupTitle,
+      chapterShortTitle: focusCh.shortTitle,
+      chapterJuanLabel: focusCh.juanRangeLabel,
+      chapterExcerpt: focusCh.excerpt,
+      chapterCharCount: charSum,
+    });
+  }
+
+  return {
+    slots,
+    totalVerses: safeTotal,
+    isSampled: true,
+    density: 'compact',
+    isChapterMode: true,
+    totalChapters: chapters.length,
   };
 }
 
@@ -464,13 +609,27 @@ export function buildRainbowVerseTooltipPreview(
   verse: DharaniVerse | undefined,
   slot: RainbowRailSlot,
   totalVerses: number,
-  stageLayers: TheaterStageLayerFlags
+  stageLayers: TheaterStageLayerFlags,
+  totalChapters?: number
 ): RainbowVerseTooltipPreview {
   const safeTotal = Math.max(1, totalVerses);
   const rangeLabelZh =
     slot.rangeEndIdx > slot.rangeStartIdx
-      ? `第 ${slot.rangeStartIdx + 1}–${slot.rangeEndIdx + 1} 句段`
+      ? `第 ${slot.rangeStartIdx + 1}–${slot.rangeEndIdx + 1} 句`
       : null;
+
+  const chapterMeta =
+    slot.chapterTitle !== undefined
+      ? {
+          chapterIndex: slot.chapterIndex,
+          totalChapters,
+          chapterOrdinalLabel: slot.chapterOrdinalLabel,
+          chapterTitle: slot.chapterTitle,
+          chapterJuanLabel: slot.chapterJuanLabel,
+          chapterVerseCount: Math.max(1, slot.rangeEndIdx - slot.rangeStartIdx + 1),
+          chapterExcerpt: slot.chapterExcerpt,
+        }
+      : {};
 
   if (!verse) {
     return {
@@ -480,6 +639,7 @@ export function buildRainbowVerseTooltipPreview(
       isActive: slot.isActive,
       rangeLabelZh,
       lines: [],
+      ...chapterMeta,
     };
   }
 
@@ -526,5 +686,6 @@ export function buildRainbowVerseTooltipPreview(
     isActive: slot.isActive,
     rangeLabelZh,
     lines,
+    ...chapterMeta,
   };
 }

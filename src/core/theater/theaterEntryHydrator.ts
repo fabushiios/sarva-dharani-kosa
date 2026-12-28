@@ -18,26 +18,32 @@ import {
   extractCardOriginalExcerpt,
   type TheaterCardKind,
 } from './theaterCardKind';
+import { extractSutraChapters, type SutraChapter } from './sutraChapters';
 
 const HAN_CHAR_RE = /[\u3400-\u9FFF\uF900-\uFAFF]/;
 const FULL_VERSES_CACHE = new Map<string, DharaniVerse[]>();
+const FULL_CHAPTERS_CACHE = new Map<string, SutraChapter[]>();
 const INFLIGHT_HYDRATIONS = new Map<string, Promise<DharaniVerse[]>>();
-const MAX_HYDRATED_CACHE = 48;
-const MAX_SYNTHETIC_VERSES = 3600;
+const MAX_HYDRATED_CACHE = 24;
 
-function putHydratedCache(key: string, verses: DharaniVerse[]): void {
+function putHydratedCache(key: string, verses: DharaniVerse[], sutraTitle?: string): void {
   if (FULL_VERSES_CACHE.size >= MAX_HYDRATED_CACHE) {
     const oldest = FULL_VERSES_CACHE.keys().next().value;
-    if (oldest !== undefined) FULL_VERSES_CACHE.delete(oldest);
+    if (oldest !== undefined) {
+      FULL_VERSES_CACHE.delete(oldest);
+      FULL_CHAPTERS_CACHE.delete(oldest);
+    }
   }
   FULL_VERSES_CACHE.set(key, verses);
+  FULL_CHAPTERS_CACHE.set(key, extractSutraChapters(verses, { sutraTitle }));
 }
 
 function makeSingleLayerVerse(
   entryId: string,
   index1Based: number,
   text: string,
-  hanClauseKind?: 'head' | 'text' | 'dharani'
+  hanClauseKind?: 'head' | 'text' | 'dharani',
+  sourceParaIndex?: number
 ): DharaniVerse {
   return {
     id: `${entryId}-u-v${index1Based}`,
@@ -51,6 +57,7 @@ function makeSingleLayerVerse(
     meaningEn: '',
     words: [],
     ...(hanClauseKind ? { hanClauseKind } : {}),
+    ...(typeof sourceParaIndex === 'number' ? { sourceParaIndex } : {}),
     fieldSources: {
       iast: 'derived-reference',
       siddham: 'derived-reference',
@@ -109,30 +116,36 @@ function splitMultilingualLineIntoClauses(rawLine: string, maxChars = 42): strin
 
 /**
  * Converts Classical Chinese scripture paragraphs into crisp 1-line `DharaniVerse[]` rows
- * (`<= 12` spoken Han chars per clause) while preserving `dharani`/`head`/`text` kind metadata
- * so Tang Esoteric mantra審音 activates automatically on CBETA `<p cb:type="dharani">` sections.
+ * (`<= 12` spoken Han chars per clause) with ZERO truncation (complete 80-fascicle Avataṃsaka,
+ * 200-fascicle Mahāprajñāpāramitā, etc.), preserving `dharani`/`head`/`text` kind & original
+ * `sourceParaIndex` metadata so canonical chapters (`品`/`卷`) and Tang Esoteric審音 stay 100% intact.
  */
 export function buildHanVersesFromParagraphs(
   entryId: string,
   paragraphs: ReadonlyArray<{ index: number; text: string; kind: 'head' | 'text' | 'dharani' }>
 ): DharaniVerse[] {
   const clauses = buildTheaterHanClauses(paragraphs);
-  const limited = clauses.slice(0, MAX_SYNTHETIC_VERSES);
-  return limited.map((c, idx) => makeSingleLayerVerse(entryId, idx + 1, c.text, c.kind));
+  const out = new Array<DharaniVerse>(clauses.length);
+  for (let idx = 0; idx < clauses.length; idx++) {
+    const c = clauses[idx];
+    out[idx] = makeSingleLayerVerse(entryId, idx + 1, c.text, c.kind, c.paraIndex);
+  }
+  return out;
 }
 
 /**
- * Converts arbitrary multilingual original paragraphs/lines into crisp 1-line `DharaniVerse[]` rows.
+ * Converts arbitrary multilingual original paragraphs/lines into crisp 1-line `DharaniVerse[]` rows
+ * with ZERO truncation, preserving `sourceParaIndex` for clean chapter/section grouping.
  */
 export function buildSourceTextVersesFromParagraphs(
   entryId: string,
   paragraphs: ReadonlyArray<string>
 ): DharaniVerse[] {
   const out: DharaniVerse[] = [];
-  for (let i = 0; i < paragraphs.length && out.length < MAX_SYNTHETIC_VERSES; i++) {
+  for (let i = 0; i < paragraphs.length; i++) {
     const clauses = splitMultilingualLineIntoClauses(paragraphs[i]);
-    for (let j = 0; j < clauses.length && out.length < MAX_SYNTHETIC_VERSES; j++) {
-      out.push(makeSingleLayerVerse(entryId, out.length + 1, clauses[j]));
+    for (let j = 0; j < clauses.length; j++) {
+      out.push(makeSingleLayerVerse(entryId, out.length + 1, clauses[j], undefined, i));
     }
   }
   return out;
@@ -224,7 +237,7 @@ export async function hydrateFullTheaterVerses(
             }));
           const verses = buildHanVersesFromParagraphs(entry.id, mapped);
           if (verses.length > 0) {
-            putHydratedCache(entry.id, verses);
+            putHydratedCache(entry.id, verses, doc.title || entry.titleZh);
             return verses;
           }
         }
@@ -238,23 +251,37 @@ export async function hydrateFullTheaterVerses(
         );
         const res = await loadUniversalOriginalSource(primary, entry);
         if (res && Array.isArray(res.paragraphs) && res.paragraphs.length > 0) {
-          const rawParas: string[] = [];
+          const typedParas: Array<{ text: string; kind: 'head' | 'text' | 'dharani' }> = [];
           for (const p of res.paragraphs) {
             const t = (p?.text || '').trim();
-            if (t) rawParas.push(t);
+            if (!t) continue;
+            const rawKind = (p as { kind?: string } | null)?.kind;
+            const kind: 'head' | 'text' | 'dharani' =
+              rawKind === 'head' || rawKind === 'h'
+                ? 'head'
+                : rawKind === 'dharani' || rawKind === 'd'
+                  ? 'dharani'
+                  : 'text';
+            typedParas.push({ text: t, kind });
           }
 
-          if (rawParas.length > 0) {
-            const sample = rawParas.slice(0, 5).join('');
+          if (typedParas.length > 0) {
+            const sample = typedParas
+              .slice(0, 5)
+              .map((p) => p.text)
+              .join('');
             const isHan = cardKind === 'han-sutra' || HAN_CHAR_RE.test(sample);
             const verses = isHan
               ? buildHanVersesFromParagraphs(
                   entry.id,
-                  rawParas.map((text, idx) => ({ index: idx, text, kind: 'text' as const }))
+                  typedParas.map((p, idx) => ({ index: idx, text: p.text, kind: p.kind }))
                 )
-              : buildSourceTextVersesFromParagraphs(entry.id, rawParas);
+              : buildSourceTextVersesFromParagraphs(
+                  entry.id,
+                  typedParas.map((p) => p.text)
+                );
             if (verses.length > 0) {
-              putHydratedCache(entry.id, verses);
+              putHydratedCache(entry.id, verses, entry.titleZh);
               return verses;
             }
           }
@@ -272,10 +299,13 @@ export async function hydrateFullTheaterVerses(
   return task;
 }
 
+const EMPTY_CHAPTERS: readonly SutraChapter[] = [];
+
 /**
  * React hook returning an entry guaranteed to carry crisp single-line `verses` for
  * `han-sutra` and `source-text` cards (authentic starter verses when available + seamless
- * background hydration of the complete CBETA / original database scripture).
+ * background hydration of the complete CBETA / original database scripture) plus
+ * canonical `chapters` (`品`/`卷`/`章`/`分` or balanced sections for ultra-long texts).
  *
  * `isHydratingFullText` is SYNCHRONOUSLY `true` on Frame 0 (and immediately upon entry switch)
  * until full text hydration settles for `entry.id`, preventing autoplay from ever reciting
@@ -285,7 +315,11 @@ export function useTheaterHydratedStageEntry(
   entry: DharaniEntry,
   cardKind: TheaterCardKind,
   enabled: boolean
-): { stageEntry: DharaniEntry; isHydratingFullText: boolean } {
+): {
+  stageEntry: DharaniEntry;
+  stageChapters: readonly SutraChapter[];
+  isHydratingFullText: boolean;
+} {
   const needsSynthesis = enabled && entry.verses.length === 0 && cardKind !== 'image-folio';
 
   const starterVerses = useMemo(
@@ -343,8 +377,18 @@ export function useTheaterHydratedStageEntry(
     return { ...entry, verses };
   }, [needsSynthesis, entry, cachedNow, hydratedState, starterVerses]);
 
+  const stageChapters = useMemo<readonly SutraChapter[]>(() => {
+    if (stageEntry.verses.length === 0) return EMPTY_CHAPTERS;
+    const cachedCh = FULL_CHAPTERS_CACHE.get(stageEntry.id);
+    if (cachedCh && cachedNow === stageEntry.verses) {
+      return cachedCh;
+    }
+    return extractSutraChapters(stageEntry.verses, { sutraTitle: stageEntry.titleZh });
+  }, [stageEntry.id, stageEntry.titleZh, stageEntry.verses, cachedNow]);
+
   return {
     stageEntry,
+    stageChapters,
     isHydratingFullText: needsSynthesis && !isSettledForEntry,
   };
 }

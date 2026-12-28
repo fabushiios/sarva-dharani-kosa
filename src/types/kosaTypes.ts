@@ -64,6 +64,8 @@ export interface DharaniVerse {
   devanagariOriginal?: string;
   /** CBETA 汉文原典段落类型（dharani = 咒语陀罗尼，自动启用唐密咒音审音体系） */
   hanClauseKind?: 'head' | 'text' | 'dharani';
+  /** 原典段落索引（供长经章节目录重建完整品名/卷题及按段无损分节） */
+  sourceParaIndex?: number;
   /** 若原数据库收录藏文/尼瓦尔/婆罗谜等外交原貌文本，保留备查 */
   diplomaticOriginal?: string;
   /** 当字段为 mixed（部分原载+部分参考）时，记录原典原载对应的梵文音节/词块列表，供界面精确双色标示 */

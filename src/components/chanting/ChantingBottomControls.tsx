@@ -39,6 +39,7 @@ import {
   type PhoneRecognizerStatus,
 } from '../../services/chanting/phoneticChantingEngine';
 import { TheaterBottomRainbowScrubber } from '../theater/TheaterBottomRainbowScrubber';
+import type { RainbowRailPlan } from '../../core/theater/theaterRainbowRail';
 
 const EMPTY_CHANT_VERSES: readonly DharaniVerse[] = [];
 
@@ -72,6 +73,10 @@ export interface ChantingBottomControlsProps {
   onAuditionVerse?: () => void;
   /** Optional direct verse seek handler (falls back to synced #theater-rainbow-verse-rail slot click) */
   onSeekVerse?: (verseIdx: number) => void;
+  /** Optional shared chapter-aware rainbow rail plan */
+  rainbowPlan?: RainbowRailPlan;
+  /** Optional chapter selector callback when clicking/dragging a chapter bar */
+  onSelectChapter?: (chapterIndex: number, targetVerseIdx: number) => void;
   /** Theater continuous-play ("连播") switch state, synced with Listen Mode */
   autoAdvance?: boolean;
   onToggleAutoAdvance?: () => void;
@@ -127,6 +132,8 @@ export const ChantingBottomControls: React.FC<ChantingBottomControlsProps> = ({
   onResetLine,
   onAuditionVerse,
   onSeekVerse,
+  rainbowPlan,
+  onSelectChapter,
   autoAdvance = true,
   onToggleAutoAdvance,
   inSutraCollection = false,
@@ -320,7 +327,9 @@ export const ChantingBottomControls: React.FC<ChantingBottomControlsProps> = ({
           theme={theme}
           practiceMode="chant"
           intraVerseProgress={intraVerseProgress}
+          rainbowPlan={rainbowPlan}
           onSeekVerse={handleSeekVerseFromScrubber}
+          onSelectChapter={onSelectChapter}
         />
       )}
       <div

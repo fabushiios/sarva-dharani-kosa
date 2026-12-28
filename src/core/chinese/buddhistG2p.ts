@@ -1947,6 +1947,13 @@ function classifyInlineGloss(rawSpan: string): {
   };
 }
 
+function isHanCodePoint(ch: string): boolean {
+  const cp = ch.codePointAt(0);
+  if (cp === undefined || cp < 0x2e80) return false;
+  if ((cp >= 0x4e00 && cp <= 0x9fff) || (cp >= 0x3400 && cp <= 0x4dbf)) return true;
+  return HAN_CHAR_RE.test(ch);
+}
+
 function tokenizeRawScriptureUnits(inputText: string): RawScriptureUnit[] {
   const cps = Array.from(inputText);
   const n = cps.length;
@@ -2004,7 +2011,7 @@ function tokenizeRawScriptureUnits(inputText: string): RawScriptureUnit[] {
 
     units.push({
       raw: ch,
-      isHan: HAN_CHAR_RE.test(ch),
+      isHan: isHanCodePoint(ch),
       isGloss: false,
       start: utf16[i],
       end: utf16[i + 1],
@@ -2708,6 +2715,75 @@ function sliceAtomicClusters(
   return out;
 }
 
+function isClassicalGathaFromUnits(units: readonly RawScriptureUnit[]): boolean {
+  let lineHanCounts: number[] | null = null;
+  let curLineHan = 0;
+  let hasNewline = false;
+
+  for (let i = 0; i < units.length; i++) {
+    const u = units[i];
+    if (u.isGloss) continue;
+    if (u.raw === '\n') {
+      hasNewline = true;
+      if (curLineHan > 0) {
+        if (!lineHanCounts) lineHanCounts = [];
+        lineHanCounts.push(curLineHan);
+        curLineHan = 0;
+      }
+    } else if (u.isHan) {
+      curLineHan++;
+    }
+  }
+  if (hasNewline) {
+    if (curLineHan > 0) {
+      if (!lineHanCounts) lineHanCounts = [];
+      lineHanCounts.push(curLineHan);
+    }
+    if (
+      lineHanCounts &&
+      lineHanCounts.length >= 2 &&
+      lineHanCounts.every((c) => c === 4 || c === 5 || c === 7 || c === 8 || c === 10 || c === 14)
+    ) {
+      return true;
+    }
+  }
+
+  const clauseCounts: number[] = [];
+  let curClauseHan = 0;
+  for (let i = 0; i < units.length; i++) {
+    const u = units[i];
+    if (u.isGloss) continue;
+    const ch = u.raw;
+    if (ch === '，' || ch === '。' || ch === '！' || ch === '？' || ch === '；' || ch === '、') {
+      if (curClauseHan > 0) {
+        clauseCounts.push(curClauseHan);
+        curClauseHan = 0;
+      }
+    } else if (u.isHan) {
+      curClauseHan++;
+    }
+  }
+  if (curClauseHan > 0) clauseCounts.push(curClauseHan);
+  if (clauseCounts.length >= 4) {
+    const first = clauseCounts[0];
+    if ((first === 4 || first === 5 || first === 7) && clauseCounts.every((c) => c === first)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function clauseUnitsEndWithFullStop(units: readonly RawScriptureUnit[]): boolean {
+  for (let i = units.length - 1; i >= 0; i--) {
+    const u = units[i];
+    if (u.isGloss) continue;
+    const ch = u.raw.trim();
+    if (!ch) continue;
+    return ch === '。' || ch === '！' || ch === '？';
+  }
+  return false;
+}
+
 /**
  * Splits an array of scripture paragraphs into optimal neural VITS recitation clauses.
  * - Counts ONLY spoken Han characters toward `maxHanPerClause` (inline glosses don't cause false splits).
@@ -2725,10 +2801,12 @@ export function buildSutraRecitationClauses(
 
   for (const para of paragraphs) {
     const cleaned = sanitizeSutraTextForRecitation(para.text);
-    if (!cleaned || countSpokenHanChars(cleaned) === 0) continue;
+    if (!cleaned) continue;
 
-    const isGatha = para.kind === 'text' && isClassicalGathaParagraph(cleaned);
     const paraUnits = tokenizeRawScriptureUnits(cleaned);
+    if (countUnitsSpokenHan(paraUnits) === 0) continue;
+
+    const isGatha = para.kind === 'text' && isClassicalGathaFromUnits(paraUnits);
     const sentences = splitUnitsOnPredicate(
       paraUnits,
       (u) => !u.isGloss && HARD_SENTENCE_PUNCT_RE.test(u.raw)
@@ -2739,8 +2817,15 @@ export function buildSutraRecitationClauses(
       const sentUnits = sentences[sIdx];
       if (countUnitsSpokenHan(sentUnits) === 0) continue;
 
-      const subClauses: string[] = [];
+      const subClauses: Array<{ text: string; endsFullStop: boolean }> = [];
       const hasVerseNums = sentUnits.some((u) => u.isGloss && u.glossKind === 'verse-num');
+
+      const pushClauseUnits = (cu: readonly RawScriptureUnit[]) => {
+        const t = unitsToText(cu);
+        if (t && countUnitsSpokenHan(cu) > 0) {
+          subClauses.push({ text: t, endsFullStop: clauseUnitsEndWithFullStop(cu) });
+        }
+      };
 
       if (hasVerseNums) {
         // Traditional numbered dhāraṇī (`南謨十方如來(一) 唵摩尼(二) 拔闍梨(三)...`):
@@ -2755,11 +2840,13 @@ export function buildSutraRecitationClauses(
           // Douyin Theater single-line stage: each traditional numbered phrase gets its own clean line
           for (const phrase of numberedPhrases) {
             if (countUnitsSpokenHan(phrase) <= limit) {
-              subClauses.push(unitsToText(phrase));
+              subClauses.push({
+                text: unitsToText(phrase),
+                endsFullStop: clauseUnitsEndWithFullStop(phrase),
+              });
             } else {
               for (const sliced of sliceLongUnitsPreservingGlosses(phrase, limit)) {
-                const t = unitsToText(sliced);
-                if (t && countSpokenHanChars(t) > 0) subClauses.push(t);
+                pushClauseUnits(sliced);
               }
             }
           }
@@ -2771,16 +2858,21 @@ export function buildSutraRecitationClauses(
             const pHan = countUnitsSpokenHan(phrase);
             if (pHan > limit) {
               if (acc.length > 0) {
-                subClauses.push(unitsToText(acc));
+                subClauses.push({
+                  text: unitsToText(acc),
+                  endsFullStop: clauseUnitsEndWithFullStop(acc),
+                });
                 acc = [];
                 accHan = 0;
               }
               for (const sliced of sliceLongUnitsPreservingGlosses(phrase, limit)) {
-                const t = unitsToText(sliced);
-                if (t && countSpokenHanChars(t) > 0) subClauses.push(t);
+                pushClauseUnits(sliced);
               }
             } else if (accHan > 0 && accHan + pHan > limit) {
-              subClauses.push(unitsToText(acc));
+              subClauses.push({
+                text: unitsToText(acc),
+                endsFullStop: clauseUnitsEndWithFullStop(acc),
+              });
               acc = [...phrase];
               accHan = pHan;
             } else {
@@ -2792,14 +2884,20 @@ export function buildSutraRecitationClauses(
             }
           }
           if (acc.length > 0 && countUnitsSpokenHan(acc) > 0) {
-            subClauses.push(unitsToText(acc));
+            subClauses.push({
+              text: unitsToText(acc),
+              endsFullStop: clauseUnitsEndWithFullStop(acc),
+            });
           }
         }
       } else if (
         countUnitsSpokenHan(sentUnits) <= limit &&
         (!isTheaterTight || countUnitsNonGlossChars(sentUnits) <= 14)
       ) {
-        subClauses.push(unitsToText(sentUnits));
+        subClauses.push({
+          text: unitsToText(sentUnits),
+          endsFullStop: clauseUnitsEndWithFullStop(sentUnits),
+        });
       } else {
         const parts = splitUnitsOnPredicate(
           sentUnits,
@@ -2813,20 +2911,25 @@ export function buildSutraRecitationClauses(
           const pNonGloss = countUnitsNonGlossChars(partUnits);
           if (pHan > limit) {
             if (acc.length > 0) {
-              subClauses.push(unitsToText(acc));
+              subClauses.push({
+                text: unitsToText(acc),
+                endsFullStop: clauseUnitsEndWithFullStop(acc),
+              });
               acc = [];
               accHan = 0;
               accNonGloss = 0;
             }
             for (const sliced of sliceLongUnitsPreservingGlosses(partUnits, limit)) {
-              const t = unitsToText(sliced);
-              if (t && countSpokenHanChars(t) > 0) subClauses.push(t);
+              pushClauseUnits(sliced);
             }
           } else if (
             accHan > 0 &&
             (accHan + pHan > limit || (isTheaterTight && accNonGloss + pNonGloss > 14))
           ) {
-            subClauses.push(unitsToText(acc));
+            subClauses.push({
+              text: unitsToText(acc),
+              endsFullStop: clauseUnitsEndWithFullStop(acc),
+            });
             acc = [...partUnits];
             accHan = pHan;
             accNonGloss = pNonGloss;
@@ -2837,20 +2940,21 @@ export function buildSutraRecitationClauses(
           }
         }
         if (acc.length > 0 && countUnitsSpokenHan(acc) > 0) {
-          subClauses.push(unitsToText(acc));
+          subClauses.push({
+            text: unitsToText(acc),
+            endsFullStop: clauseUnitsEndWithFullStop(acc),
+          });
         }
       }
 
       for (let cIdx = 0; cIdx < subClauses.length; cIdx++) {
-        const text = subClauses[cIdx];
+        const { text, endsFullStop } = subClauses[cIdx];
         const isLastInPara = sIdx === sentences.length - 1 && cIdx === subClauses.length - 1;
-        const spokenTrimmed = stripInlineGlosses(text).trim();
-        const endsWithFullStop = /[。！？]$/.test(spokenTrimmed);
         let pauseAfterMs = 150;
         if (para.kind === 'head') pauseAfterMs = 480;
         else if (para.kind === 'dharani' || hasVerseNums) pauseAfterMs = isLastInPara ? 360 : 210;
         else if (isLastInPara) pauseAfterMs = isGatha ? 380 : 340;
-        else if (endsWithFullStop) pauseAfterMs = isGatha ? 280 : 240;
+        else if (endsFullStop) pauseAfterMs = isGatha ? 280 : 240;
 
         result.push({
           paraIndex: para.index,

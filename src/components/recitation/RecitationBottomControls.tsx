@@ -34,6 +34,7 @@ import {
 } from '../../core/recitation/multiColumnRecitation';
 import type { DharaniVerse } from '../../types/kosaTypes';
 import { TheaterBottomRainbowScrubber } from '../theater/TheaterBottomRainbowScrubber';
+import type { RainbowRailPlan } from '../../core/theater/theaterRainbowRail';
 
 const EMPTY_RECITE_VERSES: readonly DharaniVerse[] = [];
 
@@ -55,6 +56,10 @@ export interface RecitationBottomControlsProps {
   onAuditionVerse?: () => void;
   /** Optional direct line/verse seek handler (falls back to synced #theater-rainbow-verse-rail slot click) */
   onSeekLine?: (lineIdx: number) => void;
+  /** Optional shared chapter-aware rainbow rail plan */
+  rainbowPlan?: RainbowRailPlan;
+  /** Optional chapter selector callback when clicking/dragging a chapter bar */
+  onSelectChapter?: (chapterIndex: number, targetVerseIdx: number) => void;
   isBrowserFullscreen: boolean;
   onToggleBrowserFullscreen: () => void;
   /** Unified script layers trigger (opens the shared 文字与排版 popover/sheet) */
@@ -93,6 +98,8 @@ export const RecitationBottomControls: React.FC<RecitationBottomControlsProps> =
   onRememorizeLine,
   onAuditionVerse,
   onSeekLine,
+  rainbowPlan,
+  onSelectChapter,
   isBrowserFullscreen,
   onToggleBrowserFullscreen,
   showLayersButton = false,
@@ -206,7 +213,9 @@ export const RecitationBottomControls: React.FC<RecitationBottomControlsProps> =
           theme={theme}
           practiceMode="recite"
           intraVerseProgress={intraLineProgress}
+          rainbowPlan={rainbowPlan}
           onSeekVerse={handleSeekLineFromScrubber}
+          onSelectChapter={onSelectChapter}
         />
       )}
       <div

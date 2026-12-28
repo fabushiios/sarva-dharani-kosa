@@ -21,6 +21,17 @@
     touch-action: none;
   }
 
+  #theater-cinema-dock.has-chapter-dock .theater-scrubber-wrap,
+  .theater-cinema-dock.has-chapter-dock #theater-video-scrubber.theater-scrubber-wrap {
+    position: relative;
+    top: auto;
+    left: auto;
+    right: auto;
+    order: 1;
+    height: 26px;
+    padding: 4px 10px 2px;
+  }
+
   #theater-video-scrubber.theater-scrubber-wrap .theater-scrubber-segment-bar {
     height: 4px;
   }
