@@ -138,6 +138,33 @@ function mergeAdjacentSameClass(phones: PhoneSpec[]): PhoneSpec[] {
   return out;
 }
 
+/**
+ * Merges adjacent phones ONLY when their fine 37-class `TrackPhone` is identical.
+ * Preserves distinct articulatory transitions that share a coarse PhoneClass — e.g.
+ * `I + J_GLIDE` (`₍尼₎呀` = `n i j a`, `₍蒂₎央` = `t i j a ŋ`, `₍蒂₎尤` = `t i j o u`)
+ * and `U + W` (`₍苏₎瓦` = `s u w a`, `₍图₎瓦` = `t u w a`) — while still collapsing
+ * true duplicate track phones like `[M, A, A]` -> `[M, A]`.
+ */
+function mergeAdjacentSameTrack(phones: PhoneSpec[]): PhoneSpec[] {
+  const out: PhoneSpec[] = [];
+  for (const p of phones) {
+    const prev = out[out.length - 1];
+    if (prev && prev.track === p.track) {
+      out[out.length - 1] = {
+        ...prev,
+        label: prev.label + p.label,
+        fine: Array.from(new Set([...prev.fine, ...p.fine])),
+        aspirated: prev.aspirated || p.aspirated,
+        long: prev.long || p.long,
+        retroflex: prev.retroflex || p.retroflex,
+      };
+    } else {
+      out.push(p);
+    }
+  }
+  return out;
+}
+
 const ids = (chars: string): number[] => Array.from(chars).map((c) => tokenId(c));
 
 function deriveTrackPhone(cls: number, fineIds: number[]): number {
@@ -470,12 +497,27 @@ export function compileIastSyllable(
     slots.push(slot);
   });
   const text = (iastRaw || '').normalize('NFC');
-  return expandSlots(slots, MAX_VARIANTS_PER_SOURCE).map((v) => ({
-    phones: mergeAdjacentSameClass(v.phones),
-    cost: v.cost,
-    source: 'iast' as const,
-    text,
-  }));
+  const out: PronVariant[] = [];
+  for (const v of expandSlots(slots, MAX_VARIANTS_PER_SOURCE)) {
+    const mergedTrack = mergeAdjacentSameTrack(v.phones);
+    out.push({
+      phones: mergedTrack,
+      cost: v.cost,
+      source: 'iast' as const,
+      text,
+    });
+    const mergedCoarse = mergeAdjacentSameClass(mergedTrack);
+    if (mergedCoarse.length < mergedTrack.length) {
+      out.push({
+        phones: mergedCoarse,
+        cost: v.cost + 0.12,
+        source: 'iast' as const,
+        text,
+      });
+    }
+  }
+  out.sort((a, b) => a.cost - b.cost);
+  return out;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -843,7 +885,7 @@ function compileCharSequence(
         if (!s) return;
         for (const v of expandSlots(s, 6).slice(0, 6)) {
           alts.push({
-            seq: mergeAdjacentSameClass(v.phones),
+            seq: mergeAdjacentSameTrack(v.phones),
             cost: v.cost * opts.costScale + opts.pinyinRankCost * rank,
           });
         }
@@ -905,6 +947,25 @@ function compileCharSequence(
         for (const v of expandSlots(fullSlots, 4).slice(0, 4)) {
           if (v.phones.length > 0) {
             pushAlt(v.phones, (v.cost + 0.15) * opts.costScale + rank * opts.pinyinRankCost);
+            // Soft low-RMS subscript nasal onsets (`₍尼₎呀` -> soft `n` read as `m` before `i j a`)
+            // frequently show labial/coronal nasal murmur confusion in the compact acoustic model.
+            // Scoped strictly to 2+ phone subscript nasals paired with a core character so standalone
+            // 2-phone `mā` / `na` remain 100% distinct (`na on mā` still strictly rejected).
+            if (
+              rank === 0 &&
+              coreItems.length >= 1 &&
+              v.phones.length >= 2 &&
+              (v.phones[0].track === TrackPhone.N || v.phones[0].track === TrackPhone.M)
+            ) {
+              const altNasal =
+                v.phones[0].track === TrackPhone.N
+                  ? ph(PhoneClass.M, v.phones[0].label, 'm')
+                  : ph(PhoneClass.N, v.phones[0].label, 'n');
+              pushAlt(
+                [altNasal, ...v.phones.slice(1)],
+                (v.cost + 0.72) * opts.costScale
+              );
+            }
           }
         }
       });
@@ -934,8 +995,17 @@ function compileCharSequence(
         source,
         text,
       });
+      const coalescedTrack = mergeAdjacentSameTrack(v.phones);
+      if (coalescedTrack.length < v.phones.length) {
+        out.push({
+          phones: coalescedTrack,
+          cost: v.cost + missingPen + 0.12 * opts.costScale,
+          source,
+          text,
+        });
+      }
       const coalesced = mergeAdjacentSameClass(v.phones);
-      if (coalesced.length < v.phones.length) {
+      if (coalesced.length < coalescedTrack.length) {
         out.push({
           phones: coalesced,
           cost: v.cost + missingPen + 0.2 * opts.costScale,
@@ -944,12 +1014,24 @@ function compileCharSequence(
         });
       }
     } else {
+      const mergedTrack = mergeAdjacentSameTrack(v.phones);
       out.push({
-        phones: mergeAdjacentSameClass(v.phones),
+        phones: mergedTrack,
         cost: v.cost + missingPen,
         source,
         text,
       });
+      // Also emit fast-speech coarse-coalesced variant when distinct fine phones share a coarse
+      // class (e.g. `₍尼₎呀`: `[N, I, J_GLIDE, A]` + fast `[N, I, A]`, `₍苏₎瓦`: `[S, U, W, A]` + `[S, U, A]`).
+      const mergedCoarse = mergeAdjacentSameClass(mergedTrack);
+      if (mergedCoarse.length < mergedTrack.length) {
+        out.push({
+          phones: mergedCoarse,
+          cost: v.cost + missingPen + 0.12 * opts.costScale,
+          source,
+          text,
+        });
+      }
     }
   }
   out.sort((a, b) => a.cost - b.cost);
@@ -1192,6 +1274,55 @@ export function compileSyllablePronunciation(
       }
     }
   }
+  // 4. Fast-connected dark-liquid coarticulation on stop+liquid+rounded-vowel+nasal syllables
+  //    (e.g. `trūṃ / ₍特₎隆`, `bhrūṃ`, `drūṃ`): velarized `[ɫ/ɹʷ]` blends into the rounded vowel
+  //    glide (`[t̪ o ʊ m]` / `[t̪ o m]`) while preserving all 3-4 structural phones (stop + rounded
+  //    vowel + nasal coda), keeping `hūṃ`, `oṃ`, and unrelated speech strictly rejected.
+  const hasStopLiquidRoundedNasal =
+    iastTokens.length >= 4 &&
+    /^(?:[ptkbdgṭḍ]h?)$/.test(iastTokens[0]) &&
+    (iastTokens[1] === 'r' || iastTokens[1] === 'l') &&
+    (iastTokens[2] === 'u' || iastTokens[2] === 'ū' || iastTokens[2] === 'o') &&
+    ['ṃ', 'm', 'n', 'ṇ', 'ṅ'].includes(iastTokens[3]);
+  const iastAugmented: PronVariant[] = [...iastRawVars];
+  if (hasStopLiquidRoundedNasal) {
+    const addDarkLiquidAlts = (list: PronVariant[], source: PronSource) => {
+      const snapshot = list.slice();
+      for (const v of snapshot) {
+        if (v.cost > 0.45 || v.phones.length !== 4) continue;
+        const [p0, p1, p2, p3] = v.phones;
+        if (
+          (p1.track === TrackPhone.L || p1.track === TrackPhone.R) &&
+          (p2.track === TrackPhone.O || p2.track === TrackPhone.U) &&
+          (p3.track === TrackPhone.M || p3.track === TrackPhone.N || p3.track === TrackPhone.NG)
+        ) {
+          list.push({
+            phones: [p0, V_O('o'), V_U('u'), p3],
+            cost: v.cost + 0.40 * opts.costScale,
+            source,
+            text: v.text,
+          });
+          list.push({
+            phones: [p0, p2, p3],
+            cost: v.cost + 0.52 * opts.costScale,
+            source,
+            text: v.text,
+          });
+          if (p2.track === TrackPhone.U) {
+            list.push({
+              phones: [p0, V_O('o'), p3],
+              cost: v.cost + 0.52 * opts.costScale,
+              source,
+              text: v.text,
+            });
+          }
+        }
+      }
+    };
+    addDarkLiquidAlts(phoneticAugmented, 'phonetic');
+    addDarkLiquidAlts(iastAugmented, 'iast');
+  }
+  const iastDedupVars = dedupeByTrack(iastAugmented, MAX_VARIANTS_PER_SOURCE);
   const phoneticRawVars = dedupeByTrack(phoneticAugmented, MAX_VARIANTS_PER_SOURCE);
   const classicalRawUnfiltered = compileCharSequence(
     syl.classicalChars.map((ch) => ({ ch, sub: false })),
@@ -1200,7 +1331,7 @@ export function compileSyllablePronunciation(
     opts
   ).slice(0, MAX_VARIANTS_PER_SOURCE);
 
-  const primaryPool = [...iastRawVars, ...phoneticRawVars];
+  const primaryPool = [...iastDedupVars, ...phoneticRawVars];
   const primaryIsMultiPhoneOnly =
     primaryPool.some((v) => v.phones.length >= 2) &&
     !primaryPool.some((v) => v.phones.length === 1 && isTrackVowel(v.phones[0].track));
@@ -1211,13 +1342,13 @@ export function compileSyllablePronunciation(
     : classicalRawUnfiltered;
 
   const variantsBySource: Record<PronSource, PronVariant[]> = {
-    iast: dedupeByTrack(iastRawVars, MAX_VARIANTS_PER_SOURCE),
+    iast: iastDedupVars,
     phonetic: dedupeByTrack(phoneticRawVars, MAX_VARIANTS_PER_SOURCE),
     classical: dedupeByTrack(classicalRawVars, MAX_VARIANTS_PER_SOURCE),
   };
 
   const pool: PronVariant[] = [
-    ...iastRawVars,
+    ...iastDedupVars,
     ...phoneticRawVars,
     ...classicalRawVars,
   ].filter((v) => v.phones.length > 0);

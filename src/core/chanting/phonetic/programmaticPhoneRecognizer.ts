@@ -31,7 +31,7 @@
 
 import { AcousticSpeechGate, DEFAULT_ACOUSTIC_SPEECH_GATE_CONFIG } from './acousticSpeechGate';
 import type { ChantingNoiseDefenseMode } from './phoneticChantSession';
-import { ZIPA_VOCAB_SIZE } from './phoneInventory';
+import { TOKEN_TRACK_PHONE, TrackPhone, ZIPA_VOCAB_SIZE, tokenId } from './phoneInventory';
 import {
   PROGRAMMATIC_NET_V4_C1,
   PROGRAMMATIC_NET_V4_C2,
@@ -82,6 +82,45 @@ const HPF_65 = (() => {
     a1: (-2 * cosW0) / a0,
     a2: (1 - alpha) / a0,
   };
+})();
+
+// 500 Hz 2nd-order Butterworth LPF used to measure closed-lip nasal murmur concentration
+// (nasal murmur poles sit at ~200–350 Hz with oral antiformants suppressing > 500 Hz).
+const LPF_500 = (() => {
+  const w0 = (2 * Math.PI * 500) / SR;
+  const cosW0 = Math.cos(w0);
+  const alpha = Math.sin(w0) / Math.SQRT2;
+  const a0 = 1 + alpha;
+  return {
+    b0: (1 - cosW0) / 2 / a0,
+    b1: (1 - cosW0) / a0,
+    b2: (1 - cosW0) / 2 / a0,
+    a1: (-2 * cosW0) / a0,
+    a2: (1 - alpha) / a0,
+  };
+})();
+
+const ID_NASAL_M = tokenId('m');
+const ID_NASAL_N = tokenId('n');
+const ID_NASAL_NG = tokenId('ŋ');
+
+// Lookup table marking every non-nasal oral phoneme token (excludes <blk>, diacritics, and nasals).
+const IS_ORAL_TRACK_TOKEN: Uint8Array = (() => {
+  const arr = new Uint8Array(ZIPA_VOCAB_SIZE);
+  for (let t = 1; t < ZIPA_VOCAB_SIZE; t++) {
+    const tp = TOKEN_TRACK_PHONE[t];
+    if (
+      tp > 0 &&
+      tp !== TrackPhone.M &&
+      tp !== TrackPhone.N &&
+      tp !== TrackPhone.NG &&
+      tp !== TrackPhone.NY &&
+      tp !== TrackPhone.NN
+    ) {
+      arr[t] = 1;
+    }
+  }
+  return arr;
 })();
 
 function clamp(v: number, lo: number, hi: number): number {
@@ -616,6 +655,9 @@ export class ProgrammaticPhoneRecognizer {
   // post-speech silence so multi-minute chanting sessions never accumulate out-of-distribution drift.
   private hasSeenSpeechSinceGruReset = false;
   private quietFrameRun = 0;
+  // Causal bright-oral-vowel peak tracker for closed-lip nasal murmur calibration (`oṃ`, `hūṃ`, `trūṃ`)
+  private recentBrightVowelRms = 0;
+  private framesSinceBrightVowel = 1000;
 
   // Sub-frame and frame ring buffers (~4.0 MB total, constant O(1) memory)
   private readonly subFeatRing = new Float32Array(SUB_RING_SIZE * 2 * KALDI_BINS);
@@ -634,6 +676,7 @@ export class ProgrammaticPhoneRecognizer {
   private readonly neuralVadRing = new Float32Array(FRAME_RING_SIZE);
   private readonly frameSpkGainRing = new Float32Array(FRAME_RING_SIZE).fill(1.0);
   private readonly gruResetRing = new Uint8Array(FRAME_RING_SIZE);
+  private readonly frameHumReadyRing = new Uint8Array(FRAME_RING_SIZE);
 
   // Zero-allocation scratch buffers
   private readonly zeroDim = new Float32Array(PROGRAMMATIC_NET_V4_DIM);
@@ -694,6 +737,8 @@ export class ProgrammaticPhoneRecognizer {
     this.peakLogE = PEAK_FLOOR_LOGE;
     this.hasSeenSpeechSinceGruReset = false;
     this.quietFrameRun = 0;
+    this.recentBrightVowelRms = 0;
+    this.framesSinceBrightVowel = 1000;
     if (alignedFrame > this.rawExtractedFrame) this.rawExtractedFrame = alignedFrame;
     if (alignedFrame * 2 > this.conv1ValidSub) this.conv1ValidSub = alignedFrame * 2;
     if (alignedFrame > this.stemValidFrame) this.stemValidFrame = alignedFrame;
@@ -721,7 +766,10 @@ export class ProgrammaticPhoneRecognizer {
     this.noiseFloor = 0.0018;
     this.hasSeenSpeechSinceGruReset = false;
     this.quietFrameRun = 0;
+    this.recentBrightVowelRms = 0;
+    this.framesSinceBrightVowel = 1000;
     this.gruResetRing.fill(0);
+    this.frameHumReadyRing.fill(0);
     this.lastInferenceMs = 0;
     this.lastF0Hz = 0;
     this.lastF1Hz = 500;
@@ -1218,6 +1266,49 @@ export class ProgrammaticPhoneRecognizer {
     for (let v = 0; v < PROGRAMMATIC_NET_V4_VOCAB; v++) {
       outLogProbs[v] = logits[v] - logZ;
     }
+
+    // Closed-lip nasal murmur calibration (`oṃ`, `hūṃ`, `trūṃ`):
+    // Conversational CTC keeps `<blk>` dominant during prolonged closed-lip chanting hums even
+    // while vocal folds are strongly periodic, >72% of energy sits below 500 Hz (pure nasal pole),
+    // amplitude dropped below the preceding open vowel, and the network's own nasal tokens already
+    // beat every oral phoneme. Transfer mass strictly from `<blk>` to `{m, n, ŋ}` preserving exact
+    // relative nasal ratios and sum(p) == 1. Never triggers on bare oral vowels, clicks, or silence.
+    if (
+      !this.bypassSpeechGate &&
+      this.frameHumReadyRing[slot] === 1 &&
+      this.neuralVadRing[slot] >= 0.90
+    ) {
+      const pBlank = Math.exp(outLogProbs[0]);
+      if (pBlank >= 0.45) {
+        const pM = Math.exp(outLogProbs[ID_NASAL_M]);
+        const pN = Math.exp(outLogProbs[ID_NASAL_N]);
+        const pNg = Math.exp(outLogProbs[ID_NASAL_NG]);
+        const pNasal = pM + pN + pNg;
+        if (pNasal >= 0.03) {
+          let maxOral = 0;
+          for (let t = 1; t < PROGRAMMATIC_NET_V4_VOCAB; t++) {
+            if (IS_ORAL_TRACK_TOKEN[t] === 1) {
+              const p = Math.exp(outLogProbs[t]);
+              if (p > maxOral) maxOral = p;
+            }
+          }
+          if (pNasal > maxOral * 1.15) {
+            const targetNasal = Math.min(
+              pBlank - 0.12,
+              Math.max(pNasal, 0.58 + 0.16 * smoothstepRise(0.03, 0.15, pNasal))
+            );
+            if (targetNasal > pNasal + 0.02) {
+              const newBlank = pBlank - (targetNasal - pNasal);
+              const logScale = Math.log(targetNasal / pNasal);
+              outLogProbs[0] = Math.log(Math.max(1e-6, newBlank));
+              outLogProbs[ID_NASAL_M] += logScale;
+              outLogProbs[ID_NASAL_N] += logScale;
+              outLogProbs[ID_NASAL_NG] += logScale;
+            }
+          }
+        }
+      }
+    }
   }
 
   private writeSilenceRow(outLogProbs: Float32Array): void {
@@ -1253,7 +1344,7 @@ export class ProgrammaticPhoneRecognizer {
   private extractSubKaldi2Ch(
     subIdx: number,
     computeTelemetry: boolean
-  ): { rawRms: number; f0Hz: number; isVoiced: boolean } {
+  ): { rawRms: number; f0Hz: number; isVoiced: boolean; low500: number } {
     const win = this.winScratch;
     this.readSubWindow400(subIdx, win);
 
@@ -1268,6 +1359,22 @@ export class ProgrammaticPhoneRecognizer {
       sumSq += v * v;
     }
     const rawRms = Math.sqrt(sumSq / WIN_LEN);
+
+    let low500 = 0;
+    if (computeTelemetry && sumSq > 1e-10) {
+      const { b0, b1, b2, a1, a2 } = LPF_500;
+      let z1 = 0;
+      let z2 = 0;
+      let lpSq = 0;
+      for (let i = 0; i < WIN_LEN; i++) {
+        const x = win[i];
+        const y = b0 * x + z1;
+        z1 = b1 * x - a1 * y + z2;
+        z2 = b2 * x - a2 * y;
+        lpSq += y * y;
+      }
+      low500 = lpSq / sumSq;
+    }
 
     if (rawRms < this.noiseFloor) {
       this.noiseFloor = clamp(this.noiseFloor * 0.78 + rawRms * 0.22, 0.0012, 0.035);
@@ -1385,6 +1492,7 @@ export class ProgrammaticPhoneRecognizer {
       rawRms,
       f0Hz,
       isVoiced: bestNacf >= 0.45 && rawRms > Math.max(0.003, this.noiseFloor * 1.8),
+      low500,
     };
   }
 
@@ -1394,6 +1502,27 @@ export class ProgrammaticPhoneRecognizer {
     const r1 = this.extractSubKaldi2Ch(frameIdx * 2 + 1, true);
 
     const frameRms = Math.max(r0.rawRms, r1.rawRms);
+    const isBrightOralVowel =
+      r1.isVoiced && r1.low500 < 0.68 && frameRms >= Math.max(0.005, this.noiseFloor * 2.5);
+    if (isBrightOralVowel) {
+      this.recentBrightVowelRms =
+        this.framesSinceBrightVowel <= 10
+          ? Math.max(this.recentBrightVowelRms * 0.96, frameRms)
+          : frameRms;
+      this.framesSinceBrightVowel = 0;
+    } else {
+      this.framesSinceBrightVowel = Math.min(1000, this.framesSinceBrightVowel + 1);
+    }
+    const isClosedLipHum =
+      r1.isVoiced &&
+      r1.low500 >= 0.72 &&
+      frameRms >= Math.max(0.003, this.noiseFloor * 1.8) &&
+      this.framesSinceBrightVowel >= 1 &&
+      this.framesSinceBrightVowel <= 25 &&
+      frameRms <= this.recentBrightVowelRms * 0.72 &&
+      frameRms >= this.recentBrightVowelRms * 0.14;
+    this.frameHumReadyRing[slot] = isClosedLipHum ? 1 : 0;
+
     const isQuiet = !r1.isVoiced && frameRms < Math.max(0.0025, this.noiseFloor * 1.6);
     if (!isQuiet && frameRms > Math.max(0.006, this.noiseFloor * 2.5)) {
       this.hasSeenSpeechSinceGruReset = true;

@@ -279,6 +279,15 @@ function buildSoftNeighbors(mode: SoftConfusionMode): SoftNeighbor[][] {
   directed(TrackPhone.TT, TrackPhone.D, 0.65);
   directed(TrackPhone.DD, TrackPhone.T, 0.65);
 
+  // One-directional velar-from-dental burst tolerance: short Mandarin unaspirated velar stops
+  // (`gā / ka` after coronals `n`/`l`) occasionally surface as dental `[t]` in the compact model.
+  // Penalty 3.05 (2.20 in flow, 3.05 balanced, 7.32 strict) stays strictly BELOW Gate 2 (-1.90)
+  // and mid-line silentTail (-2.15), so wrong `ta` on `ka` (and `ka` on `ta`) still never advance
+  // standalone, while connected mid-line and line-final `ka` recover cleanly without stalling.
+  directed(TrackPhone.K, TrackPhone.T, 3.05);
+  directed(TrackPhone.G, TrackPhone.T, 3.05);
+  directed(TrackPhone.G, TrackPhone.D, 3.05);
+
   // Note: palatal stops C/J are intentionally NOT linked to dental stops T/D so
   // dental syllables (`ti/te/ta`) never falsely match palatal/affricate syllables (`ji/cai/ca`).
 

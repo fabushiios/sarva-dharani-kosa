@@ -145,4 +145,49 @@ describe('ProgrammaticPhoneRecognizer v4 gain-invariance and neural VAD gating',
       expect(noiseCh.tokenLogProbs[f * ZIPA_VOCAB_SIZE]).toBeGreaterThan(-0.08);
     }
   });
+
+  it('keeps closed-lip nasal murmur calibration bit-exact across chunking and inert on bright oral vowels', () => {
+    const sr = 16000;
+    const pcm = new Float32Array(sr);
+    // Bright open vowel (F1=700 Hz, F2=1200 Hz -> energy dominated >500 Hz) for 0.35 s, followed by silence
+    for (let i = Math.floor(0.15 * sr); i < Math.floor(0.50 * sr); i++) {
+      const t = i / sr;
+      const env = Math.min(1, (i - 0.15 * sr) / 240, (0.50 * sr - i) / 240);
+      pcm[i] =
+        0.09 *
+        env *
+        (0.25 * Math.sin(2 * Math.PI * 160 * t) +
+          0.95 * Math.sin(2 * Math.PI * 720 * t) +
+          0.65 * Math.sin(2 * Math.PI * 1240 * t));
+    }
+    const runChunked = (hop: number) => {
+      const rec = new ProgrammaticPhoneRecognizer({ noiseDefense: 'auto' });
+      const rows = new Float32Array(50 * ZIPA_VOCAB_SIZE);
+      for (let i = 0; i < pcm.length; i += hop) {
+        rec.pushPcm(pcm.subarray(i, Math.min(pcm.length, i + hop)));
+        const ch = rec.step(false);
+        if (ch) rows.set(ch.tokenLogProbs, ch.startFrame * ZIPA_VOCAB_SIZE);
+      }
+      const fin = rec.step(true);
+      if (fin) rows.set(fin.tokenLogProbs, fin.startFrame * ZIPA_VOCAB_SIZE);
+      return rows;
+    };
+    const batch = runChunked(pcm.length);
+    const stream = runChunked(640);
+    let maxDiff = 0;
+    for (let i = 0; i < batch.length; i++) {
+      const d = Math.abs(batch[i] - stream[i]);
+      if (d > maxDiff) maxDiff = d;
+    }
+    expect(maxDiff).toBeLessThan(1e-5);
+    // No frame of a pure bright oral vowel + silence should falsely emit a strong nasal (>0.35)
+    const idM = tokenId('m');
+    const idN = tokenId('n');
+    const idNg = tokenId('ŋ');
+    for (let f = 0; f < 50; f++) {
+      const b = f * ZIPA_VOCAB_SIZE;
+      const pNasal = Math.exp(batch[b + idM]) + Math.exp(batch[b + idN]) + Math.exp(batch[b + idNg]);
+      expect(pNasal).toBeLessThan(0.35);
+    }
+  });
 });

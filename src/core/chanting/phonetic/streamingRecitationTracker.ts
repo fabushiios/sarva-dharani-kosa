@@ -832,7 +832,10 @@ export class StreamingRecitationTracker {
           }
           // Penalize unexplained competing speech phones swallowed inside a token state
           // (e.g. `ɕ` in `tɕi` when matching `ti = [T, I]`, or `wɔ tɕi` on `vi = [W, I]`).
-          if (sp >= VAD_NON_SPEECH_THRESHOLD && nb > blank + 0.5 && nb - v > 1.2) {
+          // Only accumulate when the expected phone itself is absent (`v < floor`); when the
+          // expected phone already clears `floor` (e.g. soft nasal `m:0.22 / n:0.74`), its
+          // margin loss is already accounted for by `v - nb` in `tok` / `minTok`.
+          if (sp >= VAD_NON_SPEECH_THRESHOLD && v < floor && nb > blank + 0.5 && nb - v > 1.2) {
             extraSpeech = Math.min(20, extraSpeech + Math.min(1.35, nb - Math.max(v, blank)));
           }
           const isVoicedFrame = sp >= VAD_NON_SPEECH_THRESHOLD && (blank < -0.7 || v >= floor);

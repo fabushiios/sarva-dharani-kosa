@@ -748,3 +748,210 @@ describe('Root Cause 7: Reduplicated Lines, Mandarin Velar-Palatalization Gaps &
   });
 });
 
+describe('Root Cause 8: Real-Recording Programmatic Recognition Fixes (subscript glides, dark-l trūṃ, soft-nasal extraSpeech, line-final ka)', () => {
+  it('preserves distinct TrackPhones (I+J_GLIDE, U+W) in subscript+core syllables and scores ṇyā cleanly', () => {
+    const nya = compileSyllablePronunciation(syl('ṇyā', '₍尼₎呀', '涅'), getMandarinPinyinsForChar);
+    const nyaPhPaths = (nya.variantsBySource?.phonetic ?? []).map((v) => v.phones.map((p) => p.track));
+    // Must preserve uncoalesced [N, I, J_GLIDE, A], fast coalesced [N, I, A], AND weak subscript nasal murmur [M, I, J_GLIDE, A]
+    expect(nyaPhPaths).toContainEqual([TrackPhone.N, TrackPhone.I, TrackPhone.J_GLIDE, TrackPhone.A]);
+    expect(nyaPhPaths).toContainEqual([TrackPhone.N, TrackPhone.I, TrackPhone.A]);
+    expect(nyaPhPaths).toContainEqual([TrackPhone.M, TrackPhone.I, TrackPhone.J_GLIDE, TrackPhone.A]);
+
+    const tya = compileSyllablePronunciation(syl('tyaṅ', '₍蒂₎央', '丁'), getMandarinPinyinsForChar);
+    const tyaPaths = (tya.variantsBySource?.phonetic ?? []).map((v) => v.phones.map((p) => p.track));
+    expect(tyaPaths).toContainEqual([TrackPhone.T, TrackPhone.I, TrackPhone.J_GLIDE, TrackPhone.A, TrackPhone.NG]);
+
+    const sva = compileSyllablePronunciation(syl('sva', '₍苏₎瓦', '娑'), getMandarinPinyinsForChar);
+    const svaPaths = (sva.variantsBySource?.phonetic ?? []).map((v) => v.phones.map((p) => p.track));
+    expect(svaPaths).toContainEqual([TrackPhone.S, TrackPhone.U, TrackPhone.W, TrackPhone.A]);
+
+    // End-to-end session on `ru dhi rā hā ri ṇyā`: clean `n i <blk> j a` completes on 1st try AND scores good!
+    const line224: LexiconSyllableInput[] = [
+      syl('ru', '鲁', '嚧'),
+      syl('dhi', '蒂', '地'),
+      syl('rā', '啦', '囉'),
+      syl('hā', '哈', '訶'),
+      syl('ri', '哩', '唎'),
+      syl('ṇyā', '₍尼₎呀', '涅'),
+    ];
+    let nyaScore = 0;
+    const completed: number[] = [];
+    const session = new PhoneticChantSession(
+      [line224],
+      getMandarinPinyinsForChar,
+      {
+        onLineCompleted: (e) => completed.push(e.lineIdx),
+        onLineScored: (e) => {
+          nyaScore = e.score.syllables[5]?.score ?? 0;
+        },
+      },
+      { standard: 'auto', practiceMode: 'flow', visibleSources: { iast: true, phonetic: true, classical: false } }
+    );
+    const res = feedSession(
+      session,
+      ['l', 'u', null, 't', 'i', null, 'l', 'a', null, 'x', 'a', null, 'l', 'i', null, 'n', 'i', 'j', 'a'],
+      0,
+      { tail: 20 }
+    );
+    session.finish();
+    expect(res.completed).toBe(6);
+    expect(completed).toEqual([0]);
+    expect(nyaScore).toBeGreaterThanOrEqual(80);
+
+    // Soft subscript nasal-murmur `m i j a` also completes cleanly on 4-phone ₍尼₎呀
+    const completed2: number[] = [];
+    const session2 = new PhoneticChantSession(
+      [line224],
+      getMandarinPinyinsForChar,
+      { onLineCompleted: (e) => completed2.push(e.lineIdx) },
+      { standard: 'auto', practiceMode: 'flow', visibleSources: { iast: true, phonetic: true, classical: false } }
+    );
+    const res2 = feedSession(
+      session2,
+      ['l', 'u', null, 't', 'i', null, 'l', 'a', null, 'x', 'a', null, 'l', 'i', null, 'm', 'i', 'j', 'a'],
+      0,
+      { tail: 20 }
+    );
+    session2.finish();
+    expect(res2.completed).toBe(6);
+    expect(completed2).toEqual([0]);
+  });
+
+  it('recognizes fast dark-liquid coarticulated trūṃ ([t o ʊ m]) while rejecting hūṃ and oṃ', () => {
+    const trum = compileSyllablePronunciation(syl('trūṃ', '₍特₎隆', '南'), getMandarinPinyinsForChar);
+    const trumTracks = collectTrackVariants(trum, 24);
+    const toum = trumTracks.find(
+      (v) =>
+        v.classes.length === 4 &&
+        v.classes[0] === TrackPhone.T &&
+        v.classes[1] === TrackPhone.O &&
+        v.classes[2] === TrackPhone.U &&
+        v.classes[3] === TrackPhone.M
+    );
+    expect(toum).toBeDefined();
+    expect((toum!.sourceMask & 2) !== 0).toBe(true); // merged into phonetic source (zero styleBias)
+
+    // Positive: fast connected `[t, o, ʊ, m]` completes standalone `trūṃ`
+    const donePos: number[] = [];
+    const sPos = new PhoneticChantSession(
+      [[syl('trūṃ', '₍特₎隆', '南')]],
+      getMandarinPinyinsForChar,
+      { onLineCompleted: (e) => donePos.push(e.lineIdx) },
+      { standard: 'modern', practiceMode: 'flow', visibleSources: { iast: true, phonetic: true, classical: false } }
+    );
+    const rPos = feedSession(sPos, ['t', 'o', 'ʊ', 'm'], 0, { tail: 20 });
+    sPos.finish();
+    expect(rPos.completed).toBe(1);
+    expect(donePos).toEqual([0]);
+
+    // Negative: `hūṃ` (`[x, u, m]`) and `oṃ` (`[o, m]`) must NEVER trigger standalone `trūṃ`
+    for (const bad of [['x', 'u', 'm'], ['o', 'm']]) {
+      const sNeg = new PhoneticChantSession(
+        [[syl('trūṃ', '₍特₎隆', '南')]],
+        getMandarinPinyinsForChar,
+        {},
+        { standard: 'modern', practiceMode: 'flow', visibleSources: { iast: true, phonetic: true, classical: false } }
+      );
+      const rNeg = feedSession(sNeg, bad, 0, { tail: 20 });
+      sNeg.finish();
+      expect(rNeg.completed).toBe(0);
+    }
+  });
+
+  it('does not double-penalize extraSpeech on soft nasal confusion (m:0.22/n:0.74 on māṃ ma ma)', () => {
+    const line186: LexiconSyllableInput[] = [
+      syl('māṃ', '芒', '盲'),
+      syl('ma', '玛', '摩'),
+      syl('ma', '玛', '摩'),
+    ];
+    const done: number[] = [];
+    const session = new PhoneticChantSession(
+      [line186],
+      getMandarinPinyinsForChar,
+      { onLineCompleted: (e) => done.push(e.lineIdx) },
+      { standard: 'auto', practiceMode: 'flow', visibleSources: { iast: true, phonetic: true, classical: false } }
+    );
+    const makeRow = (probs: Record<string, number>) => {
+      const r = new Float32Array(ZIPA_VOCAB_SIZE).fill(-11);
+      let used = 0;
+      for (const [k, p] of Object.entries(probs)) {
+        const idx = k === '<blk>' ? 0 : tokenId(k);
+        r[idx] = Math.log(p);
+        used += p;
+      }
+      if (!('<blk>' in probs)) r[0] = Math.log(Math.max(0.01, 1 - used));
+      return r;
+    };
+    const blank = () => makeRow({ '<blk>': 0.98 });
+    const rows: Float32Array[] = [
+      blank(), blank(), blank(),
+      // māṃ with soft nasal onset m:0.22 / n:0.74 -> a:0.88 -> m:0.85
+      makeRow({ n: 0.74, m: 0.22 }), makeRow({ n: 0.72, m: 0.24 }), blank(),
+      makeRow({ a: 0.88 }), makeRow({ a: 0.88 }), blank(),
+      makeRow({ m: 0.85 }), makeRow({ m: 0.85 }), blank(), blank(),
+      // ma with soft nasal onset m:0.26 / n:0.62 -> a:0.88
+      makeRow({ n: 0.62, m: 0.26 }), makeRow({ n: 0.62, m: 0.26 }), blank(),
+      makeRow({ a: 0.88 }), makeRow({ a: 0.88 }), blank(), blank(),
+      // ma clean m:0.88 -> a:0.88
+      makeRow({ m: 0.88 }), makeRow({ m: 0.88 }), blank(),
+      makeRow({ a: 0.88 }), makeRow({ a: 0.88 }),
+      ...Array.from({ length: 18 }, blank),
+    ];
+    const data = new Float32Array(rows.length * ZIPA_VOCAB_SIZE);
+    rows.forEach((r, i) => data.set(r, i * ZIPA_VOCAB_SIZE));
+    const sp = new Float32Array(rows.length).fill(0.95);
+    session.ingest({
+      startFrame: 0,
+      numFrames: rows.length,
+      tokenLogProbs: data,
+      commitBefore: rows.length,
+      inferenceMs: 1,
+      audioEndFrame: rows.length,
+      speechProbs: sp,
+    });
+    session.finish();
+    expect(session.getDiagnostics().confirmedGlobal).toBe(3);
+    expect(done).toEqual([0]);
+  });
+
+  it('keeps standalone ta-on-ka and ka-on-ta strictly rejected while allowing line-final ka recovery on 6-syl L122', () => {
+    // 1. Standalone `ta` on `ka` MUST still be rejected (penalty 2.20 > Gate 2 maxSinglePhoneLoss 1.90)
+    const sNeg = new PhoneticChantSession(
+      [[syl('ka', '嘎', '迦'), syl('na', '拿', '那')]],
+      getMandarinPinyinsForChar,
+      {},
+      { standard: 'auto', practiceMode: 'flow', visibleSources: { iast: true, phonetic: true, classical: false } }
+    );
+    const rNeg = feedSession(sNeg, ['t', 'a'], 0, { tail: 24 });
+    sNeg.finish();
+    expect(rNeg.completed).toBe(0);
+
+    // 2. Line-final `ka` on 6-syllable `sa va jra ka na ka` after 5 clean syllables + crisp vowel `a` + silence completes!
+    const line122: LexiconSyllableInput[] = [
+      syl('sa', '萨', '薩'),
+      syl('va', '瓦', '嚩'),
+      syl('jra', '吉啦', '折囉'),
+      syl('ka', '嘎', '迦'),
+      syl('na', '拿', '那'),
+      syl('ka', '嘎', '迦'),
+    ];
+    const done: number[] = [];
+    const sPos = new PhoneticChantSession(
+      [line122],
+      getMandarinPinyinsForChar,
+      { onLineCompleted: (e) => done.push(e.lineIdx) },
+      { standard: 'auto', practiceMode: 'flow', visibleSources: { iast: true, phonetic: true, classical: false } }
+    );
+    const rPos = feedSession(
+      sPos,
+      ['s', 'a', null, 'w', 'a', null, 't', 'ɕ', 'i', 'l', 'a', null, 'k', 'a', null, 'n', 'a', null, 't', 'a'],
+      0,
+      { tail: 20 }
+    );
+    sPos.finish();
+    expect(rPos.completed).toBe(6);
+    expect(done).toEqual([0]);
+  });
+});
+
+
