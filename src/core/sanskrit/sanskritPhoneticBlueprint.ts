@@ -551,7 +551,7 @@ export interface PlanSanskritOptions {
   syllables?: SyllableAnalysis[];
 }
 
-export const FRAME_HOP_SEC = 0.01; // 10 ms @ 24 kHz (240 samples/frame)
+export const FRAME_HOP_SEC = 256 / 24000; // 10.6667 ms @ 24 kHz (256 samples/frame, exact HN-Vocos hop)
 
 /**
  * Compiles any Sanskrit IAST/Devanāgarī/Siddhaṃ verse or single syllable into a complete,
@@ -825,7 +825,7 @@ export function planSanskritUtterance(
       durMs *= consTempo * (prosodyStyle === 'vedic-chant' ? 1.05 : 1.0) * (isSingle ? 1.08 : 1.0);
     }
 
-    const durationFrames = Math.max(meta.isSilence ? 2 : 3, Math.round(durMs / 10.0));
+    const durationFrames = Math.max(meta.isSilence ? 2 : 3, Math.round(durMs / (FRAME_HOP_SEC * 1000)));
     const startFrame = frameCursor;
     const endFrame = frameCursor + durationFrames;
     frameCursor = endFrame;
