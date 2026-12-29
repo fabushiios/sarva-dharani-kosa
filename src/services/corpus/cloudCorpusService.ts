@@ -45,9 +45,9 @@ export type TaishoEntry = TaishoMikkyoFileEntry;
 export const HF_CORPUS_CDN_BASE =
   'https://huggingface.co/bhrum108/sarva-dharani-kosa-tts/resolve/main/corpus';
 
-export const CORPUS_CACHE_BUCKET = 'sarva-dharani-corpus-v29';
+export const CORPUS_CACHE_BUCKET = 'sarva-dharani-corpus-v30';
 const CORPUS_QUERY_VERSION =
-  (CORPUS_CACHE_BUCKET.match(/v(\d+)$/)?.[1] as string | undefined) || '29';
+  (CORPUS_CACHE_BUCKET.match(/v(\d+)$/)?.[1] as string | undefined) || '30';
 const CORPUS_IDB_NAMESPACE = 'corpus:';
 const CORPUS_IDB_PREFIX = `corpus:v${CORPUS_QUERY_VERSION}:`;
 

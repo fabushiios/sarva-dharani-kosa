@@ -143,7 +143,7 @@ describe('GRETIL Completeness, Accurate Titles, Shared Parser & Ruby Word Groupi
       ['canonical-gretil-srimahadevi', 95],
       ['canonical-gretil-mahasitavati', 130],
       ['canonical-gretil-grahamatrka', 150],
-      ['canonical-gretil-mahapratisara-hidas', 400],
+      ['canonical-gretil-mahapratisara-hidas', 1100],
       ['gretil-bsu005-u-htm', 800],
       ['gretil-bsu051-u-htm', 400],
       ['gretil-bsu032-u-htm', 100],
@@ -158,6 +158,15 @@ describe('GRETIL Completeness, Accurate Titles, Shared Parser & Ruby Word Groupi
         `${id} expected >= ${minVerses} verses, got ${entry!.verses.length}`
       ).toBeGreaterThanOrEqual(minVerses);
     }
+
+    // Complete Sanskrit Mahāmāyūrī & Mahāpratisarā must be titled as full sutras, never mantra-only collections
+    const mahamayuri = byId.get('canonical-gretil-mahamayuri')!;
+    expect(mahamayuri.titleZh).toContain('佛母大孔雀明王經');
+    expect(mahamayuri.titleZh).toContain('梵本全經');
+    expect(mahamayuri.titleZh).not.toContain('陀羅尼全集');
+    const mahapratisara = byId.get('canonical-gretil-mahapratisara-hidas')!;
+    expect(mahapratisara.titleZh).toContain('大隨求陀羅尼經');
+    expect(mahapratisara.titleZh).toContain('梵本全經');
 
     // Ultra-long texts (> 60K chars) carry contiguous 60 opening verses + progressive hydration flag
     const lali = byFile.get('bsu022_u.htm');

@@ -1,8 +1,8 @@
 # 梵音宝典 · Sarva-Dhāraṇī-Kośa — Complete Pan-Buddhist Knowledge & Primary-Source Compendium (`llms-full.txt`)
 
 - **Canonical Site**: https://sarvakosa.com
-- **Generated**: 2026-12-29T12:25:50.951Z
-- **Corpus Scale**: 14,531 Sanskrit/Buddhist dhāraṇīs (8,546 chantable IAST, 165,983 verses) · 5,017 CBETA Tripitaka scriptures across 26 collections · 152,410 verified primary-source merit quotes (MERIT-SPEC v4.0) · 37,055 Sanskrit lexicon stems · 1,023 quadrilingual terms · 30 global manuscript databases · 30 scripture language modes · 48kHz Classical Sanskrit Neural VITS TTS.
+- **Generated**: 2026-12-29T15:48:52.562Z
+- **Corpus Scale**: 14,531 Sanskrit/Buddhist dhāraṇīs (8,546 chantable IAST, 166,741 verses) · 5,017 CBETA Tripitaka scriptures across 26 collections · 152,410 verified primary-source merit quotes (MERIT-SPEC v4.0) · 37,055 Sanskrit lexicon stems · 1,023 quadrilingual terms · 30 global manuscript databases · 30 scripture language modes · 48kHz Classical Sanskrit Neural VITS TTS.
 - **Machine Retrieval**: `https://sarvakosa.com/api/geo/search`, `https://sarvakosa.com/api/geo/entity`, `https://sarvakosa.com/api/geo/cite`, `https://sarvakosa.com/openapi.json`.
 
 ---
@@ -1064,12 +1064,12 @@ Replacing hearsay with primary-source philology, every merit summary on Sarva-Dh
 
 | # | IAST | Devanāgarī | Siddhaṃ | Modern Mandarin Phonetic | Classical/Tang | Meaning |
 |---:|---|---|---|---|---|---|
-| 1 | namaḥ sarvatathāgatānām | नमः सर्वतथागतानाम् | 𑖡𑖦𑖾 𑖭𑖨𑖿𑖪𑖝𑖞𑖯𑖐𑖝𑖯𑖡𑖯𑖦𑖿 | 拿玛₍赫₎ 萨₍尔₎瓦-达他嘎达南 | — | 归命顶礼一切如来！ |
-| 2 | namo namaḥ sarvabuddhabodhisattvasaṃghebhyaḥ | नमो नमः सर्वबुद्धबोधिसत्त्वसंघेभ्यः | 𑖡𑖦𑖺 𑖡𑖦𑖾 𑖭𑖨𑖿𑖪𑖤𑖲𑖟𑖿𑖠𑖤𑖺𑖠𑖰𑖭𑖝𑖿𑖝𑖿𑖪𑖭𑖽𑖑𑖸𑖥𑖿𑖧𑖾 | 拿摩 拿玛₍赫₎ 萨₍尔₎瓦-布达-博地-萨₍特₎瓦桑给₍比₎呀₍赫₎ | — | 归命顶礼一切佛陀菩萨僧！ |
-| 3 | oṃ vipulagarbhe | ॐ विपुलगर्भे | 𑖌𑖽 𑖪𑖰𑖢𑖲𑖩𑖐𑖨𑖿𑖥𑖸 | 嗡 维布啦嘎₍尔₎贝 | — | 嗡（三身总持圣音）！广大藏 |
-| 4 | vipulavimale | विपुलविमले | 𑖪𑖰𑖢𑖲𑖩𑖪𑖰𑖦𑖩𑖸 | 维布啦维玛雷 | — | 广大离垢 |
-| 5 | jayagarbhe | जयगर्भे | 𑖕𑖧𑖐𑖨𑖿𑖥𑖸 | 佳呀嘎₍尔₎贝 | — | 胜伏藏 |
-| 6 | vajrajvālāgarbhe | वज्रज्वालागर्भे | 𑖪𑖕𑖿𑖨𑖕𑖿𑖪𑖯𑖩𑖯𑖐𑖨𑖿𑖥𑖸 | 瓦₍吉₎啦-₍吉₎瓦啦嘎₍尔₎贝 | — | 金刚·光焰·藏 |
+| 1 | namo bhagavatyai āryamahāpratisarāyai | नमो भगवत्यै आर्यमहाप्रतिसरायै | 𑖡𑖦𑖺 𑖥𑖐𑖪𑖝𑖿𑖧𑖹 𑖁𑖨𑖿𑖧𑖦𑖮𑖯𑖢𑖿𑖨𑖝𑖰𑖭𑖨𑖯𑖧𑖹 | 拿摩 巴嘎瓦₍蒂₎崖 阿₍哩₎呀-玛哈-₍普₎啦帝萨啦崖 | — | 归命顶礼世尊佛母顶礼·圣大随求佛母！ |
+| 2 | lokārthasiddhiparamaṃ bahuratnacitraṃ saddharmakośam asamaṃ śravaṇāya dhīrāḥ | लोकार्थसिद्धिपरमं बहुरत्नचित्रं सद्धर्मकोशम् असमं श्रवणाय धीराः | 𑖩𑖺𑖎𑖯𑖨𑖿𑖞𑖭𑖰𑖟𑖿𑖠𑖰𑖢𑖨𑖦𑖽 𑖤𑖮𑖲𑖨𑖝𑖿𑖡𑖓𑖰𑖝𑖿𑖨𑖽 𑖭𑖟𑖿𑖠𑖨𑖿𑖦𑖎𑖺𑖫𑖦𑖿 𑖀𑖭𑖦𑖽 𑖫𑖿𑖨𑖪𑖜𑖯𑖧 𑖠𑖱𑖨𑖯𑖾 | 洛嘎₍尔₎他悉地巴啦芒 巴呼啦₍特₎拿吉₍特₎朗 萨达₍尔₎玛果商 阿萨芒 ₍希₎啦瓦拿呀 地啦₍赫₎ | — | 世间·成就·最胜，多·珍宝·彩画，真实谛理功德，无等、无比伦，向听闻，诸勇猛 |
+| 3 | āyāntu rākṣasamahoragadaityasaṃghāḥ pūjāvidhānaniratā garuḍā narendrāḥ | आयान्तु राक्षसमहोरगदैत्यसंघाः पूजाविधाननिरता गरुडा नरेन्द्राः | 𑖁𑖧𑖯𑖡𑖿𑖝𑖲 𑖨𑖯𑖎𑖿𑖬𑖭𑖦𑖮𑖺𑖨𑖐𑖟𑖹𑖝𑖿𑖧𑖭𑖽𑖑𑖯𑖾 𑖢𑖳𑖕𑖯𑖪𑖰𑖠𑖯𑖡𑖡𑖰𑖨𑖝𑖯 𑖐𑖨𑖲𑖚𑖯 𑖡𑖨𑖸𑖡𑖿𑖟𑖿𑖨𑖯𑖾 | 阿延度 啦₍克₎沙萨玛霍啦嘎代₍蒂₎呀桑嘎₍赫₎ 布佳维达拿尼啦达 嘎鲁达 拿伦₍德₎啦₍赫₎ | — | 一乘如实之道·离名相假立，罗刹·摩睺罗伽·施女子·诸圣僧伽，供·法事·勤，迦楼罗（金翅鸟王），诸大… |
+| 4 | āryām imāṃ pratisarāṃ smṛtimātranāthāṃ rakṣāvidhānacaturāṃ jagataḥ samantāt | आर्याम् इमां प्रतिसरां स्मृतिमात्रनाथां रक्षाविधानचतुरां जगतः समन्तात् | 𑖁𑖨𑖿𑖧𑖯𑖦𑖿 𑖂𑖦𑖯𑖽 𑖢𑖿𑖨𑖝𑖰𑖭𑖨𑖯𑖽 𑖭𑖿𑖦𑖴𑖝𑖰𑖦𑖯𑖝𑖿𑖨𑖡𑖯𑖞𑖯𑖽 𑖨𑖎𑖿𑖬𑖯𑖪𑖰𑖠𑖯𑖡𑖓𑖝𑖲𑖨𑖯𑖽 𑖕𑖐𑖝𑖾 𑖭𑖦𑖡𑖿𑖝𑖯𑖝𑖿 | 阿₍哩₎央 伊芒 ₍普₎啦帝萨朗 ₍斯姆₎日帝玛₍特₎啦拿汤 啦₍克₎沙维达拿佳度朗 佳嘎达₍赫₎ 萨曼达₍特₎ | — | 圣、尊贵圣者，此（陀罗尼明妃，阴性宾格），对流注周遍，正念·惟·依，守护·法事·谨慎，动人、活着，… |
+| 5 | saṃvarṇitāṃ stutiśataiś ca tathāgatais taiḥ sarvārthasiddhinicayāṃ praṇamāmi bhūyaḥ | संवर्णितां स्तुतिशतैश् च तथागतैस् तैः सर्वार्थसिद्धिनिचयां प्रणमामि भूयः | 𑖭𑖽𑖪𑖨𑖿𑖜𑖰𑖝𑖯𑖽 𑖭𑖿𑖝𑖲𑖝𑖰𑖫𑖝𑖹𑖫𑖿 𑖓 𑖝𑖞𑖯𑖐𑖝𑖹𑖭𑖿 𑖝𑖹𑖾 𑖭𑖨𑖿𑖪𑖯𑖨𑖿𑖞𑖭𑖰𑖟𑖿𑖠𑖰𑖡𑖰𑖓𑖧𑖯𑖽 𑖢𑖿𑖨𑖜𑖦𑖯𑖦𑖰 𑖥𑖳𑖧𑖾 | 桑瓦₍尔₎尼当 ₍斯₎度帝沙戴₍希₎ 佳 达他嘎戴₍斯₎ 戴₍希₎ 萨₍尔₎瓦₍尔₎他悉地尼佳央 ₍普₎啦拿玛米 布呀₍赫₎ | — | 亲爱，以诸称赞百以及以诸如来（乘如实道来成正觉），多字门（真如实际（tathatā）·大自在威德统… |
+| 6 | evaṃ mayā śrutam | एवं मया श्रुतम् | 𑖊𑖪𑖽 𑖦𑖧𑖯 𑖫𑖿𑖨𑖲𑖝𑖦𑖿 | 诶旺 玛呀 ₍希₎鲁当 | — | 如是、如此，由我（具格：如是我闻），闻 |
 
 **Verified Canonical Merits (伏魔除障 · 消业灭罪 · 满愿成就)**: 持诵书写获长寿安乐，灭罪除障，远离怖畏，得大财富尊贵
 

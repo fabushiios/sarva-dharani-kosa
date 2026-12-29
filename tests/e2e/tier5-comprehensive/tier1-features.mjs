@@ -1413,7 +1413,7 @@ export const TIER1_TESTS = [
       }
 
       const cloudMod = await ctx.loadTargetModule('src/services/corpus/cloudCorpusService.ts');
-      assert.equal(cloudMod.CORPUS_CACHE_BUCKET, 'sarva-dharani-corpus-v29', `Expected CORPUS_CACHE_BUCKET v29, got ${cloudMod.CORPUS_CACHE_BUCKET}`);
+      assert.equal(cloudMod.CORPUS_CACHE_BUCKET, 'sarva-dharani-corpus-v30', `Expected CORPUS_CACHE_BUCKET v30, got ${cloudMod.CORPUS_CACHE_BUCKET}`);
 
       const cloudSrc = ctx.readText('src/services/corpus/cloudCorpusService.ts');
       assert.ok(!/\?v=16\b/.test(cloudSrc), 'Stale hardcoded ?v=16 URL drift still present in cloudCorpusService.ts');

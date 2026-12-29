@@ -204,6 +204,9 @@ const ADDITIONAL_BUDDHIST_FILES = [
   'vchedpgu.htm',
 ];
 
+const AUTH_ONLY = process.argv.includes('--auth-only');
+const LOCAL_ONLY = process.argv.includes('--local-only');
+
 async function readHtmlCached(file: string, subcorpusPath?: string): Promise<string | null> {
   const candidates = [
     path.join(LOCAL_BASELINE_DIR, file),
@@ -215,6 +218,7 @@ async function readHtmlCached(file: string, subcorpusPath?: string): Promise<str
       return await fs.readFile(p, 'utf8');
     }
   }
+  if (LOCAL_ONLY) return null;
   const sub = subcorpusPath || `1_sanskr/4_rellit/buddh/${file}`;
   const url = `${GRETIL_RAW_BASE}/${sub}`;
   try {
@@ -240,23 +244,25 @@ async function main() {
   const authRecords: GretilSanskritRecord[] = JSON.parse(authMatch[1].replace(/;\s*$/, ''));
 
   for (const rec of authRecords) {
-    // Preserve Gergely Hidas's dedicated 445-clause critical dhāraṇī edition for mahpratu.htm
-    if (rec.file === 'mahpratu.htm') {
-      console.log(`  [KEEP] ${rec.file.padEnd(15)} | verses=${rec.extractedVerses.length} (Hidas critical dhāraṇī edition)`);
-      continue;
-    }
-
-    // Fix known metadata inaccuracies
+    // Fix known metadata inaccuracies & ensure complete sutras are titled as full scriptures
     if (rec.file === 'bsu007_u.htm') {
       rec.taishoNo = 'T21n1252 / T21n1253';
     }
     if (rec.file === 'bsu012_u.htm') {
       rec.titleZh = '藥師琉璃光如來本願功德經 (P.L. Vaidya BST 17 / GRETIL 梵本全經)';
     }
+    if (rec.file === 'mmayuvru.htm') {
+      rec.titleZh = '佛母大孔雀明王經 (田久保周譽 Takubo Shūyo 校勘 GRETIL 梵本全經)';
+      rec.titleSanskrit = 'Mahāmāyūrī-vidyārājñī-sūtra (Pañcarakṣā III)';
+    }
+    if (rec.file === 'mahpratu.htm') {
+      rec.titleZh = '普遍光明清淨熾盛如意寶印心無能勝大明王大隨求陀羅尼經（Hidas 校勘 GRETIL 梵本全經）';
+      rec.titleSanskrit = 'Ārya-Mahāpratisarā-Mahāvidyārājñī (Complete Critical Edition)';
+    }
 
     const html = await readHtmlCached(rec.file);
     if (!html) {
-      console.warn(`  [WARN] Missing HTML for primary record ${rec.file}`);
+      console.warn(`  [WARN] Missing local/cached HTML for primary record ${rec.file}; preserving existing ${rec.extractedVerses.length} clauses`);
       continue;
     }
 
@@ -299,6 +305,11 @@ export const AUTHORITATIVE_GRETIL_RECORDS: GretilSanskritRecord[] = ${JSON.strin
 `;
   await fs.writeFile(AUTH_FILE, authOut, 'utf8');
   console.log(`Wrote ${AUTH_FILE} (${(authOut.length / 1024).toFixed(1)} KB)`);
+
+  if (AUTH_ONLY) {
+    console.log('Skipping gretilAllMantras.ts (--auth-only).');
+    return;
+  }
 
   console.log('\n=== [2/2] Rebuilding src/data/kosa-generated/gretilAllMantras.ts ===');
   const allTxt = await fs.readFile(ALL_FILE, 'utf8');

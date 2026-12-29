@@ -17,6 +17,7 @@ import {
   type ProvenanceTextSegment,
 } from '../../core/provenance/fieldProvenance';
 import type { MantraWikiLink } from '../../core/links/mantraWikiLinkEngine';
+import type { SutraChapterMantra } from '../../core/theater/sutraChapters';
 import { ProvenanceBadge } from '../common/ProvenanceBadge';
 import { PhoneticText } from '../common/PhoneticText';
 import { SiddhamStringRuby } from '../common/SiddhamIastRubyText';
@@ -48,6 +49,8 @@ interface FullDharaniSummaryCardProps {
   verseArrayIndexOffset?: number;
   /** Optional heading override when displaying a canonical chapter slice inside 全卷 */
   summaryTitleOverride?: string;
+  /** Optional embedded mantras inside the displayed sutra/chapter for inline annotation badges */
+  embeddedMantras?: readonly SutraChapterMantra[];
   /** Optional initial active column tab (defaults to `'combined'` = 全咒汇总) */
   initialActiveColumn?: SummaryColumnId;
   /** Optional inline 文字层 toggles rendered exclusively inside the 全咒汇总 tab */
@@ -156,6 +159,7 @@ const FullDharaniSummaryBodyInner: React.FC<FullDharaniSummaryBodyProps> = ({
   activeVerseIndex = null,
   verseArrayIndexOffset = 0,
   summaryTitleOverride,
+  embeddedMantras,
   scriptLayerControls,
   onToggleScriptLayer,
   activeColumn,
@@ -200,6 +204,24 @@ const FullDharaniSummaryBodyInner: React.FC<FullDharaniSummaryBodyProps> = ({
     chineseOnlyEntry && (!isFangshanReconstructed || Boolean(config.hideDerivedReference));
   const rainbowEnabled = config.showRainbowLineGuide !== false;
   const provSummary = useMemo(() => summarizeEntryFieldProvenance(entry), [entry]);
+
+  // Precompute embedded mantra start markers and member verse sets (0-based global indices)
+  // so mantras inside full-sutra chapter prose receive clear inline badges without hiding prose.
+  const { mantraStartByGlobalIdx, mantraGlobalSet } = useMemo(() => {
+    const startMap = new Map<number, SutraChapterMantra>();
+    const memberSet = new Set<number>();
+    if (embeddedMantras && embeddedMantras.length > 0) {
+      for (const m of embeddedMantras) {
+        if (!startMap.has(m.startVerseIdx)) {
+          startMap.set(m.startVerseIdx, m);
+        }
+        for (let idx = m.startVerseIdx; idx <= m.endVerseIdx; idx++) {
+          memberSet.add(idx);
+        }
+      }
+    }
+    return { mantraStartByGlobalIdx: startMap, mantraGlobalSet: memberSet };
+  }, [embeddedMantras]);
 
   const combined = useMemo(() => {
     if (!config.showFullCombinedSummary) {
@@ -535,6 +557,24 @@ const FullDharaniSummaryBodyInner: React.FC<FullDharaniSummaryBodyProps> = ({
     </>
   );
 
+  const renderInlineMantraBadge = (globalVerseIdx: number) => {
+    const mantraStart = mantraStartByGlobalIdx.get(globalVerseIdx);
+    if (!mantraStart) return null;
+    const labelText =
+      mantraStart.shortTitle && mantraStart.shortTitle !== mantraStart.ordinalLabel
+        ? `${mantraStart.ordinalLabel} · ${mantraStart.shortTitle}`
+        : mantraStart.ordinalLabel;
+    return (
+      <span
+        className="summary-inline-mantra-badge"
+        data-inline-mantra-id={mantraStart.id}
+        title={`${mantraStart.ordinalLabel} · ${mantraStart.title}`}
+      >
+        ✦ {labelText}
+      </span>
+    );
+  };
+
   const renderItemSegmentedRow = (
     items: SummaryVerseItem[],
     isPhoneticZh = false,
@@ -544,16 +584,18 @@ const FullDharaniSummaryBodyInner: React.FC<FullDharaniSummaryBodyProps> = ({
     items.map((item, listPos) => {
       const isPlayingThis = activeVerseIndex !== null && item.verseIndex === activeVerseIndex;
       const isLast = listPos === items.length - 1;
+      const isInMantra = mantraGlobalSet.has(item.verseArrayIdx);
       return (
         <React.Fragment key={item.verseId}>
+          {renderInlineMantraBadge(item.verseArrayIdx)}
           <span
             role={onPlayVerse ? 'button' : undefined}
             tabIndex={onPlayVerse ? 0 : undefined}
             data-summary-verse={item.verseIndex}
             data-play-verse-idx={onPlayVerse ? item.verseArrayIdx : undefined}
             className={`summary-verse-text${isPlayingThis ? ' inline-syl-token active-spoken' : ''}${
-              onPlayVerse ? ' is-playable' : ''
-            }`}
+              isInMantra ? ' is-inline-mantra-verse' : ''
+            }${onPlayVerse ? ' is-playable' : ''}`}
             style={
               isPlayingThis
                 ? {
@@ -952,16 +994,18 @@ const FullDharaniSummaryBodyInner: React.FC<FullDharaniSummaryBodyProps> = ({
     return nonEmptyEntries.map(({ verse: v, idx, segments }, listPos) => {
       const isPlayingThis = activeVerseIndex !== null && v.index === activeVerseIndex;
       const isLast = listPos === nonEmptyEntries.length - 1;
+      const isInMantra = mantraGlobalSet.has(idx);
       return (
         <React.Fragment key={`${v.id}-${field}`}>
+          {renderInlineMantraBadge(idx)}
           <span
             role={onPlayVerse ? 'button' : undefined}
             tabIndex={onPlayVerse ? 0 : undefined}
             data-summary-verse={v.index}
             data-play-verse-idx={onPlayVerse ? idx : undefined}
             className={`summary-verse-text${isPlayingThis ? ' inline-syl-token active-spoken' : ''}${
-              onPlayVerse ? ' is-playable' : ''
-            }`}
+              isInMantra ? ' is-inline-mantra-verse' : ''
+            }${onPlayVerse ? ' is-playable' : ''}`}
             style={
               isPlayingThis
                 ? {
@@ -1658,6 +1702,7 @@ const FullDharaniSummaryBody = React.memo(
     prev.activeVerseIndex === next.activeVerseIndex &&
     prev.verseArrayIndexOffset === next.verseArrayIndexOffset &&
     prev.summaryTitleOverride === next.summaryTitleOverride &&
+    prev.embeddedMantras === next.embeddedMantras &&
     areScriptLayerControlsEqual(prev.scriptLayerControls, next.scriptLayerControls) &&
     prev.onToggleScriptLayer === next.onToggleScriptLayer &&
     prev.sanskritLinks === next.sanskritLinks &&
@@ -1779,6 +1824,7 @@ export const FullDharaniSummaryCard = React.memo(
     prev.activeVerseIndex === next.activeVerseIndex &&
     prev.verseArrayIndexOffset === next.verseArrayIndexOffset &&
     prev.summaryTitleOverride === next.summaryTitleOverride &&
+    prev.embeddedMantras === next.embeddedMantras &&
     prev.initialActiveColumn === next.initialActiveColumn &&
     areScriptLayerControlsEqual(prev.scriptLayerControls, next.scriptLayerControls) &&
     prev.onToggleScriptLayer === next.onToggleScriptLayer &&

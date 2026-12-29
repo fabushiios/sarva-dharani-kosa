@@ -919,7 +919,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
   const [drawerLayerOverrides, setDrawerLayerOverrides] = useState<
     Partial<ScriptVisibilityConfig>
   >({});
-  const [drawerVerseLimit, setDrawerVerseLimit] = useState<number>(40);
+  const [drawerVerseLimit, setDrawerVerseLimit] = useState<number>(240);
 
   const handleSelectDrawerReadingMode = useCallback((mode: ReadingMode) => {
     setDrawerReadingMode(mode);
@@ -1453,7 +1453,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     setMvDragDeltaY(0);
     setFullTitleExpanded(false);
     setWheelContentSelection(null);
-    setDrawerVerseLimit(40);
+    setDrawerVerseLimit(240);
     setRailHoveredSlotIdx(null);
     setScrubberHoveredSlotIdx(null);
     setIsScrubberDragging(false);
@@ -2597,7 +2597,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
   const [viewedScrollChapterIdx, setViewedScrollChapterIdx] = useState<number | null>(null);
   const [viewedScrollSubSectionIdx, setViewedScrollSubSectionIdx] = useState<number | null>(null);
   const [mantraQuickPopoverOpen, setMantraQuickPopoverOpen] = useState<boolean>(false);
-  const [drawerFlowLimit, setDrawerFlowLimit] = useState<number>(1200);
+  const [drawerFlowLimit, setDrawerFlowLimit] = useState<number>(4000);
   const [chapterToast, setChapterToast] = useState<{ label: string; title: string } | null>(null);
   const chapterToastTimerRef = useRef<number | null>(null);
   const drawerSwipeStartYRef = useRef<number | null>(null);
@@ -2606,8 +2606,8 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     setViewedScrollChapterIdx(null);
     setViewedScrollSubSectionIdx(null);
     setMantraQuickPopoverOpen(false);
-    setDrawerFlowLimit(1200);
-    setDrawerVerseLimit(40);
+    setDrawerFlowLimit(4000);
+    setDrawerVerseLimit(240);
     setChapterToast(null);
     if (chapterToastTimerRef.current !== null) {
       window.clearTimeout(chapterToastTimerRef.current);
@@ -2695,8 +2695,8 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       setMantraQuickPopoverOpen(false);
       setViewedScrollChapterIdx(null);
       setViewedScrollSubSectionIdx(null);
-      setDrawerFlowLimit(1200);
-      setDrawerVerseLimit(40);
+      setDrawerFlowLimit(4000);
+      setDrawerVerseLimit(240);
       handleSeekVerse(verseTarget, 0, {
         wasPlayingWhenDragStarted: options?.wasPlayingWhenDragStarted,
       });
@@ -2770,8 +2770,8 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
   const handleOpenChapterInScroll = useCallback((chapterIdx: number, subSectionIdx?: number) => {
     setViewedScrollChapterIdx(chapterIdx);
     setViewedScrollSubSectionIdx(typeof subSectionIdx === 'number' ? subSectionIdx : null);
-    setDrawerFlowLimit(1200);
-    setDrawerVerseLimit(40);
+    setDrawerFlowLimit(4000);
+    setDrawerVerseLimit(240);
     setDrawerTab('scroll');
   }, []);
 
@@ -3449,6 +3449,11 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
         visibleFlowCount: 0,
         subSection: null,
         summaryTitleOverride: undefined as string | undefined,
+        embeddedMantras: undefined as readonly SutraChapterMantra[] | undefined,
+        mantraAnnotationByGlobalIdx: new Map<
+          number,
+          { ordinalLabel: string; title: string; shortTitle: string; isStart: boolean }
+        >(),
         flowEntry: stageEntry,
         scopeVerses: stageEntry.verses,
       };
@@ -3490,6 +3495,32 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     const flowEntry =
       flowVerses === stageEntry.verses ? stageEntry : { ...stageEntry, verses: flowVerses };
 
+    // Collect embedded mantras falling within the active chapter/sub-section scope for inline annotation
+    const rawChapterMantras = scrollChapter?.mantras;
+    const embeddedMantras =
+      rawChapterMantras && rawChapterMantras.length > 0
+        ? rawChapterMantras.filter((m) => m.endVerseIdx >= startIdx && m.startVerseIdx <= endIdx)
+        : undefined;
+
+    const mantraAnnotationByGlobalIdx = new Map<
+      number,
+      { ordinalLabel: string; title: string; shortTitle: string; isStart: boolean }
+    >();
+    if (embeddedMantras && embeddedMantras.length > 0) {
+      for (const m of embeddedMantras) {
+        for (let vIdx = m.startVerseIdx; vIdx <= m.endVerseIdx; vIdx++) {
+          if (!mantraAnnotationByGlobalIdx.has(vIdx)) {
+            mantraAnnotationByGlobalIdx.set(vIdx, {
+              ordinalLabel: m.ordinalLabel,
+              title: m.title,
+              shortTitle: m.shortTitle,
+              isStart: vIdx === m.startVerseIdx,
+            });
+          }
+        }
+      }
+    }
+
     return {
       startIdx,
       endIdx,
@@ -3497,6 +3528,8 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       visibleFlowCount,
       subSection,
       summaryTitleOverride,
+      embeddedMantras: embeddedMantras && embeddedMantras.length > 0 ? embeddedMantras : undefined,
+      mantraAnnotationByGlobalIdx,
       flowEntry,
       scopeVerses,
     };
@@ -9560,8 +9593,8 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                                 const next = Math.max(0, resolvedScrollChapterIdx - 1);
                                 setViewedScrollChapterIdx(next);
                                 setViewedScrollSubSectionIdx(null);
-                                setDrawerFlowLimit(1200);
-                                setDrawerVerseLimit(40);
+                                setDrawerFlowLimit(4000);
+                                setDrawerVerseLimit(240);
                               }}
                               aria-label={
                                 isMantraOnlyChapters ? '在全卷中查看上一咒' : '在全卷中查看上一章'
@@ -9602,8 +9635,8 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                                 );
                                 setViewedScrollChapterIdx(next);
                                 setViewedScrollSubSectionIdx(null);
-                                setDrawerFlowLimit(1200);
-                                setDrawerVerseLimit(40);
+                                setDrawerFlowLimit(4000);
+                                setDrawerVerseLimit(240);
                               }}
                               aria-label={
                                 isMantraOnlyChapters ? '在全卷中查看下一咒' : '在全卷中查看下一章'
@@ -9643,8 +9676,8 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                                     onClick={() => {
                                       setViewedScrollChapterIdx(null);
                                       setViewedScrollSubSectionIdx(null);
-                                      setDrawerFlowLimit(1200);
-                                      setDrawerVerseLimit(40);
+                                      setDrawerFlowLimit(4000);
+                                      setDrawerVerseLimit(240);
                                     }}
                                   >
                                     {isMantraOnlyChapters ? '回到当前咒' : '回到当前章'}
@@ -9715,8 +9748,8 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                                   className={`theater-scroll-sub-pill ${resolvedScrollSubIdx === -1 ? 'is-active' : ''}`}
                                   onClick={() => {
                                     setViewedScrollSubSectionIdx(-1);
-                                    setDrawerFlowLimit(1200);
-                                    setDrawerVerseLimit(40);
+                                    setDrawerFlowLimit(4000);
+                                    setDrawerVerseLimit(240);
                                   }}
                                 >
                                   本章全{scrollChapterSubs.length}卷
@@ -9733,8 +9766,8 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                                     className={`theater-scroll-sub-pill ${isSubSelected ? 'is-active' : ''}`}
                                     onClick={() => {
                                       setViewedScrollSubSectionIdx(sub.index);
-                                      setDrawerFlowLimit(1200);
-                                      setDrawerVerseLimit(40);
+                                      setDrawerFlowLimit(4000);
+                                      setDrawerVerseLimit(240);
                                     }}
                                     title={`${sub.label}（第 ${sub.startVerseIdx + 1}–${sub.endVerseIdx + 1} 句 · 共 ${sub.verseCount} 句）`}
                                   >
@@ -9897,6 +9930,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                                         : undefined
                                     }
                                     onToggleScriptLayer={handleToggleDrawerLayer}
+                                    embeddedMantras={scrollSlice.embeddedMantras}
                                     onPlayVerse={(vIdx) => startChantingFromVerse(stageEntry, vIdx)}
                                     onPlaySyllable={onPlaySingleSyllable}
                                     onToggleBracketIast={() =>
@@ -9930,11 +9964,11 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                                           className="btn-scholarly"
                                           onClick={() =>
                                             setDrawerFlowLimit((cur) =>
-                                              Math.min(scrollSlice.totalInScope, cur + 1200)
+                                              Math.min(scrollSlice.totalInScope, cur + 4000)
                                             )
                                           }
                                         >
-                                          继续展开 1200 句
+                                          继续展开 4000 句
                                         </button>
                                         <button
                                           type="button"
@@ -9992,6 +10026,10 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                                         }
                                         verseProgress={0}
                                         autoScroll={playbackState.autoScroll}
+                                        mantraAnnotation={
+                                          scrollSlice.mantraAnnotationByGlobalIdx.get(globalIdx) ??
+                                          null
+                                        }
                                         onPlayVerse={() =>
                                           startChantingFromVerse(stageEntry, globalIdx)
                                         }
@@ -10079,8 +10117,8 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                                     onClick={() => {
                                       setViewedScrollChapterIdx(prevScrollCh.index);
                                       setViewedScrollSubSectionIdx(null);
-                                      setDrawerFlowLimit(1200);
-                                      setDrawerVerseLimit(40);
+                                      setDrawerFlowLimit(4000);
+                                      setDrawerVerseLimit(240);
                                     }}
                                   >
                                     <ChevronLeft size={13} aria-hidden="true" />
@@ -10096,8 +10134,8 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                                     className="theater-scroll-turn-btn is-primary"
                                     onClick={() => {
                                       setViewedScrollSubSectionIdx(nextScrollSub.index);
-                                      setDrawerFlowLimit(1200);
-                                      setDrawerVerseLimit(40);
+                                      setDrawerFlowLimit(4000);
+                                      setDrawerVerseLimit(240);
                                     }}
                                   >
                                     <span>下一分卷：{nextScrollSub.shortLabel}</span>
@@ -10111,8 +10149,8 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                                       onClick={() => {
                                         setViewedScrollChapterIdx(nextScrollCh.index);
                                         setViewedScrollSubSectionIdx(null);
-                                        setDrawerFlowLimit(1200);
-                                        setDrawerVerseLimit(40);
+                                        setDrawerFlowLimit(4000);
+                                        setDrawerVerseLimit(240);
                                       }}
                                     >
                                       <span>

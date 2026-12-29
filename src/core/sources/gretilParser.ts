@@ -163,7 +163,16 @@ export function extractGretilHeaderAndBody(html: string): {
     }
   } else {
     const bodyMatch = html.match(/<body[^>]*>([\s\S]*?)<\/body>/i);
-    if (bodyMatch) bodyHtml = bodyMatch[1];
+    if (bodyMatch) {
+      bodyHtml = bodyMatch[1];
+    } else if (/^#\s*Header\b/im.test(html) && /^#\s*Text\s*$/im.test(html)) {
+      // GRETIL CorpusTEI plaintext transformations (`corpustei/transformations/plaintext/*.txt`)
+      const textMarker = html.match(/^#\s*Text\s*$/im);
+      if (textMarker && textMarker.index !== undefined) {
+        headerHtml = html.slice(0, textMarker.index);
+        bodyHtml = html.slice(textMarker.index + textMarker[0].length);
+      }
+    }
   }
 
   const htmlBlockToText = (raw: string): string =>

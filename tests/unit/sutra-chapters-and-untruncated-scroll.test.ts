@@ -6,6 +6,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import {
   buildHanVersesFromParagraphs,
   buildSourceTextVersesFromParagraphs,
+  shouldProgressivelyHydrateFullSutra,
 } from '../../src/core/theater/theaterEntryHydrator';
 import {
   collectAllSutraMantras,
@@ -17,6 +18,8 @@ import {
   isMantraDrivenChapterList,
 } from '../../src/core/theater/sutraChapters';
 import { parseCbetaXml } from '../../src/services/cbeta/cbetaLiveService';
+import { gretilMirrorUrl } from '../../src/core/sources/citationCheck';
+import { extractGretilHeaderAndBody } from '../../src/core/sources/gretilParser';
 import {
   buildChapterRainbowRailPlan,
   buildRainbowScrubberSegments,
@@ -26,6 +29,8 @@ import {
 import { DouyinMantraTheater } from '../../src/components/theater/DouyinMantraTheater';
 import { TheaterChaptersPanel } from '../../src/components/theater/TheaterChaptersPanel';
 import { FullDharaniSummaryCard } from '../../src/components/reader/FullDharaniSummaryCard';
+import { VerseBlock } from '../../src/components/reader/VerseBlock';
+import { InlineOriginalTextPanel } from '../../src/components/reader/InlineOriginalTextPanel';
 import { FIRST_SCREEN_CORPUS } from '../../src/data/firstScreenCorpus';
 import type { DatabaseGroupId } from '../../src/core/databases/databaseCatalog';
 import type { DharaniEntry, ScriptVisibilityConfig } from '../../src/types/kosaTypes';
@@ -436,7 +441,8 @@ describe('Ultra-long Scripture Untruncated Hydration & Canonical Chapter Navigat
     expect(plan.slots[1].chapterMantraSummary).toBeTruthy();
     expect(plan.slots[1].chapterMantraMarkers?.length).toBe(t1153Chapters[1].mantras?.length);
 
-    // Chapterless CBETA sutra with multiple embedded mantras (T20n1060 大悲心陀羅尼經)
+    // Single-scroll CBETA sutra with multiple embedded mantras (T20n1060 大悲心陀羅尼經):
+    // uses unified reading-section chapters with mantras annotated inside parent chapters (never mantra-only chapter list)
     const t1060Xml = fs.readFileSync(
       path.join(root, 'public/data/baseline/cbeta/T20n1060.xml'),
       'utf8'
@@ -450,8 +456,9 @@ describe('Ultra-long Scripture Untruncated Hydration & Canonical Chapter Navigat
       sutraTitle: '千手千眼觀世音菩薩廣大圓滿無礙大悲心陀羅尼經',
     });
 
-    expect(isMantraDrivenChapterList(t1060Chapters)).toBe(true);
+    expect(isMantraDrivenChapterList(t1060Chapters)).toBe(false);
     expect(t1060Chapters.length).toBeGreaterThanOrEqual(4);
+    expect(t1060Chapters.every((ch) => ch.kind === 'section')).toBe(true);
     expect(t1060Chapters[0].startVerseIdx).toBe(0);
     expect(t1060Chapters[t1060Chapters.length - 1].endVerseIdx).toBe(t1060Verses.length - 1);
     const t1060Mantras = collectAllSutraMantras(t1060Chapters);
@@ -461,7 +468,7 @@ describe('Ultra-long Scripture Untruncated Hydration & Canonical Chapter Navigat
     expect(t1060Mantras.some((m) => m.title.includes('月光菩薩'))).toBe(true);
   });
 
-  it('extracts Sanskrit Paṭala chapters with level-2 mantras, Sanskrit chapterless multi-mantra sutras, and preserves standalone mantras', () => {
+  it('unifies ALL Sanskrit sutras on chapter + embedded mantra model (Paṭala, Prakaraṇa, reading sections) with zero mantra-only lists while preserving standalone mantras', () => {
     const root = process.cwd();
     const gretilEntries = JSON.parse(
       fs.readFileSync(path.join(root, 'public/corpus/shard-gretil.json'), 'utf8')
@@ -483,36 +490,78 @@ describe('Ultra-long Scripture Untruncated Hydration & Canonical Chapter Navigat
     expect(mahamaniMantras.length).toBeGreaterThanOrEqual(15);
     expect(mahamaniMantras.some((m) => /Tathāgatahṛdayamudrā/i.test(m.title))).toBe(true);
 
-    // 2. Sanskrit chapterless sutra WITH multiple mantras (Mahāpratisarā & Kāraṇḍavyūha)
+    // 2. Full Sanskrit Mahāpratisarā (1,203v Hidas edition) uses prose reading chapters + embedded mantras
     const pratisara = gretilEntries.find((e) => e.id === 'canonical-gretil-mahapratisara-hidas');
     expect(pratisara).toBeDefined();
+    expect(pratisara!.verses.length).toBeGreaterThanOrEqual(1100);
     const pratisaraChapters = extractSutraChapters(pratisara!.verses, {
       sutraTitle: pratisara!.titleSanskritIast,
     });
-    expect(isMantraDrivenChapterList(pratisaraChapters)).toBe(true);
+    expect(isMantraDrivenChapterList(pratisaraChapters)).toBe(false);
     expect(pratisaraChapters.length).toBeGreaterThanOrEqual(4);
     expect(pratisaraChapters[0].startVerseIdx).toBe(0);
     expect(pratisaraChapters[pratisaraChapters.length - 1].endVerseIdx).toBe(
       pratisara!.verses.length - 1
     );
-    expect(pratisaraChapters.some((c) => /Aparājitāhṛdayam/i.test(c.title))).toBe(true);
+    const pratisaraMantras = collectAllSutraMantras(pratisaraChapters);
+    expect(pratisaraMantras.length).toBeGreaterThanOrEqual(4);
 
+    // 3. Full Sanskrit Mahāmāyūrī (921v Takubo edition) uses chapters + 40+ embedded mantras
+    const mahamayuri = gretilEntries.find((e) => e.id === 'canonical-gretil-mahamayuri');
+    expect(mahamayuri).toBeDefined();
+    expect(mahamayuri!.verses.length).toBeGreaterThanOrEqual(900);
+    expect(mahamayuri!.titleZh).toContain('佛母大孔雀明王經');
+    expect(mahamayuri!.titleZh).not.toContain('陀羅尼全集');
+    const mahamayuriChapters = extractSutraChapters(mahamayuri!.verses, {
+      sutraTitle: mahamayuri!.titleSanskritIast,
+    });
+    expect(isMantraDrivenChapterList(mahamayuriChapters)).toBe(false);
+    expect(mahamayuriChapters.length).toBeGreaterThanOrEqual(4);
+    expect(mahamayuriChapters[0].startVerseIdx).toBe(0);
+    expect(mahamayuriChapters[mahamayuriChapters.length - 1].endVerseIdx).toBe(
+      mahamayuri!.verses.length - 1
+    );
+    expect(collectAllSutraMantras(mahamayuriChapters).length).toBeGreaterThanOrEqual(40);
+
+    // 4. Kāraṇḍavyūha (1,876v) extracts all 24 authentic Sanskrit Prakaraṇa chapters + embedded mantras
     const karanda = gretilEntries.find((e) => e.id === 'canonical-gretil-karandavyuha');
     expect(karanda).toBeDefined();
     const karandaChapters = extractSutraChapters(karanda!.verses, {
       sutraTitle: karanda!.titleSanskritIast,
     });
-    expect(isMantraDrivenChapterList(karandaChapters)).toBe(true);
-    expect(karandaChapters.some((c) => /maṇipadme/i.test(c.title))).toBe(true);
-    expect(karandaChapters.some((c) => /cale cule/i.test(c.title))).toBe(true);
+    expect(isMantraDrivenChapterList(karandaChapters)).toBe(false);
+    expect(karandaChapters.length).toBe(24);
+    expect(karandaChapters.every((c) => c.kind === 'pin')).toBe(true);
+    const karandaMantras = collectAllSutraMantras(karandaChapters);
+    expect(karandaMantras.some((m) => /maṇipadme/i.test(m.title) || /maṇipadme/i.test(m.excerpt))).toBe(true);
+    expect(karandaMantras.some((m) => /cale cule/i.test(m.title) || /cale cule/i.test(m.excerpt))).toBe(true);
 
-    // 3. Standalone continuous mantras in FIRST_SCREEN_CORPUS MUST remain chapterless ([])
+    // 5. Sitātapatrā (317v) splits into mantra-safe reading sections + embedded mantras
+    const sitatapatra = gretilEntries.find((e) => e.id === 'canonical-gretil-sitatapatra');
+    expect(sitatapatra).toBeDefined();
+    const sitaChapters = extractSutraChapters(sitatapatra!.verses, {
+      sutraTitle: sitatapatra!.titleSanskritIast,
+    });
+    expect(isMantraDrivenChapterList(sitaChapters)).toBe(false);
+    expect(sitaChapters.length).toBeGreaterThanOrEqual(2);
+    expect(collectAllSutraMantras(sitaChapters).length).toBeGreaterThanOrEqual(7);
+
+    // 6. ZERO mantra-driven chapter lists across the ENTIRE GRETIL corpus
+    for (const entry of gretilEntries) {
+      const chs = extractSutraChapters(entry.verses, { sutraTitle: entry.titleZh });
+      expect(
+        isMantraDrivenChapterList(chs),
+        `${entry.id} must use chapter + embedded mantra model, never mantra-only chapter list`
+      ).toBe(false);
+    }
+
+    // 7. Standalone continuous mantras in FIRST_SCREEN_CORPUS MUST remain chapterless ([])
     for (const entry of FIRST_SCREEN_CORPUS) {
       expect(extractSutraChapters(entry.verses, { sutraTitle: entry.titleZh })).toEqual([]);
     }
   });
 
-  it('renders level-2 mantra hierarchy in Chapters panel, bottom dock mantra trigger, scrubber ticks, Full Scroll strip, and Sanskrit mantra-only switcher', () => {
+  it('renders unified level-2 mantra hierarchy, inline chapter mantra annotations, and full-by-default original panel across Chinese & Sanskrit sutras', () => {
     const root = process.cwd();
     const t1153Xml = fs.readFileSync(
       path.join(root, 'public/data/baseline/cbeta/T20n1153.xml'),
@@ -566,7 +615,7 @@ describe('Ultra-long Scripture Untruncated Hydration & Canonical Chapter Navigat
     expect(panelHtml).toContain(`含 ${t1153Chapters[1].mantras!.length} 咒`);
     expect(panelHtml).toContain('無能勝妃大心真言');
 
-    // 2. DouyinMantraTheater renders bottom mantra trigger, mobile mantra pill, scrubber ticks, hover mantra preview, and Full Scroll mantra strip
+    // 2. DouyinMantraTheater renders bottom mantra trigger, mobile mantra pill, scrubber ticks, hover mantra preview, and Full Scroll mantra strip + inline badges
     const dbCounts = new Map<DatabaseGroupId, number>([['cbeta_canon', 1]]);
     const baseProps = {
       activeEntry: t1153Entry,
@@ -610,6 +659,8 @@ describe('Ultra-long Scripture Untruncated Hydration & Canonical Chapter Navigat
       })
     );
     expect(t1153ScrollHtml).toContain('id="theater-scroll-mantra-strip"');
+    expect(t1153ScrollHtml).toContain('summary-inline-mantra-badge');
+    expect(t1153ScrollHtml).toContain('is-inline-mantra-verse');
 
     const t1153ChantHtml = renderToStaticMarkup(
       React.createElement(DouyinMantraTheater, {
@@ -620,25 +671,173 @@ describe('Ultra-long Scripture Untruncated Hydration & Canonical Chapter Navigat
     expect(t1153ChantHtml).toContain('id="chant-bottom-dock"');
     expect(t1153ChantHtml).toContain('id="theater-dock-mantra-btn"');
 
-    // 3. Sanskrit chapterless multi-mantra sutra renders mantra-driven bottom switcher & directory
+    // 3. Sanskrit full sutra (Mahāmāyūrī) behaves IDENTICALLY to Classical Chinese sutras:
+    //    `章节目录` with `含 N 咒` embedded level-2 mantras (never `咒语目录`) + inline badges in Full Scroll
     const gretilEntries = JSON.parse(
       fs.readFileSync(path.join(root, 'public/corpus/shard-gretil.json'), 'utf8')
     ) as DharaniEntry[];
-    const pratisara = gretilEntries.find((e) => e.id === 'canonical-gretil-mahapratisara-hidas')!;
-    const pratisaraHtml = renderToStaticMarkup(
+    const mahamayuri = gretilEntries.find((e) => e.id === 'canonical-gretil-mahamayuri')!;
+    const mayuriChaptersHtml = renderToStaticMarkup(
       React.createElement(DouyinMantraTheater, {
         ...baseProps,
-        activeEntry: pratisara,
-        allEntries: [pratisara],
+        activeEntry: mahamayuri,
+        allEntries: [mahamayuri],
         initialDrawerTab: 'chapters',
       })
     );
-    expect(pratisaraHtml).toContain('has-chapters');
-    expect(pratisaraHtml).toContain('is-chapter-scrubber');
-    expect(pratisaraHtml).toContain('下一咒');
-    expect(pratisaraHtml).toContain('下咒');
-    expect(pratisaraHtml).toContain('咒语目录');
-    expect(pratisaraHtml).toContain('Aparājitāhṛdayam');
+    expect(mayuriChaptersHtml).toContain('has-chapters');
+    expect(mayuriChaptersHtml).toContain('is-chapter-scrubber');
+    expect(mayuriChaptersHtml).toContain('章节目录');
+    expect(mayuriChaptersHtml).not.toContain('咒语目录');
+    expect(mayuriChaptersHtml).toContain('has-level2-mantras');
+    expect(mayuriChaptersHtml).toContain('data-chapter-mantra-id=');
+
+    const mayuriScrollHtml = renderToStaticMarkup(
+      React.createElement(DouyinMantraTheater, {
+        ...baseProps,
+        activeEntry: mahamayuri,
+        allEntries: [mahamayuri],
+        initialDrawerTab: 'scroll',
+      })
+    );
+    expect(mayuriScrollHtml).toContain('id="theater-scroll-mantra-strip"');
+    expect(mayuriScrollHtml).toContain('summary-inline-mantra-badge');
+    expect(mayuriScrollHtml).toContain('is-inline-mantra-verse');
+
+    // 4. VerseBlock renders inline mantra badge & highlight when verse belongs to an embedded mantra
+    const annotatedVerseHtml = renderToStaticMarkup(
+      React.createElement(VerseBlock, {
+        verse: mahamayuri.verses[0],
+        config: DEFAULT_SCRIPTS,
+        isVersePlaying: false,
+        isLoadingAudio: false,
+        verseProgress: 0,
+        autoScroll: false,
+        mantraAnnotation: {
+          ordinalLabel: '咒 1',
+          title: 'oṃ namo bhagavatyai āryamahāmāyūryai',
+          shortTitle: 'Mahāmāyūrī',
+          isStart: true,
+        },
+        onPlayVerse: () => {},
+        onPlaySyllable: () => {},
+      })
+    );
+    expect(annotatedVerseHtml).toContain('is-inline-mantra-card');
+    expect(annotatedVerseHtml).toContain('verse-mantra-inline-pill');
+    expect(annotatedVerseHtml).toContain('咒 1');
+
+    // 5. InlineOriginalTextPanel defaults to FULL sutra (zero default section omission) and tags embedded mantras inline
+    const inlineHtml = renderToStaticMarkup(
+      React.createElement(InlineOriginalTextPanel, {
+        entry: mahamayuri,
+        initialLoadedSource: {
+          source: {
+            id: 'test-gretil',
+            label: 'GRETIL 梵文全经',
+            authority: 'GRETIL',
+            kind: 'gretil-html',
+            url: 'https://gretil.sub.uni-goettingen.de/gretil/1_sanskr/4_rellit/buddh/mmayuvru.htm',
+            exists: true,
+          },
+          title: mahamayuri.titleZh,
+          subtitle: 'GRETIL',
+          canonicalUrl: 'https://gretil.sub.uni-goettingen.de/gretil/1_sanskr/4_rellit/buddh/mmayuvru.htm',
+          fromCache: false,
+          sourceOrigin: 'live-network',
+          fetchedAt: '2026-12-29T00:00:00.000Z',
+          isAuthenticFullText: true,
+          language: 'sa',
+          paragraphs: [
+            { index: 0, text: 'evaṃ mayā śrutam ekasmin samaye bhagavān śrāvastyāṃ viharati sma', kind: 'text' },
+            { index: 1, text: 'tadyathā oṃ huḥ huḥ huḥ mahāmāyūrī vidyārājñī svāhā', kind: 'dharani' },
+            { index: 2, text: 'idam avocad bhagavān āttamanā āyuṣmān ānandaḥ', kind: 'text' },
+          ],
+          matchedIndex: 1,
+        },
+      })
+    );
+    expect(inlineHtml).toContain('evaṃ mayā śrutam');
+    expect(inlineHtml).toContain('mahāmāyūrī vidyārājñī svāhā');
+    expect(inlineHtml).toContain('idam avocad bhagavān');
+    expect(inlineHtml).toContain('scripture-dharani-tag');
+    expect(inlineHtml).toContain('咒语 · 陀罗尼');
+  });
+
+  it('preserves GRETIL /corpustei/ URLs, parses TEI # Header/# Text plaintext, and targets whole-sutra non-CBETA entries for progressive hydration', () => {
+    const teiUrl =
+      'https://gretil.sub.uni-goettingen.de/gretil/corpustei/transformations/plaintext/sa_maJjuzrInAmasaMgIti.txt';
+    expect(gretilMirrorUrl(teiUrl)).toBe(teiUrl);
+    const htmlMirror = gretilMirrorUrl(
+      'https://gretil.sub.uni-goettingen.de/gretil/1_sanskr/4_rellit/buddh/mmayuvru.htm'
+    );
+    expect(htmlMirror).toContain('raw.githubusercontent.com/INDOLOGY/GRETIL-mirror/');
+
+    const teiText = [
+      '# Header',
+      'Title: Ārya-Mañjuśrīnāmasaṃgīti',
+      'COPYRIGHT AND TERMS OF USE',
+      '# Text',
+      'oṃ namo mañjuśriye kumārabhūtāya //',
+      'atha vajradharaḥ śrīmān durdāntadamakaḥ paraḥ //',
+    ].join('\n');
+    const teiParsed = extractGretilHeaderAndBody(teiText);
+    expect(teiParsed.isPadaIndex).toBe(false);
+    expect(teiParsed.bodyText).toContain('oṃ namo mañjuśriye');
+    expect(teiParsed.bodyText).not.toContain('COPYRIGHT AND TERMS');
+
+    // Standalone dhāraṇī entries in FIRST_SCREEN_CORPUS (DB1 Fangshan, DB2 Taishō, complete GRETIL,
+    // Japanese/Shingon/Siddhaṃ standalone mantras) must NOT trigger whole-sutra progressive hydration,
+    // while 2-3-verse whole-sutra excerpt entries (DB4 84000, DB9 rKTs, DB16 DSBC, DB30 Pali Parittas) SHOULD.
+    const standaloneFirstScreen = FIRST_SCREEN_CORPUS.filter((e) =>
+      [
+        'db1_fangshan',
+        'db2_taisho_ext',
+        'gretil_canon',
+        'db7_cudl_hidas',
+        'db13_jp_mikkyo_siddham',
+        'db14_utokyo_skt',
+        'db15_shingon_visiblemantra',
+      ].includes(e.provenance.databaseId || '')
+    );
+    expect(standaloneFirstScreen.length).toBeGreaterThanOrEqual(5);
+    for (const entry of standaloneFirstScreen) {
+      expect(shouldProgressivelyHydrateFullSutra(entry, 'sanskrit'), `standalone ${entry.id}`).toBe(
+        false
+      );
+    }
+    const firstScreenParitta = FIRST_SCREEN_CORPUS.find((e) => e.id === 'db30-sc-kp5');
+    if (firstScreenParitta) {
+      expect(shouldProgressivelyHydrateFullSutra(firstScreenParitta, 'sanskrit')).toBe(true);
+    }
+
+    // Whole-sutra non-CBETA entries with small excerpt verse arrays SHOULD progressively hydrate
+    const mockDsbcSutra: DharaniEntry = {
+      ...FIRST_SCREEN_CORPUS[0],
+      id: 'db3-dsbc-book-test-sutra',
+      titleZh: '大乘庄严宝王经 (DSBC 梵本)',
+      verses: FIRST_SCREEN_CORPUS[0].verses.slice(0, 4),
+      provenance: {
+        ...FIRST_SCREEN_CORPUS[0].provenance,
+        databaseId: 'db3_dsbc_gretil',
+        gretilRawUrl: 'https://www.dsbcproject.org/canon-text/book/42',
+      },
+    };
+    expect(shouldProgressivelyHydrateFullSutra(mockDsbcSutra, 'sanskrit')).toBe(true);
+    expect(shouldProgressivelyHydrateFullSutra(mockDsbcSutra, 'image-folio')).toBe(false);
+
+    const mockPaliParitta: DharaniEntry = {
+      ...FIRST_SCREEN_CORPUS[0],
+      id: 'db30-sc-dn32',
+      titleZh: '阿吒曩胝经 (DN 32 巴利护卫经)',
+      verses: FIRST_SCREEN_CORPUS[0].verses.slice(0, 3),
+      provenance: {
+        ...FIRST_SCREEN_CORPUS[0].provenance,
+        databaseId: 'db30_suttacentral_paritta',
+        gretilRawUrl: 'https://suttacentral.net/dn32/pli/ms',
+      },
+    };
+    expect(shouldProgressivelyHydrateFullSutra(mockPaliParitta, 'sanskrit')).toBe(true);
   });
 });
 

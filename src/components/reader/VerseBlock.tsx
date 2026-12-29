@@ -61,6 +61,13 @@ interface VerseBlockProps {
   overrideHoveredRange?: { firstSylIndex: number; lastSylIndex: number } | null;
   verseProgress?: number;
   autoScroll: boolean;
+  /** Optional inline mantra annotation when this verse belongs to an embedded mantra inside a sutra chapter */
+  mantraAnnotation?: {
+    ordinalLabel: string;
+    title: string;
+    shortTitle: string;
+    isStart: boolean;
+  } | null;
   onPlayVerse: () => void;
   onPlaySyllable: (iastSyl: string) => void;
   onShareVerse?: () => void;
@@ -115,6 +122,7 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
   overrideHoveredRange,
   verseProgress = 0,
   autoScroll,
+  mantraAnnotation = null,
   onPlayVerse,
   onPlaySyllable,
   onShareVerse,
@@ -678,11 +686,24 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
       <article
         ref={cardRef}
         id={`verse-card-${verse.id}`}
-        className="verse-card is-chinese-phonetic-verse"
+        className={`verse-card is-chinese-phonetic-verse${mantraAnnotation ? ' is-inline-mantra-card' : ''}`}
       >
         <div className="verse-card-header">
           <div className="verse-index-badge">
             <span>第 {String(verse.index).padStart(2, '0')} 句</span>
+            {mantraAnnotation && (
+              <span
+                className="verse-mantra-inline-pill"
+                title={`本章标注咒语：${mantraAnnotation.ordinalLabel} · ${mantraAnnotation.title}`}
+              >
+                <Sparkles size={10} aria-hidden="true" />
+                <span>
+                  {mantraAnnotation.isStart
+                    ? `${mantraAnnotation.ordinalLabel} · ${mantraAnnotation.shortTitle}`
+                    : `${mantraAnnotation.ordinalLabel} · 咒语`}
+                </span>
+              </span>
+            )}
             {verse.tangNoteZh && (
               <span className="tang-note-tag" title="原典夹注">
                 <Sparkles size={11} style={{ marginRight: '3px', verticalAlign: '-1px' }} />
@@ -759,7 +780,7 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
     <article
       ref={cardRef}
       id={`verse-card-${verse.id}`}
-      className={`verse-card ${isVersePlaying ? 'playing' : ''}`}
+      className={`verse-card ${isVersePlaying ? 'playing' : ''}${mantraAnnotation ? ' is-inline-mantra-card' : ''}`}
       onPointerEnter={(e) => {
         if (e.pointerType !== 'touch') setIsCardHovered(true);
       }}
@@ -773,6 +794,19 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
       <div className="verse-card-header">
         <div className="verse-index-badge">
           <span>第 {String(verse.index).padStart(2, '0')} 句</span>
+          {mantraAnnotation && (
+            <span
+              className="verse-mantra-inline-pill"
+              title={`本章标注咒语：${mantraAnnotation.ordinalLabel} · ${mantraAnnotation.title}`}
+            >
+              <Sparkles size={10} aria-hidden="true" />
+              <span>
+                {mantraAnnotation.isStart
+                  ? `${mantraAnnotation.ordinalLabel} · ${mantraAnnotation.shortTitle}`
+                  : `${mantraAnnotation.ordinalLabel} · 咒语`}
+              </span>
+            </span>
+          )}
           {verse.tangNoteZh && (
             <span className="tang-note-tag" title="唐代原典夹注 / 写本出注">
               <Sparkles size={11} style={{ marginRight: '3px', verticalAlign: '-1px' }} />
@@ -1509,6 +1543,7 @@ export const VerseBlock: React.FC<VerseBlockProps> = React.memo(
     prev.isVersePlaying === next.isVersePlaying &&
     prev.autoScroll === next.autoScroll &&
     prev.overrideHoveredRange === next.overrideHoveredRange &&
+    prev.mantraAnnotation === next.mantraAnnotation &&
     Boolean(prev.onShareVerse) === Boolean(next.onShareVerse) &&
     (!next.isVersePlaying ||
       (prev.isLoadingAudio === next.isLoadingAudio &&

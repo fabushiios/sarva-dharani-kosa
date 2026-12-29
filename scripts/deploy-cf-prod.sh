@@ -76,7 +76,7 @@ if [ -f "scripts/prerender_static_seo.mjs" ]; then
 fi
 
 # Prune ONLY unreferenced build/test-only files in dist/data/ while strictly preserving
-# the exact 20 runtime-fetched /data/tier*/*.json files; fail loudly if any is missing!
+# the exact 20 runtime-fetched /data/tier*/*.json files AND bundled /data/baseline/gretil/*.htm files; fail loudly if any is missing!
 python3 - <<'EOF'
 from pathlib import Path
 
@@ -102,23 +102,35 @@ keep = {
     "data/tier5/db25_koryo_tripitaka.json",
     "data/tier5/db27_otdo_dunhuang.json",
 }
+required_gretil = {
+    "data/baseline/gretil/mmayuvru.htm",
+    "data/baseline/gretil/mahpratu.htm",
+    "data/baseline/gretil/bsu019_u.htm",
+    "data/baseline/gretil/bsu035_u.htm",
+    "data/baseline/gretil/sarvttsu.htm",
+}
 dist = Path("dist")
 data_dir = dist / "data"
 removed = 0
+kept_gretil = 0
 if data_dir.is_dir():
     for p in sorted(data_dir.rglob("*")):
         if p.is_file():
             rel = p.relative_to(dist).as_posix()
-            if rel not in keep:
-                p.unlink()
-                removed += 1
+            if rel in keep:
+                continue
+            if rel.startswith("data/baseline/gretil/") and rel.endswith(".htm"):
+                kept_gretil += 1
+                continue
+            p.unlink()
+            removed += 1
     for d in sorted(data_dir.rglob("*"), reverse=True):
         if d.is_dir() and not any(d.iterdir()):
             d.rmdir()
-missing = sorted(rel for rel in keep if not (dist / rel).is_file())
+missing = sorted(rel for rel in (keep | required_gretil) if not (dist / rel).is_file())
 if missing:
     raise SystemExit(f"❌ Missing runtime-required dist/data files: {missing}")
-print(f"✅ dist/data/ pruned {removed} non-runtime files; preserved all {len(keep)} runtime files.")
+print(f"✅ dist/data/ pruned {removed} non-runtime files; preserved {len(keep)} tier JSONs + {kept_gretil} baseline GRETIL .htm files.")
 EOF
 
 # 校验 SEO & GEO 核心静态文件 (robots.txt, sitemap.xml, llms.txt, openapi.json, seo shards, _routes.json) 完好无损

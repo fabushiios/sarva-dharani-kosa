@@ -21,6 +21,7 @@
 
 import type { DharaniVerse } from '../../types/kosaTypes';
 import {
+  analyzeSutraProseProfile,
   extractRawMantraSpans,
   extractSanskritColophonChapters,
   isSanskritForwardChapterHeading,
@@ -249,7 +250,7 @@ interface ParsedChapterHead {
 
 function parsePinOrChapterHeading(raw: string, sutraTitleHint?: string): ParsedChapterHead | null {
   const clean = stripParentheticalNotes(cleanHeadingText(raw));
-  const maxLen = /[\u3400-\u9FFF]/.test(clean) ? 48 : 96;
+  const maxLen = /[\u3400-\u9FFF]/.test(clean) ? 48 : 108;
   if (!clean || clean.length < 3 || clean.length > maxLen) return null;
   if (isBylineHeading(clean)) return null;
   if (SUB_DI_HEAD_RE.test(clean)) return null;
@@ -390,7 +391,7 @@ function reconstructHeadingParagraphs(verses: readonly DharaniVerse[]): Reconstr
   // Non-CBETA fallback: detect explicit chapter headers in plain verse lists (including Sanskrit)
   for (let i = 0; i < verses.length; i++) {
     const text = cleanHeadingText(getVerseDisplayText(verses[i]));
-    if (!text || text.length > 96) continue;
+    if (!text || text.length > 108) continue;
     if (
       parsePinOrChapterHeading(text) !== null ||
       parseJuanHeading(text) !== null ||
@@ -689,64 +690,56 @@ function attachMantrasToChapters(
   });
 }
 
-function buildMantraDrivenChapters(
-  rawMantras: readonly RawMantraSpan[],
-  verses: readonly DharaniVerse[],
-  prefixChars: Int32Array
-): SutraChapter[] {
-  if (rawMantras.length === 0 || verses.length === 0) return [];
-
-  const builders: RawChapterBuilder[] = [];
-  if (rawMantras[0].startVerseIdx >= 6) {
-    builders.push({
-      kind: 'preface',
-      baseKey: '__mantra_lead_prose__',
-      ordinalLabelOverride: '经文',
-      title: '经文前分',
-      startVerseIdx: 0,
-      juans: [],
-      subAnchors: [],
-    });
-  }
-
+function isIndexSplittingMantraSpan(
+  idx: number,
+  rawMantras: readonly RawMantraSpan[]
+): boolean {
   for (let i = 0; i < rawMantras.length; i++) {
     const m = rawMantras[i];
-    builders.push({
-      kind: 'mantra',
-      baseKey: `mantra-${i + 1}-${m.startVerseIdx}`,
-      title: m.title,
-      startVerseIdx: m.startVerseIdx,
-      mantraEndVerseIdx: m.endVerseIdx,
-      excerptOverride: m.excerpt,
-      juans: [],
-      subAnchors: [],
-    });
+    if (m.startVerseIdx < idx && idx <= m.endVerseIdx) {
+      return true;
+    }
+    if (m.startVerseIdx >= idx) break;
   }
-
-  return finalizeChapters(builders, verses, prefixChars);
+  return false;
 }
 
 function buildSyntheticReadingSections(
   verses: readonly DharaniVerse[],
-  prefixChars: Int32Array
+  prefixChars: Int32Array,
+  rawMantras: readonly RawMantraSpan[] = []
 ): SutraChapter[] {
   const total = verses.length;
-  // Choose balanced section count (4..18) targeting ~160–280 clauses per section
-  const targetSections = Math.max(4, Math.min(18, Math.round(total / 180)));
+  if (total < 24) return [];
+
+  // Choose balanced section count so short/medium sutras get 2–4 clean sections and
+  // ultra-long sutras get 4–18 sections (~140–220 verses per section) with zero truncation.
+  const targetSections =
+    total < 120
+      ? Math.max(2, Math.min(3, Math.round(total / 48)))
+      : total < 480
+        ? Math.max(2, Math.min(4, Math.round(total / 140)))
+        : Math.max(4, Math.min(18, Math.round(total / 180)));
   const idealStep = total / targetSections;
+  const minGap = total < 120 ? 10 : 16;
 
   const starts: number[] = [0];
   for (let s = 1; s < targetSections; s++) {
     const ideal = Math.round(s * idealStep);
-    // Snap cleanly to the nearest paragraph boundary within ±36 clauses if sourceParaIndex exists
-    let chosen = ideal;
-    const basePara = verses[ideal]?.sourceParaIndex;
-    if (typeof basePara === 'number') {
+    const prevStart = starts[starts.length - 1];
+    const lo = Math.max(prevStart + minGap, ideal - Math.min(40, Math.floor(idealStep * 0.4)));
+    const hi = Math.min(total - minGap, ideal + Math.min(40, Math.floor(idealStep * 0.4)));
+
+    let chosen = -1;
+    // 1. Prefer paragraph boundary (`sourceParaIndex` transition) that NEVER splits an embedded mantra
+    const hasParaIdx = typeof verses[ideal]?.sourceParaIndex === 'number';
+    if (hasParaIdx) {
       let bestOffset = Number.POSITIVE_INFINITY;
-      const lo = Math.max(starts[starts.length - 1] + 24, ideal - 36);
-      const hi = Math.min(total - 24, ideal + 36);
       for (let i = lo; i <= hi; i++) {
-        if (verses[i]?.sourceParaIndex !== verses[i - 1]?.sourceParaIndex) {
+        if (
+          verses[i]?.sourceParaIndex !== verses[i - 1]?.sourceParaIndex &&
+          !isIndexSplittingMantraSpan(i, rawMantras)
+        ) {
           const d = Math.abs(i - ideal);
           if (d < bestOffset) {
             bestOffset = d;
@@ -755,16 +748,55 @@ function buildSyntheticReadingSections(
         }
       }
     }
-    if (chosen > starts[starts.length - 1] + 12 && chosen < total - 12) {
+
+    // 2. Otherwise snap to the closest index to `ideal` that stays strictly outside any mantra span
+    if (chosen < 0) {
+      let bestOffset = Number.POSITIVE_INFINITY;
+      for (let i = lo; i <= hi; i++) {
+        if (isIndexSplittingMantraSpan(i, rawMantras)) continue;
+        const d = Math.abs(i - ideal);
+        if (d < bestOffset) {
+          bestOffset = d;
+          chosen = i;
+        }
+      }
+    }
+
+    // 3. If a single massive central dhāraṇī spans the entire narrow `[lo, hi]` window
+    //    (e.g. Sitātapatrā), widen across `[prevStart + minGap, total - minGap]` to snap cleanly
+    //    to the nearest prose boundary right before or after that dhāraṇī without bisecting it.
+    if (chosen < 0) {
+      const wideLo = prevStart + minGap;
+      const wideHi = total - minGap;
+      let bestOffset = Number.POSITIVE_INFINITY;
+      for (let i = wideLo; i <= wideHi; i++) {
+        if (isIndexSplittingMantraSpan(i, rawMantras)) continue;
+        const d = Math.abs(i - ideal);
+        if (d < bestOffset) {
+          bestOffset = d;
+          chosen = i;
+        }
+      }
+    }
+
+    if (chosen > prevStart + Math.max(8, Math.floor(minGap * 0.7)) && chosen < total - 8) {
       starts.push(chosen);
     }
   }
 
   if (starts.length < 2) return [];
 
+  const isMostlyLatin = !/[\u3400-\u9FFF]/.test(
+    verses
+      .slice(0, 6)
+      .map((v) => getVerseDisplayText(v))
+      .join('')
+  );
+  const leadExcerptLimit = isMostlyLatin ? 24 : 12;
+
   const builders: RawChapterBuilder[] = starts.map((startIdx, idx) => {
     const endIdx = idx + 1 < starts.length ? starts[idx + 1] - 1 : total - 1;
-    const leadLine = extractExcerptForRange(verses, startIdx, endIdx, 12);
+    const leadLine = extractExcerptForRange(verses, startIdx, endIdx, leadExcerptLimit);
     const title = leadLine ? `第 ${idx + 1} 节 · ${leadLine}` : `第 ${idx + 1} 节`;
     return {
       kind: 'section',
@@ -783,8 +815,7 @@ function resolveChapterlessOrColophonChapters(
   verses: readonly DharaniVerse[],
   rawMantras: readonly RawMantraSpan[],
   prefixChars: Int32Array,
-  syntheticThreshold: number,
-  isHydratedProseText: boolean
+  syntheticThreshold: number
 ): SutraChapter[] {
   // Strategy 2b: Sanskrit colophon-style chapters (e.g. `Paṭala III` / `Parivarta I` ending colophons)
   const sktColophons = extractSanskritColophonChapters(verses);
@@ -800,38 +831,41 @@ function resolveChapterlessOrColophonChapters(
     return attachMantrasToChapters(finalizeChapters(builders, verses, prefixChars), rawMantras);
   }
 
-  // Strategy 3: Chapterless scripture WITH multiple mantras (Chinese or Sanskrit) ->
-  // promote mantras to first-class navigable items just like chapters!
-  if (rawMantras.length >= 2) {
-    return buildMantraDrivenChapters(rawMantras, verses, prefixChars);
-  }
-
-  // Strategy 3b: Chapterless prose scripture with 1 embedded mantra
-  if (rawMantras.length === 1) {
-    if (verses.length >= syntheticThreshold && isHydratedProseText) {
-      return attachMantrasToChapters(buildSyntheticReadingSections(verses, prefixChars), rawMantras);
-    }
-    if (verses.length >= 24 && rawMantras[0].startVerseIdx >= 10) {
-      return buildMantraDrivenChapters(rawMantras, verses, prefixChars);
-    }
-    // Short / single standalone continuous dhāraṇī stays chapterless (`[]`)
+  // Unified Sutra Policy:
+  // Every scripture with framing sutra prose (Chinese, Sanskrit, Tibetan, Pali, or multilingual)
+  // ALWAYS uses Chapters/Reading Sections covering 100% of verses `[0 .. N-1]` with all embedded
+  // mantras annotated INSIDE their parent chapters (`ch.mantras`), NEVER collapsing a sutra into
+  // a mantra-only list or omitting surrounding prose. Pure standalone continuous dhāraṇīs stay
+  // chapterless (`[]`).
+  const proseProfile = analyzeSutraProseProfile(verses, rawMantras);
+  if (!proseProfile.hasSutraProseFraming) {
     return [];
   }
 
-  // Strategy 4: Ultra-long headingless hydrated prose scripture without mantras
-  if (verses.length >= syntheticThreshold && isHydratedProseText) {
-    return buildSyntheticReadingSections(verses, prefixChars);
+  // Strategy 3: Chapterless sutra WITH embedded mantras (Chinese, Sanskrit, Tibetan, Pali, etc.) ->
+  // organize the complete sutra into mantra-safe reading sections and annotate every mantra inside its section.
+  if (rawMantras.length >= 1 && verses.length >= 24) {
+    const sections = buildSyntheticReadingSections(verses, prefixChars, rawMantras);
+    if (sections.length >= 2) {
+      return attachMantrasToChapters(sections, rawMantras);
+    }
+  }
+
+  // Strategy 4: Long headingless prose sutra without embedded mantras (e.g.《金刚经》, Sanskrit《药师经》)
+  if (verses.length >= syntheticThreshold) {
+    return buildSyntheticReadingSections(verses, prefixChars, rawMantras);
   }
 
   return [];
 }
 
 /**
- * Extracts canonical chapters (`品` / `卷` / `章` / `分` / Sanskrit `Parivarta`/`Paṭala` + `序` / `后序`)
- * AND embedded level-2 mantras (`咒语`) from any scripture's `DharaniVerse[]` list.
- * For chapterless scriptures containing multiple mantras (Chinese OR Sanskrit), promotes
- * mantras into directly switchable chapter-like entries covering 100% of verses `[0 .. N-1]`.
- * Leaves short or single standalone continuous dhāraṇīs untouched (`[]`).
+ * Extracts canonical chapters (`品` / `卷` / `章` / `分` / Sanskrit `Parivarta`/`Paṭala`/`Prakaraṇa`
+ * + `序` / `后序`) AND embedded level-2 mantras (`咒语`) from any scripture's `DharaniVerse[]` list.
+ * For chapterless sutras with framing prose (Chinese, Sanskrit, Tibetan, Pali, or multilingual),
+ * builds balanced mantra-safe reading sections covering 100% of verses `[0 .. N-1]` with all
+ * embedded mantras annotated inside their parent sections (`ch.mantras`).
+ * Leaves pure standalone continuous dhāraṇīs untouched (`[]`).
  */
 export function extractSutraChapters(
   verses: readonly DharaniVerse[],
@@ -839,23 +873,18 @@ export function extractSutraChapters(
 ): SutraChapter[] {
   if (!verses || verses.length < 6) return [];
 
-  const syntheticThreshold = options?.syntheticSectionThreshold ?? 240;
+  const syntheticThreshold = options?.syntheticSectionThreshold ?? 160;
   const sutraTitleHint = options?.sutraTitle;
   const headings = reconstructHeadingParagraphs(verses);
   const prefixChars = computePrefixCharCounts(verses);
   const rawMantras = extractRawMantraSpans(verses);
-
-  const isHydratedProseText =
-    verses.some((v) => typeof v.sourceParaIndex === 'number') &&
-    !verses.slice(0, 6).some((v) => Boolean(v.iast?.trim()));
 
   if (headings.length === 0) {
     return resolveChapterlessOrColophonChapters(
       verses,
       rawMantras,
       prefixChars,
-      syntheticThreshold,
-      isHydratedProseText
+      syntheticThreshold
     );
   }
 
@@ -1113,13 +1142,12 @@ export function extractSutraChapters(
     return attachMantrasToChapters(finalizeChapters(builders, verses, prefixChars), rawMantras);
   }
 
-  // Fallback Strategies 2b / 3 / 4: Sanskrit colophon chapters, chapterless multi-mantra scriptures, or synthetic prose sections
+  // Fallback Strategies 2b / 3 / 4: Sanskrit colophon chapters, or balanced reading sections with embedded mantras
   return resolveChapterlessOrColophonChapters(
     verses,
     rawMantras,
     prefixChars,
-    syntheticThreshold,
-    isHydratedProseText
+    syntheticThreshold
   );
 }
 

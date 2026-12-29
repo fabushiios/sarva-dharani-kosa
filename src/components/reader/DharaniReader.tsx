@@ -51,6 +51,10 @@ import { VerseBlock } from './VerseBlock';
 import { RecitationFlashcardStage } from '../recitation/RecitationFlashcardStage';
 import { collectEntrySources } from '../../core/sources/entrySources';
 import {
+  extractSutraChapters,
+  type SutraChapterMantra,
+} from '../../core/theater/sutraChapters';
+import {
   getDatabaseMeta,
   resolveEntryDatabaseId,
 } from '../../core/databases/databaseCatalog';
@@ -855,7 +859,7 @@ const DharaniReaderInner: React.FC<DharaniReaderProps> = ({
     }
   };
   const getInitialVisibleVerseLimit = () =>
-    typeof window !== 'undefined' && window.innerWidth <= 960 ? 10 : 16;
+    typeof window !== 'undefined' && window.innerWidth <= 960 ? 60 : 120;
   const [visibleVerseLimit, setVisibleVerseLimit] = useState<number>(() =>
     getInitialVisibleVerseLimit()
   );
@@ -865,6 +869,35 @@ const DharaniReaderInner: React.FC<DharaniReaderProps> = ({
   // Show the 悉昙逐字对音 tab for EVERY entry carrying real CBETA XML <cb:tt> #SD-* glyphs & IAST
   // (e.g. all 544 annotated DB1 Fangshan records including F28n1071 0006a14 with 571 tokens!)
   const hasInterlinearTab = interlinearTokens.length > 0;
+
+  // Compute embedded mantras inside chapter prose once per entry (never on playback ticks)
+  // so both Flow (FullDharaniSummaryCard) and Cards (VerseBlock) annotate mantras inline.
+  const { readerEmbeddedMantras, readerMantraMap } = useMemo(() => {
+    const mantras: SutraChapterMantra[] = [];
+    const byIdx = new Map<
+      number,
+      { ordinalLabel: string; title: string; shortTitle: string; isStart: boolean }
+    >();
+    if (entry.verses.length >= 24) {
+      const chapters = extractSutraChapters(entry.verses, { sutraTitle: entry.titleZh });
+      for (const ch of chapters) {
+        for (const m of ch.mantras || []) {
+          mantras.push(m);
+          for (let vIdx = m.startVerseIdx; vIdx <= m.endVerseIdx; vIdx++) {
+            if (!byIdx.has(vIdx)) {
+              byIdx.set(vIdx, {
+                ordinalLabel: m.ordinalLabel,
+                title: m.title,
+                shortTitle: m.shortTitle,
+                isStart: vIdx === m.startVerseIdx,
+              });
+            }
+          }
+        }
+      }
+    }
+    return { readerEmbeddedMantras: mantras, readerMantraMap: byIdx };
+  }, [entry.verses, entry.titleZh]);
 
   // Obsidian-style forward links (for Chinese-only DB1/DB2 entries) & backlinks (for Sanskrit entries).
   // When the full 18,900-entry corpus hydrates in the browser, defer index construction to idle time
@@ -2830,6 +2863,9 @@ const DharaniReaderInner: React.FC<DharaniReaderProps> = ({
                     activeVerseIndex={playbackState.isPlaying ? playbackState.currentVerseIndex : null}
                     scriptLayerControls={visibleReaderLayerControls}
                     onToggleScriptLayer={handleToggleReaderLayer}
+                    embeddedMantras={
+                      readerEmbeddedMantras.length > 0 ? readerEmbeddedMantras : undefined
+                    }
                     onPlayVerse={canChant ? onPlaySingleVerse : undefined}
                     onPlaySyllable={onPlaySingleSyllable}
                     onOpenInterlinearTab={hasInterlinearTab ? handleOpenInterlinearTab : undefined}
@@ -2916,6 +2952,7 @@ const DharaniReaderInner: React.FC<DharaniReaderProps> = ({
                           isLoadingAudio={isVersePlaying ? Boolean(playbackState.isLoadingAudio) : false}
                           verseProgress={0}
                           autoScroll={playbackState.autoScroll}
+                          mantraAnnotation={readerMantraMap.get(idx) ?? null}
                           onPlayVerse={() => onPlaySingleVerse(idx)}
                           onPlaySyllable={onPlaySingleSyllable}
                           onShareVerse={() => triggerShare(idx)}

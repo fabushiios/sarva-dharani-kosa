@@ -422,10 +422,38 @@ function isSpaFallbackHtml(text: string): boolean {
   );
 }
 
+const LOCAL_BASELINE_GRETIL_FILES = new Set([
+  'amoghapu.htm',
+  'bsu003_u.htm',
+  'bsu004_u.htm',
+  'bsu007_u.htm',
+  'bsu012_u.htm',
+  'bsu017_u.htm',
+  'bsu019_u.htm',
+  'dhvajkeu.htm',
+  'ekmuhr_u.htm',
+  'ganphrdu.htm',
+  'grahmdhu.htm',
+  'mahama_u.htm',
+  'mahpratu.htm',
+  'manivdhu.htm',
+  'manjn1pu.htm',
+  'maricdhu.htm',
+  'mekhdh_u.htm',
+  'mmayuvru.htm',
+  'msitvatu.htm',
+  'prajnhsu.htm',
+  'psarkdhu.htm',
+  'tarb108u.htm',
+  'vadhdhdu.htm',
+  'vjviddhu.htm',
+]);
+
 /**
  * Progressively hydrates ultra-long GRETIL Sanskrit entries (`provenance.gretilFullTextHydratable`)
- * from the authoritative Göttingen GRETIL mirror (with `/source-proxy/` fallback) into the complete,
- * untruncated `DharaniVerse[]` while Frame 0 renders & chants the preloaded opening 60 verses seamlessly.
+ * from the bundled local baseline (when available) or the authoritative Göttingen GRETIL mirror
+ * (with `/source-proxy/` fallback) into the complete, untruncated `DharaniVerse[]` while Frame 0
+ * renders & chants the preloaded opening 60 verses seamlessly.
  */
 export async function hydrateFullGretilSanskritVerses(
   entry: DharaniEntry
@@ -442,10 +470,21 @@ export async function hydrateFullGretilSanskritVerses(
 
   const task = (async (): Promise<DharaniVerse[]> => {
     try {
+      const fileBase = (entry.provenance?.gretilFile || rawUrl.split('/').pop() || '').toLowerCase();
+      const localCandidate =
+        fileBase && LOCAL_BASELINE_GRETIL_FILES.has(fileBase)
+          ? `/data/baseline/gretil/${fileBase}`
+          : null;
       const mirrorUrl = gretilMirrorUrl(rawUrl);
+      const mirrorMainUrl = mirrorUrl.replace(
+        '/INDOLOGY/GRETIL-mirror/master/',
+        '/INDOLOGY/GRETIL-mirror/main/'
+      );
       const candidates = Array.from(
         new Set([
+          ...(localCandidate ? [localCandidate] : []),
           mirrorUrl,
+          ...(mirrorMainUrl !== mirrorUrl ? [mirrorMainUrl] : []),
           toProxiedSourceUrl(mirrorUrl),
           ...(rawUrl !== mirrorUrl ? [toProxiedSourceUrl(rawUrl)] : []),
         ])
@@ -461,7 +500,9 @@ export async function hydrateFullGretilSanskritVerses(
           if (!resp.ok) continue;
           const text = await resp.text();
           if (!text || text.trim().length < 80) continue;
-          if (candidate.startsWith('/source-proxy/') && isSpaFallbackHtml(text)) continue;
+          if ((candidate.startsWith('/source-proxy/') || candidate.startsWith('/data/')) && isSpaFallbackHtml(text)) {
+            continue;
+          }
           html = text;
           break;
         } catch {
@@ -481,6 +522,146 @@ export async function hydrateFullGretilSanskritVerses(
       }
     } catch {
       // Non-fatal: preloaded opening verses remain fully active and playable
+    }
+    return entry.verses;
+  })().finally(() => {
+    INFLIGHT_HYDRATIONS.delete(cacheKey);
+  });
+
+  INFLIGHT_HYDRATIONS.set(cacheKey, task);
+  return task;
+}
+
+const PROGRESSIVE_FULL_SUTRA_ID_PREFIXES = [
+  'db3-dsbc-book-',
+  'db4-84000-',
+  'db5-buddhanexus-',
+  'db6-sarit-',
+  'db9-rkts-',
+  'cat5-db9-',
+  'db12-dharma-',
+  'db16-dsbc-ext-',
+  'cat5-db16-dsbc-',
+  'cat5-db16-gretil-',
+  'db19-titus-skt-',
+  'db29-gretil-',
+  'db29-sc-',
+  'db30-sc-',
+];
+
+const PROGRESSIVE_FULL_SUTRA_SOURCE_KINDS = new Set([
+  'gretil',
+  'dsbc',
+  'tei-84000',
+  'buddhanexus-json',
+  'tei-sarit',
+  'rkts-etext',
+  'dharma-muktabodha',
+  'titus-html',
+  'turfan-dta',
+  'suttacentral-json',
+]);
+
+/**
+ * Identifies whole-sutra entries across non-CBETA databases (DB3/4/5/6/9/12/16/19/29/30)
+ * whose preloaded `entry.verses` currently store only extracted mantra excerpts so Theater
+ * can progressively hydrate the COMPLETE untruncated sutra (with chapters + embedded mantras)
+ * while keeping Frame 0 instant and playable. Strictly leaves standalone single-mantra entries
+ * (DB1 Fangshan, DB2 Taisho single mantras, DB13/DB15 single mantras, curated mantras) untouched.
+ */
+export function shouldProgressivelyHydrateFullSutra(
+  entry: DharaniEntry,
+  cardKind: TheaterCardKind
+): boolean {
+  if (!entry || cardKind === 'image-folio' || entry.verses.length === 0) return false;
+  if (entry.provenance?.gretilFullTextHydratable) return false;
+  const rawUrl = entry.provenance?.gretilRawUrl?.trim();
+  if (!rawUrl || !/^https?:\/\//i.test(rawUrl)) return false;
+  return PROGRESSIVE_FULL_SUTRA_ID_PREFIXES.some((prefix) => entry.id.startsWith(prefix));
+}
+
+/**
+ * Progressively hydrates full untruncated sutra text for non-CBETA database entries whose
+ * preloaded shard verses only contain extracted mantras (e.g. DB4 84000 TEI, DB5 BuddhaNexus,
+ * DB6 SARIT, DB9 Kangyur, DB16 DSBC / GRETIL TEI, DB19 TITUS, DB29 Turfan, DB30 Pali Paritta).
+ */
+export async function hydrateProgressiveFullSutraVerses(
+  entry: DharaniEntry,
+  cardKind: TheaterCardKind
+): Promise<DharaniVerse[]> {
+  if (!shouldProgressivelyHydrateFullSutra(entry, cardKind)) return entry.verses;
+
+  const cacheKey = `${entry.id}::full-sutra`;
+  const cached = FULL_VERSES_CACHE.get(cacheKey);
+  if (cached && cached.length > entry.verses.length) return cached;
+
+  const inflight = INFLIGHT_HYDRATIONS.get(cacheKey);
+  if (inflight) return inflight;
+
+  const task = (async (): Promise<DharaniVerse[]> => {
+    try {
+      const sources = collectEntrySources(entry);
+      const primary = sources.find(
+        (s) => s.exists && PROGRESSIVE_FULL_SUTRA_SOURCE_KINDS.has(s.kind)
+      );
+      if (!primary) return entry.verses;
+
+      const { loadUniversalOriginalSource } = await import(
+        '../../services/sources/universalSourceService'
+      );
+      const res = await loadUniversalOriginalSource(primary, entry);
+      if (!res || !Array.isArray(res.paragraphs) || res.paragraphs.length === 0) {
+        return entry.verses;
+      }
+
+      const typedParas: Array<{ text: string; kind: 'head' | 'text' | 'dharani' }> = [];
+      for (const p of res.paragraphs) {
+        const t = (p?.text || '').trim();
+        if (!t) continue;
+        // Skip synthetic wrapper headers produced by local fallback records
+        if (/^本数据库(?:完整|原始)录文|^【所属数据库与出处】|^【版本说明】/.test(t)) continue;
+        const rawKind = (p as { kind?: string } | null)?.kind;
+        const kind: 'head' | 'text' | 'dharani' =
+          rawKind === 'head' || rawKind === 'h'
+            ? 'head'
+            : rawKind === 'dharani' || rawKind === 'd'
+              ? 'dharani'
+              : 'text';
+        typedParas.push({ text: t, kind });
+      }
+      if (typedParas.length === 0) return entry.verses;
+
+      const sample = typedParas.slice(0, 6).map((p) => p.text).join('');
+      const isHan = cardKind === 'han-sutra' || HAN_CHAR_RE.test(sample);
+      const isSanskritIast = !isHan && res.lang === 'sa-Latn';
+
+      const verses = isHan
+        ? buildHanVersesFromParagraphs(
+            entry.id,
+            typedParas.map((p, idx) => ({ index: idx, text: p.text, kind: p.kind }))
+          )
+        : isSanskritIast
+          ? buildGretilSanskritVersesFromClauses(
+              entry,
+              typedParas.map((p) => p.text)
+            )
+          : buildSourceTextVersesFromParagraphs(entry.id, typedParas);
+
+      const prevChars = entry.verses.reduce(
+        (acc, v) => acc + (v.iast || v.classicalTranslitZh || '').length,
+        0
+      );
+      const nextChars = verses.reduce(
+        (acc, v) => acc + (v.iast || v.classicalTranslitZh || '').length,
+        0
+      );
+      // Only upgrade when the hydrated full sutra contains genuinely richer prose than the preloaded mantra excerpts
+      if (verses.length > entry.verses.length + 4 && nextChars > prevChars * 1.2) {
+        putHydratedCache(cacheKey, verses, entry.titleZh);
+        return verses;
+      }
+    } catch {
+      // Non-fatal: preloaded verses remain intact and playable
     }
     return entry.verses;
   })().finally(() => {
@@ -657,15 +838,16 @@ const EMPTY_CHAPTERS: readonly SutraChapter[] = [];
 
 /**
  * React hook returning an entry guaranteed to carry crisp single-line `verses` for
- * `han-sutra`, `source-text`, and progressive GRETIL Sanskrit cards (authentic starter verses
- * when available + seamless background hydration of the complete CBETA / GRETIL / original
- * database scripture) plus canonical `chapters` (`品`/`卷`/`章`/`分` or balanced sections for
- * ultra-long texts).
+ * `han-sutra`, `source-text`, progressive GRETIL Sanskrit, and progressive whole-sutra
+ * non-CBETA database cards (authentic starter verses when available + seamless background
+ * hydration of the complete CBETA / GRETIL / 84000 / DSBC / BuddhaNexus / SARIT / Kangyur
+ * scripture) plus canonical `chapters` (`品`/`卷`/`章`/`分`/Sanskrit `Parivarta`/`Paṭala`/`Prakaraṇa`
+ * or mantra-safe reading sections with all embedded mantras annotated inside).
  *
  * `isHydratingFullText` is SYNCHRONOUSLY `true` on Frame 0 (and immediately upon entry switch)
  * ONLY for zero-verse cards until full text hydration settles for `entry.id`, preventing autoplay
- * from reciting temporary starter excerpts; progressive GRETIL cards already carry authentic
- * opening verses 1..60 so `isHydratingFullText` stays `false` for instant zero-stall playback.
+ * from reciting temporary starter excerpts; progressive full-sutra cards already carry authentic
+ * preloaded verses so `isHydratingFullText` stays `false` for instant zero-stall playback.
  */
 export function useTheaterHydratedStageEntry(
   entry: DharaniEntry,
@@ -682,15 +864,33 @@ export function useTheaterHydratedStageEntry(
     !needsZeroVerseSynthesis &&
     cardKind !== 'image-folio' &&
     Boolean(entry.provenance?.gretilFullTextHydratable && entry.provenance?.gretilRawUrl);
-  const gretilCacheKey = needsGretilProgressiveHydration ? `${entry.id}::gretil-full` : null;
+  const needsWholeSutraProgressiveHydration =
+    enabled &&
+    !needsZeroVerseSynthesis &&
+    !needsGretilProgressiveHydration &&
+    shouldProgressivelyHydrateFullSutra(entry, cardKind);
+
+  const progressiveCacheKey = needsGretilProgressiveHydration
+    ? `${entry.id}::gretil-full`
+    : needsWholeSutraProgressiveHydration
+      ? `${entry.id}::full-sutra`
+      : null;
 
   const needsPrepopulatedHanSeg = useMemo(
     () =>
       enabled &&
       !needsZeroVerseSynthesis &&
       !needsGretilProgressiveHydration &&
+      !needsWholeSutraProgressiveHydration &&
       needsExistingHanVersesSegmentation(entry, cardKind),
-    [enabled, needsZeroVerseSynthesis, needsGretilProgressiveHydration, entry, cardKind]
+    [
+      enabled,
+      needsZeroVerseSynthesis,
+      needsGretilProgressiveHydration,
+      needsWholeSutraProgressiveHydration,
+      entry,
+      cardKind,
+    ]
   );
 
   const prepopulatedSegmentedVerses = useMemo<DharaniVerse[] | null>(
@@ -715,8 +915,8 @@ export function useTheaterHydratedStageEntry(
       const hit = FULL_VERSES_CACHE.get(entry.id);
       return hit ? { entryId: entry.id, verses: hit, settled: true } : null;
     }
-    if (gretilCacheKey) {
-      const hit = FULL_VERSES_CACHE.get(gretilCacheKey);
+    if (progressiveCacheKey) {
+      const hit = FULL_VERSES_CACHE.get(progressiveCacheKey);
       return hit && hit.length > entry.verses.length
         ? { entryId: entry.id, verses: hit, settled: true }
         : null;
@@ -744,15 +944,18 @@ export function useTheaterHydratedStageEntry(
       };
     }
 
-    if (gretilCacheKey) {
-      const cached = FULL_VERSES_CACHE.get(gretilCacheKey);
+    if (progressiveCacheKey) {
+      const cached = FULL_VERSES_CACHE.get(progressiveCacheKey);
       if (cached && cached.length > entry.verses.length) {
         setHydratedState({ entryId: entry.id, verses: cached, settled: true });
         return;
       }
 
       let cancelled = false;
-      void hydrateFullGretilSanskritVerses(entry).then((verses) => {
+      const promise = needsGretilProgressiveHydration
+        ? hydrateFullGretilSanskritVerses(entry)
+        : hydrateProgressiveFullSutraVerses(entry, cardKind);
+      void promise.then((verses) => {
         if (!cancelled && verses.length > entry.verses.length) {
           setHydratedState({ entryId: entry.id, verses, settled: true });
         }
@@ -764,12 +967,18 @@ export function useTheaterHydratedStageEntry(
     }
 
     return;
-  }, [needsZeroVerseSynthesis, gretilCacheKey, entry, cardKind]);
+  }, [
+    needsZeroVerseSynthesis,
+    needsGretilProgressiveHydration,
+    progressiveCacheKey,
+    entry,
+    cardKind,
+  ]);
 
   const cachedNow = needsZeroVerseSynthesis
     ? FULL_VERSES_CACHE.get(entry.id) ?? null
-    : gretilCacheKey
-      ? FULL_VERSES_CACHE.get(gretilCacheKey) ?? null
+    : progressiveCacheKey
+      ? FULL_VERSES_CACHE.get(progressiveCacheKey) ?? null
       : null;
 
   const isSettledForEntry =
@@ -781,7 +990,7 @@ export function useTheaterHydratedStageEntry(
     if (prepopulatedSegmentedVerses && prepopulatedSegmentedVerses !== entry.verses) {
       return { ...entry, verses: prepopulatedSegmentedVerses };
     }
-    if (needsGretilProgressiveHydration) {
+    if (progressiveCacheKey) {
       const hydrated =
         cachedNow && cachedNow.length > entry.verses.length
           ? cachedNow
@@ -804,7 +1013,7 @@ export function useTheaterHydratedStageEntry(
     return { ...entry, verses };
   }, [
     prepopulatedSegmentedVerses,
-    needsGretilProgressiveHydration,
+    progressiveCacheKey,
     needsZeroVerseSynthesis,
     entry,
     cachedNow,
@@ -819,9 +1028,9 @@ export function useTheaterHydratedStageEntry(
       const cachedSegCh = FULL_CHAPTERS_CACHE.get(segKey);
       if (cachedSegCh) return cachedSegCh;
     }
-    if (gretilCacheKey && cachedNow === stageEntry.verses) {
-      const cachedGretilCh = FULL_CHAPTERS_CACHE.get(gretilCacheKey);
-      if (cachedGretilCh) return cachedGretilCh;
+    if (progressiveCacheKey && cachedNow === stageEntry.verses) {
+      const cachedProgCh = FULL_CHAPTERS_CACHE.get(progressiveCacheKey);
+      if (cachedProgCh) return cachedProgCh;
     }
     const cachedCh = FULL_CHAPTERS_CACHE.get(stageEntry.id);
     if (cachedCh && cachedNow === stageEntry.verses) {
@@ -830,7 +1039,7 @@ export function useTheaterHydratedStageEntry(
     return extractSutraChapters(stageEntry.verses, { sutraTitle: stageEntry.titleZh });
   }, [
     needsPrepopulatedHanSeg,
-    gretilCacheKey,
+    progressiveCacheKey,
     entry.id,
     entry.verses.length,
     stageEntry.id,

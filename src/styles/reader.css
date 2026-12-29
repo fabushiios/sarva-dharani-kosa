@@ -732,6 +732,56 @@
   box-shadow: 0 0 0 2px var(--accent-vermilion-soft);
 }
 
+/* Inline Mantra Annotation inside Sutra Chapters (FullDharaniSummaryCard & VerseBlock) */
+.summary-inline-mantra-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.22rem;
+  vertical-align: 0.08em;
+  margin: 0 0.36rem 0 0.16rem;
+  padding: 0.06rem 0.44rem;
+  border-radius: 999px;
+  font-family: var(--font-sans);
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 1.45;
+  letter-spacing: 0.01em;
+  color: var(--accent-vermilion);
+  background: color-mix(in srgb, var(--accent-gold, #c27803) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent-vermilion) 32%, transparent);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.summary-verse-text.is-inline-mantra-verse:not(.active-spoken) {
+  background: color-mix(in srgb, var(--accent-gold, #c27803) 11%, transparent);
+  border-bottom: 1.5px solid color-mix(in srgb, var(--accent-vermilion) 38%, transparent);
+  border-radius: 3px;
+  padding: 0.02em 0.08em;
+}
+
+.verse-card.is-inline-mantra-card {
+  border-left: 3px solid var(--accent-vermilion);
+  background: color-mix(in srgb, var(--accent-gold, #c27803) 5%, var(--bg-surface));
+}
+
+.verse-mantra-inline-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  padding: 0.08rem 0.48rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--accent-vermilion);
+  background: color-mix(in srgb, var(--accent-gold, #c27803) 15%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent-vermilion) 32%, transparent);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .summary-verse-num-wrap {
   font-family: var(--font-mono);
   font-size: 0.78rem;

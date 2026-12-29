@@ -486,37 +486,45 @@ const SKT_WORD_RE_STR = `[${SKT_CHAR_CLASS}'-]+`;
 const sktRe = (pattern: string, flags = 'i'): RegExp => new RegExp(pattern, flags);
 
 const SKT_ORDINAL_MAP: ReadonlyArray<readonly [RegExp, string]> = [
-  [sktRe(`${WB_L}pratham[ao]ḥ?${WB_R}`), 'I'],
-  [sktRe(`${WB_L}dvitīy[ao]ḥ?${WB_R}`), 'II'],
-  [sktRe(`${WB_L}t[ṛr]itīy[ao]ḥ?${WB_R}`), 'III'],
-  [sktRe(`${WB_L}caturth[ao]ḥ?${WB_R}`), 'IV'],
-  [sktRe(`${WB_L}pañcam[ao]ḥ?${WB_R}`), 'V'],
-  [sktRe(`${WB_L}ṣaṣṭh[ao]ḥ?${WB_R}`), 'VI'],
-  [sktRe(`${WB_L}saptam[ao]ḥ?${WB_R}`), 'VII'],
-  [sktRe(`${WB_L}aṣṭam[ao]ḥ?${WB_R}`), 'VIII'],
-  [sktRe(`${WB_L}navam[ao]ḥ?${WB_R}`), 'IX'],
-  [sktRe(`${WB_L}daśam[ao]ḥ?${WB_R}`), 'X'],
-  [sktRe(`${WB_L}ekādaś[ao]ḥ?${WB_R}`), 'XI'],
-  [sktRe(`${WB_L}dvādaś[ao]ḥ?${WB_R}`), 'XII'],
+  [sktRe(`${WB_L}pratham[ao]?[ṃḥ]?${WB_R}`), 'I'],
+  [sktRe(`${WB_L}dvitīy[ao]?[ṃḥ]?${WB_R}`), 'II'],
+  [sktRe(`${WB_L}t[ṛr]i?tīy[ao]?[ṃḥ]?${WB_R}`), 'III'],
+  [sktRe(`${WB_L}caturth[ao]?[ṃḥ]?${WB_R}`), 'IV'],
+  [sktRe(`${WB_L}pañcam[ao]?[ṃḥ]?${WB_R}`), 'V'],
+  [sktRe(`${WB_L}ṣaṣṭh[ao]?[ṃḥ]?${WB_R}`), 'VI'],
+  [sktRe(`${WB_L}saptam[ao]?[ṃḥ]?${WB_R}`), 'VII'],
+  [sktRe(`${WB_L}aṣṭam[ao]?[ṃḥ]?${WB_R}`), 'VIII'],
+  [sktRe(`${WB_L}navam[ao]?[ṃḥ]?${WB_R}`), 'IX'],
+  [sktRe(`${WB_L}daśam[ao]?[ṃḥ]?${WB_R}`), 'X'],
+  [sktRe(`${WB_L}ekādaś(?:am)?[ao]?[ṃḥ]?${WB_R}`), 'XI'],
+  [sktRe(`${WB_L}dvādaś(?:am)?[ao]?[ṃḥ]?${WB_R}`), 'XII'],
+  [sktRe(`${WB_L}trayodaś(?:am)?[ao]?[ṃḥ]?${WB_R}`), 'XIII'],
+  [sktRe(`${WB_L}caturdaś(?:am)?[ao]?[ṃḥ]?${WB_R}`), 'XIV'],
+  [sktRe(`${WB_L}pañcadaś(?:am)?[ao]?[ṃḥ]?${WB_R}`), 'XV'],
+  [sktRe(`${WB_L}ṣoḍaś(?:am)?[ao]?[ṃḥ]?${WB_R}`), 'XVI'],
+  [sktRe(`${WB_L}saptadaś(?:am)?[ao]?[ṃḥ]?${WB_R}`), 'XVII'],
+  [sktRe(`${WB_L}aṣṭādaś(?:am)?[ao]?[ṃḥ]?${WB_R}`), 'XVIII'],
+  [sktRe(`${WB_L}(?:ekonaviṃś|ūnaviṃś|navadaś)(?:am)?[ao]?[ṃḥ]?${WB_R}`), 'XIX'],
+  [sktRe(`${WB_L}viṃś(?:atim)?[ao]?[ṃḥ]?${WB_R}`), 'XX'],
 ];
 
 const SKT_CHAPTER_NOUN_RE =
-  /(?:parivartt?[ao]ḥ?|paṭa\s?l[ao](?:vidhiḥ?|vistaraḥ?|vidhānaṃ)?|patal[ao](?:vidhiḥ?|vistaraḥ?)?|paricched[ao]ḥ?|adhyāy[ao]ḥ?|stav[ao]ḥ?|varg[ao]ḥ?|sarg[ao]ḥ?|kāṇḍ[ao]ḥ?|avadān[ao]m?)/i;
+  /(?:parivartt?[ao]?[ṃḥ]?|paṭa\s?l[ao](?:vidhiḥ?|vistaraḥ?|vidhānaṃ)?|patal[ao](?:vidhiḥ?|vistaraḥ?)?|prakaraṇ[ao]?[ṃḥ]?|prakaran[ao]?[ṃḥ]?|paricched[ao]?[ṃḥ]?|adhyāy[ao]?[ṃḥ]?|stav[ao]ḥ?|varg[ao]?[ṃḥ]?|sarg[ao]?[ṃḥ]?|kāṇḍ[ao]?[ṃḥ]?|avadān[ao]m?)/i;
 
 const SKT_COLOPHON_ORDINAL_RE = sktRe(
-  `${WB_L}(?:pratham[ao]ḥ?|dvitīy[ao]ḥ?|t[ṛr]itīy[ao]ḥ?|caturth[ao]ḥ?|pañcam[ao]ḥ?|ṣaṣṭh[ao]ḥ?|saptam[ao]ḥ?|aṣṭam[ao]ḥ?|navam[ao]ḥ?|daśam[ao]ḥ?|ekādaś[ao]ḥ?|dvādaś[ao]ḥ?)${WB_R}`
+  `${WB_L}(?:pratham[ao]?[ṃḥ]?|dvitīy[ao]?[ṃḥ]?|t[ṛr]i?tīy[ao]?[ṃḥ]?|caturth[ao]?[ṃḥ]?|pañcam[ao]?[ṃḥ]?|ṣaṣṭh[ao]?[ṃḥ]?|saptam[ao]?[ṃḥ]?|aṣṭam[ao]?[ṃḥ]?|navam[ao]?[ṃḥ]?|daśam[ao]?[ṃḥ]?|ekādaś(?:am)?[ao]?[ṃḥ]?|dvādaś(?:am)?[ao]?[ṃḥ]?|trayodaś(?:am)?[ao]?[ṃḥ]?|caturdaś(?:am)?[ao]?[ṃḥ]?|pañcadaś(?:am)?[ao]?[ṃḥ]?|ṣoḍaś(?:am)?[ao]?[ṃḥ]?|saptadaś(?:am)?[ao]?[ṃḥ]?|aṣṭādaś(?:am)?[ao]?[ṃḥ]?|(?:ekonaviṃś|ūnaviṃś|navadaś)(?:am)?[ao]?[ṃḥ]?|viṃś(?:atim)?[ao]?[ṃḥ]?)${WB_R}`
 );
 
 const SKT_STRONG_PROSE_RE = sktRe(
-  `${WB_L}(?:evaṃ\\s+mayā\\s+śrutam|ekasmin\\s+samaye|ekasmiṃ\\s+samaye|viharati\\s+sma|viharatisma|āmantrayate\\s+sma|etad\\s*avocat|idam\\s*avocat|idam\\s+vocad|bhagavān\\s+āha|atha\\s+khalu|atha\\s+bhagavān|atha\\s+sā|tat\\s+kasya\\s+hetoḥ|tat\\s+kasya\\s+hetor|yaḥ\\s+kaścid|yas\\s+tu\\s+kulaputra|udgṛhṇīṣva|udgṛhṇa\\s+tvaṃ|dhārayiṣyati|vācayiṣyati|likhitvā|pratilabhate|kartavyaḥ|kartavyaṃ|kārayet|prayojayet|vakṣye|samāpt[aoā]m?|parīsamāpta|bhāṣitam\\s*abhyanandan|mantrapadāni|dhāraṇīmantrapadā|imāni\\s+cānena|catvāry\\s+aparājitā|eṣa\\s+hṛdayo|iyaṃ\\s+sā|paṭhitasiddhasya|anena\\s+mantreṇa|tena\\s+kālena|tena\\s+khalu\\s+samayena|tatra\\s+khalu|sadevamānuṣāsuragandharva|sarvasattvānāṃ\\s+balābalaṃ|pratiśrutya|anujñātas|manasikartavyā|samanupaśyāmi|ye\\s+dharmā\\s+hetuprabhavā|ete\\s+mantrapadāḥ\\s+siddh|dadasva\\s+me|dadasva\\s+ārya|dadasvārtha|ākāśe\\s+chando|tato\\s+ākāśe|dṛṣṭvā\\s+sarvanīvaraṇa|bhaviṣyasi\\s+tvaṃ)${WB_R}`
+  `${WB_L}(?:evaṃ\\s+mayā\\s+śrutam|evaṃ\\s+me\\s+sutaṃ|ekasmin\\s+samaye|ekasmiṃ\\s+samaye|ekaṃ\\s+samayaṃ|viharati\\s+sma|viharatisma|āmantrayate\\s+sma|etad\\s*avocat|idam\\s*avocat|idam\\s+vocad|bhagavān\\s+āha|atha\\s+khalu|atha\\s+kho|atha\\s+bhagavān|atha\\s+sā|tat\\s+kasya\\s+hetoḥ|tat\\s+kasya\\s+hetor|yaḥ\\s+kaścid|yas\\s+tu\\s+kulaputra|udgṛhṇīṣva|udgṛhṇa\\s+tvaṃ|dhārayiṣyati|vācayiṣyati|likhitvā|pratilabhate|kartavyaḥ|kartavyaṃ|kārayet|prayojayet|vakṣye|samāpt[aoā]m?|parīsamāpta|bhāṣitam\\s*abhyanandan|mantrapadāni|dhāraṇīmantrapadā|imāni\\s+cānena|catvāry\\s+aparājitā|eṣa\\s+hṛdayo|iyaṃ\\s+sā|paṭhitasiddhasya|anena\\s+mantreṇa|tena\\s+kālena|tena\\s+khalu\\s+samayena|tena\\s+khalu\\s+punaḥ\\s+samayena|tatra\\s+khalu|sadevamānuṣāsuragandharva|sarvasattvānāṃ\\s+balābalaṃ|pratiśrutya|anujñātas|manasikartavyā|samanupaśyāmi|ye\\s+dharmā\\s+hetuprabhavā|ete\\s+mantrapadāḥ\\s+siddh|dadasva\\s+me|dadasva\\s+ārya|dadasvārtha|ākāśe\\s+chando|tato\\s+ākāśe|dṛṣṭvā\\s+sarvanīvaraṇa|bhaviṣyasi\\s+tvaṃ|sādhu\\s+sādhu|mahābrāhmaṇa|evam\\s+uktvā|tasyāṃ\\s+velāyām)${WB_R}`
 );
 
 const SKT_SOFT_PROSE_RE = sktRe(
-  `${WB_L}(?:kulaputrā?ḥ?|bhikṣavaḥ|bhaviṣyati|bhavanti|abravīt|uvāca|avocat|vyākaraṇam|lokadhātu|gṛhapati|ānanda|mañjuśrī|rāhula|catvāri|dvātṛṃśati|bāhyamudrā|saptavārān)${WB_R}`
+  `${WB_L}(?:kulaputrā?ḥ?|bhikṣavaḥ|bhikṣuḥ?|bhagavān|bhagavā|āyuṣmān|bhaviṣyati|bhavanti|abravīt|uvāca|avocat|vyākaraṇam|lokadhātu|gṛhapati|ānanda|subhūti|śāriputra|mañjuśrī|rāhula|catvāri|dvātṛṃśati|bāhyamudrā|saptavārān|sūtraṃ|dharmaparyāya)${WB_R}`
 );
 
 const SKT_EVAM_MAYA_RE = sktRe(
-  `${WB_L}(?:evaṃ\\s+mayā\\s+śrutam|śrutaṃ\\s+mayā|śrutaṃ\\s+mayaika)${WB_R}`
+  `${WB_L}(?:evaṃ\\s+mayā\\s+śrutam|evaṃ\\s+me\\s+sutaṃ|śrutaṃ\\s+mayā|śrutaṃ\\s+mayaika)${WB_R}`
 );
 
 const SKT_MANTRA_HEAD_OR_MUDRA_LABEL_RE = sktRe(
@@ -556,7 +564,7 @@ const SKT_TRAILING_MUDRA_RE = sktRe(
 );
 
 const SKT_ENDING_COLOPHON_FORM_RE = sktRe(
-  `(?:paṭa\\s?l[ao](?:vidhiḥ?|vistaraḥ?)|^iti${WB_R}|${WB_L}samāpt[aoā]m?${WB_R})`
+  `(?:paṭa\\s?l[ao](?:vidhiḥ?|vistaraḥ?)|^iti${WB_R}|^ity[aāiīuūeēoōṛ]|${WB_L}samāpt[aoā]m?${WB_R})`
 );
 
 function getSanskritText(v: DharaniVerse | undefined): string {
@@ -602,19 +610,20 @@ function cleanSanskritColophonTitle(raw: string): string {
 
 /**
  * Recognizes standalone forward Sanskrit chapter headers (e.g. `Tathāgatāyuḥpramāṇanirdeśaparivartaḥ`,
- * `dvitīyo dhāraṇīmukhaparivartaḥ`) that mark the START of a chapter (strictly excluding `iti ...`
- * and `... paṭalavidhiḥ` / `... paṭalavistaraḥ` ending colophons!).
+ * `Jetavanavihāravarṇanaṃ prathamaṃ prakaraṇam`, `dvitīyo dhāraṇīmukhaparivartaḥ`) that mark the START
+ * of a chapter (strictly excluding `iti ...` / `ity...` and `... paṭalavidhiḥ` / `... paṭalavistaraḥ`
+ * ending colophons!).
  */
 export function isSanskritForwardChapterHeading(raw: string): boolean {
   const clean = raw.replace(/\s+/g, ' ').trim();
-  if (!clean || clean.length < 6 || clean.length > 96) return false;
+  if (!clean || clean.length < 6 || clean.length > 108) return false;
   if (HAN_CHAR_RE.test(clean)) return false;
   if (SKT_ENDING_COLOPHON_FORM_RE.test(clean)) return false;
   if (SKT_STRONG_PROSE_RE.test(clean) || SKT_MANTRA_CLOSING_ANYWHERE_RE.test(clean)) return false;
   const wc = countWords(clean);
-  if (wc === 0 || wc > 6) return false;
+  if (wc === 0 || wc > 7) return false;
   return (
-    /(?:parivartt?[ao]ḥ?|paṭal[ao]ḥ?|patal[ao]ḥ?|paricched[ao]ḥ?|adhyāy[ao]ḥ?|varg[ao]ḥ?|sarg[ao]ḥ?|kāṇḍ[ao]ḥ?)$/i.test(
+    /(?:parivartt?[ao]?[mṃḥ]?|paṭal[ao]?[mṃḥ]?|patal[ao]?[mṃḥ]?|prakaraṇ[ao]?[mṃḥ]?|prakaran[ao]?[mṃḥ]?|paricched[ao]?[mṃḥ]?|adhyāy[ao]?[mṃḥ]?|varg[ao]?[mṃḥ]?|sarg[ao]?[mṃḥ]?|kāṇḍ[ao]?[mṃḥ]?)$/i.test(
       clean
     ) && !SKT_COLOPHON_ORDINAL_RE.test(clean.split(/\s+/).slice(-1)[0] || '')
   );
@@ -640,7 +649,8 @@ export function extractSanskritColophonChapters(
     if (!raw || raw.length > 180) continue;
     if (!SKT_CHAPTER_NOUN_RE.test(raw)) continue;
     if (SKT_MANTRA_CLOSING_ANYWHERE_RE.test(raw)) continue;
-    const hasIti = sktRe(`${WB_L}iti${WB_R}`).test(raw);
+    if (isSanskritForwardChapterHeading(raw)) continue;
+    const hasIti = sktRe(`${WB_L}iti${WB_R}|^ity[aāiīuūeēoōṛ]`).test(raw);
     const hasOrdinal = SKT_COLOPHON_ORDINAL_RE.test(raw);
     const hasVidhiOrVistara = sktRe(`${WB_L}paṭa\\s?la(?:vidhiḥ?|vistaraḥ?)${WB_R}`).test(raw);
     if (!(hasOrdinal && (hasIti || hasVidhiOrVistara || countWords(raw) <= 8))) continue;
@@ -1030,4 +1040,129 @@ export function extractRawMantraSpans(verses: readonly DharaniVerse[]): RawMantr
   }
 
   return extractSanskritMantraSpans(verses);
+}
+
+/**
+ * Classifies a single Sanskrit/IAST line into `'head' | 'dharani' | 'text'` for accurate
+ * original-text display & chapter-heading detection (preventing prose lines containing
+ * explanatory `tadyathā` from being mis-tagged as dhāraṇīs).
+ */
+export function classifySanskritLineKind(raw: string): 'head' | 'text' | 'dharani' {
+  const role = classifySanskritVerse(raw);
+  if (role === 'colophon-or-head') return 'head';
+  if (role === 'mantra-inline' || role === 'mantra-start' || role === 'mantra-body') {
+    return 'dharani';
+  }
+  return 'text';
+}
+
+export interface SutraProseProfile {
+  /** Number of verses clearly identified as non-mantra sutra prose or narrative gāthā */
+  readonly proseVerseCount: number;
+  /** Number of verses covered by extracted mantra/dhāraṇī spans */
+  readonly mantraVerseCount: number;
+  /** Fraction of verses NOT covered by mantra spans (0..1) */
+  readonly nonMantraRatio: number;
+  /** True when the scripture contains genuine framing sutra prose (not a pure standalone dhāraṇī) */
+  readonly hasSutraProseFraming: boolean;
+}
+
+/**
+ * Distinguishes full sutras with framing prose (Chinese, Sanskrit, Tibetan, Pali, or English/multi)
+ * from pure standalone continuous dhāraṇīs (such as 487-verse Fangshan Śūraṅgama Dhāraṇī or pure
+ * single-mantra extractions) so sutras ALWAYS receive chapter/section structure with mantras
+ * annotated inside, while standalone mantras stay chapterless (`[]`).
+ */
+export function analyzeSutraProseProfile(
+  verses: readonly DharaniVerse[],
+  rawMantras: readonly RawMantraSpan[]
+): SutraProseProfile {
+  const total = verses.length;
+  if (total === 0) {
+    return {
+      proseVerseCount: 0,
+      mantraVerseCount: 0,
+      nonMantraRatio: 0,
+      hasSutraProseFraming: false,
+    };
+  }
+
+  const inMantra = new Uint8Array(total);
+  let mantraVerseCount = 0;
+  for (const m of rawMantras) {
+    const s = Math.max(0, m.startVerseIdx);
+    const e = Math.min(total - 1, m.endVerseIdx);
+    for (let i = s; i <= e; i++) {
+      if (!inMantra[i]) {
+        inMantra[i] = 1;
+        mantraVerseCount++;
+      }
+    }
+  }
+  const nonMantraCount = total - mantraVerseCount;
+  const nonMantraRatio = nonMantraCount / total;
+
+  // 1. Explicit Han clause metadata (CBETA / Koryo / hydrated Chinese sutras)
+  const hasExplicitHanKinds = verses.some(
+    (v) => v?.hanClauseKind === 'text' || v?.hanClauseKind === 'dharani' || v?.hanClauseKind === 'head'
+  );
+  if (hasExplicitHanKinds) {
+    let proseVerseCount = 0;
+    for (let i = 0; i < total; i++) {
+      if (verses[i]?.hanClauseKind === 'text') proseVerseCount++;
+    }
+    const proseRatio = proseVerseCount / total;
+    return {
+      proseVerseCount,
+      mantraVerseCount,
+      nonMantraRatio,
+      hasSutraProseFraming: proseVerseCount >= 16 && proseRatio >= 0.22,
+    };
+  }
+
+  // 2. Check if text is predominantly Tibetan / Pali / English / Sanskrit prose vs pure standalone dhāraṇī
+  const TIBETAN_RE = /[\u0F00-\u0FFF]/;
+  let explicitProseHits = 0;
+  let explicitMantraHits = 0;
+  let nonMantraLongLines = 0;
+  for (let i = 0; i < total; i++) {
+    const text = getSanskritText(verses[i]);
+    if (!text) continue;
+    if (TIBETAN_RE.test(text)) {
+      if (!/ཨོཾ|ཨོྃ|སྭཱཧཱ|ཧཱུྃ|ཕཊ/.test(text)) {
+        explicitProseHits++;
+      } else {
+        explicitMantraHits++;
+      }
+      continue;
+    }
+    const role = classifySanskritVerse(text);
+    if (role === 'prose' || role === 'colophon-or-head') {
+      explicitProseHits++;
+    } else if (role === 'mantra-start' || role === 'mantra-inline' || role === 'mantra-body') {
+      explicitMantraHits++;
+    } else if (!inMantra[i] && countWords(text) >= 5) {
+      nonMantraLongLines++;
+    }
+  }
+
+  const proseVerseCount = explicitProseHits + nonMantraLongLines;
+  const isPureStandaloneMantra =
+    explicitProseHits < 3 &&
+    nonMantraLongLines < 16 &&
+    (mantraVerseCount / total >= 0.65 ||
+      explicitMantraHits / total >= 0.5 ||
+      rawMantras.length <= 1);
+
+  const hasSutraProseFraming =
+    !isPureStandaloneMantra &&
+    ((explicitProseHits >= 4 && nonMantraCount >= 12) ||
+      (proseVerseCount >= 20 && nonMantraCount >= 20 && nonMantraRatio >= 0.14));
+
+  return {
+    proseVerseCount,
+    mantraVerseCount,
+    nonMantraRatio,
+    hasSutraProseFraming,
+  };
 }
