@@ -1148,4 +1148,63 @@ describe('zero-wait programmatic default + strict model-download gating in model
     );
     expect(engineSrc).toContain('WORKER_IN_FLIGHT_WATCHDOG_MS');
   });
+
+  it('keeps model mode low-latency on slow CPUs, runs Int8 ZIPA on pure WASM SIMD, defers CAM++, and prevents burst flash-past', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const { ZipaStreamingFrontend } = await import('../../src/core/chanting/phonetic/streamingFrontend');
+    const { shouldUseInstantLineAdvance } = await import('../../src/services/chanting/liveChantingController');
+
+    // 1. ZipaStreamingFrontend: very slow CPUs (e.g. 140 ms or 420 ms) MUST stay in compact mode
+    //    (never revert back up to the heavier window), and seedInferenceMs pre-engages compact mode from syllable #1.
+    const fakeRunner = async (_feats: Float32Array, numFeatFrames: number) => {
+      const n = Math.max(1, Math.floor((numFeatFrames - 7) / 2));
+      return { logProbs: new Float32Array(n * ZIPA_VOCAB_SIZE), numOutFrames: n };
+    };
+    const feSeeded = new ZipaStreamingFrontend(fakeRunner, {
+      windowSec: 0.84,
+      compactWindowSec: 0.56,
+      leftMarginSec: 0.2,
+    });
+    expect(feSeeded.activeWindowSec).toBeCloseTo(0.84, 2);
+    feSeeded.seedInferenceMs(135);
+    expect(feSeeded.activeWindowSec).toBeCloseTo(0.56, 2);
+    // Even if inference spikes to 420 ms, compact mode stays engaged (no inverted ceiling revert!)
+    feSeeded.seedInferenceMs(420);
+    expect(feSeeded.activeWindowSec).toBeCloseTo(0.56, 2);
+    // Fast device (< 65 ms) stays in / recovers to steady window
+    const feFast = new ZipaStreamingFrontend(fakeRunner, {
+      windowSec: 0.84,
+      compactWindowSec: 0.56,
+      leftMarginSec: 0.2,
+    });
+    feFast.seedInferenceMs(45);
+    expect(feFast.activeWindowSec).toBeCloseTo(0.84, 2);
+
+    // 2. Worker architecture guarantees: pure WASM SIMD for Int8 ZIPA (no ORT 1.20.1 WebGPU<->WASM ping-pong),
+    //    compact windows (0.84 s / 0.56 s), warmup latency seeding, and deferred non-blocking CAM++.
+    const workerSrc = fs.readFileSync(
+      path.resolve(__dirname, '../../src/services/chanting/phoneRecognizer.worker.ts'),
+      'utf8'
+    );
+    expect(workerSrc).not.toContain("executionProviders: ['webgpu', 'wasm']");
+    expect(workerSrc).toContain('const PROD_WINDOW_SEC = 0.84;');
+    expect(workerSrc).toContain('const PROD_COMPACT_WINDOW_SEC = 0.56;');
+    expect(workerSrc).toContain('frontend.seedInferenceMs(');
+    expect(workerSrc).toContain('scheduleSpeakerWork()');
+    expect(workerSrc).toContain('runDeferredSpeakerWork');
+    const pumpBody = workerSrc.slice(workerSrc.indexOf('async function pump()'), workerSrc.indexOf('type WorkerMsg'));
+    expect(pumpBody).not.toContain('verifyUpToFrame');
+    expect(pumpBody).not.toContain('enrollFromFrameRange');
+
+    // 3. Anti-"一闪而过" fast-chanting policy: steady 1-by-1 and 1-syllable lines stay 0 ms instant,
+    //    while multi-syllable burst completions trigger the crisp 90 ms full-line completion flash.
+    expect(shouldUseInstantLineAdvance(5, 4, 1)).toBe(true);
+    expect(shouldUseInstantLineAdvance(1, 0, 1)).toBe(true);
+    expect(shouldUseInstantLineAdvance(5, 1, 1)).toBe(false);
+    expect(shouldUseInstantLineAdvance(3, 0, 1)).toBe(false);
+    expect(shouldUseInstantLineAdvance(2, 0, 1)).toBe(false);
+    expect(shouldUseInstantLineAdvance(4, 3, 2)).toBe(false);
+  });
 });
+

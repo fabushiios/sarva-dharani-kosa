@@ -301,6 +301,27 @@ function formatModelNotReadyMessage(st: PhoneRecognizerStatus): string {
   return '本地发音模型正在下载准备中，请等待下载完成后开始念诵…';
 }
 
+/**
+ * Decides whether a newly completed line should flip immediately (0 ms) or show a brief
+ * full-line vermilion completion flash (~90 ms) while the controller pre-tracks the next line
+ * in the background with 0 ms audio deadtime.
+ *
+ * - Steady syllable-by-syllable chanting (`prevConfirmed >= totalUnits - 1` and `advanceSteps <= 1`)
+ *   and single-syllable lines (`totalUnits <= 1`) flip immediately so pacing stays snappy.
+ * - Multi-syllable burst jumps straight to completion (`totalUnits >= 2 && prevConfirmed < totalUnits - 1`)
+ *   or multi-line jumps (`advanceSteps > 1`) show the crisp flash so syllables visibly light up
+ *   instead of vanishing in a single React render batch ("一闪而过").
+ */
+export function shouldUseInstantLineAdvance(
+  totalUnits: number,
+  prevConfirmed: number,
+  advanceSteps = 1
+): boolean {
+  if (advanceSteps > 1) return false;
+  if (totalUnits >= 2 && prevConfirmed < totalUnits - 1) return false;
+  return true;
+}
+
 export class LiveChantingController {
   private callbacks: LiveChantingCallbacks;
   private micStream: MediaStream | null = null;
@@ -454,7 +475,13 @@ export class LiveChantingController {
         this.voicedStallMs = 0;
         this.lastProgressWallMs = performance.now();
         this.notice = null;
-        this.completeCurrentLine(this.currentProgress, e.advanceSteps, true);
+        const total = this.currentTarget.units.length;
+        const prevConfirmed =
+          this.currentProgress.segmentKey === this.currentTarget.segmentKey
+            ? (this.currentProgress.confirmedCount ?? this.currentProgress.completedCount)
+            : 0;
+        const instantAdvance = shouldUseInstantLineAdvance(total, prevConfirmed, e.advanceSteps);
+        this.completeCurrentLine(this.currentProgress, e.advanceSteps, instantAdvance);
       },
       onLineScored: (e) => {
         this.callbacks.onLineScored?.(e.lineTag, e.score);

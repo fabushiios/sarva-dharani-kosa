@@ -3534,6 +3534,15 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
   );
 
   const effectiveChantingProgress = useMemo<ChantingLineProgressState>(() => {
+    if (chantingMode && chantingLineCompleteFlash && activeChantingTarget) {
+      return {
+        ...buildProgressFromCount(activeChantingTarget, activeChantingTarget.units.length, {
+          confirmedCount: activeChantingTarget.units.length,
+          activeSyllableFill: 1,
+        }),
+        lineCompleted: true,
+      };
+    }
     if (
       chantingMode &&
       typeof initialChantingCompletedCount === 'number' &&
@@ -3544,9 +3553,18 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     ) {
       return buildProgressFromCount(activeChantingTarget, initialChantingCompletedCount);
     }
+    if (
+      chantingMode &&
+      activeChantingTarget &&
+      chantingLineProgress.segmentKey &&
+      chantingLineProgress.segmentKey !== activeChantingTarget.segmentKey
+    ) {
+      return createInitialLineProgress(activeChantingTarget.segmentKey);
+    }
     return chantingLineProgress;
   }, [
     chantingMode,
+    chantingLineCompleteFlash,
     initialChantingCompletedCount,
     chantingPhase,
     chantingLineProgress,
@@ -3874,8 +3892,9 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       instantAdvance = false,
       nextTargetLocation: ChantingTargetLocation | null = null
     ) => {
-      if (chantingAutoAdvanceTimerRef.current !== null) {
-        window.clearTimeout(chantingAutoAdvanceTimerRef.current);
+      const hadPendingFlash = chantingAutoAdvanceTimerRef.current !== null;
+      if (hadPendingFlash) {
+        window.clearTimeout(chantingAutoAdvanceTimerRef.current!);
         chantingAutoAdvanceTimerRef.current = null;
       }
 
@@ -3922,7 +3941,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
         }
       };
 
-      if (instantAdvance) {
+      if (instantAdvance || hadPendingFlash) {
         // 0ms instant zero-deadtime advance during rapid/continuous chanting!
         setChantingLineCompleteFlash(false);
         executeAdvance();
@@ -3932,8 +3951,9 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       setChantingLineCompleteFlash(true);
       chantingAutoAdvanceTimerRef.current = window.setTimeout(() => {
         chantingAutoAdvanceTimerRef.current = null;
+        setChantingLineCompleteFlash(false);
         executeAdvance();
-      }, 95);
+      }, 90);
     },
     []
   );

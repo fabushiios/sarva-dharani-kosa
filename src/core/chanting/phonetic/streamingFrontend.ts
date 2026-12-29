@@ -130,9 +130,8 @@ export interface FrontendChunk {
 
 const FBANK_RING_SLOTS = 256; // power of 2 (>= 2.56 s of 10 ms fbank frames)
 const FBANK_RING_MASK = FBANK_RING_SLOTS - 1;
-const ADAPTIVE_DOWNSHIFT_MS = 130;
-const ADAPTIVE_UPSHIFT_MS = 105;
-const ADAPTIVE_MAX_COMPACT_MS = 320;
+const ADAPTIVE_DOWNSHIFT_MS = 95;
+const ADAPTIVE_UPSHIFT_MS = 65;
 
 export class ZipaStreamingFrontend {
   private readonly runner: ZipaRunner;
@@ -291,18 +290,29 @@ export class ZipaStreamingFrontend {
     return alignedEnd - this.processedEnd >= this.hopSamples;
   }
 
+  /** Seeds adaptive windowing from warmup inference wall time so slower CPUs start compact on syllable #1. */
+  seedInferenceMs(inferenceMs: number): void {
+    if (!Number.isFinite(inferenceMs) || inferenceMs <= 0) return;
+    this.emaInferenceMs = inferenceMs;
+    this.updateAdaptiveWindow(inferenceMs);
+  }
+
   private updateAdaptiveWindow(inferenceMs: number): void {
     if (this.compactWindowSamples >= this.windowSamples) return;
     this.emaInferenceMs =
       this.emaInferenceMs === 0 ? inferenceMs : this.emaInferenceMs * 0.7 + inferenceMs * 0.3;
-    const shouldCompact =
-      this.emaInferenceMs >= ADAPTIVE_DOWNSHIFT_MS && this.emaInferenceMs <= ADAPTIVE_MAX_COMPACT_MS;
-    const shouldRestore =
-      this.emaInferenceMs <= ADAPTIVE_UPSHIFT_MS || this.emaInferenceMs > ADAPTIVE_MAX_COMPACT_MS + 40;
-    if (shouldCompact && this.activeWindowSamples !== this.compactWindowSamples) {
+    // Stay in compact window mode on ALL slower devices (never revert back up to a heavier window
+    // when inference time is high, which previously caused multi-hundred-millisecond highlight lag).
+    if (
+      this.emaInferenceMs >= ADAPTIVE_DOWNSHIFT_MS &&
+      this.activeWindowSamples !== this.compactWindowSamples
+    ) {
       this.activeWindowSamples = this.compactWindowSamples;
       this.activeLeftMarginFrames = this.compactLeftMarginFrames;
-    } else if (shouldRestore && this.activeWindowSamples !== this.windowSamples) {
+    } else if (
+      this.emaInferenceMs <= ADAPTIVE_UPSHIFT_MS &&
+      this.activeWindowSamples !== this.windowSamples
+    ) {
       this.activeWindowSamples = this.windowSamples;
       this.activeLeftMarginFrames = this.leftMarginFrames;
     }

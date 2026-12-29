@@ -85,8 +85,15 @@ let flushRequested = false;
 let receivedPcmSeq = 0;
 let ackedPcmSeq = 0;
 let currentSessionGen = 0;
+let speakerWorkTimer: ReturnType<typeof setTimeout> | null = null;
+let speakerWorkBusy = false;
+let lastConfirmedWallMs = 0;
+let lastVerifyWallMs = 0;
 
 const MIN_MODEL_BYTES = 10 * 1024 * 1024;
+const SV_ACTIVE_CHANT_SKIP_MS = 1400;
+const SV_VERIFY_MIN_INTERVAL_MS = 1200;
+const SV_IDLE_DELAY_MS = 35;
 
 async function loadOrt(urls: string[]): Promise<OrtLike> {
   let lastErr: unknown = null;
@@ -308,22 +315,11 @@ async function initSpeakerVerifier(ort: OrtLike, svBytes: Uint8Array | null): Pr
 }
 
 async function createZipaSession(ort: OrtLike, bytes: Uint8Array): Promise<{ session: any; backend: 'webgpu' | 'wasm' }> {
-  const hasWebGpu = typeof navigator !== 'undefined' && 'gpu' in navigator && Boolean((navigator as any).gpu);
-  if (hasWebGpu) {
-    try {
-      const adapter = await (navigator as any).gpu.requestAdapter();
-      if (adapter) {
-        const session = await ort.InferenceSession.create(bytes, {
-          executionProviders: ['webgpu', 'wasm'],
-          graphOptimizationLevel: 'all',
-          enableMemPattern: true,
-        });
-        return { session, backend: 'webgpu' };
-      }
-    } catch {
-      // Fall back transparently to WASM SIMD
-    }
-  }
+  // ZIPA small CR-CTC is dynamic-quantized Int8 (`DynamicQuantizeLinear` / `MatMulInteger` /
+  // `ConvInteger`). On onnxruntime-web 1.20.1, the WebGPU EP lacks Int8 kernels and partitions
+  // the Conformer into dozens of alternating WebGPU/WASM subgraphs with GPU<->CPU Memcpy stalls
+  // and dynamic-shape WGSL recompiles on every hop (3x-10x slower than pure WASM SIMD).
+  // Run Int8 ZIPA directly on single-graph WASM SIMD for consistent low-latency word following.
   const session = await ort.InferenceSession.create(bytes, {
     executionProviders: ['wasm'],
     graphOptimizationLevel: 'all',
@@ -334,9 +330,11 @@ async function createZipaSession(ort: OrtLike, bytes: Uint8Array): Promise<{ ses
   return { session, backend: 'wasm' };
 }
 
-const PROD_WINDOW_SEC = 1.28;
-const PROD_COMPACT_WINDOW_SEC = 0.96;
-const PROD_LEFT_MARGIN_SEC = 0.28;
+const PROD_WINDOW_SEC = 0.84;
+const PROD_COMPACT_WINDOW_SEC = 0.56;
+const PROD_LEFT_MARGIN_SEC = 0.20;
+const PROD_MIN_WINDOW_SEC = 0.12;
+const PROD_SILENT_HANGOVER_SEC = 0.16;
 
 async function init(msg: InitMsg): Promise<void> {
   const t0 = performance.now();
@@ -383,31 +381,46 @@ async function init(msg: InitMsg): Promise<void> {
     }
   };
   const loadMs = performance.now() - t0;
-  // Warm up both the startup min-window shape and steady-state 1.28 s window shape
+  // Warm up startup (0.12 s), compact (0.56 s), and steady-state (0.84 s) shapes, then measure
+  // one clean post-JIT steady hop so slower CPUs pre-engage compact mode before syllable #1.
   const t1 = performance.now();
   const warm = new ZipaStreamingFrontend(runner, {
     windowSec: PROD_WINDOW_SEC,
     compactWindowSec: PROD_COMPACT_WINDOW_SEC,
     leftMarginSec: PROD_LEFT_MARGIN_SEC,
+    minWindowSec: PROD_MIN_WINDOW_SEC,
+    silentHangoverSec: PROD_SILENT_HANGOVER_SEC,
   });
-  const steadySamples = Math.round(warm.opts.windowSec * 16000);
-  const noise = new Float32Array(Math.max(steadySamples, 2560));
+  const minSamples = Math.round(PROD_MIN_WINDOW_SEC * 16000);
+  const compactSamples = Math.round(PROD_COMPACT_WINDOW_SEC * 16000);
+  const steadySamples = Math.round(PROD_WINDOW_SEC * 16000);
+  const hopSamples = 640;
+  const noise = new Float32Array(steadySamples + hopSamples);
   for (let i = 0; i < noise.length; i++) noise[i] = (Math.random() - 0.5) * 0.02;
-  warm.pushPcm(noise.subarray(0, 2560));
+  warm.pushPcm(noise.subarray(0, minSamples));
   await warm.step(false);
-  warm.pushPcm(noise.subarray(2560, steadySamples));
-  await warm.step(true);
+  warm.pushPcm(noise.subarray(minSamples, compactSamples));
+  await warm.step(false);
+  warm.pushPcm(noise.subarray(compactSamples, steadySamples));
+  await warm.step(false);
+  warm.pushPcm(noise.subarray(steadySamples, steadySamples + hopSamples));
+  const steadyMeasure = await warm.step(false);
   vad = await initSileroVad(ort, vadBytes);
   frontend = new ZipaStreamingFrontend(runner, {
     windowSec: PROD_WINDOW_SEC,
     compactWindowSec: PROD_COMPACT_WINDOW_SEC,
     leftMarginSec: PROD_LEFT_MARGIN_SEC,
+    minWindowSec: PROD_MIN_WINDOW_SEC,
+    silentHangoverSec: PROD_SILENT_HANGOVER_SEC,
     enableSpeechGate: true,
     enableSoftLeveler: true,
     speechGateConfig: { skipInputHpf: true },
     vadProbProvider: (startFrame, numFrames) => vad?.sampleFrameProbs(startFrame, numFrames),
     speakerGainProvider: (startFrame, numFrames) => speakerVerifier?.sampleSpeakerGains(startFrame, numFrames),
   });
+  if (steadyMeasure && steadyMeasure.inferenceMs > 0) {
+    frontend.seedInferenceMs(steadyMeasure.inferenceMs);
+  }
   ctx.postMessage({
     type: 'ready',
     loadMs,
@@ -453,14 +466,108 @@ function postChunk(chunk: FrontendChunk, gen: number): void {
   ctx.postMessage({ type: 'chunk', chunk, gen, telemetry }, transfer);
 }
 
+function cancelSpeakerWorkTimer(): void {
+  if (speakerWorkTimer !== null) {
+    clearTimeout(speakerWorkTimer);
+    speakerWorkTimer = null;
+  }
+}
+
+function scheduleSpeakerWork(): void {
+  if (speakerWorkBusy || speakerWorkTimer !== null || !speakerVerifier || !frontend) return;
+  if (noiseDefenseMode === 'quiet') {
+    pendingEnrollSpans = [];
+    return;
+  }
+  const now = performance.now();
+  const needsEnroll =
+    pendingEnrollSpans.length > 0 &&
+    (!speakerVerifier.isEnrolled ||
+      speakerVerifier.prototypeCount < 3 ||
+      speakerVerifier.latestCosine < 0.65 ||
+      speakerVerifier.latestGain < 0.9);
+  if (!needsEnroll && pendingEnrollSpans.length > 0) {
+    // Voiceprint bank is already saturated with high-confidence prototypes; drop redundant spans.
+    pendingEnrollSpans = [];
+  }
+  const needsVerify =
+    speakerVerifier.isEnrolled &&
+    now - lastConfirmedWallMs >= SV_ACTIVE_CHANT_SKIP_MS &&
+    now - lastVerifyWallMs >= SV_VERIFY_MIN_INTERVAL_MS;
+  if (!needsEnroll && !needsVerify) return;
+  speakerWorkTimer = setTimeout(() => {
+    speakerWorkTimer = null;
+    void runDeferredSpeakerWork();
+  }, SV_IDLE_DELAY_MS);
+}
+
+async function runDeferredSpeakerWork(): Promise<void> {
+  if (pumping || speakerWorkBusy || !frontend || !speakerVerifier) return;
+  if (noiseDefenseMode === 'quiet') {
+    pendingEnrollSpans = [];
+    return;
+  }
+  if (frontend.hasPendingHop() || flushRequested) {
+    void pump();
+    return;
+  }
+  speakerWorkBusy = true;
+  try {
+    // Process pending enrollment spans one at a time, yielding immediately if new mic PCM arrives.
+    while (pendingEnrollSpans.length > 0) {
+      if (pumping || !frontend || frontend.hasPendingHop() || flushRequested) break;
+      const span = pendingEnrollSpans.shift()!;
+      if (span.gen !== currentSessionGen) continue;
+      if (
+        speakerVerifier.isEnrolled &&
+        speakerVerifier.prototypeCount >= 3 &&
+        speakerVerifier.latestCosine >= 0.65 &&
+        speakerVerifier.latestGain >= 0.9
+      ) {
+        pendingEnrollSpans = [];
+        break;
+      }
+      await speakerVerifier.enrollFromFrameRange(span.startFrame, span.endFrame);
+    }
+    // Only run heavy FP32 CAM++ verification when no confirmed chanting has occurred recently
+    // (>= 1.4 s), so smooth on-script chanting pays 0 ms CAM++ overhead while off-script
+    // background speakers are still verified and attenuated every >= 1.2 s.
+    if (
+      speakerVerifier.isEnrolled &&
+      !pumping &&
+      frontend &&
+      !frontend.hasPendingHop() &&
+      !flushRequested
+    ) {
+      const now = performance.now();
+      if (
+        now - lastConfirmedWallMs >= SV_ACTIVE_CHANT_SKIP_MS &&
+        now - lastVerifyWallMs >= SV_VERIFY_MIN_INTERVAL_MS
+      ) {
+        const endFrame = Math.floor(frontend.receivedSamples / 320);
+        lastVerifyWallMs = now;
+        await speakerVerifier.verifyUpToFrame(endFrame);
+      }
+    }
+  } catch {
+    // Non-fatal: keep chanting uninterrupted
+  } finally {
+    speakerWorkBusy = false;
+  }
+  if (frontend && (frontend.hasPendingHop() || flushRequested || receivedPcmSeq > ackedPcmSeq)) {
+    void pump();
+  }
+}
+
 async function pump(): Promise<void> {
   if (pumping || !frontend) return;
+  cancelSpeakerWorkTimer();
   pumping = true;
   let hadError = false;
   const genAtStart = currentSessionGen;
   try {
-    // Run ZIPA streaming inference & emit highlight chunks FIRST so CAM++ verification
-    // never adds blocking latency to live karaoke cursor updates.
+    // Run ZIPA streaming inference & emit highlight chunks exclusively inside pump() so
+    // background CAM++ verification never adds blocking latency to live karaoke word following.
     while (frontend.hasPendingHop()) {
       if (vad) {
         try {
@@ -484,25 +591,6 @@ async function pump(): Promise<void> {
     if (receivedPcmSeq > ackedPcmSeq) {
       ackedPcmSeq = receivedPcmSeq;
       ctx.postMessage({ type: 'ack', gen: currentSessionGen });
-    }
-    // Run CAM++ enrollment & periodic speaker verification AFTER posting ZIPA chunks
-    if (speakerVerifier && noiseDefenseMode !== 'quiet') {
-      try {
-        while (pendingEnrollSpans.length > 0) {
-          const span = pendingEnrollSpans.shift()!;
-          if (span.gen === currentSessionGen) {
-            await speakerVerifier.enrollFromFrameRange(span.startFrame, span.endFrame);
-          }
-        }
-        if (speakerVerifier.isEnrolled && frontend) {
-          const endFrame = Math.floor(frontend.receivedSamples / 320);
-          await speakerVerifier.verifyUpToFrame(endFrame);
-        }
-      } catch {
-        // Non-fatal: keep chanting uninterrupted
-      }
-    } else if (pendingEnrollSpans.length > 0) {
-      pendingEnrollSpans = [];
     }
     if (flushRequested) {
       flushRequested = false;
@@ -536,6 +624,8 @@ async function pump(): Promise<void> {
   // so ctx.onmessage is never starved.
   if (!hadError && frontend && (frontend.hasPendingHop() || flushRequested || receivedPcmSeq > ackedPcmSeq)) {
     void pump();
+  } else if (!hadError) {
+    scheduleSpeakerWork();
   }
 }
 
@@ -558,6 +648,7 @@ ctx.onmessage = (ev: MessageEvent) => {
       break;
     case 'pcm':
       if (frontend && msg.samples && (msg.gen === undefined || msg.gen === currentSessionGen)) {
+        cancelSpeakerWorkTimer();
         if (vad) {
           try {
             vad.pushPcm(msg.samples);
@@ -579,27 +670,38 @@ ctx.onmessage = (ev: MessageEvent) => {
       break;
     case 'flush':
       if (msg.gen === undefined || msg.gen === currentSessionGen) {
+        cancelSpeakerWorkTimer();
         flushRequested = true;
         void pump();
       }
       break;
     case 'enrollSpeaker':
       if (speakerVerifier && (msg.gen === undefined || msg.gen === currentSessionGen)) {
+        lastConfirmedWallMs = performance.now();
+        if (speakerVerifier.latestGain < 0.7) {
+          speakerVerifier.markBoundary();
+        }
         pendingEnrollSpans.push({
           startFrame: msg.startFrame,
           endFrame: msg.endFrame,
           gen: currentSessionGen,
         });
         if (pendingEnrollSpans.length > 8) pendingEnrollSpans.shift();
-        void pump();
+        if (!pumping) scheduleSpeakerWork();
       }
       break;
     case 'setNoiseDefense':
       noiseDefenseMode = msg.mode === 'quiet' ? 'quiet' : 'auto';
       speakerVerifier?.setEnabled(noiseDefenseMode !== 'quiet');
+      if (noiseDefenseMode === 'quiet') {
+        cancelSpeakerWorkTimer();
+        pendingEnrollSpans = [];
+      }
       break;
     case 'boundary':
       if (msg.gen === undefined || msg.gen === currentSessionGen) {
+        cancelSpeakerWorkTimer();
+        lastVerifyWallMs = 0;
         frontend?.markBoundary();
         vad?.resetStateOnly();
         speakerVerifier?.markBoundary();
@@ -610,8 +712,11 @@ ctx.onmessage = (ev: MessageEvent) => {
       }
       break;
     case 'reset':
+      cancelSpeakerWorkTimer();
       currentSessionGen = msg.gen ?? currentSessionGen + 1;
       pendingEnrollSpans = [];
+      lastConfirmedWallMs = 0;
+      lastVerifyWallMs = 0;
       speakerVerifier?.reset(Boolean(msg.keepSpeakerEnrollment));
       flushRequested = false;
       receivedPcmSeq = 0;

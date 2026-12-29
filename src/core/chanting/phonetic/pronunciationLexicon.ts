@@ -659,7 +659,8 @@ function mandarinFinalSlots(
   final: string,
   initial: string,
   allowZeroOnsetDrop = false,
-  allowMedialZeroDrop = false
+  allowMedialZeroDrop = false,
+  allowERounding = true
 ): Slot[] | null {
   const apicalInitial = ['z', 'c', 's', 'zh', 'ch', 'sh', 'r'].includes(initial);
   const labialInitial = ['b', 'p', 'm', 'f'].includes(initial);
@@ -676,7 +677,11 @@ function mandarinFinalSlots(
     case 'e':
       // Mandarin /ɤ/ (close-mid back unrounded) naturally rounds to [o/ɔ] before/after
       // rounded syllables (e.g. ₍特₎隆 -> t̪oluŋ, ₍格₎啦 -> koːla, ₍德₎旺 -> toːwaːn, 乌₍特₎ -> uːt̪ɔ).
-      return [one([[V_E_SCHWA('e')], 0], [[V_O('e')], 0.35])];
+      // Only enable on primary `e`-final readings (`allowERounding`) so secondary fallbacks like
+      // `嘎` (`ga/ka/ge`) never generate double-hop `[K, O]` variants matching unrelated `不空` (`kɔŋ`).
+      return allowERounding
+        ? [one([[V_E_SCHWA('e')], 0], [[V_O('e')], 0.35])]
+        : [one([[V_E_SCHWA('e')], 0])];
     case 'i':
       if (apicalInitial) {
         return [one([[], 0.3], [[ph(I, 'i', 'ɨiɪ')], 0], [[ph(E, 'i', 'əɘ')], 0.2], [[ph(PhoneClass.L, 'i', 'ɹɻ')], 0.2])];
@@ -829,7 +834,8 @@ function canonicalPinyin(raw: string): { initial: string; final: string } | null
 export function pinyinToSlots(
   raw: string,
   allowZeroOnsetDrop = false,
-  allowMedialZeroDrop = false
+  allowMedialZeroDrop = false,
+  allowERounding = true
 ): Slot[] | null {
   const parsed = canonicalPinyin(raw);
   if (!parsed) return null;
@@ -846,7 +852,7 @@ export function pinyinToSlots(
     }
     slots.push(iniSlot);
   }
-  const finalSlots = mandarinFinalSlots(final, initial, allowZeroOnsetDrop, allowMedialZeroDrop);
+  const finalSlots = mandarinFinalSlots(final, initial, allowZeroOnsetDrop, allowMedialZeroDrop, allowERounding);
   if (!finalSlots) return null;
   slots.push(...finalSlots);
   return slots;
@@ -911,7 +917,12 @@ function compileCharSequence(
       const pys = lookup(ch).slice(0, opts.maxPinyinAlts);
       const alts: { seq: PhoneSpec[]; cost: number }[] = [];
       pys.forEach((py, rank) => {
-        const s = pinyinToSlots(py, allowZeroDrop || coreOrdinal > 1, allowMedialZeroDrop || coreOrdinal > 1);
+        const s = pinyinToSlots(
+          py,
+          allowZeroDrop || coreOrdinal > 1,
+          allowMedialZeroDrop || coreOrdinal > 1,
+          rank === 0
+        );
         if (!s) return;
         for (const v of expandSlots(s, 6).slice(0, 6)) {
           alts.push({
@@ -972,7 +983,7 @@ function compileCharSequence(
       // Subscripts use the same ranked dictionary as the main text. E.g. 赫 has
       // both he and ha. Taking only the first reading penalized a valid 玛₍赫₎.
       pys.slice(0, opts.maxPinyinAlts).forEach((py, rank) => {
-        const fullSlots = pinyinToSlots(py);
+        const fullSlots = pinyinToSlots(py, false, false, rank === 0);
         if (!fullSlots) return;
         for (const v of expandSlots(fullSlots, 4).slice(0, 4)) {
           if (v.phones.length > 0) {

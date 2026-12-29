@@ -82,6 +82,8 @@ export const NEAR_FIELD_RATIO_HIGH = 0.36;
 export const NEAR_FIELD_FLOOR_GAIN = 0.10;
 export const CHATTER_BREAKER_FRAMES = 45; // ~0.9 s of unexplained voiced chatter
 export const CHATTER_SILENT_DECAY = 0.25; // slow decay so 200 ms breaths never erase chatter debt
+export const CHATTER_CLEAN_PAUSE_FRAMES = 30; // ~0.6 s continuous clean silence signals chatter ended
+export const CHATTER_CLEAN_PAUSE_DECAY = 3.0; // fast recovery once a genuine silence break >= 0.6 s occurs
 
 function smoothstep01(edge0: number, edge1: number, x: number): number {
   if (edge1 <= edge0) return x >= edge1 ? 1 : 0;
@@ -273,6 +275,8 @@ export class StreamingRecitationTracker {
   private userRefRms = 0;
   /** Rolling count of unexplained voiced frames since last genuine accepted syllable */
   private chatterFrames = 0;
+  /** Consecutive clean silent frames observed by chatter tracker (distinguishes 200 ms breaths from >= 600 ms pauses) */
+  private consecutiveSilentFrames = 0;
   /** Last global frame counted into chatterFrames so provisional re-decodes never double-count */
   private lastChatterEvalFrame = 0;
   /** Last global frame at which a genuine syllable was accepted */
@@ -549,6 +553,7 @@ export class StreamingRecitationTracker {
     this.forcedAcceptedUpTo = k;
     this.lastFill = 0;
     this.chatterFrames = 0;
+    this.consecutiveSilentFrames = 0;
     this.lastChatterEvalFrame = safeFrame;
     this.lastProgressFrame = safeFrame;
     this.lastTail = null;
@@ -645,10 +650,18 @@ export class StreamingRecitationTracker {
       let lineEnter = cur.lineEnterFrame[p];
 
       if (sRep) {
-        // Inside Disfluency self-repeat absorption chain: never advance `good`, never penalize gap `sum`
+        // Inside Disfluency self-repeat absorption chain: never advance `good`, never penalize gap `sum`.
+        // Only allow self-repeating an actually accepted syllable (`repGood >= k`): otherwise an
+        // unconfirmed/rejected hypothesis at k=1 on a 1-phone vowel (`a`) can loop through repeat
+        // states on random chatter vowels (`ɔ`/`ɤ`) and bury `JB_0` by 15+ nats.
+        const repGood = k >= forcedGood ? Math.max(cur.good[p], forcedGood) : cur.good[p];
+        if (repGood < k) {
+          nxt.alpha[s] = NEG_INF;
+          continue;
+        }
         sum = 0;
         sylVoiced = cur.sylVoicedFrames[p];
-        good = k >= forcedGood ? Math.max(cur.good[p], forcedGood) : cur.good[p];
+        good = repGood;
         run = cur.run[p];
       } else if (kd === STATE_KIND_JB || kd === STATE_KIND_JG) {
         const isLineRestartEdge = pJunction && pSyl > k;
@@ -677,7 +690,7 @@ export class StreamingRecitationTracker {
           const len = chainLen[p];
           const isSingleSylLine = isLineStart[pSyl] === 1 && isLineStart[pSyl + 1] === 1;
           const sylTheta =
-            len <= 1 && isSingleSylLine
+            len <= 1
               ? -singlePhoneAccept
               : -(baseAccept + Math.min(1.35, Math.max(0, len - 2) * 0.5));
           const vowelOk = this.variantHasVowel[p] === 0 || cur.hasVowel[p] === 1;
@@ -776,8 +789,16 @@ export class StreamingRecitationTracker {
           const activeGapThresh = pSyl === 0 ? preLineGapThresh : gapThresh;
           // Continuous unexplained speech right before this syllable (no silence break) requires
           // either a crisp >=3-phone match at the cursor or 2 consecutive matched syllables (3 if chatterActive).
+          // For bare 1-phone vowel syllables (`a`, `ā`, `i`, `u`, `e`, `o`), even a single preceding
+          // unexplained onset consonant (e.g. `s` in Chinese `三 [san]` or `t` in `大 [ta]`, leaving
+          // `cur.sum[p] < -0.25`) indicates the vowel belongs to a different consonant-initial syllable
+          // and must be confirmed by the following syllable before advancing.
+          const singlePhoneAfterUnexplained = chainLen[s] <= 1 && cur.sum[p] < -0.25;
           run =
-            !pRep && (cur.sum[p] < activeGapThresh || (chatterActive && cur.run[p] === 0))
+            !pRep &&
+            (cur.sum[p] < activeGapThresh ||
+              singlePhoneAfterUnexplained ||
+              (chatterActive && cur.run[p] === 0))
               ? chatterActive
                 ? -2
                 : -1
@@ -791,7 +812,7 @@ export class StreamingRecitationTracker {
           const len = chainLen[p];
           const isSingleSylLine = isLineStart[pSyl] === 1 && isLineStart[pSyl + 1] === 1;
           const sylTheta =
-            len <= 1 && isSingleSylLine
+            len <= 1
               ? -singlePhoneAccept
               : -(baseAccept + Math.min(1.35, Math.max(0, len - 2) * 0.5));
           const vowelOk = this.variantHasVowel[p] === 0 || cur.hasVowel[p] === 1;
@@ -859,6 +880,18 @@ export class StreamingRecitationTracker {
           }
         }
       }
+      // Prune mathematically dead unrecoverable ahead-paths: because `finalize()` enforces
+      // `badGap <= 1`, any non-repeat state ahead of `displayedCompleted` with
+      // `k - effRun - good >= 2` can never advance `good` on any future syllable. Keeping it
+      // alive lets off-script chatter drift far ahead and bury `JB_{displayedCompleted}` in a
+      // deep alpha hole, starving genuine 3-syllable recovery under an active chatter breaker.
+      if (!sRep && k > this.displayedCompleted) {
+        const effRun = run > 0 ? run : run <= -3 ? 1 : 0;
+        if (k - effRun - good >= 2) {
+          nxt.alpha[s] = NEG_INF;
+          continue;
+        }
+      }
       nxt.sum[s] = sum;
       nxt.tok[s] = tok;
       nxt.tok2[s] = tok2;
@@ -914,7 +947,7 @@ export class StreamingRecitationTracker {
       const midGarb = useUniformGarb
         ? garb
         : garbageEmission(arr, off, midPen * spScale, numClasses, blankScale);
-      const mx = viterbiStep(
+      viterbiStep(
         this.graph,
         cur.alpha,
         nxt.alpha,
@@ -930,9 +963,11 @@ export class StreamingRecitationTracker {
         restartArc
       );
       this.passTokens(cur, nxt, arr, off, sLo, sHi, sp, f);
-      // normalize to keep numbers bounded
+      // normalize against surviving (non-pruned) states to keep numbers bounded
+      const a = nxt.alpha;
+      let mx = NEG_INF;
+      for (let s = sLo; s < sHi; s++) if (a[s] > mx) mx = a[s];
       if (mx > NEG_INF / 2) {
-        const a = nxt.alpha;
         for (let s = sLo; s < sHi; s++) if (a[s] > NEG_INF / 2) a[s] -= mx;
       }
       const t = cur;
@@ -1380,6 +1415,7 @@ export class StreamingRecitationTracker {
         this.forcedAcceptedUpTo = Math.max(this.forcedAcceptedUpTo, decided);
         this.lastFill = 0;
         this.chatterFrames = 0;
+        this.consecutiveSilentFrames = 0;
         this.lastChatterEvalFrame = latest;
         this.lastAcceptedFrame = latest;
         this.lastProgressFrame = latest;
@@ -1399,8 +1435,12 @@ export class StreamingRecitationTracker {
         }
         return this.buildUpdate(bestCompleted, latest, undefined, confirmedRange);
       } else {
-        if (g.isRepeat[bestState] === 1) {
-          // Legitimate repetition of the preceding syllable: do not punish as chatter!
+        const buildingOnScriptStreak =
+          bestCompleted > this.displayedCompleted &&
+          (lat.run[bestState] > 0 || lat.run[bestState] <= -3);
+        if (g.isRepeat[bestState] === 1 || buildingOnScriptStreak) {
+          // Legitimate repetition or active on-script confirmation streak under chatter breaker:
+          // never charge extra chatter debt for correctly chanted syllables.
           this.chatterFrames = Math.max(0, this.chatterFrames - 0.5);
           this.lastChatterEvalFrame = latest;
         } else {
@@ -1499,9 +1539,15 @@ export class StreamingRecitationTracker {
       const { arr, off } = this.store.view(f);
       const sp = this.speechProbAt(f);
       if (sp >= VAD_NON_SPEECH_THRESHOLD && arr[off] < -0.7) {
+        this.consecutiveSilentFrames = 0;
         this.chatterFrames = Math.min(400, this.chatterFrames + 1);
       } else {
-        this.chatterFrames = Math.max(0, this.chatterFrames - CHATTER_SILENT_DECAY);
+        this.consecutiveSilentFrames += 1;
+        const decay =
+          this.consecutiveSilentFrames >= CHATTER_CLEAN_PAUSE_FRAMES
+            ? CHATTER_CLEAN_PAUSE_DECAY
+            : CHATTER_SILENT_DECAY;
+        this.chatterFrames = Math.max(0, this.chatterFrames - decay);
       }
     }
     this.lastChatterEvalFrame = latest;
@@ -1547,12 +1593,18 @@ function finalize(
   if (!accepted) return [good, 0];
   // Replaying an already-accepted syllable on a line restart never shrinks `good`.
   if (k < good) {
+    if (run === -2) return [good, -3];
+    if (run <= -3) return [good, 2];
     return [good, Math.max(1, run + 1)];
   }
   if (run < 0) {
-    if (run <= -2) {
-      // Under active chatter breaker (>= 0.9s continuous off-script speech), require 3 consecutive matches!
-      return [good, -1];
+    if (run === -2) {
+      // Under active chatter breaker (>= 0.9s continuous off-script speech), require 3 consecutive matches:
+      // 1st match transitions -2 -> -3; 2nd match transitions -3 -> +2 so the 3rd match has r=3 and badGap=0.
+      return [good, -3];
+    }
+    if (run <= -3) {
+      return [good, 2];
     }
     if (!chatterActive && strongMatch && k <= good) return [k + 1, 1];
     return [good, 1];

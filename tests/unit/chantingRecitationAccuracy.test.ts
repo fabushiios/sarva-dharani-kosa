@@ -1280,5 +1280,151 @@ describe('Root Cause 10: Labialized [hu] Onset, Period-2 A-B-A-B Repeat-Chain Gu
   });
 });
 
+describe('Root Cause 11: Bare 1-Phone Vowel Guard, Secondary e->o Guard & Chatter Breaker Recovery', () => {
+  const LINE_AKALAM: LexiconSyllableInput[] = [
+    syl('a', '阿', '阿'),
+    syl('ka', '嘎', '迦'),
+    syl('laṃ', '朗', '浪'),
+    syl('bṛ', '₍布₎日', '苾哩'),
+    syl('tyu', '₍蒂₎尤', '底庾'),
+  ];
+
+  it('blocks secondary e->o phantom [K,O] on 嘎 while preserving primary e->o rounding on 德', () => {
+    const kaPron = compileSyllablePronunciation(syl('ka', '嘎', '迦'), getMandarinPinyinsForChar);
+    const kaPhPaths = (kaPron.variantsBySource?.phonetic ?? []).map((v) => v.phones.map((p) => p.track));
+    expect(kaPhPaths).toContainEqual([TrackPhone.K, TrackPhone.A]);
+    expect(kaPhPaths).not.toContainEqual([TrackPhone.K, TrackPhone.O]);
+
+    const dePron = compileSyllablePronunciation(syl('de', '德', '第'), getMandarinPinyinsForChar);
+    const dePhPaths = (dePron.variantsBySource?.phonetic ?? []).map((v) => v.phones.map((p) => p.track));
+    expect(dePhPaths).toContainEqual([TrackPhone.T, TrackPhone.O]);
+  });
+
+  it('rejects Chinese 三 (s-a-n) and 不空 (p-u-k-ɔ) on a-ka-laṃ while advancing cleanly on real a-ka-laṃ', () => {
+    // 1. Preceding unexplained onset consonant `s` in Chinese `三 [san]` must NOT trigger bare 1-phone `a`
+    const sSan = new PhoneticChantSession(
+      [LINE_AKALAM],
+      getMandarinPinyinsForChar,
+      {},
+      { standard: 'auto', practiceMode: 'flow', visibleSources: { iast: true, phonetic: true, classical: false } }
+    );
+    const rSan = feedSession(sSan, ['s', 'a', 'n'], 0, { dur: 2, gap: 0, tail: 20 });
+    sSan.finish();
+    expect(rSan.completed).toBe(0);
+
+    // 2. Chinese `不空 [p u k ɔ]` must NOT trigger `阿 (o)` or `嘎 (ge->ko)`
+    const sBuKong = new PhoneticChantSession(
+      [LINE_AKALAM],
+      getMandarinPinyinsForChar,
+      {},
+      { standard: 'auto', practiceMode: 'flow', visibleSources: { iast: true, phonetic: true, classical: false } }
+    );
+    const rBuKong = feedSession(sBuKong, ['p', 'u', 'k', 'ɔ'], 0, { dur: 2, gap: 0, tail: 20 });
+    sBuKong.finish();
+    expect(rBuKong.completed).toBe(0);
+
+    // 3. Clean `a ka laṃ` advances 1 -> 2 -> 3 immediately
+    const sGood = new PhoneticChantSession(
+      [LINE_AKALAM],
+      getMandarinPinyinsForChar,
+      {},
+      { standard: 'auto', practiceMode: 'flow', visibleSources: { iast: true, phonetic: true, classical: false } }
+    );
+    const rGood = feedSession(sGood, ['a', null, 'k', 'a', null, 'l', 'a', 'n'], 0, { dur: 2, gap: 1, tail: 20 });
+    sGood.finish();
+    expect(rGood.completed).toBe(3);
+  });
+
+  it('unlocks chatter breaker after a clean >= 600ms silence pause AND recovers in exactly 3 syllables when still active', () => {
+    const makeRow = (tok: string | null) => {
+      const r = new Float32Array(ZIPA_VOCAB_SIZE).fill(-11);
+      if (!tok) {
+        r[0] = -0.02;
+      } else {
+        r[0] = -5.0;
+        r[tokenId(tok)] = -0.05;
+      }
+      return r;
+    };
+    const feedRows = (
+      session: PhoneticChantSession,
+      rows: Float32Array[],
+      speechVal: number,
+      startFrame: number
+    ) => {
+      const data = new Float32Array(rows.length * ZIPA_VOCAB_SIZE);
+      rows.forEach((r, i) => data.set(r, i * ZIPA_VOCAB_SIZE));
+      const sp = new Float32Array(rows.length).fill(speechVal);
+      for (let f = 0; f < rows.length; f += 4) {
+        const n = Math.min(4, rows.length - f);
+        session.ingest({
+          startFrame: startFrame + f,
+          numFrames: n,
+          tokenLogProbs: data.subarray(f * ZIPA_VOCAB_SIZE, (f + n) * ZIPA_VOCAB_SIZE),
+          commitBefore: startFrame + f + n,
+          inferenceMs: 2,
+          audioEndFrame: startFrame + f + n,
+          speechProbs: sp.subarray(f, f + n),
+        });
+      }
+      return startFrame + rows.length;
+    };
+    const buildChatter = () => {
+      const seq = ['p', 'u', 'k', 'ɔ', 't', 'ɕ', 'i', 'ʂ', 'ɨ', 'w', 'u', 'n', 'ɤ', 'ŋ'];
+      const rows: Float32Array[] = [];
+      for (let rep = 0; rep < 3; rep++) {
+        for (const t of seq) {
+          rows.push(makeRow(t), makeRow(t));
+        }
+      }
+      return rows;
+    };
+    const buildAkalam = () => {
+      const rows: Float32Array[] = [];
+      const pushSyl = (toks: string[]) => {
+        for (const t of toks) rows.push(makeRow(t), makeRow(t), makeRow(null));
+        rows.push(makeRow(null), makeRow(null));
+      };
+      pushSyl(['a']);
+      pushSyl(['k', 'a']);
+      pushSyl(['l', 'a', 'n']);
+      return rows;
+    };
+
+    // Case A: Heavy off-script chatter -> 800 ms (40 frames) clean silence pause -> breaker disarms cleanly
+    const sPause = new PhoneticChantSession(
+      [LINE_AKALAM],
+      getMandarinPinyinsForChar,
+      {},
+      { standard: 'auto', practiceMode: 'flow', visibleSources: { iast: true, phonetic: true, classical: false } }
+    );
+    let fA = feedRows(sPause, buildChatter(), 0.95, 0);
+    expect(sPause.getDiagnostics().chatterBreakerActive).toBe(true);
+    expect(sPause.getDiagnostics().confirmedGlobal).toBe(0);
+    fA = feedRows(sPause, Array.from({ length: 40 }, () => makeRow(null)), 0.03, fA);
+    expect(sPause.getDiagnostics().chatterBreakerActive).toBe(false);
+    // Single `a` advances immediately once breaker has disarmed!
+    fA = feedRows(sPause, [makeRow('a'), makeRow('a'), makeRow('a'), makeRow(null), makeRow(null)], 0.95, fA);
+    feedRows(sPause, Array.from({ length: 12 }, () => makeRow(null)), 0.03, fA);
+    expect(sPause.getDiagnostics().confirmedGlobal).toBe(1);
+    sPause.finish();
+
+    // Case B: Heavy off-script chatter -> 0 ms pause (breaker STILL active!) -> chanting ONLY 3 syllables
+    // `a ka laṃ` unlocks cleanly without requiring a 4th syllable or charging chatter debt on the streak!
+    const sNoPause = new PhoneticChantSession(
+      [LINE_AKALAM],
+      getMandarinPinyinsForChar,
+      {},
+      { standard: 'auto', practiceMode: 'flow', visibleSources: { iast: true, phonetic: true, classical: false } }
+    );
+    let fB = feedRows(sNoPause, buildChatter(), 0.95, 0);
+    expect(sNoPause.getDiagnostics().chatterBreakerActive).toBe(true);
+    fB = feedRows(sNoPause, buildAkalam(), 0.95, fB);
+    feedRows(sNoPause, Array.from({ length: 12 }, () => makeRow(null)), 0.03, fB);
+    expect(sNoPause.getDiagnostics().confirmedGlobal).toBe(3);
+    sNoPause.finish();
+  });
+});
+
 
 
