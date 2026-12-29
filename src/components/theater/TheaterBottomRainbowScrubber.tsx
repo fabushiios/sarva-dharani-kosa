@@ -14,6 +14,10 @@ import {
   getPlaybackProgressSafe,
   subscribePlaybackProgressSafe,
 } from '../audio/usePlaybackSelector';
+import {
+  getHanProgressSafe,
+  subscribeHanProgressSafe,
+} from '../audio/useHanPlaybackSelector';
 
 export type TheaterBottomScrubberPracticeMode = 'listen' | 'chant' | 'recite';
 
@@ -22,6 +26,8 @@ export interface TheaterBottomRainbowScrubberProps {
   totalVerses: number;
   focusVerseIdx: number;
   isPlaying: boolean;
+  /** Audio progress stream source ('sanskrit' default, or 'han' for 48kHz Matcha-Vocos Chinese cards) */
+  progressSource?: 'sanskrit' | 'han';
   theme: 'light' | 'dark';
   /** Active practice mode ('listen' = 持诵, 'chant' = 念诵, 'recite' = 背诵) */
   practiceMode?: TheaterBottomScrubberPracticeMode;
@@ -66,6 +72,7 @@ const TheaterBottomRainbowScrubberInner: React.FC<TheaterBottomRainbowScrubberPr
   totalVerses,
   focusVerseIdx,
   isPlaying,
+  progressSource = 'sanskrit',
   theme,
   practiceMode,
   intraVerseProgress,
@@ -197,6 +204,14 @@ const TheaterBottomRainbowScrubberInner: React.FC<TheaterBottomRainbowScrubberPr
       node.style.transform = `scaleX(${fraction.toFixed(4)})`;
     };
 
+    if (progressSource === 'han') {
+      const current = getHanProgressSafe();
+      applyProgress(current.progressFraction);
+      return subscribeHanProgressSafe((snap) => {
+        applyProgress(snap.progressFraction);
+      });
+    }
+
     const current = getPlaybackProgressSafe();
     applyProgress(current.verseProgress);
 
@@ -205,6 +220,7 @@ const TheaterBottomRainbowScrubberInner: React.FC<TheaterBottomRainbowScrubberPr
     });
   }, [
     liveProgressActive,
+    progressSource,
     effectiveActiveSlotIdx,
     activeSpan.baseFraction,
     activeSpan.verseSpanFraction,

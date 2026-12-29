@@ -298,6 +298,365 @@ function splitPlanIntoChunks(plan: HanAcousticPlan): PlanChunk[] {
   return chunks;
 }
 
+const DIPHTHONG_OR_NASAL_FINAL_RE =
+  /(ang|eng|ing|ong|ian|uan|uang|iao|uai|ai|ei|ao|ou|an|en|in|un)[1-5]?$/;
+
+interface AlignedChunkResult {
+  trimmedAudio: Float32Array;
+  timings: Array<{ tokenIdx: number; startSec: number; endSec: number }>;
+}
+
+/**
+ * Acoustic-Locked Viterbi Syllable Aligner & Smart Silence Trimmer.
+ *
+ * Matcha-Icefall-ZH-EN uses unsupervised MAS + full-context UNet, so its internal
+ * `DurationPredictor` routinely dumps leading/trailing silence onto the first/last 2 tokens
+ * and collapses 3–4 spoken syllables onto a single middle token (causing karaoke highlight
+ * to freeze for 500–850 ms and then rush through silence).
+ *
+ * This aligner reads the *actual* synthesized 16 kHz waveform & 80-band log-mel spectrogram:
+ *  1. Detects true voiced + fricative speech bounds `[speechStart, speechEnd]`, preserving
+ *     48 ms natural consonant lead-in and 80 ms release tail while trimming dead padding.
+ *  2. Locks internal comma/period pauses to real acoustic silence valleys between sub-phrases.
+ *  3. Runs exact Viterbi DP inside each voiced sub-phrase to snap character boundaries onto
+ *     real inter-syllable energy dips and spectral-flux onsets within physiological bounds.
+ */
+function alignChunkToAcousticEnvelope(
+  audio: Float32Array,
+  mel: Float32Array,
+  totalFrames: number,
+  g2p: BuddhistG2pResult,
+  ch: PlanChunk
+): AlignedChunkResult {
+  const hop = HAN_MATCHA_HOP_LENGTH;
+  const T = Math.max(1, totalFrames);
+  const hasMel = mel.length >= 80 * T;
+
+  // 1. Per-frame waveform RMS, high-band fricative activity, and speech-band spectral flux
+  const rms = new Float32Array(T);
+  const flux = new Float32Array(T);
+  const speechActivity = new Float32Array(T);
+  let peakRms = 1e-6;
+  let minHiMel = 1e9;
+  let maxHiMel = -1e9;
+  const hiMel = new Float32Array(T);
+
+  for (let f = 0; f < T; f++) {
+    const s0 = f * hop;
+    const s1 = Math.min(audio.length, s0 + hop);
+    let e = 0;
+    for (let k = s0; k < s1; k++) {
+      const v = audio[k];
+      e += v * v;
+    }
+    const r = s1 > s0 ? Math.sqrt(e / (s1 - s0)) : 0;
+    rms[f] = r;
+    if (r > peakRms) peakRms = r;
+
+    if (hasMel) {
+      let hiSum = 0;
+      for (let b = 20; b <= 68; b++) {
+        hiSum += mel[b * T + f];
+      }
+      const hm = hiSum / 49;
+      hiMel[f] = hm;
+      if (hm < minHiMel) minHiMel = hm;
+      if (hm > maxHiMel) maxHiMel = hm;
+
+      if (f > 0) {
+        let fl = 0;
+        for (let b = 4; b <= 58; b++) {
+          const diff = mel[b * T + f] - mel[b * T + (f - 1)];
+          if (diff > 0) fl += diff;
+        }
+        flux[f] = fl;
+      }
+    }
+  }
+
+  // Smooth RMS over 3 frames and blend normalized high-frequency mel so unvoiced fricative
+  // initials (s/sh/x/f/h/q/ch/c) are captured immediately without clipping or late onset.
+  const sRms = new Float32Array(T);
+  const hiRange = Math.max(1e-3, maxHiMel - minHiMel);
+  for (let f = 0; f < T; f++) {
+    const a = rms[Math.max(0, f - 1)];
+    const b = rms[f];
+    const c = rms[Math.min(T - 1, f + 1)];
+    sRms[f] = 0.25 * a + 0.5 * b + 0.25 * c;
+    const normRms = sRms[f] / peakRms;
+    const normHi = hasMel ? Math.max(0, (hiMel[f] - minHiMel) / hiRange) : 0;
+    // Only boost fricative activity when waveform is not pure digital floor (>0.0025 RMS)
+    const fricBoost = sRms[f] > 0.0025 ? Math.max(0, normHi - 0.42) * 0.45 : 0;
+    speechActivity[f] = Math.max(normRms, fricBoost);
+  }
+
+  // 2. Detect true speech bounds [speechStart, speechEnd)
+  const onsetThresh = Math.max(0.055, 0.011 / peakRms);
+  const offsetThresh = Math.max(0.045, 0.009 / peakRms);
+  let speechStart = 0;
+  let foundStart = false;
+  for (let f = 0; f < T; f++) {
+    if (speechActivity[f] >= onsetThresh) {
+      speechStart = f;
+      foundStart = true;
+      break;
+    }
+  }
+  let speechEnd = T;
+  if (foundStart) {
+    for (let f = T - 1; f >= speechStart; f--) {
+      if (speechActivity[f] >= offsetThresh) {
+        speechEnd = f + 1;
+        break;
+      }
+    }
+  }
+  if (!foundStart || speechEnd <= speechStart + 2) {
+    speechStart = 0;
+    speechEnd = T;
+  }
+
+  // Preserve 48 ms (3 frames) lead-in for soft consonant attacks & 80 ms (5 frames) decay tail
+  const trimStartFrame = Math.max(0, speechStart - 3);
+  const trimEndFrame = Math.min(T, speechEnd + 5);
+  const trimStartSample = Math.min(audio.length, trimStartFrame * hop);
+  const trimEndSample = Math.min(audio.length, Math.max(trimStartSample, trimEndFrame * hop));
+  const trimmedAudio =
+    trimEndSample > trimStartSample ? audio.subarray(trimStartSample, trimEndSample) : audio;
+  const trimmedAudioSec = trimmedAudio.length / PROGRAMMATIC_HAN_NATIVE_SR;
+  const trimmedFrameSpan = Math.max(1, trimEndFrame - trimStartFrame);
+  const secPerFrame =
+    trimmedAudioSec > 0 ? trimmedAudioSec / trimmedFrameSpan : FRAME_SEC_16K;
+
+  // 3. Split Han characters into voiced sub-phrases separated by internal punctuation pauses
+  interface SubPhrase {
+    items: Array<{ g2pIdx: number; weight: number }>;
+    pauseWeightAfter: number;
+  }
+  const phrases: SubPhrase[] = [{ items: [], pauseWeightAfter: 0 }];
+  for (let i = 0; i < ch.tokenIds.length; i++) {
+    const role = ch.roles[i];
+    const gIdx = ch.g2pTokenIndices[i];
+    if (gIdx >= 0 && g2p.tokens[gIdx]?.isHan) {
+      const tok = g2p.tokens[gIdx];
+      let w = ch.durationMultipliers[i] || 1.0;
+      const py = tok.pinyinNumbered || '';
+      const tone = Number(py.slice(-1)) || 1;
+      if (tone === 5) w *= 0.78;
+      else if (tone === 3) w *= 1.06;
+      if (DIPHTHONG_OR_NASAL_FINAL_RE.test(py)) w *= 1.05;
+      phrases[phrases.length - 1].items.push({ g2pIdx: gIdx, weight: w });
+    } else if (
+      (role === 'punct-comma' || role === 'punct-period') &&
+      phrases[phrases.length - 1].items.length > 0
+    ) {
+      phrases[phrases.length - 1].pauseWeightAfter =
+        (role === 'punct-period' ? 1.8 : 1.1) * (ch.durationMultipliers[i] || 1.0);
+      phrases.push({ items: [], pauseWeightAfter: 0 });
+    }
+  }
+  const activePhrases = phrases.filter((p) => p.items.length > 0);
+  if (activePhrases.length === 0) {
+    return { trimmedAudio, timings: [] };
+  }
+  for (const p of activePhrases) {
+    if (p.items.length > 1) {
+      p.items[p.items.length - 1].weight *= 1.14; // natural Mandarin phrase-final lengthening
+    }
+  }
+
+  // 4. Compute syllable-boundary score B[f] (local energy dip + forward spectral-flux onset)
+  let maxFlux = 1e-6;
+  for (let f = speechStart; f < speechEnd; f++) {
+    if (flux[f] > maxFlux) maxFlux = flux[f];
+  }
+  const boundaryScore = new Float32Array(T);
+  for (let f = speechStart; f < speechEnd; f++) {
+    let localSum = 0;
+    let cnt = 0;
+    const lo = Math.max(speechStart, f - 6);
+    const hi = Math.min(speechEnd - 1, f + 6);
+    for (let k = lo; k <= hi; k++) {
+      localSum += sRms[k];
+      cnt++;
+    }
+    const localMean = cnt > 0 ? localSum / cnt : peakRms;
+    const dip =
+      localMean > 1e-5 ? Math.max(0, Math.min(1, 1 - sRms[f] / (localMean + 1e-5))) : 0;
+    const fwdFlux =
+      Math.max(
+        flux[f],
+        f + 1 < T ? flux[f + 1] * 0.9 : 0,
+        f + 2 < T ? flux[f + 2] * 0.65 : 0
+      ) / maxFlux;
+    boundaryScore[f] = 0.55 * dip + 0.45 * fwdFlux;
+  }
+
+  // 5. Map internal punctuation pauses onto real acoustic silence valleys
+  const phraseSpans: Array<{ startF: number; endF: number }> = [];
+  if (activePhrases.length === 1) {
+    phraseSpans.push({ startF: speechStart, endF: speechEnd });
+  } else {
+    const silThresh = Math.max(0.015, peakRms * 0.085);
+    const valleys: Array<{ start: number; end: number; mid: number; len: number }> = [];
+    let inSil = false;
+    let sBeg = 0;
+    for (let f = speechStart + 3; f < speechEnd - 3; f++) {
+      if (sRms[f] < silThresh) {
+        if (!inSil) {
+          inSil = true;
+          sBeg = f;
+        }
+      } else if (inSil) {
+        inSil = false;
+        if (f - sBeg >= 4) {
+          valleys.push({ start: sBeg, end: f, mid: (sBeg + f) * 0.5, len: f - sBeg });
+        }
+      }
+    }
+    if (inSil && speechEnd - 3 - sBeg >= 4) {
+      valleys.push({
+        start: sBeg,
+        end: speechEnd - 3,
+        mid: (sBeg + speechEnd - 3) * 0.5,
+        len: speechEnd - 3 - sBeg,
+      });
+    }
+
+    const totalW = activePhrases.reduce(
+      (acc, p) => acc + p.items.reduce((a, x) => a + x.weight, 0) + p.pauseWeightAfter,
+      0
+    );
+    let curF = speechStart;
+    let cumW = 0;
+    for (let pIdx = 0; pIdx < activePhrases.length; pIdx++) {
+      const p = activePhrases[pIdx];
+      const pW = p.items.reduce((a, x) => a + x.weight, 0);
+      cumW += pW;
+      if (pIdx === activePhrases.length - 1) {
+        phraseSpans.push({ startF: curF, endF: speechEnd });
+      } else {
+        const expectedMid =
+          speechStart +
+          ((cumW + p.pauseWeightAfter * 0.5) / Math.max(1e-3, totalW)) *
+            (speechEnd - speechStart);
+        const tol = Math.max(12, (speechEnd - speechStart) * 0.25);
+        let bestV: (typeof valleys)[number] | null = null;
+        let bestScore = -1e9;
+        for (const v of valleys) {
+          if (v.start <= curF + 4 || v.end >= speechEnd - 4) continue;
+          const dist = Math.abs(v.mid - expectedMid);
+          if (dist > tol) continue;
+          const sc = v.len * 1.5 - dist * 0.6;
+          if (sc > bestScore) {
+            bestScore = sc;
+            bestV = v;
+          }
+        }
+        if (bestV) {
+          phraseSpans.push({ startF: curF, endF: bestV.start });
+          curF = bestV.end;
+        } else {
+          const splitF = Math.round(
+            speechStart + (cumW / Math.max(1e-3, totalW)) * (speechEnd - speechStart)
+          );
+          const clampedEnd = Math.min(speechEnd - 4, Math.max(curF + 4, splitF));
+          phraseSpans.push({ startF: curF, endF: clampedEnd });
+          curF = Math.min(speechEnd - 3, clampedEnd + 2);
+        }
+        cumW += p.pauseWeightAfter;
+      }
+    }
+  }
+
+  // 6. Exact Viterbi DP inside each continuous voiced sub-phrase
+  const timings: Array<{ tokenIdx: number; startSec: number; endSec: number }> = [];
+  for (let pIdx = 0; pIdx < activePhrases.length; pIdx++) {
+    const items = activePhrases[pIdx].items;
+    const { startF, endF } = phraseSpans[pIdx];
+    const K = items.length;
+    const L = Math.max(1, endF - startF);
+    const wSum = items.reduce((a, x) => a + x.weight, 0) || 1;
+    const targetDur = items.map((x) => (x.weight / wSum) * L);
+
+    let bounds: Int32Array | null = null;
+    if (K > 1 && L > K * 3) {
+      const dp: Float64Array[] = new Array(K + 1);
+      const back: Int32Array[] = new Array(K + 1);
+      for (let j = 0; j <= K; j++) {
+        dp[j] = new Float64Array(L + 1).fill(1e18);
+        back[j] = new Int32Array(L + 1).fill(-1);
+      }
+      dp[0][0] = 0;
+
+      for (let j = 0; j < K; j++) {
+        const td = targetDur[j];
+        const minD = Math.max(3, Math.floor(td * 0.55));
+        const maxD = Math.max(minD + 2, Math.ceil(td * 1.55));
+        const invTd = 1 / Math.max(3, td);
+        const dpJ = dp[j];
+        const dpNext = dp[j + 1];
+        const backNext = back[j + 1];
+
+        for (let t = 0; t <= L; t++) {
+          const baseCost = dpJ[t];
+          if (baseCost >= 1e17) continue;
+          const lo = t + minD;
+          const hi = Math.min(L, t + maxD);
+          for (let nt = lo; nt <= hi; nt++) {
+            const diff = (nt - t - td) * invTd;
+            const durCost = 3.2 * diff * diff;
+            const bReward =
+              j < K - 1 ? 1.15 * boundaryScore[Math.min(T - 1, startF + nt)] : 0;
+            const cost = baseCost + durCost - bReward;
+            if (cost < dpNext[nt]) {
+              dpNext[nt] = cost;
+              backNext[nt] = t;
+            }
+          }
+        }
+      }
+
+      if (dp[K][L] < 1e17) {
+        bounds = new Int32Array(K + 1);
+        bounds[K] = L;
+        let cur = L;
+        for (let j = K; j >= 1; j--) {
+          cur = back[j][cur];
+          bounds[j - 1] = cur;
+        }
+      }
+    }
+
+    if (bounds) {
+      for (let j = 0; j < K; j++) {
+        const sf = startF + bounds[j] - trimStartFrame;
+        const ef = startF + bounds[j + 1] - trimStartFrame;
+        timings.push({
+          tokenIdx: items[j].g2pIdx,
+          startSec: Math.max(0, sf * secPerFrame),
+          endSec: Math.max(0.02, ef * secPerFrame),
+        });
+      }
+    } else {
+      let c = 0;
+      for (let j = 0; j < K; j++) {
+        const nc = j === K - 1 ? L : Math.max(c + 1, Math.round(c + targetDur[j]));
+        const sf = startF + c - trimStartFrame;
+        const ef = startF + nc - trimStartFrame;
+        timings.push({
+          tokenIdx: items[j].g2pIdx,
+          startSec: Math.max(0, sf * secPerFrame),
+          endSec: Math.max(0.02, ef * secPerFrame),
+        });
+        c = nc;
+      }
+    }
+  }
+
+  return { trimmedAudio, timings };
+}
+
 export function isProgrammaticHanReady(): boolean {
   return isNativeHanMatchaLoaded();
 }
@@ -372,28 +731,28 @@ export async function synthesizeProgrammaticHanFromG2pLoaded(
       },
     });
 
-    raw16kParts.push(inf.audio);
-    total16kSamples += inf.audio.length;
+    const aligned = alignChunkToAcousticEnvelope(
+      inf.audio,
+      inf.mel,
+      inf.totalFrames,
+      g2p,
+      ch
+    );
 
-    let frameCursor = 0;
-    const chunkAudioSec = inf.audio.length / PROGRAMMATIC_HAN_NATIVE_SR;
-    const rawFramesSec = Math.max(FRAME_SEC_16K, inf.totalFrames * FRAME_SEC_16K);
-    const timeScale = chunkAudioSec > 0 ? chunkAudioSec / rawFramesSec : 1.0;
+    raw16kParts.push(aligned.trimmedAudio);
+    total16kSamples += aligned.trimmedAudio.length;
 
-    for (let i = 0; i < ch.tokenIds.length; i++) {
-      const fDur = inf.durations[i] || 1;
-      const g2pIdx = ch.g2pTokenIndices[i];
-      const startSec = cursor16kSec + frameCursor * FRAME_SEC_16K * timeScale;
-      const endSec = cursor16kSec + (frameCursor + fDur) * FRAME_SEC_16K * timeScale;
-      if (g2pIdx >= 0 && g2p.tokens[g2pIdx]?.isHan) {
-        charTimings.push({ tokenIdx: g2pIdx, startSec, endSec });
-      }
-      frameCursor += fDur;
+    for (const t of aligned.timings) {
+      charTimings.push({
+        tokenIdx: t.tokenIdx,
+        startSec: cursor16kSec + t.startSec,
+        endSec: cursor16kSec + t.endSec,
+      });
     }
 
-    cursor16kSec += chunkAudioSec;
+    cursor16kSec += aligned.trimmedAudio.length / PROGRAMMATIC_HAN_NATIVE_SR;
     if (cIdx + 1 < chunks.length) {
-      const gap16k = Math.round(0.09 * PROGRAMMATIC_HAN_NATIVE_SR);
+      const gap16k = Math.round(0.08 * PROGRAMMATIC_HAN_NATIVE_SR);
       raw16kParts.push(new Float32Array(gap16k));
       total16kSamples += gap16k;
       cursor16kSec += gap16k / PROGRAMMATIC_HAN_NATIVE_SR;

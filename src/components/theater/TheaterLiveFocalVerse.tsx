@@ -27,6 +27,7 @@ import {
   type UnifiedGlyphAtom,
 } from '../../core/theater/unifiedGlyphBlocks';
 import { usePlaybackSyllable } from '../audio/usePlaybackSelector';
+import { useHanActiveChar } from '../audio/useHanPlaybackSelector';
 import { PhoneticText } from '../common/PhoneticText';
 import { SiddhamAksharaRuby, SiddhamStringRuby } from '../common/SiddhamIastRubyText';
 import { classifySiddhamUpperTier } from '../../core/sanskrit/translitPlaybackAlign';
@@ -104,8 +105,12 @@ export interface TheaterLiveFocalVerseProps {
   segment?: TheaterVerseSegment | null;
   /** Optional live voice-tracked chanting mode dual-color progress (done vs current vs pending) */
   chantingProgress?: ChantingFocalProgress | null;
-  /** Live 0-based token index highlighted during Classical Chinese VITS recitation */
+  /** Live 0-based token index highlighted during Classical Chinese recitation (optional explicit override) */
   hanActiveCharIndex?: number | null;
+  /** Scripture ID for zero-jank leaf-only Han character subscription via `useHanActiveChar` */
+  hanScriptureId?: string | null;
+  /** Active clause/verse index for zero-jank leaf-only Han character subscription */
+  hanClauseIndex?: number | null;
   /** Optional Buddhist审音 Ruby mode for pure Classical Chinese sutra cards (controlled in 声学 sheet) */
   hanRubyMode?: 'off' | 'overrides' | 'all';
   /** Recompute token ruby once the 44,692-char Unihan table finishes lazy loading */
@@ -166,14 +171,26 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
   parallelColumns,
   segment,
   chantingProgress = null,
-  hanActiveCharIndex = null,
+  hanActiveCharIndex,
+  hanScriptureId = null,
+  hanClauseIndex = null,
   hanRubyMode = 'off',
   hanUnihanReady = false,
 }) => {
   const isChantingFollow = Boolean(chantingProgress);
   const live = usePlaybackSyllable(
-    !isChantingFollow && isPlaying && overrideActiveSylIndex === undefined
+    !isChantingFollow && isPlaying && overrideActiveSylIndex === undefined && !hanScriptureId
   );
+  const liveHanCharIndex = useHanActiveChar(
+    !isChantingFollow &&
+      isPlaying &&
+      hanActiveCharIndex === undefined &&
+      Boolean(hanScriptureId),
+    hanScriptureId,
+    hanClauseIndex
+  );
+  const resolvedHanActiveCharIndex =
+    hanActiveCharIndex !== undefined ? hanActiveCharIndex : liveHanCharIndex;
   const [hoveredTarget, setHoveredTarget] = useState<TheaterHoverRange | null>(null);
   const [plainPhraseHovered, setPlainPhraseHovered] = useState<boolean>(false);
   const lastPointerDownRef = useRef<{ x: number; y: number; type: string } | null>(null);
@@ -222,7 +239,7 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
 
   // For pure Classical Chinese clauses (no Sanskrit IAST), compute per-character Buddhist G2P
   // tokens once so they render with the exact native focal typography, 16-color rainbow palette,
-  // live per-character karaoke glow during VITS playback, and optional Buddhist审音 Ruby.
+  // live per-character karaoke glow during Matcha-Vocos playback, and optional Buddhist审音 Ruby.
   const hanClassicalTokens = useMemo<HanSyllableToken[] | null>(() => {
     void hanUnihanReady;
     if (plan.enrichedSyllables.length > 0) return null;
@@ -233,6 +250,37 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
       verse.hanClauseKind === 'dharani' ? { isMantraContext: true } : undefined
     ).tokens;
   }, [plan.enrichedSyllables.length, display.classicalZh, verse.hanClauseKind, hanUnihanReady]);
+
+  // If a pure-Han verse was split into multiple display segments, compute the token offset of
+  // this segment inside the full verse's `g2p.tokens` so segment 2+ still highlights accurately.
+  const hanSegmentTokenOffset = useMemo<number>(() => {
+    if (!hanClassicalTokens || !segment || segment.segmentCount <= 1 || segment.segmentIdx <= 0) {
+      return 0;
+    }
+    const fullText = (verse.classicalTranslitZh || '').trim();
+    const segText = (display.classicalZh || '').trim();
+    if (!fullText || !segText || fullText === segText) return 0;
+    const fullTokens = analyzeBuddhistChineseG2p(
+      fullText,
+      verse.hanClauseKind === 'dharani' ? { isMantraContext: true } : undefined
+    ).tokens;
+    const segFirstChars = hanClassicalTokens
+      .slice(0, Math.min(4, hanClassicalTokens.length))
+      .map((t) => t.char)
+      .join('');
+    if (!segFirstChars) return 0;
+    for (let i = 0; i <= fullTokens.length - Math.min(4, hanClassicalTokens.length); i++) {
+      let match = true;
+      for (let k = 0; k < Math.min(4, hanClassicalTokens.length); k++) {
+        if (fullTokens[i + k].char !== hanClassicalTokens[k].char) {
+          match = false;
+          break;
+        }
+      }
+      if (match) return i;
+    }
+    return 0;
+  }, [hanClassicalTokens, segment, verse.classicalTranslitZh, verse.hanClauseKind, display.classicalZh]);
 
   // Start every semantic single-line phrase cleanly at rainbow index 0 (Crimson Red) across all
   // columns while keeping true verse-wide 1-based data-syl-index for karaoke & hover sync.
@@ -757,13 +805,16 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
   }, [plan.activeAlignedLayers, plan.interleaveMeaningInUnits]);
 
   const hasHanKaraokeSpotlight = Boolean(
-    hanClassicalTokens && isPlaying && hanActiveCharIndex !== null && hanActiveCharIndex >= 0
+    hanClassicalTokens &&
+      isPlaying &&
+      resolvedHanActiveCharIndex !== null &&
+      resolvedHanActiveCharIndex >= 0
   );
 
   const renderPureHanTokens = (
     tokens: readonly HanSyllableToken[],
     keyPrefix: string,
-    tokenIndexOffset = 0
+    tokenIndexOffset = hanSegmentTokenOffset
   ) => {
     let hanOrdinal = 0;
     return (
@@ -793,11 +844,11 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
             );
           }
           const rbIdx = getTheaterRainbowColorIndex(++hanOrdinal);
-          const isSpoken = hasHanKaraokeSpotlight && hanActiveCharIndex === globalTokIdx;
+          const isSpoken = hasHanKaraokeSpotlight && resolvedHanActiveCharIndex === globalTokIdx;
           const isPast =
             hasHanKaraokeSpotlight &&
-            hanActiveCharIndex !== null &&
-            globalTokIdx < hanActiveCharIndex;
+            resolvedHanActiveCharIndex !== null &&
+            globalTokIdx < resolvedHanActiveCharIndex;
           const showRuby =
             hanRubyMode !== 'off' &&
             Boolean(tok.pinyinMarked) &&

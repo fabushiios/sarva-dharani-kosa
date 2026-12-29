@@ -215,6 +215,94 @@ describe('Programmatic Chinese Matcha-Vocos 48kHz Engine', () => {
     hanSutraAudioEngine.setMode('programmatic-han-48k');
     hanSutraAudioEngine.setArticulationPreset('broadcast-pure');
   });
+
+  it(
+    'locks charTimings to real acoustic speech energy (no MAS freeze or dead-silence highlight drift)',
+    async () => {
+      const mantra = await synthesizeProgrammaticHanLoaded('那謨薩婆若耶', {
+        isMantraContext: true,
+        style: 'broadcast-pure',
+        preset: 'broadcast-pure',
+        rate: 1.0,
+        seed: 7,
+      });
+      expect(mantra.charTimings.length).toBe(6);
+
+      // Every single character span must sit on genuine spoken energy (zero dead-silence tokens)
+      // and stay within smooth physiological bounds (no 841ms MAS freeze, no 32ms flash)
+      for (const ct of mantra.charTimings) {
+        const durMs = (ct.endSec - ct.startSec) * 1000;
+        expect(durMs).toBeGreaterThanOrEqual(95);
+        expect(durMs).toBeLessThanOrEqual(380);
+        const s0 = Math.max(0, Math.floor(ct.startSec * mantra.sampleRate));
+        const s1 = Math.min(mantra.pcm48k.length, Math.floor(ct.endSec * mantra.sampleRate));
+        let e = 0;
+        for (let k = s0; k < s1; k++) e += mantra.pcm48k[k] * mantra.pcm48k[k];
+        const rms = s1 > s0 ? Math.sqrt(e / (s1 - s0)) : 0;
+        expect(rms).toBeGreaterThan(0.035);
+      }
+
+      // Comma pause alignment: real silence gap preserved between `薩` and `行`
+      const sutra = await synthesizeProgrammaticHanLoaded('觀自在菩薩，行深般若波羅蜜多時。', {
+        isMantraContext: true,
+        style: 'broadcast-pure',
+        preset: 'broadcast-pure',
+        rate: 1.0,
+        seed: 7,
+      });
+      expect(sutra.charTimings.length).toBe(14);
+      const saTiming = sutra.charTimings[4]; // 薩
+      const xingTiming = sutra.charTimings[5]; // 行
+      expect(xingTiming.startSec - saTiming.endSec).toBeGreaterThan(0.12);
+    },
+    60000
+  );
+
+  it('keeps coarse meta listeners at 0 notifications during high-frequency karaoke char and progress ticks', () => {
+    let coarseCalls = 0;
+    let charCalls = 0;
+    let progressCalls = 0;
+    let lastProgress = -1;
+
+    const unsubCoarse = hanSutraAudioEngine.subscribeCoarseMeta(() => {
+      coarseCalls++;
+    });
+    const unsubChar = hanSutraAudioEngine.subscribeCharMeta(() => {
+      charCalls++;
+    });
+    const unsubProg = hanSutraAudioEngine.subscribeProgress((snap) => {
+      progressCalls++;
+      lastProgress = snap.progressFraction;
+    });
+
+    try {
+      const priv = hanSutraAudioEngine as unknown as {
+        emitLiveKaraokeTick: (charIdx: number | null, frac: number) => void;
+      };
+      // Simulate 10 RAF frames across 3 characters
+      priv.emitLiveKaraokeTick(0, 0.05);
+      priv.emitLiveKaraokeTick(0, 0.12);
+      priv.emitLiveKaraokeTick(0, 0.2);
+      priv.emitLiveKaraokeTick(1, 0.35);
+      priv.emitLiveKaraokeTick(1, 0.45);
+      priv.emitLiveKaraokeTick(2, 0.72);
+      priv.emitLiveKaraokeTick(2, 0.95);
+
+      // Coarse subscribers (like 10k-line DouyinMantraTheater) MUST incur 0 renders!
+      expect(coarseCalls).toBe(0);
+      // Leaf char subscribers only fire on the 3 discrete character changes (0 -> 1 -> 2)
+      expect(charCalls).toBe(3);
+      // GPU progress bar receives all 7 smooth updates
+      expect(progressCalls).toBe(7);
+      expect(lastProgress).toBeCloseTo(0.95, 2);
+      expect(hanSutraAudioEngine.getCharMetaSnapshot().activeCharIndex).toBe(2);
+    } finally {
+      unsubCoarse();
+      unsubChar();
+      unsubProg();
+      hanSutraAudioEngine.stop();
+    }
+  });
 });
 
 describe('Pre-populated Classical Chinese verse segmentation & Theater single-layer safety (db25-K0308)', () => {

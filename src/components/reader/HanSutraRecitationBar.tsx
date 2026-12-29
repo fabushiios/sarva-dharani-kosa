@@ -54,6 +54,10 @@ import {
   type HanSutraPlaybackState,
 } from '../../services/audio/hanSutraAudioEngine';
 import { ProgrammaticHanArticulationTuner } from '../audio/ProgrammaticHanArticulationTuner';
+import {
+  useHanActiveChar,
+  useHanPlaybackCoarseMeta,
+} from '../audio/useHanPlaybackSelector';
 
 export type HanRubyMode = 'off' | 'overrides' | 'all';
 
@@ -97,9 +101,7 @@ export function useHanSutraRecitation({
   scrollContainerRef,
   paraAttrName = 'data-orig-para',
 }: UseHanSutraRecitationParams) {
-  const [playback, setPlayback] = useState<HanSutraPlaybackState>(() =>
-    hanSutraAudioEngine.getState()
-  );
+  const playback = useHanPlaybackCoarseMeta();
   const [rubyMode, setRubyModeState] = useState<HanRubyMode>(() => loadSavedRubyMode());
   const [unihanReady, setUnihanReady] = useState<boolean>(() => isUnihanPinyinLoaded());
   const [barVisible, setBarVisible] = useState<boolean>(false);
@@ -108,13 +110,6 @@ export function useHanSutraRecitation({
   const isThisScriptureActive = playback.scriptureId === scriptureId;
   const isPlayingThis = isThisScriptureActive && playback.isPlaying;
   const activeParaIndex = isThisScriptureActive ? playback.activeParaIndex : null;
-
-  useEffect(() => {
-    const unsub = hanSutraAudioEngine.subscribe((next) => {
-      setPlayback(next);
-    });
-    return unsub;
-  }, []);
 
   useEffect(() => {
     if (!enabled) return;
@@ -848,39 +843,64 @@ export const HanSutraRecitationBar: React.FC<HanSutraRecitationBarProps> = React
               )}
             </div>
 
-            <div className="han-recite-live-ruby-line" lang="zh-Hant">
-              {playback.activeG2p.tokens.map((tok, i) =>
-                tok.isGloss ? (
-                  <span
-                    key={i}
-                    className={`han-ruby-gloss is-gloss-${tok.glossKind || 'editorial'}`}
-                    data-gloss-kind={tok.glossKind || 'editorial'}
-                    title={tok.glossTipZh}
-                  >
-                    {tok.glossLabel || tok.char}
-                  </span>
-                ) : tok.isHan && tok.pinyinMarked ? (
-                  <ruby
-                    key={i}
-                    className={tok.isBuddhistOverride ? 'han-ruby is-override' : 'han-ruby'}
-                    title={tok.overrideNote || tok.pinyinMarked}
-                  >
-                    {tok.char}
-                    <rt>{tok.pinyinMarked}</rt>
-                  </ruby>
-                ) : (
-                  <span key={i} className="han-ruby-punct">
-                    {tok.char}
-                  </span>
-                )
-              )}
-            </div>
+            <HanReciteLiveClauseTokens
+              tokens={playback.activeG2p.tokens}
+              enabled={isPlaying}
+              scriptureId={playback.scriptureId}
+              clauseIndex={playback.activeClauseIndex}
+            />
           </div>
         )}
       </div>
     );
   }
 );
+
+const HanReciteLiveClauseTokens: React.FC<{
+  tokens: readonly HanSyllableToken[];
+  enabled: boolean;
+  scriptureId: string | null;
+  clauseIndex: number | null;
+}> = React.memo(({ tokens, enabled, scriptureId, clauseIndex }) => {
+  const activeCharIdx = useHanActiveChar(enabled, scriptureId, clauseIndex);
+  return (
+    <div className="han-recite-live-ruby-line" lang="zh-Hant">
+      {tokens.map((tok, i) => {
+        const isActive = enabled && activeCharIdx === i;
+        if (tok.isGloss) {
+          return (
+            <span
+              key={i}
+              className={`han-ruby-gloss is-gloss-${tok.glossKind || 'editorial'}`}
+              data-gloss-kind={tok.glossKind || 'editorial'}
+              title={tok.glossTipZh}
+            >
+              {tok.glossLabel || tok.char}
+            </span>
+          );
+        }
+        if (tok.isHan && tok.pinyinMarked) {
+          return (
+            <ruby
+              key={i}
+              className={`han-ruby${tok.isBuddhistOverride ? ' is-override' : ''}${isActive ? ' is-active-char' : ''}`}
+              data-active-char={isActive ? 'true' : undefined}
+              title={tok.overrideNote || tok.pinyinMarked}
+            >
+              {tok.char}
+              <rt>{tok.pinyinMarked}</rt>
+            </ruby>
+          );
+        }
+        return (
+          <span key={i} className="han-ruby-punct">
+            {tok.char}
+          </span>
+        );
+      })}
+    </div>
+  );
+});
 
 // ============================================================================
 // Inline Scholarly Ruby Text Renderer for Scripture Paragraphs

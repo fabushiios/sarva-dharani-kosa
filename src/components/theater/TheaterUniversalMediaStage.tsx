@@ -75,8 +75,8 @@ import {
   hanSutraAudioEngine,
   type HanSutraAudioMode,
   type HanSutraParagraphInput,
-  type HanSutraPlaybackState,
 } from '../../services/audio/hanSutraAudioEngine';
+import { useHanPlaybackCoarseMeta } from '../audio/useHanPlaybackSelector';
 import { sanskritAudioEngine } from '../../services/audio/sanskritAudioEngine';
 import { HanRubyParagraphText, type HanRubyMode } from '../reader/HanSutraRecitationBar';
 
@@ -231,15 +231,8 @@ export const TheaterUniversalMediaStage: React.FC<TheaterUniversalMediaStageProp
     const [exportingWav, setExportingWav] = useState<boolean>(false);
     const [autoReadPlaying, setAutoReadPlaying] = useState<boolean>(false);
 
-    // Subscribe to our 48kHz Classical Chinese neural recitation engine
-    const [hanPlayback, setHanPlayback] = useState<HanSutraPlaybackState>(() =>
-      hanSutraAudioEngine.getState()
-    );
-
-    useEffect(() => {
-      const unsub = hanSutraAudioEngine.subscribe((next) => setHanPlayback(next));
-      return unsub;
-    }, []);
+    // Subscribe only to coarse metadata so media stage never re-renders on per-char / progress ticks
+    const hanPlayback = useHanPlaybackCoarseMeta();
 
     // Hydrate full 44,692-char Unihan table when Ruby annotations are visible
     useEffect(() => {

@@ -113,7 +113,24 @@ export interface HanSutraPlaybackState {
   error: string | null;
 }
 
+export interface HanActiveCharSnapshot {
+  scriptureId: string | null;
+  activeClauseIndex: number | null;
+  activeParaIndex: number | null;
+  activeCharIndex: number | null;
+  isPlaying: boolean;
+}
+
+export interface HanProgressSnapshot {
+  scriptureId: string | null;
+  activeClauseIndex: number | null;
+  progressFraction: number;
+  isPlaying: boolean;
+}
+
 type StateListener = (state: HanSutraPlaybackState) => void;
+type StoreListener = () => void;
+type ProgressListener = (snap: HanProgressSnapshot) => void;
 
 const STORAGE_PREFIX = 'sarva_han_recite_';
 const MAX_CLAUSE_AUDIO_CACHE = 96;
@@ -257,11 +274,16 @@ function buildFallbackCharSpans(g2p: BuddhistG2pResult, durationSec: number): Ch
 
 class HanSutraAudioEngine {
   private listeners = new Set<StateListener>();
+  private coarseMetaListeners = new Set<StoreListener>();
+  private charMetaListeners = new Set<StoreListener>();
+  private progressListeners = new Set<ProgressListener>();
   private clauses: SutraRecitationClause[] = [];
   private audioCtx: AudioContext | null = null;
   private activeSource: AudioBufferSourceNode | null = null;
   private activeAbort: AbortController | null = null;
   private pauseTimer: ReturnType<typeof setTimeout> | null = null;
+  private endTimer: ReturnType<typeof setTimeout> | null = null;
+  private speechFallbackTimer: ReturnType<typeof setInterval> | null = null;
   private karaokeRafId: number | null = null;
   private onNaturalCompleteCb: (() => void) | null = null;
   private loopSingleClause = false;
@@ -270,6 +292,9 @@ class HanSutraAudioEngine {
   private inflightSynth = new Map<string, Promise<CachedClauseAudio>>();
 
   private state: HanSutraPlaybackState;
+  private coarseMetaSnapshot: HanSutraPlaybackState;
+  private charMetaSnapshot: HanActiveCharSnapshot;
+  private progressSnapshot: HanProgressSnapshot;
 
   constructor() {
     const savedMode = safeLoadPref<unknown>('mode', 'programmatic-han-48k');
@@ -305,6 +330,20 @@ class HanSutraAudioEngine {
       modelProgress: toModelProgressView(getProgrammaticHanProgress()),
       error: null,
     };
+    this.coarseMetaSnapshot = this.state;
+    this.charMetaSnapshot = {
+      scriptureId: null,
+      activeClauseIndex: null,
+      activeParaIndex: null,
+      activeCharIndex: null,
+      isPlaying: false,
+    };
+    this.progressSnapshot = {
+      scriptureId: null,
+      activeClauseIndex: null,
+      progressFraction: 0,
+      isPlaying: false,
+    };
 
     subscribeProgrammaticHanProgress((prog) => {
       this.patchState({ modelProgress: toModelProgressView(prog) });
@@ -330,13 +369,214 @@ class HanSutraAudioEngine {
     };
   }
 
-  private patchState(patch: Partial<HanSutraPlaybackState>): void {
-    this.state = { ...this.state, ...patch };
+  /**
+   * Coarse metadata subscription for `useSyncExternalStore`:
+   * NEVER fires on intra-clause `activeCharIndex` or `progressFraction` ticks!
+   */
+  public subscribeCoarseMeta(listener: StoreListener): () => void {
+    this.coarseMetaListeners.add(listener);
+    return () => {
+      this.coarseMetaListeners.delete(listener);
+    };
+  }
+
+  public getCoarseMetaSnapshot(): HanSutraPlaybackState {
+    return this.coarseMetaSnapshot;
+  }
+
+  /**
+   * Leaf-only active-character subscription for `useSyncExternalStore`:
+   * Fires ONLY when `activeCharIndex` (or active clause/playing status) changes.
+   */
+  public subscribeCharMeta(listener: StoreListener): () => void {
+    this.charMetaListeners.add(listener);
+    return () => {
+      this.charMetaListeners.delete(listener);
+    };
+  }
+
+  public getCharMetaSnapshot(): HanActiveCharSnapshot {
+    return this.charMetaSnapshot;
+  }
+
+  /**
+   * Zero-re-render 60fps progress stream for GPU `scaleX` scrubbers.
+   */
+  public subscribeProgress(listener: ProgressListener): () => void {
+    this.progressListeners.add(listener);
+    return () => {
+      this.progressListeners.delete(listener);
+    };
+  }
+
+  public getProgressSnapshot(): HanProgressSnapshot {
+    return this.progressSnapshot;
+  }
+
+  private isCoarseEqual(a: HanSutraPlaybackState, b: HanSutraPlaybackState): boolean {
+    return (
+      a.scriptureId === b.scriptureId &&
+      a.scriptureTitle === b.scriptureTitle &&
+      a.isPlaying === b.isPlaying &&
+      a.isLoadingClause === b.isLoadingClause &&
+      a.mode === b.mode &&
+      a.voice === b.voice &&
+      a.articulationPreset === b.articulationPreset &&
+      a.articulation === b.articulation &&
+      a.rate === b.rate &&
+      a.autoScroll === b.autoScroll &&
+      a.loopParagraph === b.loopParagraph &&
+      a.activeParaIndex === b.activeParaIndex &&
+      a.activeClauseIndex === b.activeClauseIndex &&
+      a.totalClauses === b.totalClauses &&
+      a.activeClauseText === b.activeClauseText &&
+      a.activeG2p === b.activeG2p &&
+      a.modelProgress === b.modelProgress &&
+      a.error === b.error
+    );
+  }
+
+  private emitProgressOnly(progressFraction: number): void {
+    const prev = this.progressSnapshot;
+    const clamped = Math.max(0, Math.min(1, progressFraction));
+    this.state.progressFraction = clamped;
+    if (
+      prev.scriptureId === this.state.scriptureId &&
+      prev.activeClauseIndex === this.state.activeClauseIndex &&
+      prev.isPlaying === this.state.isPlaying &&
+      Math.abs(prev.progressFraction - clamped) < 0.0015
+    ) {
+      return;
+    }
+    const nextSnap: HanProgressSnapshot = {
+      scriptureId: this.state.scriptureId,
+      activeClauseIndex: this.state.activeClauseIndex,
+      progressFraction: clamped,
+      isPlaying: this.state.isPlaying,
+    };
+    this.progressSnapshot = nextSnap;
+    for (const listener of this.progressListeners) {
+      try {
+        listener(nextSnap);
+      } catch {
+        // ignore listener errors
+      }
+    }
+  }
+
+  /**
+   * High-frequency hot-path update called by the RAF karaoke ticker:
+   * - Updates GPU progress bars directly (0 React renders)
+   * - Notifies ONLY leaf character listeners when `activeCharIndex` actually changes
+   * - NEVER triggers coarse-meta parent re-renders (`DouyinMantraTheater` stays at 0 renders/clause!)
+   */
+  private emitLiveKaraokeTick(charIdx: number | null, progressFraction: number): void {
+    const charChanged = this.state.activeCharIndex !== charIdx;
+    this.emitProgressOnly(progressFraction);
+    if (!charChanged) return;
+
+    this.state = {
+      ...this.state,
+      activeCharIndex: charIdx,
+      progressFraction: this.progressSnapshot.progressFraction,
+    };
+    this.charMetaSnapshot = {
+      scriptureId: this.state.scriptureId,
+      activeClauseIndex: this.state.activeClauseIndex,
+      activeParaIndex: this.state.activeParaIndex,
+      activeCharIndex: charIdx,
+      isPlaying: this.state.isPlaying,
+    };
+    for (const listener of this.charMetaListeners) {
+      try {
+        listener();
+      } catch {
+        // ignore
+      }
+    }
     for (const listener of this.listeners) {
       try {
         listener(this.state);
       } catch {
-        // ignore listener errors
+        // ignore
+      }
+    }
+  }
+
+  private patchState(patch: Partial<HanSutraPlaybackState>): void {
+    const prev = this.state;
+    const next = { ...prev, ...patch };
+    this.state = next;
+
+    const coarseChanged = !this.isCoarseEqual(this.coarseMetaSnapshot, next);
+    if (coarseChanged) {
+      this.coarseMetaSnapshot = next;
+    }
+
+    const charChanged =
+      this.charMetaSnapshot.scriptureId !== next.scriptureId ||
+      this.charMetaSnapshot.activeClauseIndex !== next.activeClauseIndex ||
+      this.charMetaSnapshot.activeParaIndex !== next.activeParaIndex ||
+      this.charMetaSnapshot.activeCharIndex !== next.activeCharIndex ||
+      this.charMetaSnapshot.isPlaying !== next.isPlaying;
+    if (charChanged) {
+      this.charMetaSnapshot = {
+        scriptureId: next.scriptureId,
+        activeClauseIndex: next.activeClauseIndex,
+        activeParaIndex: next.activeParaIndex,
+        activeCharIndex: next.activeCharIndex,
+        isPlaying: next.isPlaying,
+      };
+    }
+
+    const progChanged =
+      this.progressSnapshot.scriptureId !== next.scriptureId ||
+      this.progressSnapshot.activeClauseIndex !== next.activeClauseIndex ||
+      this.progressSnapshot.isPlaying !== next.isPlaying ||
+      Math.abs(this.progressSnapshot.progressFraction - next.progressFraction) >= 0.0015;
+    if (progChanged) {
+      this.progressSnapshot = {
+        scriptureId: next.scriptureId,
+        activeClauseIndex: next.activeClauseIndex,
+        progressFraction: next.progressFraction,
+        isPlaying: next.isPlaying,
+      };
+    }
+
+    if (coarseChanged) {
+      for (const listener of this.coarseMetaListeners) {
+        try {
+          listener();
+        } catch {
+          // ignore
+        }
+      }
+    }
+    if (charChanged) {
+      for (const listener of this.charMetaListeners) {
+        try {
+          listener();
+        } catch {
+          // ignore
+        }
+      }
+    }
+    if (progChanged) {
+      for (const listener of this.progressListeners) {
+        try {
+          listener(this.progressSnapshot);
+        } catch {
+          // ignore
+        }
+      }
+    }
+    if (coarseChanged || charChanged) {
+      for (const listener of this.listeners) {
+        try {
+          listener(this.state);
+        } catch {
+          // ignore listener errors
+        }
       }
     }
   }
@@ -576,7 +816,7 @@ class HanSutraAudioEngine {
       isGatha: false,
       pauseAfterMs:
         c.pauseAfterMs ??
-        (c.kind === 'dharani' ? 200 : /[。！？]$/.test(c.text) ? 240 : 140),
+        (c.kind === 'dharani' ? 110 : /[。！？]$/.test(c.text) ? 180 : 100),
     }));
 
     if (normalized.length === 0) {
@@ -602,7 +842,7 @@ class HanSutraAudioEngine {
       error: null,
     });
 
-    await this.playFromClauseIndex(startIdx);
+    await this.playFromClauseIndex(startIdx, false);
   }
 
   public stepParagraph(delta: -1 | 1): void {
@@ -619,7 +859,7 @@ class HanSutraAudioEngine {
     const targetPara = distinctParas[nextPos];
     const targetClauseIdx = this.clauses.findIndex((c) => c.paraIndex === targetPara);
     if (targetClauseIdx >= 0) {
-      void this.playFromClauseIndex(targetClauseIdx);
+      void this.playFromClauseIndex(targetClauseIdx, false);
     }
   }
 
@@ -641,6 +881,23 @@ class HanSutraAudioEngine {
       window.cancelAnimationFrame(this.karaokeRafId);
       this.karaokeRafId = null;
     }
+    if (this.speechFallbackTimer !== null) {
+      clearInterval(this.speechFallbackTimer);
+      this.speechFallbackTimer = null;
+    }
+  }
+
+  private resolveOutputLatencySec(ctx: AudioContext): number {
+    const ext = ctx as AudioContext & { outputLatency?: number; baseLatency?: number };
+    const outLat =
+      typeof ext.outputLatency === 'number' && Number.isFinite(ext.outputLatency)
+        ? ext.outputLatency
+        : 0;
+    const baseLat =
+      typeof ext.baseLatency === 'number' && Number.isFinite(ext.baseLatency)
+        ? ext.baseLatency
+        : 0;
+    return Math.max(0, Math.min(0.22, outLat + baseLat));
   }
 
   private startKaraokeTicker(
@@ -657,29 +914,31 @@ class HanSutraAudioEngine {
       charTimings.length > 0 ? charTimings : buildFallbackCharSpans(g2p, durationSec);
     if (spans.length === 0) return;
 
-    let lastCharIdx = -1;
-    let lastProgressTick = 0;
+    const spanCount = spans.length;
+    const outputDelaySec = this.resolveOutputLatencySec(ctx);
+    // Subtle 16ms perceptual attack anticipation so visual highlight lands right on consonant onset
+    const VISUAL_ATTACK_LEAD_SEC = 0.016;
+    let cursor = 0;
+
+    // Immediately lock onto first spoken character
+    this.emitLiveKaraokeTick(spans[0].tokenIdx, 0);
 
     const tick = () => {
       if (sessionId !== this.playSessionId) return;
-      const elapsed = Math.max(0, ctx.currentTime - startCtxTime);
-      const frac = Math.min(1, elapsed / durationSec);
-      let curCharIdx = spans[spans.length - 1].tokenIdx;
-      for (let i = 0; i < spans.length; i++) {
-        if (elapsed < spans[i].endSec) {
-          curCharIdx = spans[i].tokenIdx;
-          break;
-        }
+      const heardElapsed = Math.max(0, ctx.currentTime - startCtxTime - outputDelaySec);
+      const frac = Math.min(1, heardElapsed / durationSec);
+      const visualTime = heardElapsed + VISUAL_ATTACK_LEAD_SEC;
+
+      // O(1) advancing cursor that HOLDS cleanly during inter-phrase comma pauses instead of jumping early
+      while (cursor > 0 && visualTime < spans[cursor].startSec) {
+        cursor--;
       }
-      const now = performance.now();
-      if (curCharIdx !== lastCharIdx || now - lastProgressTick >= 80) {
-        lastCharIdx = curCharIdx;
-        lastProgressTick = now;
-        this.patchState({
-          activeCharIndex: curCharIdx,
-          progressFraction: frac,
-        });
+      while (cursor + 1 < spanCount && visualTime >= spans[cursor + 1].startSec) {
+        cursor++;
       }
+
+      this.emitLiveKaraokeTick(spans[cursor].tokenIdx, frac);
+
       if (frac < 1) {
         this.karaokeRafId = window.requestAnimationFrame(tick);
       } else {
@@ -695,6 +954,10 @@ class HanSutraAudioEngine {
     if (this.pauseTimer !== null) {
       clearTimeout(this.pauseTimer);
       this.pauseTimer = null;
+    }
+    if (this.endTimer !== null) {
+      clearTimeout(this.endTimer);
+      this.endTimer = null;
     }
     if (this.activeAbort) {
       try {
@@ -842,7 +1105,7 @@ class HanSutraAudioEngine {
       text: clauseText,
       kind,
       isGatha: false,
-      pauseAfterMs: kind === 'dharani' ? 200 : 140,
+      pauseAfterMs: kind === 'dharani' ? 110 : 100,
     };
     void this.getOrSynthesizeClause(dummy, 'low').catch(() => {});
   }
@@ -850,7 +1113,7 @@ class HanSutraAudioEngine {
   private prefetchUpcoming(startIdx: number, sessionId: number): void {
     if (this.state.mode === 'instant-corrected-speech') return;
     void (async () => {
-      for (let offset = 1; offset <= 3; offset++) {
+      for (let offset = 1; offset <= 4; offset++) {
         if (sessionId !== this.playSessionId) return;
         const target = this.clauses[startIdx + offset];
         if (!target) return;
@@ -863,9 +1126,13 @@ class HanSutraAudioEngine {
     })();
   }
 
-  private async playFromClauseIndex(startIdx: number): Promise<void> {
+  private async playFromClauseIndex(startIdx: number, isAutoAdvance = false): Promise<void> {
     this.cancelActiveAudio();
-    cancelQueuedProgrammaticHanPrefetches();
+    // Preserve background worker prefetches during natural clause-to-clause auto-advance
+    // so upcoming verses stay warm in cache with 0ms gap!
+    if (!isAutoAdvance) {
+      cancelQueuedProgrammaticHanPrefetches();
+    }
     const sessionId = ++this.playSessionId;
 
     if (startIdx < 0 || startIdx >= this.clauses.length) {
@@ -879,24 +1146,36 @@ class HanSutraAudioEngine {
     }
 
     const clause = this.clauses[startIdx];
-    const g2pPreview = analyzeBuddhistChineseG2p(
-      clause.text,
-      clause.kind === 'dharani' ? { isMantraContext: true } : undefined
+    const isNeural = this.state.mode !== 'instant-corrected-speech';
+    const { key: cacheKey } = this.buildSynthOpts(
+      clause,
+      this.state.mode,
+      this.state.rate,
+      this.state.articulationPreset,
+      this.state.articulation
     );
+    const cachedImmediate = isNeural ? this.clauseCache.get(cacheKey) : undefined;
+    const g2pPreview =
+      cachedImmediate?.g2p ??
+      analyzeBuddhistChineseG2p(
+        clause.text,
+        clause.kind === 'dharani' ? { isMantraContext: true } : undefined
+      );
+    const firstHanIdx = g2pPreview.tokens.findIndex((t) => t.isHan);
 
     this.patchState({
       isPlaying: true,
-      isLoadingClause: this.state.mode !== 'instant-corrected-speech',
+      isLoadingClause: isNeural && !cachedImmediate,
       activeParaIndex: clause.paraIndex,
       activeClauseIndex: startIdx,
       activeClauseText: clause.text,
-      activeCharIndex: g2pPreview.tokens.findIndex((t) => t.isHan),
+      activeCharIndex: firstHanIdx >= 0 ? firstHanIdx : null,
       progressFraction: 0,
       activeG2p: g2pPreview,
       error: null,
     });
 
-    if (this.state.mode === 'instant-corrected-speech') {
+    if (!isNeural) {
       this.playClauseWithCorrectedSpeech(startIdx, clause, g2pPreview, sessionId);
       return;
     }
@@ -906,13 +1185,17 @@ class HanSutraAudioEngine {
 
     try {
       const ctx = this.ensureAudioContext();
-      const synth = await this.getOrSynthesizeClause(clause, 'high', abortCtrl.signal);
+      const synth =
+        cachedImmediate ??
+        (await this.getOrSynthesizeClause(clause, 'high', abortCtrl.signal));
       if (sessionId !== this.playSessionId) return;
 
-      this.patchState({
-        isLoadingClause: false,
-        activeG2p: synth.g2p,
-      });
+      if (this.state.isLoadingClause || this.state.activeG2p !== synth.g2p) {
+        this.patchState({
+          isLoadingClause: false,
+          activeG2p: synth.g2p,
+        });
+      }
 
       this.prefetchUpcoming(startIdx, sessionId);
 
@@ -949,20 +1232,26 @@ class HanSutraAudioEngine {
       src.connect(ctx.destination);
       this.activeSource = src;
 
-      const startCtxTime = ctx.currentTime;
-      this.startKaraokeTicker(
-        ctx,
-        startCtxTime,
-        synth.durationSec,
-        synth.g2p,
-        synth.charTimings,
-        sessionId
-      );
-
-      src.onended = () => {
+      // Schedule slightly ahead on the hardware audio clock so `startCtxTime` and
+      // `src.start(startCtxTime)` are phase-locked with zero JS scheduling jitter.
+      const startCtxTime = ctx.currentTime + 0.012;
+      let finished = false;
+      const finishClause = () => {
+        if (finished) return;
+        finished = true;
         this.stopKaraokeTicker();
+        if (this.endTimer !== null) {
+          clearTimeout(this.endTimer);
+          this.endTimer = null;
+        }
         if (this.activeSource === src) {
           this.activeSource = null;
+        }
+        src.onended = null;
+        try {
+          src.disconnect();
+        } catch {
+          // ignore
         }
         if (sessionId !== this.playSessionId) return;
         const elapsed = ctx.currentTime - startCtxTime;
@@ -977,11 +1266,35 @@ class HanSutraAudioEngine {
           });
           return;
         }
-        this.patchState({ progressFraction: 1 });
+        this.emitProgressOnly(1);
         this.scheduleNextClause(startIdx, clause.pauseAfterMs, sessionId);
       };
 
-      src.start(0);
+      src.onended = finishClause;
+      // High-precision timer fallback so sluggish `onended` IPC never adds dead air
+      this.endTimer = setTimeout(
+        () => {
+          if (
+            !finished &&
+            sessionId === this.playSessionId &&
+            (ctx.state as string) === 'running' &&
+            ctx.currentTime - startCtxTime >= synth.durationSec - 0.01
+          ) {
+            finishClause();
+          }
+        },
+        Math.max(40, Math.ceil((synth.durationSec + 0.03) * 1000))
+      );
+
+      src.start(startCtxTime);
+      this.startKaraokeTicker(
+        ctx,
+        startCtxTime,
+        synth.durationSec,
+        synth.g2p,
+        synth.charTimings,
+        sessionId
+      );
     } catch (err) {
       if (sessionId !== this.playSessionId) return;
       if ((err as Error)?.name === 'AbortError') return;
@@ -1000,7 +1313,12 @@ class HanSutraAudioEngine {
     const len = channels[0]?.length ?? 0;
     const buf = ctx.createBuffer(chCount, len, HAN_PROGRAMMATIC_SAMPLE_RATE);
     for (let c = 0; c < chCount; c++) {
-      buf.copyToChannel(new Float32Array(channels[c]), c);
+      const ch = channels[c];
+      if (ch.buffer instanceof ArrayBuffer) {
+        buf.copyToChannel(ch, c);
+      } else {
+        buf.copyToChannel(new Float32Array(ch), c);
+      }
     }
     return buf;
   }
@@ -1020,7 +1338,11 @@ class HanSutraAudioEngine {
     }
 
     const spokenText = (g2p.homophoneSafeText || '').trim();
-    if (!spokenText || !g2p.tokens.some((t) => t.isHan)) {
+    const hanTokenIndices: number[] = [];
+    for (let i = 0; i < g2p.tokens.length; i++) {
+      if (g2p.tokens[i].isHan) hanTokenIndices.push(i);
+    }
+    if (!spokenText || hanTokenIndices.length === 0) {
       this.patchState({ isLoadingClause: false });
       this.scheduleNextClause(idx, clause.pauseAfterMs, sessionId);
       return;
@@ -1043,11 +1365,48 @@ class HanSutraAudioEngine {
       // ignore
     }
 
-    utter.onend = () => {
+    let gotNativeBoundary = false;
+    const spokenChars = Array.from(spokenText);
+    const spokenHanPositions: number[] = [];
+    let utf16Pos = 0;
+    for (const ch of spokenChars) {
+      if (/[\u3400-\u9FFF\uF900-\uFAFF\u{20000}-\u{323AF}]/u.test(ch)) {
+        spokenHanPositions.push(utf16Pos);
+      }
+      utf16Pos += ch.length;
+    }
+
+    utter.onboundary = (ev) => {
       if (sessionId !== this.playSessionId) return;
+      if (typeof ev.charIndex !== 'number') return;
+      gotNativeBoundary = true;
+      let hanOrd = 0;
+      for (let k = 0; k < spokenHanPositions.length; k++) {
+        if (spokenHanPositions[k] <= ev.charIndex) hanOrd = k;
+        else break;
+      }
+      const mappedIdx = hanTokenIndices[Math.min(hanTokenIndices.length - 1, hanOrd)];
+      const frac = Math.min(1, (hanOrd + 1) / Math.max(1, hanTokenIndices.length));
+      this.emitLiveKaraokeTick(mappedIdx, frac);
+    };
+
+    const estDurMs = Math.max(350, (hanTokenIndices.length * 225) / Math.max(0.55, this.state.rate));
+    const startedAt = performance.now();
+    this.speechFallbackTimer = setInterval(() => {
+      if (sessionId !== this.playSessionId || gotNativeBoundary) return;
+      const frac = Math.min(0.98, (performance.now() - startedAt) / estDurMs);
+      const pos = Math.min(hanTokenIndices.length - 1, Math.floor(frac * hanTokenIndices.length));
+      this.emitLiveKaraokeTick(hanTokenIndices[pos], frac);
+    }, 65);
+
+    utter.onend = () => {
+      this.stopKaraokeTicker();
+      if (sessionId !== this.playSessionId) return;
+      this.emitProgressOnly(1);
       this.scheduleNextClause(idx, clause.pauseAfterMs, sessionId);
     };
     utter.onerror = (ev) => {
+      this.stopKaraokeTicker();
       if (sessionId !== this.playSessionId) return;
       if (ev.error === 'interrupted' || ev.error === 'canceled') return;
       this.patchState({
@@ -1092,8 +1451,8 @@ class HanSutraAudioEngine {
     this.pauseTimer = setTimeout(() => {
       this.pauseTimer = null;
       if (sessionId !== this.playSessionId) return;
-      void this.playFromClauseIndex(nextIdx);
-    }, Math.max(40, pauseMs));
+      void this.playFromClauseIndex(nextIdx, true);
+    }, Math.max(35, pauseMs));
   }
 
   public async warmupNeuralModel(): Promise<{

@@ -130,8 +130,8 @@ import {
   hanSutraAudioEngine,
   isProgrammaticHanMode,
   type HanSutraAudioMode,
-  type HanSutraPlaybackState,
 } from '../../services/audio/hanSutraAudioEngine';
+import { useHanPlaybackCoarseMeta } from '../audio/useHanPlaybackSelector';
 import { hasCachedProgrammaticHanModel } from '../../services/audio/programmaticHanClient';
 import {
   ensureUnihanPinyinLoaded,
@@ -1285,10 +1285,8 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     [stageEntry.verses]
   );
 
-  // Classical Chinese VITS neural recitation state & Buddhist Ruby mode (controlled in native 声学 popover)
-  const [hanPlaybackState, setHanPlaybackState] = useState<HanSutraPlaybackState>(() =>
-    hanSutraAudioEngine.getState()
-  );
+  // Coarse Classical Chinese Matcha-Vocos recitation metadata (0 re-renders on per-char / progress ticks!)
+  const hanPlaybackState = useHanPlaybackCoarseMeta();
   const [hanRubyMode, setHanRubyModeState] = useState<'off' | 'overrides' | 'all'>(() => {
     try {
       const saved =
@@ -1332,12 +1330,6 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       setHanExportingWav(false);
     }
   }, [hanExportingWav, stageEntry.verses, focusVerseIdx, displayTitle.shortTitle]);
-
-  useEffect(() => {
-    return hanSutraAudioEngine.subscribe((next) => {
-      setHanPlaybackState(next);
-    });
-  }, []);
 
   const isHanAudioCard = useMemo(() => {
     if (isUniversalMediaStageActive) return false;
@@ -1397,10 +1389,6 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     playbackState.onnxProgress?.totalBytes,
   ]);
   const effectiveRate = isHanAudioCard ? hanPlaybackState.rate : playbackState.rate;
-  const activeHanCharIndex =
-    isHanPlayingThis && hanPlaybackState.activeClauseIndex === focusVerseIdx
-      ? hanPlaybackState.activeCharIndex
-      : null;
 
   const isBookmarked = bookmarkedIds.has(currentEntry.id);
   const hasReadableSource = useMemo(
@@ -7474,7 +7462,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                                       isParallelDesktop ? parallelColumnsLayout.columns : undefined
                                     }
                                     chantingProgress={progressProp}
-                                    hanActiveCharIndex={activeHanCharIndex}
+                                    hanActiveCharIndex={null}
                                     hanRubyMode={isHanAudioCard ? hanRubyMode : 'off'}
                                     hanUnihanReady={hanUnihanReady}
                                   />
@@ -7527,7 +7515,8 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                                 isParallelDesktop ? parallelColumnsLayout.columns : undefined
                               }
                               chantingProgress={chantingFocalProgressProp}
-                              hanActiveCharIndex={activeHanCharIndex}
+                              hanScriptureId={isHanAudioCard ? stageEntry.id : null}
+                              hanClauseIndex={isHanAudioCard ? focusVerseIdx : null}
                               hanRubyMode={isHanAudioCard ? hanRubyMode : 'off'}
                               hanUnihanReady={hanUnihanReady}
                             />
@@ -8422,6 +8411,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                   totalVerses={stageEntry.verses.length}
                   focusVerseIdx={effectiveDisplayVerseIdx}
                   isPlaying={effectiveIsPlaying}
+                  progressSource={isHanAudioCard ? 'han' : 'sanskrit'}
                   theme={theme}
                   rainbowPlan={rainbowRailPlan}
                   externalHoveredSlotIndex={
