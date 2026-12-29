@@ -20,6 +20,7 @@
 import type { DharaniEntry } from '../../types/kosaTypes';
 import { toProxiedSourceUrl, type EntrySourceRef } from '../../core/sources/entrySources';
 import { htmlToText } from '../../core/sources/htmlText';
+import { parseGretilHtmlDocument } from '../../core/sources/gretilParser';
 import {
   fetchAndParseCbetaXmlLive,
   parseCbetaXml,
@@ -2329,25 +2330,27 @@ async function loadSpecificSource(
     }
   }
 
-  // Standard GRETIL HTML/TXT witness
+  // Standard GRETIL HTML/TXT witness (cleanly strips copyright/encoding table while keeping full Sanskrit body)
   try {
     const html = await fetchTextWithProxyFallback(ref.url);
-    const title = htmlToText(
-      (html.match(/<title>([\s\S]*?)<\/title>/i) || ['', ref.id])[1] || ref.id
-    );
-    const paragraphs: CbetaFullParagraph[] = htmlToText(html)
-      .split('\n')
+    const parsed = parseGretilHtmlDocument(html);
+    const title = parsed.title || ref.id;
+    const byline =
+      parsed.headerLines.slice(0, 3).join(' · ') ||
+      'Göttingen Register of Electronic Texts in Indian Languages (GRETIL)';
+    const GRETIL_DHARANI_LINE_RE =
+      /(?<!\p{L})(?:oṃ|svāhā|phaṭ|hūṃ|tadyathā|namo|namaḥ)(?!\p{L})/iu;
+    const sourceLines = parsed.bodyLines.length > 0 ? parsed.bodyLines : parsed.clauses;
+    const paragraphs: CbetaFullParagraph[] = sourceLines
       .map((t) => t.trim())
       .filter(Boolean)
       .map((t) => ({
-        kind: /\b(?:oṃ|svāhā|phaṭ|tadyathā)\b/i.test(t)
-          ? ('dharani' as const)
-          : ('text' as const),
+        kind: GRETIL_DHARANI_LINE_RE.test(t) ? ('dharani' as const) : ('text' as const),
         text: t,
       }));
     return {
       title,
-      byline: 'Göttingen Register of Electronic Texts in Indian Languages (GRETIL)',
+      byline,
       sourceBadgeZh: ref.sourceBadgeZh || 'GRETIL 梵文原典',
       lang: 'sa-Latn',
       paragraphs: paragraphs.length > 0 ? paragraphs : buildWitnessFallbackParagraphs(entry),

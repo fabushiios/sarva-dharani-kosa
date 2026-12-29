@@ -34,12 +34,12 @@ describe('Root-Cause Fixes: Authoritative Corpus Completeness, Anti-Merging ("�
     expect(mahapratisara).toBeDefined();
     expect(mahapratisara.verses.length).toBeGreaterThanOrEqual(400);
 
-    // 3. Restored GRETIL Grahamātṛkā (35 clauses) & OCHS Mantrakoṣa (69 verses, no .slice(0, 8))
+    // 3. Restored GRETIL Grahamātṛkā (full untruncated 162 clauses, previously 35) & OCHS Mantrakoṣa (69 verses, no .slice(0, 8))
     const grahamatrka = BUILTIN_DHARANI_CORPUS.find((e) =>
       e.provenance.gretilFile === 'grahmdhu.htm'
     );
     expect(grahamatrka).toBeDefined();
-    expect(grahamatrka!.verses.length).toBe(35);
+    expect(grahamatrka!.verses.length).toBeGreaterThanOrEqual(150);
 
     const ochsMantrakosa = byId.get('db12-ochs-ochs_000_000_259_mantrakosa')!;
     expect(ochsMantrakosa.verses.length).toBe(69);

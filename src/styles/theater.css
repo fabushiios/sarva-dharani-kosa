@@ -13063,6 +13063,14 @@
   display: contents;
 }
 
+.siddham-ruby-word {
+  display: inline-flex;
+  align-items: flex-end;
+  flex-wrap: nowrap;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+
 .siddham-iast-ruby {
   display: inline-flex;
   flex-direction: column-reverse;

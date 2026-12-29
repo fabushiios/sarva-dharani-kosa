@@ -70,6 +70,8 @@ const GLOSSARY_BUCKET_COUNT = 32;
 // via `edge-lib/sanskritRuntime.js`, allowing 100% full mantra texts within the 8 MiB gz budget.
 const MAX_VERSES_PER_SEO_ENTRY = 600;
 const MAX_VERSES_CORE_CANON_ENTRY = 600;
+const MAX_VERSES_GRETIL_SUTRA_SEO_ENTRY = 12;
+const MAX_FLAGSHIP_GLOSS_VERSES_ON_LONG_SUTRA = 24;
 const MAX_VERSES_LONGTAIL_SEO_ENTRY = 600;
 const MAX_URLS_PER_SITEMAP = 5000;
 const MAX_SEO_FILE_GZ_BYTES = 1024 * 1024; // 1 MiB
@@ -1182,9 +1184,11 @@ async function main() {
             verseCount,
             isFlagship
               ? MAX_VERSES_PER_SEO_ENTRY
-              : isCoreFullCanon
-                ? MAX_VERSES_CORE_CANON_ENTRY
-                : 4
+              : dbId === 'gretil_canonical'
+                ? MAX_VERSES_GRETIL_SUTRA_SEO_ENTRY
+                : isCoreFullCanon
+                  ? MAX_VERSES_CORE_CANON_ENTRY
+                  : 4
           );
     for (let idx = 0; idx < maxV; idx++) {
       const v = e.verses[idx];
@@ -1201,11 +1205,13 @@ async function main() {
       }
       if (isFlagship) {
         const modernZh = (v.modernPhoneticZh || '').trim() || safeModernZh(iast);
-        const meanZh = (v.meaningZh || '').trim();
-        const meanEn = (v.meaningEn || '').trim();
         if (modernZh) verseObj.modernZh = modernZh;
-        if (meanZh) verseObj.meanZh = meanZh;
-        if (meanEn) verseObj.meanEn = meanEn;
+        if (maxV <= 120 || idx < MAX_FLAGSHIP_GLOSS_VERSES_ON_LONG_SUTRA) {
+          const meanZh = (v.meaningZh || '').trim();
+          const meanEn = (v.meaningEn || '').trim();
+          if (meanZh) verseObj.meanZh = meanZh;
+          if (meanEn) verseObj.meanEn = meanEn;
+        }
         if (!iast) {
           const siddham = (v.siddhamOriginal || '').trim();
           const deva = (v.devanagariOriginal || '').trim();

@@ -3249,10 +3249,6 @@ function classifyEntryBase(entry: DharaniEntry): CachedEntryBaseClassification {
   let cleanSourceZh = entry.sutraSourceZh || '';
   let cleanDeityZh = entry.deityZh || '';
 
-  if (entry.id === 'gretil-bsu054-u-htm') {
-    cleanTitleZh = '';
-  }
-
   if (dbId === 'db16_sanskrit_tantra_ext') {
     cleanTitleEn = cleanTitleEn.replace(/\(\s*SA_K\d+_[^)]*\)/gi, '').trim();
     cleanSourceZh = cleanSourceZh.replace(/K\d+\s*\([^)]+\)/g, '').trim();

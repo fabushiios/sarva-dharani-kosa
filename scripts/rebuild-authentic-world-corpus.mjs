@@ -367,7 +367,7 @@ const WORLD_GRETIL_TRADITION_METADATA = {
     traditionLabelZh: '奥义书梵本 (Upaniṣad)',
   },
   'chup___u.htm': {
-    titleZh: '《歌者奥义书》(Chāndogya-Upaniṣad) 唵字乌드吉塔圣音与大格言真言',
+    titleZh: '《歌者奥义书》(Chāndogya-Upaniṣad) 唵字乌德吉塔圣音与大格言真言',
     deityZh: '唵字圣音 (Praṇava Oṃ) · 最高梵',
     traditionLabelZh: '奥义书梵本 (Upaniṣad)',
   },
@@ -428,7 +428,7 @@ const WORLD_GRETIL_TRADITION_METADATA = {
     traditionLabelZh: '湿婆密续 (Śaiva-Tantra)',
   },
   'svacct1u.htm': {
-    titleZh: '《自在续》(Svacchandatantra) 阿ಘો罗怖畏尊根本真言与坛城密咒',
+    titleZh: '《自在续》(Svacchandatantra) 阿戈罗怖畏尊根本真言与坛城密咒',
     deityZh: '自在怖畏湿婆 (Svacchandabhairava)',
     traditionLabelZh: '湿婆密续 (Śaiva-Tantra)',
   },
@@ -476,7 +476,7 @@ const WORLD_GRETIL_TRADITION_METADATA = {
   },
   // Jaina
   'hsasvrau.htm': {
-    titleZh: '《胜者离欲赞与瑜伽论》(Hemacandra Vītarāgastotra / Yogaśāstra) 耆那教五敬礼与阿罗汉真言',
+    titleZh: '耆那教梵文圣典《论义集要》(Haribhadrasūri: Śāstravārtāsamuccaya)',
     deityZh: '二十四祖大雄尊者与诸阿罗汉 (Arihanta-Siddha)',
     traditionLabelZh: '耆那教梵文圣典 (Jaina-Āgama)',
   },
@@ -598,8 +598,8 @@ export const AUTHORITATIVE_GRETIL_RECORDS: GretilSanskritRecord[] = ${JSON.strin
 
   for (const rec of existingAllRecords) {
     if (rec.file === 'bsu052_u.htm') {
-      rec.titleSanskrit = 'Pañcaviṃśatisāhasrikā Prajñāpāramitā';
-      rec.titleZh = '梵文贝叶佛典《大品般若波罗蜜多经 (二万五千颂般若)》总持真言选 (bsu052_u.htm)';
+      rec.titleSanskrit = 'Saptaśatikā Prajñāpāramitā';
+      rec.titleZh = '文殊师利所说摩诃般若波罗蜜经（七百颂般若）梵本 (Saptaśatikā Prajñāpāramitā)';
     }
     const cleanVerses = (rec.mantraVerses || [])
       .map((v) => cleanSanskritClause(v))

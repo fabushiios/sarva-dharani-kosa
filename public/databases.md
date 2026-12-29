@@ -32,5 +32,5 @@
 - [Lotsawa House 藏英梵平行仪轨与礼赞文库 · Lotsawa House Parallel Tibetan–Sanskrit–English Archive](https://sarvakosa.com/databases/db28_lotsawa_house.md) (Tier 5, 398 entries): 398 部宁玛、噶举、萨迦、格鲁历代大师修法仪轨、度母/文殊礼赞与心咒英译对照。
 - [丝路吐鲁番梵文写本与中亚残卷库 (SHT / SF) · Silk Road Turfan & Central Asian Sanskrit Fragments](https://sarvakosa.com/databases/db29_turfan_silkroad.md) (Tier 5, 107 entries): 107 件丝路吐鲁番阿含、般若与密咒梵文残卷（SuttaCentral SF + GRETIL 吐鲁番库）。
 - [SuttaCentral 巴利三藏《护卫经 (Paritta)》二十八部全集 · SuttaCentral Theravāda Pāli Paritta Protection Corpus (All 28 Suttas)](https://sarvakosa.com/databases/db30_suttacentral_paritta.md) (Tier 5, 28 entries): 完整收录南传佛教全部 28 部《护卫经》（慈经、吉祥经、宝经、孔雀护卫等）巴利文与汉英对照。
-- [GRETIL 哥廷根世界佛教梵文电子原典库 · GRETIL Göttingen Register of Electronic Texts in Indian Languages](https://sarvakosa.com/databases/gretil_canonical.md) (Tier 0, 267 entries): 267 部佛教显密梵文原典（心经、大白伞盖、药师经、大随求、宝王经及诸大乘经咒）。
+- [GRETIL 哥廷根世界佛教梵文电子原典库 · GRETIL Göttingen Register of Electronic Texts in Indian Languages](https://sarvakosa.com/databases/gretil_canonical.md) (Tier 0, 276 entries): 267 部佛教显密梵文原典（心经、大白伞盖、药师经、大随求、宝王经及诸大乘经咒）。
 - [CBETA 中华电子佛典全藏经 (26 部藏 5,017 部) · CBETA Complete Chinese Buddhist Electronic Tripitaka (5,017 Scriptures)](https://sarvakosa.com/databases/cbeta_canon.md) (Tier 0, 5,017 entries): 完整涵盖大正藏、卍新纂续藏经、嘉兴藏、房山石经、南传大藏经等 26 部藏 5,017 部原典全文。

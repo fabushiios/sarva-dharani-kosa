@@ -12,7 +12,18 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { DharaniEntry, DharaniVerse } from '../../types/kosaTypes';
 import { buildTheaterHanClauses } from '../chinese/buddhistG2p';
-import { collectEntrySources } from '../sources/entrySources';
+import { edgeFetch } from '../network/edgeOriginRouter';
+import {
+  buildWordGlossesFromIast,
+  generateVerseChinesePhonetics,
+} from '../sanskrit/phoneticMapper';
+import { translateSanskritVerse } from '../sanskrit/sanskritLexicon';
+import { gretilMirrorUrl } from '../sources/citationCheck';
+import { collectEntrySources, toProxiedSourceUrl } from '../sources/entrySources';
+import {
+  cleanGretilSanskritClause,
+  parseGretilHtmlDocument,
+} from '../sources/gretilParser';
 import {
   CBETA_STARTER_SNIPPETS,
   extractCardOriginalExcerpt,
@@ -275,6 +286,211 @@ export function buildSourceTextVersesFromParagraphs(
   return out;
 }
 
+function makeLazyGretilSanskritVerse(params: {
+  id: string;
+  index: number;
+  iast: string;
+  tangNoteZh: string;
+}): DharaniVerse {
+  let cachedPhonetics: { classicalTranslitZh: string; modernPhoneticZh: string } | null = null;
+  let cachedWords: DharaniVerse['words'] | null = null;
+  let cachedMeaning: { meaningZh: string; meaningEn: string } | null = null;
+
+  const getPhon = () => {
+    if (!cachedPhonetics) {
+      cachedPhonetics = generateVerseChinesePhonetics(params.iast);
+    }
+    return cachedPhonetics;
+  };
+  const getMeaning = () => {
+    if (!cachedMeaning) {
+      cachedMeaning = translateSanskritVerse(params.iast);
+    }
+    return cachedMeaning;
+  };
+
+  const verse = {
+    id: params.id,
+    index: params.index,
+    iast: params.iast,
+    tangNoteZh: params.tangNoteZh,
+    fieldSources: {
+      iast: 'db-original',
+      siddham: 'derived-reference',
+      devanagari: 'derived-reference',
+      classicalTranslitZh: 'derived-reference',
+      modernPhoneticZh: 'derived-reference',
+      ipa: 'derived-reference',
+      prosody: 'derived-reference',
+      meaningZh: 'derived-reference',
+      meaningEn: 'derived-reference',
+      words: 'derived-reference',
+    },
+  } as DharaniVerse;
+
+  Object.defineProperties(verse, {
+    classicalTranslitZh: {
+      enumerable: true,
+      configurable: true,
+      get() {
+        return '';
+      },
+    },
+    modernPhoneticZh: {
+      enumerable: true,
+      configurable: true,
+      get() {
+        return getPhon().modernPhoneticZh;
+      },
+    },
+    meaningZh: {
+      enumerable: true,
+      configurable: true,
+      get() {
+        return getMeaning().meaningZh;
+      },
+    },
+    meaningEn: {
+      enumerable: true,
+      configurable: true,
+      get() {
+        return getMeaning().meaningEn;
+      },
+    },
+    words: {
+      enumerable: true,
+      configurable: true,
+      get() {
+        if (!cachedWords) {
+          cachedWords = buildWordGlossesFromIast(params.iast);
+        }
+        return cachedWords;
+      },
+    },
+  });
+
+  return verse;
+}
+
+/**
+ * Compiles parsed GRETIL Sanskrit clauses into proper IAST `DharaniVerse[]` rows
+ * (populating `iast` with `db-original`, keeping `classicalTranslitZh` empty, and lazily
+ * computing modern phonetics, word glosses, and semantics on demand for instant hydration
+ * of multi-thousand-clause Sanskrit treatises). Preserves existing leading `entry.verses`
+ * object identities whenever the opening prefix aligns so live playback never flickers.
+ */
+export function buildGretilSanskritVersesFromClauses(
+  entry: DharaniEntry,
+  rawClauses: ReadonlyArray<string>
+): DharaniVerse[] {
+  const cleanedClauses: string[] = [];
+  for (let i = 0; i < rawClauses.length; i++) {
+    const cleaned = cleanGretilSanskritClause(rawClauses[i] || '');
+    if (cleaned.length >= 3) {
+      cleanedClauses.push(cleaned);
+    }
+  }
+  if (cleanedClauses.length === 0) return entry.verses;
+
+  const gretilFile = entry.provenance?.gretilFile || entry.id;
+  const totalCount = cleanedClauses.length;
+  const note = `GRETIL 梵文原典档案：${gretilFile}（完整流式展开全本共 ${totalCount} 句）`;
+  const norm = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').trim();
+
+  const out = new Array<DharaniVerse>(totalCount);
+  for (let idx = 0; idx < totalCount; idx++) {
+    const cleanLine = cleanedClauses[idx];
+    const existing = idx < entry.verses.length ? entry.verses[idx] : undefined;
+    if (existing && existing.iast && norm(existing.iast) === norm(cleanLine)) {
+      out[idx] = existing;
+      continue;
+    }
+    out[idx] = makeLazyGretilSanskritVerse({
+      id: `${entry.id}-v${idx + 1}`,
+      index: idx + 1,
+      iast: cleanLine,
+      tangNoteZh: note,
+    });
+  }
+  return out;
+}
+
+function isSpaFallbackHtml(text: string): boolean {
+  return (
+    /^\s*<!doctype\s+html/i.test(text) &&
+    (/<div\s+id=["']root["']/i.test(text) || /sarva-dharani-kosa/i.test(text))
+  );
+}
+
+/**
+ * Progressively hydrates ultra-long GRETIL Sanskrit entries (`provenance.gretilFullTextHydratable`)
+ * from the authoritative Göttingen GRETIL mirror (with `/source-proxy/` fallback) into the complete,
+ * untruncated `DharaniVerse[]` while Frame 0 renders & chants the preloaded opening 60 verses seamlessly.
+ */
+export async function hydrateFullGretilSanskritVerses(
+  entry: DharaniEntry
+): Promise<DharaniVerse[]> {
+  const rawUrl = entry.provenance?.gretilRawUrl?.trim();
+  if (!rawUrl) return entry.verses;
+
+  const cacheKey = `${entry.id}::gretil-full`;
+  const cached = FULL_VERSES_CACHE.get(cacheKey);
+  if (cached && cached.length > entry.verses.length) return cached;
+
+  const inflight = INFLIGHT_HYDRATIONS.get(cacheKey);
+  if (inflight) return inflight;
+
+  const task = (async (): Promise<DharaniVerse[]> => {
+    try {
+      const mirrorUrl = gretilMirrorUrl(rawUrl);
+      const candidates = Array.from(
+        new Set([
+          mirrorUrl,
+          toProxiedSourceUrl(mirrorUrl),
+          ...(rawUrl !== mirrorUrl ? [toProxiedSourceUrl(rawUrl)] : []),
+        ])
+      );
+
+      let html = '';
+      for (const candidate of candidates) {
+        try {
+          const resp = await edgeFetch(candidate, undefined, {
+            timeoutMs: 20_000,
+            rejectHtml: false,
+          });
+          if (!resp.ok) continue;
+          const text = await resp.text();
+          if (!text || text.trim().length < 80) continue;
+          if (candidate.startsWith('/source-proxy/') && isSpaFallbackHtml(text)) continue;
+          html = text;
+          break;
+        } catch {
+          // Try next mirror/proxy candidate
+        }
+      }
+
+      if (html) {
+        const parsed = parseGretilHtmlDocument(html, { maxWordsPerClause: 24 });
+        if (parsed.clauses.length > entry.verses.length) {
+          const verses = buildGretilSanskritVersesFromClauses(entry, parsed.clauses);
+          if (verses.length > entry.verses.length) {
+            putHydratedCache(cacheKey, verses, entry.titleZh);
+            return verses;
+          }
+        }
+      }
+    } catch {
+      // Non-fatal: preloaded opening verses remain fully active and playable
+    }
+    return entry.verses;
+  })().finally(() => {
+    INFLIGHT_HYDRATIONS.delete(cacheKey);
+  });
+
+  INFLIGHT_HYDRATIONS.set(cacheKey, task);
+  return task;
+}
+
 /**
  * Synchronous frame-0 verse builder using STRICTLY authentic original scripture text
  * (NEVER app descriptions or `meritsAndSummaryZh` marketing blurbs!).
@@ -403,12 +619,21 @@ export async function hydrateFullTheaterVerses(
               .map((p) => p.text)
               .join('');
             const isHan = cardKind === 'han-sutra' || HAN_CHAR_RE.test(sample);
+            const isGretilSanskrit =
+              !isHan &&
+              res.lang === 'sa-Latn' &&
+              (entry.provenance?.sourceType === 'GRETIL/DSBC' || Boolean(entry.provenance?.gretilRawUrl));
             const verses = isHan
               ? buildHanVersesFromParagraphs(
                   entry.id,
                   typedParas.map((p, idx) => ({ index: idx, text: p.text, kind: p.kind }))
                 )
-              : buildSourceTextVersesFromParagraphs(entry.id, typedParas);
+              : isGretilSanskrit
+                ? buildGretilSanskritVersesFromClauses(
+                    entry,
+                    typedParas.map((p) => p.text)
+                  )
+                : buildSourceTextVersesFromParagraphs(entry.id, typedParas);
             if (verses.length > 0) {
               putHydratedCache(entry.id, verses, entry.titleZh);
               return verses;
@@ -432,13 +657,15 @@ const EMPTY_CHAPTERS: readonly SutraChapter[] = [];
 
 /**
  * React hook returning an entry guaranteed to carry crisp single-line `verses` for
- * `han-sutra` and `source-text` cards (authentic starter verses when available + seamless
- * background hydration of the complete CBETA / original database scripture) plus
- * canonical `chapters` (`品`/`卷`/`章`/`分` or balanced sections for ultra-long texts).
+ * `han-sutra`, `source-text`, and progressive GRETIL Sanskrit cards (authentic starter verses
+ * when available + seamless background hydration of the complete CBETA / GRETIL / original
+ * database scripture) plus canonical `chapters` (`品`/`卷`/`章`/`分` or balanced sections for
+ * ultra-long texts).
  *
  * `isHydratingFullText` is SYNCHRONOUSLY `true` on Frame 0 (and immediately upon entry switch)
- * until full text hydration settles for `entry.id`, preventing autoplay from ever reciting
- * temporary starter excerpts instead of the real full scripture!
+ * ONLY for zero-verse cards until full text hydration settles for `entry.id`, preventing autoplay
+ * from reciting temporary starter excerpts; progressive GRETIL cards already carry authentic
+ * opening verses 1..60 so `isHydratingFullText` stays `false` for instant zero-stall playback.
  */
 export function useTheaterHydratedStageEntry(
   entry: DharaniEntry,
@@ -450,9 +677,20 @@ export function useTheaterHydratedStageEntry(
   isHydratingFullText: boolean;
 } {
   const needsZeroVerseSynthesis = enabled && entry.verses.length === 0 && cardKind !== 'image-folio';
+  const needsGretilProgressiveHydration =
+    enabled &&
+    !needsZeroVerseSynthesis &&
+    cardKind !== 'image-folio' &&
+    Boolean(entry.provenance?.gretilFullTextHydratable && entry.provenance?.gretilRawUrl);
+  const gretilCacheKey = needsGretilProgressiveHydration ? `${entry.id}::gretil-full` : null;
+
   const needsPrepopulatedHanSeg = useMemo(
-    () => enabled && !needsZeroVerseSynthesis && needsExistingHanVersesSegmentation(entry, cardKind),
-    [enabled, needsZeroVerseSynthesis, entry, cardKind]
+    () =>
+      enabled &&
+      !needsZeroVerseSynthesis &&
+      !needsGretilProgressiveHydration &&
+      needsExistingHanVersesSegmentation(entry, cardKind),
+    [enabled, needsZeroVerseSynthesis, needsGretilProgressiveHydration, entry, cardKind]
   );
 
   const prepopulatedSegmentedVerses = useMemo<DharaniVerse[] | null>(
@@ -473,34 +711,67 @@ export function useTheaterHydratedStageEntry(
     verses: DharaniVerse[];
     settled: boolean;
   } | null>(() => {
-    if (!needsZeroVerseSynthesis) return null;
-    const hit = FULL_VERSES_CACHE.get(entry.id);
-    return hit ? { entryId: entry.id, verses: hit, settled: true } : null;
+    if (needsZeroVerseSynthesis) {
+      const hit = FULL_VERSES_CACHE.get(entry.id);
+      return hit ? { entryId: entry.id, verses: hit, settled: true } : null;
+    }
+    if (gretilCacheKey) {
+      const hit = FULL_VERSES_CACHE.get(gretilCacheKey);
+      return hit && hit.length > entry.verses.length
+        ? { entryId: entry.id, verses: hit, settled: true }
+        : null;
+    }
+    return null;
   });
 
   useEffect(() => {
-    if (!needsZeroVerseSynthesis) {
-      return;
-    }
-    const cached = FULL_VERSES_CACHE.get(entry.id);
-    if (cached && cached.length > 0) {
-      setHydratedState({ entryId: entry.id, verses: cached, settled: true });
-      return;
-    }
-
-    let cancelled = false;
-    void hydrateFullTheaterVerses(entry, cardKind).then((verses) => {
-      if (!cancelled) {
-        setHydratedState({ entryId: entry.id, verses, settled: true });
+    if (needsZeroVerseSynthesis) {
+      const cached = FULL_VERSES_CACHE.get(entry.id);
+      if (cached && cached.length > 0) {
+        setHydratedState({ entryId: entry.id, verses: cached, settled: true });
+        return;
       }
-    });
 
-    return () => {
-      cancelled = true;
-    };
-  }, [needsZeroVerseSynthesis, entry, cardKind]);
+      let cancelled = false;
+      void hydrateFullTheaterVerses(entry, cardKind).then((verses) => {
+        if (!cancelled) {
+          setHydratedState({ entryId: entry.id, verses, settled: true });
+        }
+      });
 
-  const cachedNow = needsZeroVerseSynthesis ? FULL_VERSES_CACHE.get(entry.id) ?? null : null;
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    if (gretilCacheKey) {
+      const cached = FULL_VERSES_CACHE.get(gretilCacheKey);
+      if (cached && cached.length > entry.verses.length) {
+        setHydratedState({ entryId: entry.id, verses: cached, settled: true });
+        return;
+      }
+
+      let cancelled = false;
+      void hydrateFullGretilSanskritVerses(entry).then((verses) => {
+        if (!cancelled && verses.length > entry.verses.length) {
+          setHydratedState({ entryId: entry.id, verses, settled: true });
+        }
+      });
+
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    return;
+  }, [needsZeroVerseSynthesis, gretilCacheKey, entry, cardKind]);
+
+  const cachedNow = needsZeroVerseSynthesis
+    ? FULL_VERSES_CACHE.get(entry.id) ?? null
+    : gretilCacheKey
+      ? FULL_VERSES_CACHE.get(gretilCacheKey) ?? null
+      : null;
+
   const isSettledForEntry =
     !needsZeroVerseSynthesis ||
     Boolean(cachedNow && cachedNow.length > 0) ||
@@ -509,6 +780,18 @@ export function useTheaterHydratedStageEntry(
   const stageEntry = useMemo<DharaniEntry>(() => {
     if (prepopulatedSegmentedVerses && prepopulatedSegmentedVerses !== entry.verses) {
       return { ...entry, verses: prepopulatedSegmentedVerses };
+    }
+    if (needsGretilProgressiveHydration) {
+      const hydrated =
+        cachedNow && cachedNow.length > entry.verses.length
+          ? cachedNow
+          : hydratedState &&
+              hydratedState.entryId === entry.id &&
+              hydratedState.verses.length > entry.verses.length
+            ? hydratedState.verses
+            : null;
+      if (!hydrated) return entry;
+      return { ...entry, verses: hydrated };
     }
     if (!needsZeroVerseSynthesis) return entry;
     const verses =
@@ -521,6 +804,7 @@ export function useTheaterHydratedStageEntry(
     return { ...entry, verses };
   }, [
     prepopulatedSegmentedVerses,
+    needsGretilProgressiveHydration,
     needsZeroVerseSynthesis,
     entry,
     cachedNow,
@@ -535,6 +819,10 @@ export function useTheaterHydratedStageEntry(
       const cachedSegCh = FULL_CHAPTERS_CACHE.get(segKey);
       if (cachedSegCh) return cachedSegCh;
     }
+    if (gretilCacheKey && cachedNow === stageEntry.verses) {
+      const cachedGretilCh = FULL_CHAPTERS_CACHE.get(gretilCacheKey);
+      if (cachedGretilCh) return cachedGretilCh;
+    }
     const cachedCh = FULL_CHAPTERS_CACHE.get(stageEntry.id);
     if (cachedCh && cachedNow === stageEntry.verses) {
       return cachedCh;
@@ -542,6 +830,7 @@ export function useTheaterHydratedStageEntry(
     return extractSutraChapters(stageEntry.verses, { sutraTitle: stageEntry.titleZh });
   }, [
     needsPrepopulatedHanSeg,
+    gretilCacheKey,
     entry.id,
     entry.verses.length,
     stageEntry.id,

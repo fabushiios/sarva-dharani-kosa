@@ -45,9 +45,15 @@ export interface SiddhamStringRubyProps {
   upperTier?: SiddhamUpperAscentTier;
 }
 
+const MAX_UNBREAKABLE_RUBY_WORD_AKSHARAS = 7;
+
 /**
  * Splits any Siddhaṃ Unicode string into individual orthographic akṣaras and
  * renders Pinyin-style IAST `<rt>` directly above each Siddhaṃ character.
+ * Contiguous akṣara runs of normal Sanskrit word length (2–7 akṣaras) are grouped
+ * inside `.siddham-ruby-word` (`white-space: nowrap`) so narrow drawers never orphan
+ * a single syllable mid-word (e.g. `a` | `nā ga te`), while ultra-long samāsa
+ * compounds (> 7 akṣaras) remain free to wrap without horizontal overflow.
  */
 export const SiddhamStringRuby: React.FC<SiddhamStringRubyProps> = React.memo(
   ({ text, enabled, className, upperTier }) => {
@@ -60,16 +66,46 @@ export const SiddhamStringRuby: React.FC<SiddhamStringRubyProps> = React.memo(
     }
     const resolvedTier = upperTier ?? classifySiddhamUpperTier(text);
     const rubyClass = className ? `siddham-iast-ruby ${className}` : 'siddham-iast-ruby';
-    const content = segments.map((seg, idx) =>
-      seg.kind === 'akshara' && seg.iast ? (
-        <ruby key={idx} className={rubyClass}>
-          <span className="siddham-ruby-base">{seg.siddham}</span>
-          <rt className="siddham-iast-rt">{seg.iast}</rt>
-        </ruby>
-      ) : (
-        <React.Fragment key={idx}>{seg.siddham}</React.Fragment>
-      )
-    );
+
+    const content: React.ReactNode[] = [];
+    let idx = 0;
+    while (idx < segments.length) {
+      const seg = segments[idx];
+      if (seg.kind === 'akshara' && seg.iast) {
+        const runStart = idx;
+        while (
+          idx < segments.length &&
+          segments[idx].kind === 'akshara' &&
+          Boolean(segments[idx].iast)
+        ) {
+          idx++;
+        }
+        const runLen = idx - runStart;
+        const rubies: React.ReactNode[] = [];
+        for (let j = runStart; j < idx; j++) {
+          const ak = segments[j];
+          rubies.push(
+            <ruby key={j} className={rubyClass}>
+              <span className="siddham-ruby-base">{ak.siddham}</span>
+              <rt className="siddham-iast-rt">{ak.iast}</rt>
+            </ruby>
+          );
+        }
+        if (runLen >= 2 && runLen <= MAX_UNBREAKABLE_RUBY_WORD_AKSHARAS) {
+          content.push(
+            <span key={`w-${runStart}`} className="siddham-ruby-word">
+              {rubies}
+            </span>
+          );
+        } else {
+          content.push(...rubies);
+        }
+      } else {
+        content.push(<React.Fragment key={idx}>{seg.siddham}</React.Fragment>);
+        idx++;
+      }
+    }
+
     if (resolvedTier === 'normal') {
       return <>{content}</>;
     }

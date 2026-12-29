@@ -1749,6 +1749,15 @@
   display: contents;
 }
 
+.script-content-siddham.has-iast-ruby .siddham-ruby-word,
+.siddham-ruby-word {
+  display: inline-flex;
+  align-items: flex-end;
+  flex-wrap: nowrap;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+
 .script-content-siddham.has-iast-ruby .inline-siddham-word {
   display: inline-flex;
   align-items: flex-end;

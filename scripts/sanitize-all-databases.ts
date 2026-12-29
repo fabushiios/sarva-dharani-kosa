@@ -1202,7 +1202,7 @@ export const AUTHORITATIVE_GRETIL_RECORDS: GretilSanskritRecord[] = ${JSON.strin
       mantraVerses:
         mantraVerses.length > 0
           ? mantraVerses
-          : [`oṃ namo bhagavate | ${cleanSanskritTextLine(r.titleSanskrit) || 'sarvatathāgata'} svāhā`],
+          : r.mantraVerses.map((v) => cleanSanskritTextLine(v)).filter((v) => v.length >= 3 && hasSanskritVowelNucleus(v)),
     };
   });
 
