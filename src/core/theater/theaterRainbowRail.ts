@@ -27,11 +27,18 @@ export interface RainbowRailSlot {
   /** Optional chapter metadata when rendered in canonical Chapter Mode */
   readonly chapterIndex?: number;
   readonly chapterEndIndex?: number;
+  readonly chapterKind?: SutraChapter['kind'];
   readonly chapterOrdinalLabel?: string;
   readonly chapterTitle?: string;
   readonly chapterShortTitle?: string;
   readonly chapterJuanLabel?: string;
   readonly chapterExcerpt?: string;
+  /** Count of level-2 mantras embedded inside this chapter slot */
+  readonly chapterMantraCount?: number;
+  /** Compact preview of embedded mantra names inside this chapter slot */
+  readonly chapterMantraSummary?: string;
+  /** Normalized 0..1 relative positions of embedded mantras inside this chapter segment bar */
+  readonly chapterMantraMarkers?: readonly number[];
   /** Fast precomputed character weight for O(1) chapter scrubber layout */
   readonly chapterCharCount?: number;
 }
@@ -88,11 +95,14 @@ export interface RainbowVerseTooltipPreview {
   readonly lines: readonly RainbowTooltipLine[];
   readonly chapterIndex?: number;
   readonly totalChapters?: number;
+  readonly chapterKind?: SutraChapter['kind'];
   readonly chapterOrdinalLabel?: string;
   readonly chapterTitle?: string;
   readonly chapterJuanLabel?: string;
   readonly chapterVerseCount?: number;
   readonly chapterExcerpt?: string;
+  readonly chapterMantraCount?: number;
+  readonly chapterMantraSummary?: string;
 }
 
 /** Up to 96 verses render 1-to-1 (covers 98.8% of corpus including 87-verse & 84-verse dhāraṇīs). */
@@ -376,6 +386,49 @@ export function resolveActiveSlotProgressSpan(
  * For colossal 100+ chapter canons (e.g. 200-fascicle Mahāprajñāpāramitā), groups contiguous
  * chapters cleanly into <= `maxDirectSlots` chapter-aligned buckets without ever splitting mid-chapter.
  */
+function buildChapterMantraSlotMeta(
+  chapters: readonly SutraChapter[],
+  rangeStartIdx: number,
+  rangeEndIdx: number
+): {
+  chapterMantraCount?: number;
+  chapterMantraSummary?: string;
+  chapterMantraMarkers?: readonly number[];
+} {
+  const allTitles: string[] = [];
+  const rawPositions: number[] = [];
+  const span = Math.max(1, rangeEndIdx - rangeStartIdx + 1);
+  for (const ch of chapters) {
+    if (!ch.mantras || ch.mantras.length === 0) continue;
+    for (const m of ch.mantras) {
+      if (allTitles.length < 3) allTitles.push(m.shortTitle);
+      const ratio = Math.min(0.96, Math.max(0.04, (m.startVerseIdx - rangeStartIdx) / span));
+      rawPositions.push(Math.round(ratio * 1000) / 1000);
+    }
+  }
+  const totalCount = rawPositions.length;
+  if (totalCount === 0) return {};
+
+  // Cap rendered pinpoint ticks at 16 evenly spaced markers so ultra-dense chapters stay sleek
+  let markers = rawPositions;
+  if (rawPositions.length > 16) {
+    markers = [];
+    for (let k = 0; k < 16; k++) {
+      markers.push(rawPositions[Math.floor((k * rawPositions.length) / 16)]);
+    }
+  }
+  const summary =
+    totalCount > allTitles.length
+      ? `${allTitles.join('、')} 等 ${totalCount} 咒`
+      : allTitles.join('、');
+
+  return {
+    chapterMantraCount: totalCount,
+    chapterMantraSummary: summary,
+    chapterMantraMarkers: markers,
+  };
+}
+
 export function buildChapterRainbowRailPlan(
   chapters: readonly SutraChapter[],
   totalVerses: number,
@@ -396,6 +449,7 @@ export function buildChapterRainbowRailPlan(
     const slots: RainbowRailSlot[] = chapters.map((ch, idx) => {
       const isActive = idx === activeChapterIdx;
       const verseIdx = isActive ? clampedActive : ch.startVerseIdx;
+      const mantraMeta = buildChapterMantraSlotMeta([ch], ch.startVerseIdx, ch.endVerseIdx);
       return {
         slotIndex: idx,
         verseIdx,
@@ -405,12 +459,14 @@ export function buildChapterRainbowRailPlan(
         isActive,
         chapterIndex: idx,
         chapterEndIndex: idx,
+        chapterKind: ch.kind,
         chapterOrdinalLabel: ch.ordinalLabel,
         chapterTitle: ch.title,
         chapterShortTitle: ch.shortTitle,
         chapterJuanLabel: ch.juanRangeLabel,
         chapterExcerpt: ch.excerpt,
         chapterCharCount: ch.charCount,
+        ...mantraMeta,
       };
     });
     return {
@@ -439,10 +495,15 @@ export function buildChapterRainbowRailPlan(
     const verseIdx = isActive ? clampedActive : firstCh.startVerseIdx;
     let charSum = 0;
     for (let c = chStart; c <= chEnd; c++) charSum += chapters[c].charCount;
+    const mantraMeta = buildChapterMantraSlotMeta(
+      chapters.slice(chStart, chEnd + 1),
+      firstCh.startVerseIdx,
+      lastCh.endVerseIdx
+    );
 
     const groupTitle =
       chEnd > chStart
-        ? `${focusCh.title}（含 ${chEnd - chStart + 1} 章）`
+        ? `${focusCh.title}（含 ${chEnd - chStart + 1} ${focusCh.kind === 'mantra' ? '咒' : '章'}）`
         : focusCh.title;
 
     slots.push({
@@ -454,6 +515,7 @@ export function buildChapterRainbowRailPlan(
       isActive,
       chapterIndex: isActive ? activeChapterIdx : chStart,
       chapterEndIndex: chEnd,
+      chapterKind: focusCh.kind,
       chapterOrdinalLabel:
         chEnd > chStart && !isActive
           ? `${firstCh.ordinalLabel}–${lastCh.ordinalLabel}`
@@ -463,6 +525,7 @@ export function buildChapterRainbowRailPlan(
       chapterJuanLabel: focusCh.juanRangeLabel,
       chapterExcerpt: focusCh.excerpt,
       chapterCharCount: charSum,
+      ...mantraMeta,
     });
   }
 
@@ -623,11 +686,14 @@ export function buildRainbowVerseTooltipPreview(
       ? {
           chapterIndex: slot.chapterIndex,
           totalChapters,
+          chapterKind: slot.chapterKind,
           chapterOrdinalLabel: slot.chapterOrdinalLabel,
           chapterTitle: slot.chapterTitle,
           chapterJuanLabel: slot.chapterJuanLabel,
           chapterVerseCount: Math.max(1, slot.rangeEndIdx - slot.rangeStartIdx + 1),
           chapterExcerpt: slot.chapterExcerpt,
+          chapterMantraCount: slot.chapterMantraCount,
+          chapterMantraSummary: slot.chapterMantraSummary,
         }
       : {};
 

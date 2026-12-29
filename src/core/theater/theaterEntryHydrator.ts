@@ -255,17 +255,21 @@ export function buildHanVersesFromParagraphs(
 
 /**
  * Converts arbitrary multilingual original paragraphs/lines into crisp 1-line `DharaniVerse[]` rows
- * with ZERO truncation, preserving `sourceParaIndex` for clean chapter/section grouping.
+ * with ZERO truncation, preserving `sourceParaIndex` and optional `head`/`text`/`dharani` kind
+ * for clean chapter & mantra extraction across Sanskrit, Tibetan, Pali, and multilingual texts.
  */
 export function buildSourceTextVersesFromParagraphs(
   entryId: string,
-  paragraphs: ReadonlyArray<string>
+  paragraphs: ReadonlyArray<string | { text: string; kind?: 'head' | 'text' | 'dharani' }>
 ): DharaniVerse[] {
   const out: DharaniVerse[] = [];
   for (let i = 0; i < paragraphs.length; i++) {
-    const clauses = splitMultilingualLineIntoClauses(paragraphs[i]);
+    const item = paragraphs[i];
+    const rawText = typeof item === 'string' ? item : item?.text || '';
+    const kind = typeof item === 'string' ? undefined : item?.kind;
+    const clauses = splitMultilingualLineIntoClauses(rawText);
     for (let j = 0; j < clauses.length; j++) {
-      out.push(makeSingleLayerVerse(entryId, out.length + 1, clauses[j], undefined, i));
+      out.push(makeSingleLayerVerse(entryId, out.length + 1, clauses[j], kind, i));
     }
   }
   return out;
@@ -404,10 +408,7 @@ export async function hydrateFullTheaterVerses(
                   entry.id,
                   typedParas.map((p, idx) => ({ index: idx, text: p.text, kind: p.kind }))
                 )
-              : buildSourceTextVersesFromParagraphs(
-                  entry.id,
-                  typedParas.map((p) => p.text)
-                );
+              : buildSourceTextVersesFromParagraphs(entry.id, typedParas);
             if (verses.length > 0) {
               putHydratedCache(entry.id, verses, entry.titleZh);
               return verses;

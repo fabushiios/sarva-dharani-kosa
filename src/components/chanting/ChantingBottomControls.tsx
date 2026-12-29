@@ -19,6 +19,7 @@ import {
   Repeat,
   RotateCcw,
   SlidersHorizontal,
+  Sparkles,
   Volume2,
   X,
 } from 'lucide-react';
@@ -50,6 +51,11 @@ export interface TheaterDockChapterControlsProps {
   totalChapters: number;
   prevChapter: { ordinalLabel: string; title: string } | null;
   nextChapter: { ordinalLabel: string; title: string } | null;
+  isMantraOnly?: boolean;
+  level2MantraCount?: number;
+  activeLevel2Mantra?: { ordinalLabel: string; shortTitle: string; title: string } | null;
+  isMantraPopoverOpen?: boolean;
+  onToggleMantraPopover?: () => void;
   isDrawerOpen: boolean;
   onToggleDrawer: () => void;
   onStepChapter: (delta: -1 | 1) => void;
@@ -479,7 +485,7 @@ export const ChantingBottomControls: React.FC<ChantingBottomControlsProps> = ({
               id="theater-dock-chapter-controls"
               className="theater-dock-chapter-controls"
               role="group"
-              aria-label="章节切换与目录"
+              aria-label={chapterControls.isMantraOnly ? '咒语切换与目录' : '章节切换与目录'}
             >
               <span className="theater-dock-chapter-sep" aria-hidden="true" />
               <button
@@ -488,7 +494,7 @@ export const ChantingBottomControls: React.FC<ChantingBottomControlsProps> = ({
                 className={`theater-dock-chapter-trigger ${chapterControls.isDrawerOpen ? 'is-open' : ''}`}
                 onClick={chapterControls.onToggleDrawer}
                 aria-expanded={chapterControls.isDrawerOpen}
-                title={`当前：${chapterControls.activeChapter.ordinalLabel} ${chapterControls.activeChapter.title}（共 ${chapterControls.totalChapters} 章）· 点击展开章节目录`}
+                title={`当前：${chapterControls.activeChapter.ordinalLabel} ${chapterControls.activeChapter.title}（共 ${chapterControls.totalChapters} ${chapterControls.isMantraOnly ? '段' : '章'}）· 点击展开${chapterControls.isMantraOnly ? '咒语' : '章节'}目录`}
               >
                 <LayoutList size={13} aria-hidden="true" />
                 <span className="theater-dock-chapter-ord">
@@ -500,6 +506,42 @@ export const ChantingBottomControls: React.FC<ChantingBottomControlsProps> = ({
                 <ChevronDown size={12} className="theater-dock-chapter-caret" aria-hidden="true" />
               </button>
 
+              {Boolean(chapterControls.level2MantraCount && chapterControls.onToggleMantraPopover) && (
+                <button
+                  id="theater-dock-mantra-btn"
+                  type="button"
+                  className={`theater-dock-mantra-trigger ${chapterControls.isMantraPopoverOpen ? 'is-open' : ''} ${chapterControls.activeLevel2Mantra ? 'is-in-mantra' : ''}`}
+                  onClick={chapterControls.onToggleMantraPopover}
+                  aria-expanded={Boolean(chapterControls.isMantraPopoverOpen)}
+                  aria-label={`经中咒语快捷切换（共 ${chapterControls.level2MantraCount} 咒）`}
+                  title={
+                    chapterControls.activeLevel2Mantra
+                      ? `当前咒语：${chapterControls.activeLevel2Mantra.ordinalLabel} · ${chapterControls.activeLevel2Mantra.title}（全经共 ${chapterControls.level2MantraCount} 咒）· 点击切换`
+                      : `全经共含 ${chapterControls.level2MantraCount} 段咒语 · 点击快捷定位`
+                  }
+                >
+                  <Sparkles size={12} aria-hidden="true" />
+                  {chapterControls.activeLevel2Mantra ? (
+                    <>
+                      <span className="theater-dock-mantra-ord">
+                        {chapterControls.activeLevel2Mantra.ordinalLabel}
+                      </span>
+                      <span className="theater-dock-mantra-name">
+                        {chapterControls.activeLevel2Mantra.shortTitle}
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <span className="theater-dock-mantra-name">咒语</span>
+                      <em className="theater-dock-mantra-badge">
+                        {chapterControls.level2MantraCount}
+                      </em>
+                    </>
+                  )}
+                  <ChevronDown size={11} className="theater-dock-mantra-caret" aria-hidden="true" />
+                </button>
+              )}
+
               <span className="theater-dock-chapter-sep" aria-hidden="true" />
 
               {chapterControls.prevChapter && (
@@ -508,11 +550,13 @@ export const ChantingBottomControls: React.FC<ChantingBottomControlsProps> = ({
                   type="button"
                   className="theater-dock-chapter-step-btn is-prev"
                   onClick={() => chapterControls.onStepChapter(-1)}
-                  aria-label={`上一章：${chapterControls.prevChapter.title}`}
-                  title={`上一章：${chapterControls.prevChapter.ordinalLabel} · ${chapterControls.prevChapter.title} (Shift+←)`}
+                  aria-label={`${chapterControls.isMantraOnly ? '上一咒' : '上一章'}：${chapterControls.prevChapter.title}`}
+                  title={`${chapterControls.isMantraOnly ? '上一咒' : '上一章'}：${chapterControls.prevChapter.ordinalLabel} · ${chapterControls.prevChapter.title} (Shift+←)`}
                 >
                   <ChevronLeft size={13} aria-hidden="true" />
-                  <span className="theater-dock-chapter-step-label">上一章</span>
+                  <span className="theater-dock-chapter-step-label">
+                    {chapterControls.isMantraOnly ? '上一咒' : '上一章'}
+                  </span>
                 </button>
               )}
 
@@ -524,16 +568,20 @@ export const ChantingBottomControls: React.FC<ChantingBottomControlsProps> = ({
                 onClick={() => chapterControls.onStepChapter(1)}
                 aria-label={
                   chapterControls.nextChapter
-                    ? `下一章：${chapterControls.nextChapter.title}`
-                    : '已是最后一章'
+                    ? `${chapterControls.isMantraOnly ? '下一咒' : '下一章'}：${chapterControls.nextChapter.title}`
+                    : chapterControls.isMantraOnly
+                      ? '已是最后一咒'
+                      : '已是最后一章'
                 }
                 title={
                   chapterControls.nextChapter
-                    ? `下一章：${chapterControls.nextChapter.ordinalLabel} · ${chapterControls.nextChapter.title} (Shift+→)`
-                    : '已是最后一章'
+                    ? `${chapterControls.isMantraOnly ? '下一咒' : '下一章'}：${chapterControls.nextChapter.ordinalLabel} · ${chapterControls.nextChapter.title} (Shift+→)`
+                    : chapterControls.isMantraOnly
+                      ? '已是最后一咒'
+                      : '已是最后一章'
                 }
               >
-                <span>下一章</span>
+                <span>{chapterControls.isMantraOnly ? '下一咒' : '下一章'}</span>
                 <ChevronRight size={13} aria-hidden="true" />
               </button>
             </div>

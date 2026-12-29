@@ -199,10 +199,14 @@ import {
   buildRainbowRailSlots,
 } from '../../core/theater/theaterRainbowRail';
 import {
+  collectAllSutraMantras,
+  findActiveFlattenedMantraIndex,
   findChapterIndexForVerse,
   findSubSectionIndexForVerse,
   formatCompactVerseCountLabel,
+  isMantraDrivenChapterList,
   type SutraChapter,
+  type SutraChapterMantra,
 } from '../../core/theater/sutraChapters';
 import { PhoneticText } from '../common/PhoneticText';
 import { SiddhamAksharaRuby, SiddhamStringRuby } from '../common/SiddhamIastRubyText';
@@ -2526,14 +2530,24 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     [chantingMode, focusVerseIdx, handleSeekVerse]
   );
 
-  // Canonical chapter navigation & untruncated chapter-scoped 全卷 state
+  // Canonical chapter & embedded mantra navigation + untruncated chapter-scoped 全卷 state
   const hasChapters = stageChapters.length >= 2;
+  const allSutraMantras = useMemo(() => collectAllSutraMantras(stageChapters), [stageChapters]);
+  const isMantraOnlyChapters = useMemo(
+    () => isMantraDrivenChapterList(stageChapters),
+    [stageChapters]
+  );
+  const hasLevel2Mantras = useMemo(
+    () => stageChapters.some((ch) => Boolean(ch.mantras && ch.mantras.length > 0)),
+    [stageChapters]
+  );
   const focusChapterIdx = useMemo(
     () => (hasChapters ? findChapterIndexForVerse(stageChapters, focusVerseIdx) : -1),
     [hasChapters, stageChapters, focusVerseIdx]
   );
   const [viewedScrollChapterIdx, setViewedScrollChapterIdx] = useState<number | null>(null);
   const [viewedScrollSubSectionIdx, setViewedScrollSubSectionIdx] = useState<number | null>(null);
+  const [mantraQuickPopoverOpen, setMantraQuickPopoverOpen] = useState<boolean>(false);
   const [drawerFlowLimit, setDrawerFlowLimit] = useState<number>(1200);
   const [chapterToast, setChapterToast] = useState<{ label: string; title: string } | null>(null);
   const chapterToastTimerRef = useRef<number | null>(null);
@@ -2542,6 +2556,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
   useEffect(() => {
     setViewedScrollChapterIdx(null);
     setViewedScrollSubSectionIdx(null);
+    setMantraQuickPopoverOpen(false);
     setDrawerFlowLimit(1200);
     setDrawerVerseLimit(40);
     setChapterToast(null);
@@ -2566,12 +2581,34 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     }
   }, [drawerTab, hasChapters]);
 
-  const showChapterToastFeedback = useCallback((ch: SutraChapter | null | undefined) => {
-    if (!ch || typeof window === 'undefined') return;
-    setChapterToast({
-      label: ch.ordinalLabel,
-      title: ch.shortTitle,
-    });
+  useEffect(() => {
+    if (!hasLevel2Mantras && mantraQuickPopoverOpen) {
+      setMantraQuickPopoverOpen(false);
+    }
+  }, [hasLevel2Mantras, mantraQuickPopoverOpen]);
+
+  useEffect(() => {
+    if (!mantraQuickPopoverOpen || typeof document === 'undefined') return;
+    const handleOutsidePointerDown = (event: PointerEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (
+        target?.closest(
+          '#theater-dock-mantra-popover, #theater-dock-mantra-btn, #theater-mobile-mantra-pill'
+        )
+      ) {
+        return;
+      }
+      setMantraQuickPopoverOpen(false);
+    };
+    document.addEventListener('pointerdown', handleOutsidePointerDown, true);
+    return () => {
+      document.removeEventListener('pointerdown', handleOutsidePointerDown, true);
+    };
+  }, [mantraQuickPopoverOpen]);
+
+  const showToastBadgeFeedback = useCallback((label: string, title: string) => {
+    if (!label || typeof window === 'undefined') return;
+    setChapterToast({ label, title });
     if (chapterToastTimerRef.current !== null) {
       window.clearTimeout(chapterToastTimerRef.current);
     }
@@ -2580,6 +2617,14 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       setChapterToast(null);
     }, 2400);
   }, []);
+
+  const showChapterToastFeedback = useCallback(
+    (ch: SutraChapter | null | undefined) => {
+      if (!ch) return;
+      showToastBadgeFeedback(ch.ordinalLabel, ch.shortTitle);
+    },
+    [showToastBadgeFeedback]
+  );
 
   const handleSelectChapter = useCallback(
     (
@@ -2598,6 +2643,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       setMvPreviewVerseIdx(null);
       setMvPreviewSegmentIdx(null);
       setIsScrubberDragging(false);
+      setMantraQuickPopoverOpen(false);
       setViewedScrollChapterIdx(null);
       setViewedScrollSubSectionIdx(null);
       setDrawerFlowLimit(1200);
@@ -2617,6 +2663,49 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       }
     },
     [hasChapters, stageChapters, handleSeekVerse, showChapterToastFeedback]
+  );
+
+  const handleSelectSutraMantra = useCallback(
+    (
+      chapterIdx: number,
+      targetVerseIdx: number,
+      mantra: Pick<SutraChapterMantra, 'ordinalLabel' | 'shortTitle'>,
+      options?: { closeMobileDrawer?: boolean }
+    ) => {
+      handleSelectChapter(chapterIdx, targetVerseIdx, {
+        silentToast: true,
+        closeMobileDrawer: options?.closeMobileDrawer,
+      });
+      showToastBadgeFeedback(mantra.ordinalLabel, mantra.shortTitle);
+    },
+    [handleSelectChapter, showToastBadgeFeedback]
+  );
+
+  const handleStepSutraMantra = useCallback(
+    (delta: -1 | 1) => {
+      if (allSutraMantras.length === 0) return;
+      const activeIdx = findActiveFlattenedMantraIndex(allSutraMantras, focusVerseIdx);
+      let targetIdx: number;
+      if (activeIdx >= 0) {
+        targetIdx = Math.max(0, Math.min(allSutraMantras.length - 1, activeIdx + delta));
+      } else if (delta > 0) {
+        const next = allSutraMantras.findIndex((m) => m.startVerseIdx > focusVerseIdx);
+        targetIdx = next >= 0 ? next : allSutraMantras.length - 1;
+      } else {
+        let prev = -1;
+        for (let i = allSutraMantras.length - 1; i >= 0; i--) {
+          if (allSutraMantras[i].startVerseIdx < focusVerseIdx) {
+            prev = i;
+            break;
+          }
+        }
+        targetIdx = prev >= 0 ? prev : 0;
+      }
+      const target = allSutraMantras[targetIdx];
+      if (!target) return;
+      handleSelectSutraMantra(target.chapterIndex, target.startVerseIdx, target);
+    },
+    [allSutraMantras, focusVerseIdx, handleSelectSutraMantra]
   );
 
   const handleStepChapter = useCallback(
@@ -2649,6 +2738,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
         else if (wheelModalOpen) setWheelModalOpen(false);
         else if (searchOpen) setSearchOpen(false);
         else if (desktopSearchFocused) setDesktopSearchFocused(false);
+        else if (mantraQuickPopoverOpen) setMantraQuickPopoverOpen(false);
         else if (rateMenuOpen) setRateMenuAnchor(null);
         else if (modeSettingsOpen) setModeSettingsOpen(false);
         else if (mobileLayerSheetOpen) setMobileLayerSheetOpen(false);
@@ -2732,6 +2822,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     drawerTab,
     searchOpen,
     desktopSearchFocused,
+    mantraQuickPopoverOpen,
     rateMenuOpen,
     modeSettingsOpen,
     mobileLayerSheetOpen,
@@ -2753,11 +2844,11 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     const el = stageRef.current;
     if (!el) return;
     const onNativeWheel = (e: WheelEvent) => {
-      if (acousticOpen || rateMenuOpen || searchOpen || wheelModalOpen) return;
+      if (acousticOpen || rateMenuOpen || searchOpen || wheelModalOpen || mantraQuickPopoverOpen) return;
       const target = e.target as HTMLElement | null;
       if (
         target?.closest(
-          '#theater-comments-drawer, #theater-acoustic-popover, #theater-rate-popover, #theater-rainbow-verse-rail, .theater-stage-merit-card, #recitation-flashcard-stage, #chant-export-modal, .th-univ-zoom-backdrop, .th-univ-folio-filmstrip, .th-dy-filmstrip-tray'
+          '#theater-comments-drawer, #theater-acoustic-popover, #theater-rate-popover, #theater-dock-mantra-popover, #theater-rainbow-verse-rail, .theater-stage-merit-card, #recitation-flashcard-stage, #chant-export-modal, .th-univ-zoom-backdrop, .th-univ-folio-filmstrip, .th-dy-filmstrip-tray'
         )
       ) {
         return;
@@ -2790,7 +2881,16 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     };
     el.addEventListener('wheel', onNativeWheel, { passive: false });
     return () => el.removeEventListener('wheel', onNativeWheel);
-  }, [viewMode, recitationMode, chantingMode, acousticOpen, rateMenuOpen, searchOpen, wheelModalOpen]);
+  }, [
+    viewMode,
+    recitationMode,
+    chantingMode,
+    acousticOpen,
+    rateMenuOpen,
+    searchOpen,
+    wheelModalOpen,
+    mantraQuickPopoverOpen,
+  ]);
 
   // True MV-style vertical lyrics dragging (navigates smoothly across semantic single-line segments AND verses)
   const handleMvPointerDown = useCallback(
@@ -3070,9 +3170,13 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       if (chantingMode) {
         if (
           target?.closest(
-            'button, a, input, select, .theater-chant-tok, .theater-right-rail, .theater-caption-zone, #theater-cinema-dock, #theater-video-scrubber, .theater-acoustic-popover, #theater-rate-popover, #chant-settings-popover, #theater-rainbow-verse-rail, .theater-layer-edge-toggle, #theater-layer-switches-rail, .theater-parallel-header-shell, #chant-bottom-dock, #chant-export-modal'
+            'button, a, input, select, .theater-chant-tok, .theater-right-rail, .theater-caption-zone, #theater-cinema-dock, #theater-video-scrubber, .theater-acoustic-popover, #theater-rate-popover, #theater-dock-mantra-popover, #chant-settings-popover, #theater-rainbow-verse-rail, .theater-layer-edge-toggle, #theater-layer-switches-rail, .theater-parallel-header-shell, #chant-bottom-dock, #chant-export-modal'
           )
         ) {
+          return;
+        }
+        if (mantraQuickPopoverOpen) {
+          setMantraQuickPopoverOpen(false);
           return;
         }
         if (modeSettingsOpen) {
@@ -3111,9 +3215,13 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       if (recitationMode) {
         if (
           target?.closest(
-            'button, a, input, select, .theater-right-rail, .theater-caption-zone, #theater-cinema-dock, #theater-video-scrubber, .theater-acoustic-popover, #theater-rate-popover, #recite-settings-popover, #theater-rainbow-verse-rail, .theater-layer-edge-toggle, #theater-layer-switches-rail, .theater-parallel-header-shell, #recite-bottom-dock, .recite-mc-slot-col, .recite-mc-bank-col, .recite-mc-stacked-slot-row, .recite-mc-stacked-bank-row, .recite-mc-unified-slot-row, .recite-mc-unified-bank-box, .recite-completed-actions'
+            'button, a, input, select, .theater-right-rail, .theater-caption-zone, #theater-cinema-dock, #theater-video-scrubber, .theater-acoustic-popover, #theater-rate-popover, #theater-dock-mantra-popover, #recite-settings-popover, #theater-rainbow-verse-rail, .theater-layer-edge-toggle, #theater-layer-switches-rail, .theater-parallel-header-shell, #recite-bottom-dock, .recite-mc-slot-col, .recite-mc-bank-col, .recite-mc-stacked-slot-row, .recite-mc-stacked-bank-row, .recite-mc-unified-slot-row, .recite-mc-unified-bank-box, .recite-completed-actions'
           )
         ) {
+          return;
+        }
+        if (mantraQuickPopoverOpen) {
+          setMantraQuickPopoverOpen(false);
           return;
         }
         if (modeSettingsOpen) {
@@ -3142,9 +3250,13 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
 
       if (
         target?.closest(
-          'button, a, input, select, .theater-right-rail, .theater-caption-zone, #theater-video-scrubber, .theater-acoustic-popover, #theater-rate-popover, #chant-settings-popover, #recite-settings-popover, #theater-rainbow-verse-rail, .theater-syl-callout, .theater-layer-edge-toggle, #theater-layer-switches-rail, .theater-parallel-header-shell, #recitation-flashcard-stage, #recite-bottom-dock, #chant-bottom-dock'
+          'button, a, input, select, .theater-right-rail, .theater-caption-zone, #theater-video-scrubber, .theater-acoustic-popover, #theater-rate-popover, #theater-dock-mantra-popover, #chant-settings-popover, #recite-settings-popover, #theater-rainbow-verse-rail, .theater-syl-callout, .theater-layer-edge-toggle, #theater-layer-switches-rail, .theater-parallel-header-shell, #recitation-flashcard-stage, #recite-bottom-dock, #chant-bottom-dock'
         )
       ) {
+        return;
+      }
+      if (mantraQuickPopoverOpen) {
+        setMantraQuickPopoverOpen(false);
         return;
       }
       if (modeSettingsOpen) {
@@ -3188,6 +3300,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     [
       chantingMode,
       recitationMode,
+      mantraQuickPopoverOpen,
       modeSettingsOpen,
       mobileLayerSheetOpen,
       rateMenuOpen,
@@ -3228,6 +3341,16 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     activeDisplayChapterIdx >= 0 && activeDisplayChapterIdx + 1 < stageChapters.length
       ? stageChapters[activeDisplayChapterIdx + 1] ?? null
       : null;
+
+  const activeFlattenedMantraIdx = useMemo(
+    () =>
+      allSutraMantras.length > 0
+        ? findActiveFlattenedMantraIndex(allSutraMantras, effectiveDisplayVerseIdx)
+        : -1,
+    [allSutraMantras, effectiveDisplayVerseIdx]
+  );
+  const activeFlattenedMantra =
+    activeFlattenedMantraIdx >= 0 ? allSutraMantras[activeFlattenedMantraIdx] ?? null : null;
 
   const resolvedScrollChapterIdx = hasChapters
     ? viewedScrollChapterIdx !== null &&
@@ -4942,6 +5065,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
   const toggleRateMenu = useCallback((anchor: 'dock' | 'caption') => {
     setAcousticOpen(false);
     setMobileLayerSheetOpen(false);
+    setMantraQuickPopoverOpen(false);
     setRateMenuAnchor((cur) => (cur === anchor ? null : anchor));
   }, []);
 
@@ -6318,8 +6442,12 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                 </div>
               </div>
 
-              {/* Mobile Dim Backdrop for Slide-Up Douyin Bottom Sheets (Layers / Acoustic / Speed / Mode Settings) */}
-              {(mobileLayerSheetOpen || modeSettingsOpen || acousticOpen || rateMenuOpen) && (
+              {/* Mobile Dim Backdrop for Slide-Up Douyin Bottom Sheets (Layers / Acoustic / Speed / Mode Settings / Mantras) */}
+              {(mobileLayerSheetOpen ||
+                modeSettingsOpen ||
+                acousticOpen ||
+                rateMenuOpen ||
+                mantraQuickPopoverOpen) && (
                 <div
                   className="theater-mobile-sheet-backdrop"
                   aria-hidden="true"
@@ -6329,6 +6457,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                     setModeSettingsOpen(false);
                     setAcousticOpen(false);
                     setRateMenuAnchor(null);
+                    setMantraQuickPopoverOpen(false);
                   }}
                 />
               )}
@@ -8346,13 +8475,112 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                 </div>
               )}
 
-              {/* Dedicated One-Thumb Mobile Chapter Control Bar (<= 960px, sits cleanly above chapter scrubber) */}
+              {mantraQuickPopoverOpen && !cleanScreen && hasLevel2Mantras && allSutraMantras.length > 0 && (
+                <div
+                  id="theater-dock-mantra-popover"
+                  className="theater-dock-mantra-popover"
+                  role="dialog"
+                  aria-label={`经中咒语快捷切换（共 ${allSutraMantras.length} 咒）`}
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <div className="theater-dock-mantra-popover-head">
+                    <div className="theater-dock-mantra-popover-title">
+                      <Sparkles size={13} aria-hidden="true" />
+                      <strong>经中咒语直达</strong>
+                      <span>共 {allSutraMantras.length} 咒</span>
+                    </div>
+                    <div className="theater-dock-mantra-popover-actions">
+                      <button
+                        type="button"
+                        className="theater-dock-mantra-step-chip"
+                        onClick={() => handleStepSutraMantra(-1)}
+                        disabled={activeFlattenedMantraIdx === 0}
+                        title="上一咒"
+                      >
+                        <ChevronLeft size={12} aria-hidden="true" />
+                        <span>上一咒</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="theater-dock-mantra-step-chip"
+                        onClick={() => handleStepSutraMantra(1)}
+                        disabled={
+                          activeFlattenedMantraIdx >= 0 &&
+                          activeFlattenedMantraIdx >= allSutraMantras.length - 1
+                        }
+                        title="下一咒"
+                      >
+                        <span>下一咒</span>
+                        <ChevronRight size={12} aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        className="theater-dock-mantra-close"
+                        onClick={() => setMantraQuickPopoverOpen(false)}
+                        aria-label="关闭咒语快捷切换"
+                      >
+                        <X size={13} />
+                      </button>
+                    </div>
+                  </div>
+                  <div className="theater-dock-mantra-popover-body" role="list">
+                    {stageChapters.map((ch) => {
+                      if (!ch.mantras || ch.mantras.length === 0) return null;
+                      const isCurrentCh = ch.index === activeDisplayChapterIdx;
+                      return (
+                        <div key={ch.id} className="theater-dock-mantra-group" role="listitem">
+                          <div
+                            className={`theater-dock-mantra-group-head ${isCurrentCh ? 'is-current-ch' : ''}`}
+                          >
+                            <span className="theater-dock-mantra-group-ord">{ch.ordinalLabel}</span>
+                            <span className="theater-dock-mantra-group-title">{ch.title}</span>
+                            <span className="theater-dock-mantra-group-count">
+                              {ch.mantras.length} 咒
+                            </span>
+                          </div>
+                          <div className="theater-dock-mantra-group-items">
+                            {ch.mantras.map((m) => {
+                              const isActiveMantra =
+                                effectiveDisplayVerseIdx >= m.startVerseIdx &&
+                                effectiveDisplayVerseIdx <= m.endVerseIdx;
+                              const mRange =
+                                m.endVerseIdx === m.startVerseIdx
+                                  ? `第 ${m.startVerseIdx + 1} 句`
+                                  : `第 ${m.startVerseIdx + 1}–${m.endVerseIdx + 1} 句`;
+                              return (
+                                <button
+                                  key={m.id}
+                                  type="button"
+                                  data-popover-mantra-id={m.id}
+                                  className={`theater-dock-mantra-item ${isActiveMantra ? 'is-active' : ''}`}
+                                  onClick={() =>
+                                    handleSelectSutraMantra(ch.index, m.startVerseIdx, m)
+                                  }
+                                  title={`跳至 ${m.ordinalLabel} · ${m.title}（${mRange}）`}
+                                >
+                                  <span className="theater-dock-mantra-item-ord">
+                                    {m.ordinalLabel}
+                                  </span>
+                                  <span className="theater-dock-mantra-item-title">{m.title}</span>
+                                  <span className="theater-dock-mantra-item-range">{mRange}</span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* Dedicated One-Thumb Mobile Chapter / Mantra Control Bar (<= 960px, sits cleanly above chapter scrubber) */}
               {!isUniversalMediaStageActive && hasChapters && activeDisplayChapter && (
                 <div
                   id="theater-mobile-chapter-bar"
                   className="theater-mobile-chapter-bar"
                   role="region"
-                  aria-label="移动端章节快捷切换条"
+                  aria-label={isMantraOnlyChapters ? '移动端咒语快捷切换条' : '移动端章节快捷切换条'}
                 >
                   <button
                     id="theater-mobile-prev-chapter-btn"
@@ -8361,20 +8589,27 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                     disabled={!prevDisplayChapter}
                     onClick={() => handleStepChapter(-1)}
                     aria-label={
-                      prevDisplayChapter ? `上一章：${prevDisplayChapter.title}` : '已是第一章'
+                      prevDisplayChapter
+                        ? `${isMantraOnlyChapters ? '上一咒' : '上一章'}：${prevDisplayChapter.title}`
+                        : isMantraOnlyChapters
+                          ? '已是第一咒'
+                          : '已是第一章'
                     }
                   >
                     <ChevronLeft size={14} aria-hidden="true" />
-                    <span>上章</span>
+                    <span>{isMantraOnlyChapters ? '上咒' : '上章'}</span>
                   </button>
 
                   <button
                     id="theater-mobile-chapter-pill"
                     type="button"
                     className={`theater-mobile-chapter-pill ${drawerTab === 'chapters' ? 'is-open' : ''}`}
-                    onClick={() => setDrawerTab((cur) => (cur === 'chapters' ? null : 'chapters'))}
+                    onClick={() => {
+                      setMantraQuickPopoverOpen(false);
+                      setDrawerTab((cur) => (cur === 'chapters' ? null : 'chapters'));
+                    }}
                     aria-expanded={drawerTab === 'chapters'}
-                    aria-label={`当前章节：${activeDisplayChapter.ordinalLabel} ${activeDisplayChapter.title}，共 ${stageChapters.length} 章，点击展开章节目录`}
+                    aria-label={`当前${isMantraOnlyChapters ? '咒语' : '章节'}：${activeDisplayChapter.ordinalLabel} ${activeDisplayChapter.title}，共 ${stageChapters.length} ${isMantraOnlyChapters ? '段' : '章'}，点击展开目录`}
                   >
                     <LayoutList size={13} className="theater-mobile-chapter-icon" aria-hidden="true" />
                     <span className="theater-mobile-chapter-ord">
@@ -8389,6 +8624,29 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                     <ChevronDown size={13} className="theater-mobile-chapter-caret" aria-hidden="true" />
                   </button>
 
+                  {hasLevel2Mantras && allSutraMantras.length > 0 && (
+                    <button
+                      id="theater-mobile-mantra-pill"
+                      type="button"
+                      className={`theater-mobile-mantra-pill ${mantraQuickPopoverOpen ? 'is-open' : ''} ${activeFlattenedMantra ? 'is-in-mantra' : ''}`}
+                      onClick={() => {
+                        setAcousticOpen(false);
+                        setRateMenuAnchor(null);
+                        setMobileLayerSheetOpen(false);
+                        setMantraQuickPopoverOpen((v) => !v);
+                      }}
+                      aria-expanded={mantraQuickPopoverOpen}
+                      aria-label={`经中咒语快捷切换（共 ${allSutraMantras.length} 咒）`}
+                    >
+                      <Sparkles size={12} aria-hidden="true" />
+                      <span>
+                        {activeFlattenedMantra
+                          ? activeFlattenedMantra.ordinalLabel
+                          : `${allSutraMantras.length}咒`}
+                      </span>
+                    </button>
+                  )}
+
                   <button
                     id="theater-mobile-next-chapter-btn"
                     type="button"
@@ -8396,10 +8654,14 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                     disabled={!nextDisplayChapter}
                     onClick={() => handleStepChapter(1)}
                     aria-label={
-                      nextDisplayChapter ? `下一章：${nextDisplayChapter.title}` : '已是最后一章'
+                      nextDisplayChapter
+                        ? `${isMantraOnlyChapters ? '下一咒' : '下一章'}：${nextDisplayChapter.title}`
+                        : isMantraOnlyChapters
+                          ? '已是最后一咒'
+                          : '已是最后一章'
                     }
                   >
-                    <span>下章</span>
+                    <span>{isMantraOnlyChapters ? '下咒' : '下章'}</span>
                     <ChevronRight size={14} aria-hidden="true" />
                   </button>
                 </div>
@@ -8506,9 +8768,22 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                           totalChapters: stageChapters.length,
                           prevChapter: prevDisplayChapter,
                           nextChapter: nextDisplayChapter,
+                          isMantraOnly: isMantraOnlyChapters,
+                          level2MantraCount: hasLevel2Mantras ? allSutraMantras.length : 0,
+                          activeLevel2Mantra: hasLevel2Mantras ? activeFlattenedMantra : null,
+                          isMantraPopoverOpen: mantraQuickPopoverOpen,
+                          onToggleMantraPopover: () => {
+                            setAcousticOpen(false);
+                            setModeSettingsOpen(false);
+                            setRateMenuAnchor(null);
+                            setMobileLayerSheetOpen(false);
+                            setMantraQuickPopoverOpen((v) => !v);
+                          },
                           isDrawerOpen: drawerTab === 'chapters',
-                          onToggleDrawer: () =>
-                            setDrawerTab((cur) => (cur === 'chapters' ? null : 'chapters')),
+                          onToggleDrawer: () => {
+                            setMantraQuickPopoverOpen(false);
+                            setDrawerTab((cur) => (cur === 'chapters' ? null : 'chapters'));
+                          },
                           onStepChapter: handleStepChapter,
                         }
                       : null
@@ -8563,6 +8838,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                     setModeSettingsOpen(false);
                     setAcousticOpen(false);
                     setRateMenuAnchor(null);
+                    setMantraQuickPopoverOpen(false);
                     setMobileLayerSheetOpen((v) => !v);
                   }}
                   isParallelLayout={isParallelDesktop && canUseParallelDesktop}
@@ -8572,6 +8848,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                     setMobileLayerSheetOpen(false);
                     setAcousticOpen(false);
                     setRateMenuAnchor(null);
+                    setMantraQuickPopoverOpen(false);
                     setModeSettingsOpen((v) => !v);
                   }}
                   onCloseSettings={() => setModeSettingsOpen(false)}
@@ -8611,9 +8888,22 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                           totalChapters: stageChapters.length,
                           prevChapter: prevDisplayChapter,
                           nextChapter: nextDisplayChapter,
+                          isMantraOnly: isMantraOnlyChapters,
+                          level2MantraCount: hasLevel2Mantras ? allSutraMantras.length : 0,
+                          activeLevel2Mantra: hasLevel2Mantras ? activeFlattenedMantra : null,
+                          isMantraPopoverOpen: mantraQuickPopoverOpen,
+                          onToggleMantraPopover: () => {
+                            setAcousticOpen(false);
+                            setModeSettingsOpen(false);
+                            setRateMenuAnchor(null);
+                            setMobileLayerSheetOpen(false);
+                            setMantraQuickPopoverOpen((v) => !v);
+                          },
                           isDrawerOpen: drawerTab === 'chapters',
-                          onToggleDrawer: () =>
-                            setDrawerTab((cur) => (cur === 'chapters' ? null : 'chapters')),
+                          onToggleDrawer: () => {
+                            setMantraQuickPopoverOpen(false);
+                            setDrawerTab((cur) => (cur === 'chapters' ? null : 'chapters'));
+                          },
                           onStepChapter: handleStepChapter,
                         }
                       : null
@@ -8663,6 +8953,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                     setModeSettingsOpen(false);
                     setAcousticOpen(false);
                     setRateMenuAnchor(null);
+                    setMantraQuickPopoverOpen(false);
                     setMobileLayerSheetOpen((v) => !v);
                   }}
                   isParallelLayout={isParallelDesktop && canUseParallelDesktop}
@@ -8750,24 +9041,25 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                       </button>
                     )}
 
-                  {/* Desktop Douyin-Style Inline Chapter Trigger + Next/Prev Chapter Switcher */}
+                  {/* Desktop Douyin-Style Inline Chapter / Mantra Trigger + Quick Switcher */}
                   {!isUniversalMediaStageActive && hasChapters && activeDisplayChapter && (
                     <div
                       id="theater-dock-chapter-controls"
                       className="theater-dock-chapter-controls"
                       role="group"
-                      aria-label="章节切换与目录"
+                      aria-label={isMantraOnlyChapters ? '咒语切换与目录' : '章节切换与目录'}
                     >
                       <span className="theater-dock-chapter-sep" aria-hidden="true" />
                       <button
                         id="theater-dock-chapter-btn"
                         type="button"
                         className={`theater-dock-chapter-trigger ${drawerTab === 'chapters' ? 'is-open' : ''}`}
-                        onClick={() =>
-                          setDrawerTab((cur) => (cur === 'chapters' ? null : 'chapters'))
-                        }
+                        onClick={() => {
+                          setMantraQuickPopoverOpen(false);
+                          setDrawerTab((cur) => (cur === 'chapters' ? null : 'chapters'));
+                        }}
                         aria-expanded={drawerTab === 'chapters'}
-                        title={`当前：${activeDisplayChapter.ordinalLabel} ${activeDisplayChapter.title}（共 ${stageChapters.length} 章）· 点击展开章节目录`}
+                        title={`当前：${activeDisplayChapter.ordinalLabel} ${activeDisplayChapter.title}（共 ${stageChapters.length} ${isMantraOnlyChapters ? '段' : '章'}）· 点击展开${isMantraOnlyChapters ? '咒语' : '章节'}目录`}
                       >
                         <LayoutList size={13} aria-hidden="true" />
                         <span className="theater-dock-chapter-ord">
@@ -8779,6 +9071,48 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                         <ChevronDown size={12} className="theater-dock-chapter-caret" aria-hidden="true" />
                       </button>
 
+                      {hasLevel2Mantras && allSutraMantras.length > 0 && (
+                        <button
+                          id="theater-dock-mantra-btn"
+                          type="button"
+                          className={`theater-dock-mantra-trigger ${mantraQuickPopoverOpen ? 'is-open' : ''} ${activeFlattenedMantra ? 'is-in-mantra' : ''}`}
+                          onClick={() => {
+                            setAcousticOpen(false);
+                            setModeSettingsOpen(false);
+                            setRateMenuAnchor(null);
+                            setMobileLayerSheetOpen(false);
+                            setMantraQuickPopoverOpen((v) => !v);
+                          }}
+                          aria-expanded={mantraQuickPopoverOpen}
+                          aria-label={`经中咒语快捷切换（共 ${allSutraMantras.length} 咒）`}
+                          title={
+                            activeFlattenedMantra
+                              ? `当前咒语：${activeFlattenedMantra.ordinalLabel} · ${activeFlattenedMantra.title}（全经共 ${allSutraMantras.length} 咒）· 点击切换`
+                              : `全经共含 ${allSutraMantras.length} 段咒语 · 点击快捷定位`
+                          }
+                        >
+                          <Sparkles size={12} aria-hidden="true" />
+                          {activeFlattenedMantra ? (
+                            <>
+                              <span className="theater-dock-mantra-ord">
+                                {activeFlattenedMantra.ordinalLabel}
+                              </span>
+                              <span className="theater-dock-mantra-name">
+                                {activeFlattenedMantra.shortTitle}
+                              </span>
+                            </>
+                          ) : (
+                            <>
+                              <span className="theater-dock-mantra-name">咒语</span>
+                              <em className="theater-dock-mantra-badge">
+                                {allSutraMantras.length}
+                              </em>
+                            </>
+                          )}
+                          <ChevronDown size={11} className="theater-dock-mantra-caret" aria-hidden="true" />
+                        </button>
+                      )}
+
                       <span className="theater-dock-chapter-sep" aria-hidden="true" />
 
                       {prevDisplayChapter && (
@@ -8787,11 +9121,13 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                           type="button"
                           className="theater-dock-chapter-step-btn is-prev"
                           onClick={() => handleStepChapter(-1)}
-                          aria-label={`上一章：${prevDisplayChapter.title}`}
-                          title={`上一章：${prevDisplayChapter.ordinalLabel} · ${prevDisplayChapter.title} ([)`}
+                          aria-label={`${isMantraOnlyChapters ? '上一咒' : '上一章'}：${prevDisplayChapter.title}`}
+                          title={`${isMantraOnlyChapters ? '上一咒' : '上一章'}：${prevDisplayChapter.ordinalLabel} · ${prevDisplayChapter.title} ([)`}
                         >
                           <ChevronLeft size={13} aria-hidden="true" />
-                          <span className="theater-dock-chapter-step-label">上一章</span>
+                          <span className="theater-dock-chapter-step-label">
+                            {isMantraOnlyChapters ? '上一咒' : '上一章'}
+                          </span>
                         </button>
                       )}
 
@@ -8802,15 +9138,21 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                         disabled={!nextDisplayChapter}
                         onClick={() => handleStepChapter(1)}
                         aria-label={
-                          nextDisplayChapter ? `下一章：${nextDisplayChapter.title}` : '已是最后一章'
+                          nextDisplayChapter
+                            ? `${isMantraOnlyChapters ? '下一咒' : '下一章'}：${nextDisplayChapter.title}`
+                            : isMantraOnlyChapters
+                              ? '已是最后一咒'
+                              : '已是最后一章'
                         }
                         title={
                           nextDisplayChapter
-                            ? `下一章：${nextDisplayChapter.ordinalLabel} · ${nextDisplayChapter.title} (])`
-                            : '已是最后一章'
+                            ? `${isMantraOnlyChapters ? '下一咒' : '下一章'}：${nextDisplayChapter.ordinalLabel} · ${nextDisplayChapter.title} (])`
+                            : isMantraOnlyChapters
+                              ? '已是最后一咒'
+                              : '已是最后一章'
                         }
                       >
-                        <span>下一章</span>
+                        <span>{isMantraOnlyChapters ? '下一咒' : '下一章'}</span>
                         <ChevronRight size={13} aria-hidden="true" />
                       </button>
                     </div>
@@ -8830,6 +9172,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                           setAcousticOpen(false);
                           setModeSettingsOpen(false);
                           setRateMenuAnchor(null);
+                          setMantraQuickPopoverOpen(false);
                           setMobileLayerSheetOpen((v) => !v);
                         }}
                         aria-label="切换文字层与全文复制"
@@ -8864,6 +9207,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                       setRateMenuAnchor(null);
                       setMobileLayerSheetOpen(false);
                       setModeSettingsOpen(false);
+                      setMantraQuickPopoverOpen(false);
                       setAcousticOpen((v) => !v);
                     }}
                     title={
@@ -9091,6 +9435,9 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                       onSelectChapter={(chIdx, targetVerseIdx) =>
                         handleSelectChapter(chIdx, targetVerseIdx, { closeMobileDrawer: true })
                       }
+                      onSelectMantra={(chIdx, targetVerseIdx, m) =>
+                        handleSelectSutraMantra(chIdx, targetVerseIdx, m, { closeMobileDrawer: true })
+                      }
                       onOpenChapterInScroll={handleOpenChapterInScroll}
                     />
                   )}
@@ -9107,7 +9454,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                           id="theater-scroll-chapter-nav"
                           className="theater-scroll-chapter-nav"
                           role="region"
-                          aria-label="全卷章节切换"
+                          aria-label={isMantraOnlyChapters ? '全卷咒语切换' : '全卷章节切换'}
                         >
                           <div className="theater-scroll-chapter-row">
                             <button
@@ -9121,18 +9468,20 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                                 setDrawerFlowLimit(1200);
                                 setDrawerVerseLimit(40);
                               }}
-                              aria-label="在全卷中查看上一章"
-                              title="查看上一章"
+                              aria-label={
+                                isMantraOnlyChapters ? '在全卷中查看上一咒' : '在全卷中查看上一章'
+                              }
+                              title={isMantraOnlyChapters ? '查看上一咒' : '查看上一章'}
                             >
                               <ChevronLeft size={14} aria-hidden="true" />
-                              <span>上章</span>
+                              <span>{isMantraOnlyChapters ? '上咒' : '上章'}</span>
                             </button>
 
                             <button
                               type="button"
                               className="theater-scroll-chapter-selector"
                               onClick={() => setDrawerTab('chapters')}
-                              title={`点击打开章节目录（共 ${stageChapters.length} 章 · ${stageEntry.verses.length.toLocaleString()} 句完整无截断）`}
+                              title={`点击打开${isMantraOnlyChapters ? '咒语' : '章节'}目录（共 ${stageChapters.length} ${isMantraOnlyChapters ? '段' : '章'} · ${stageEntry.verses.length.toLocaleString()} 句完整无截断）`}
                             >
                               <LayoutList size={13} aria-hidden="true" />
                               <span className="theater-scroll-chapter-ord">
@@ -9161,10 +9510,12 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                                 setDrawerFlowLimit(1200);
                                 setDrawerVerseLimit(40);
                               }}
-                              aria-label="在全卷中查看下一章"
-                              title="查看下一章"
+                              aria-label={
+                                isMantraOnlyChapters ? '在全卷中查看下一咒' : '在全卷中查看下一章'
+                              }
+                              title={isMantraOnlyChapters ? '查看下一咒' : '查看下一章'}
                             >
-                              <span>下章</span>
+                              <span>{isMantraOnlyChapters ? '下咒' : '下章'}</span>
                               <ChevronRight size={14} aria-hidden="true" />
                             </button>
                           </div>
@@ -9187,7 +9538,9 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                                     }
                                   >
                                     <Play size={11} fill="currentColor" aria-hidden="true" />
-                                    <span>切至本章诵读</span>
+                                    <span>
+                                      {isMantraOnlyChapters ? '切至本咒诵读' : '切至本章诵读'}
+                                    </span>
                                   </button>
                                   <button
                                     type="button"
@@ -9199,11 +9552,58 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                                       setDrawerVerseLimit(40);
                                     }}
                                   >
-                                    回到当前章
+                                    {isMantraOnlyChapters ? '回到当前咒' : '回到当前章'}
                                   </button>
                                 </div>
                               </div>
                             )}
+
+                          {scrollChapter.mantras && scrollChapter.mantras.length > 0 && (
+                            <div
+                              id="theater-scroll-mantra-strip"
+                              className="theater-scroll-mantra-strip"
+                              role="group"
+                              aria-label={`${scrollChapter.title}内含咒语（共 ${scrollChapter.mantras.length} 咒）`}
+                            >
+                              <span className="theater-scroll-mantra-label">
+                                <Sparkles size={11} aria-hidden="true" />
+                                <span>
+                                  本{scrollChapter.kind === 'juan' ? '卷' : '章'}咒语
+                                </span>
+                              </span>
+                              {scrollChapter.mantras.map((m) => {
+                                const isActiveM =
+                                  effectiveDisplayVerseIdx >= m.startVerseIdx &&
+                                  effectiveDisplayVerseIdx <= m.endVerseIdx;
+                                const mRange =
+                                  m.endVerseIdx === m.startVerseIdx
+                                    ? `第 ${m.startVerseIdx + 1} 句`
+                                    : `第 ${m.startVerseIdx + 1}–${m.endVerseIdx + 1} 句`;
+                                return (
+                                  <button
+                                    key={m.id}
+                                    type="button"
+                                    className={`theater-scroll-mantra-pill ${isActiveM ? 'is-active' : ''}`}
+                                    onClick={() =>
+                                      handleSelectSutraMantra(
+                                        resolvedScrollChapterIdx,
+                                        m.startVerseIdx,
+                                        m
+                                      )
+                                    }
+                                    title={`直达 ${m.ordinalLabel} · ${m.title}（${mRange}）`}
+                                  >
+                                    <span className="theater-scroll-mantra-ord">
+                                      {m.ordinalLabel}
+                                    </span>
+                                    <span className="theater-scroll-mantra-name">
+                                      {m.shortTitle}
+                                    </span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          )}
 
                           {scrollChapterSubs && (
                             <div
@@ -9559,8 +9959,10 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                           return (
                             <div className="theater-scroll-chapter-footer">
                               <div className="theater-scroll-chapter-footer-meta">
-                                全经共 {stageChapters.length} 章 ·{' '}
-                                {stageEntry.verses.length.toLocaleString()} 句（完整收录无截断）
+                                {isMantraOnlyChapters
+                                  ? `全经共 ${allSutraMantras.length} 咒`
+                                  : `全经共 ${stageChapters.length} 章${allSutraMantras.length > 0 ? ` · 含 ${allSutraMantras.length} 咒` : ''}`}{' '}
+                                · {stageEntry.verses.length.toLocaleString()} 句（完整收录无截断）
                               </div>
                               <div className="theater-scroll-chapter-footer-btns">
                                 {prevScrollCh && (
@@ -9575,7 +9977,10 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                                     }}
                                   >
                                     <ChevronLeft size={13} aria-hidden="true" />
-                                    <span>上一章：{prevScrollCh.shortTitle}</span>
+                                    <span>
+                                      {isMantraOnlyChapters ? '上一咒' : '上一章'}：
+                                      {prevScrollCh.shortTitle}
+                                    </span>
                                   </button>
                                 )}
                                 {nextScrollSub ? (
@@ -9603,7 +10008,10 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                                         setDrawerVerseLimit(40);
                                       }}
                                     >
-                                      <span>下一章：{nextScrollCh.shortTitle}</span>
+                                      <span>
+                                        {isMantraOnlyChapters ? '下一咒' : '下一章'}：
+                                        {nextScrollCh.shortTitle}
+                                      </span>
                                       <ChevronRight size={13} aria-hidden="true" />
                                     </button>
                                   )

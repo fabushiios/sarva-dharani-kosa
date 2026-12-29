@@ -276,6 +276,11 @@ const TheaterLeftRainbowVerseRailInner: React.FC<TheaterLeftRainbowVerseRailProp
                 ? `${hoveredPreview.chapterOrdinalLabel || `第 ${(hoveredPreview.chapterIndex ?? 0) + 1} 章`}${hoveredPreview.chapterJuanLabel ? ` · ${hoveredPreview.chapterJuanLabel}` : ''}`
                 : `第 ${hoveredPreview.verseNumber} / ${hoveredPreview.totalVerses} 句`}
             </strong>
+            {hoveredPreview.chapterMantraCount && hoveredPreview.chapterMantraCount > 0 ? (
+              <span className="theater-chapter-hover-mantra-badge">
+                含 {hoveredPreview.chapterMantraCount} 咒
+              </span>
+            ) : null}
             {hoveredPreview.isActive && (
               <span className="theater-rainbow-tip-current">当前</span>
             )}
@@ -286,6 +291,12 @@ const TheaterLeftRainbowVerseRailInner: React.FC<TheaterLeftRainbowVerseRailProp
 
           {hoveredPreview.chapterTitle && (
             <div className="theater-rainbow-tip-chapter-title">{hoveredPreview.chapterTitle}</div>
+          )}
+
+          {hoveredPreview.chapterMantraSummary && (
+            <div className="theater-chapter-hover-mantras">
+              咒：{hoveredPreview.chapterMantraSummary}
+            </div>
           )}
 
           {hoveredPreview.rangeLabelZh && (

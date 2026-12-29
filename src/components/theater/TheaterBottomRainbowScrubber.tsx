@@ -590,6 +590,11 @@ const TheaterBottomRainbowScrubberInner: React.FC<TheaterBottomRainbowScrubberPr
                 {hoveredChapterSeg.slot.chapterJuanLabel}
               </span>
             )}
+            {Boolean(hoveredChapterSeg.slot.chapterMantraCount) && (
+              <span className="theater-chapter-hover-mantra-badge">
+                含 {hoveredChapterSeg.slot.chapterMantraCount} 咒
+              </span>
+            )}
             <span className="theater-chapter-hover-progress">
               {(hoveredChapterSeg.slot.chapterIndex ?? hoveredChapterSeg.slot.slotIndex) + 1} /{' '}
               {plan.totalChapters ?? segments.length}
@@ -598,6 +603,11 @@ const TheaterBottomRainbowScrubberInner: React.FC<TheaterBottomRainbowScrubberPr
           <div className="theater-chapter-hover-title">
             {hoveredChapterSeg.slot.chapterTitle}
           </div>
+          {hoveredChapterSeg.slot.chapterMantraSummary && (
+            <div className="theater-chapter-hover-mantras">
+              含咒：{hoveredChapterSeg.slot.chapterMantraSummary}
+            </div>
+          )}
           {hoveredChapterSeg.slot.chapterExcerpt && (
             <div className="theater-chapter-hover-excerpt">
               {hoveredChapterSeg.slot.chapterExcerpt}
@@ -610,7 +620,13 @@ const TheaterBottomRainbowScrubberInner: React.FC<TheaterBottomRainbowScrubberPr
                 : `第 ${hoveredChapterSeg.slot.rangeStartIdx + 1}–${hoveredChapterSeg.slot.rangeEndIdx + 1} 句 · 共 ${hoveredChapterSeg.slot.rangeEndIdx - hoveredChapterSeg.slot.rangeStartIdx + 1} 句`}
             </span>
             <span className="theater-chapter-hover-action">
-              {draggingSlotIdx !== null ? '松手切至本章' : '点击切至本章'}
+              {hoveredChapterSeg.slot.chapterKind === 'mantra'
+                ? draggingSlotIdx !== null
+                  ? '松手切至本咒'
+                  : '点击切至本咒'
+                : draggingSlotIdx !== null
+                  ? '松手切至本章'
+                  : '点击切至本章'}
             </span>
           </div>
         </div>
@@ -632,7 +648,7 @@ const TheaterBottomRainbowScrubberInner: React.FC<TheaterBottomRainbowScrubberPr
           return (
             <span
               key={`scrubber-seg-${slot.slotIndex}`}
-              className={`theater-scrubber-segment ${isActive ? 'is-active' : ''} ${isPassed ? 'is-passed' : ''} ${isHovered ? 'is-hovered' : ''} ${isNeighbor ? 'is-neighbor' : ''}`}
+              className={`theater-scrubber-segment ${isActive ? 'is-active' : ''} ${isPassed ? 'is-passed' : ''} ${isHovered ? 'is-hovered' : ''} ${isNeighbor ? 'is-neighbor' : ''} ${slot.chapterKind === 'mantra' ? 'is-mantra-segment' : ''}`}
               data-slot-index={slot.slotIndex}
               data-verse-idx={slot.verseIdx}
               data-duration-weight={seg.weight}
@@ -640,6 +656,7 @@ const TheaterBottomRainbowScrubberInner: React.FC<TheaterBottomRainbowScrubberPr
               data-hovered={isHovered ? 'true' : undefined}
               data-chapter-index={isChapterMode ? slot.chapterIndex : undefined}
               data-chapter-title={isChapterMode ? slot.chapterTitle : undefined}
+              data-chapter-mantra-count={isChapterMode && slot.chapterMantraCount ? slot.chapterMantraCount : undefined}
               style={
                 {
                   flexGrow: seg.weight,
@@ -662,6 +679,15 @@ const TheaterBottomRainbowScrubberInner: React.FC<TheaterBottomRainbowScrubberPr
                       : undefined
                   }
                 />
+                {isChapterMode &&
+                  slot.chapterMantraMarkers &&
+                  slot.chapterMantraMarkers.map((pos, mIdx) => (
+                    <span
+                      key={`mtick-${slot.slotIndex}-${mIdx}`}
+                      className="theater-scrubber-mantra-tick"
+                      style={{ left: `${(pos * 100).toFixed(2)}%` }}
+                    />
+                  ))}
               </span>
             </span>
           );

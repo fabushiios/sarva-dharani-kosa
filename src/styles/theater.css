@@ -17239,3 +17239,874 @@
   }
 }
 
+/* ==========================================================================
+   Level-2 Embedded Mantras (经中多咒二级标题) & Chapterless Mantra Switcher
+   - Indented collapsible level-2 mantra tree inside Right Drawer `章节` cards
+   - Pinpoint mantra ticks & hover badges on bottom rainbow chapter scrubber
+   - Inline bottom dock mantra trigger + upward quick-switch popover
+   - Full Scroll (`全卷`) per-chapter mantra jump strip
+   ========================================================================== */
+
+/* 1. Scrubber Mantra Position Markers & Chapter Hover Mantra Summary */
+.theater-scrubber-mantra-tick {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2.5px;
+  margin-left: -1px;
+  border-radius: 1px;
+  background: rgba(255, 248, 224, 0.94);
+  box-shadow: 0 0 5px rgba(255, 222, 128, 0.92);
+  pointer-events: none;
+  z-index: 2;
+}
+
+.theater-root[data-theme-mode='light'] .theater-scrubber-mantra-tick {
+  background: rgba(255, 253, 246, 0.96);
+  box-shadow: 0 0 0 0.75px rgba(169, 47, 35, 0.65);
+}
+
+.theater-chapter-hover-mantra-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(228, 186, 100, 0.22);
+  color: #f6d57a;
+  font-size: 0.66rem;
+  font-weight: 700;
+  line-height: 1.3;
+  flex-shrink: 0;
+}
+
+.theater-root[data-theme-mode='light'] .theater-chapter-hover-mantra-badge {
+  background: rgba(196, 60, 46, 0.13);
+  color: #a92f23;
+}
+
+.theater-chapter-hover-mantras {
+  font-size: 0.72rem;
+  line-height: 1.42;
+  color: #f3d284;
+  margin-bottom: 4px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.theater-root[data-theme-mode='light'] .theater-chapter-hover-mantras {
+  color: #9e2d22;
+}
+
+/* 2. Desktop Dock Inline Mantra Quick-Switch Trigger */
+.theater-dock-mantra-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 30px;
+  max-width: clamp(86px, 14vw, 188px);
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(228, 186, 100, 0.34);
+  background: rgba(228, 186, 100, 0.12);
+  color: #f5d888;
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.theater-dock-mantra-trigger:hover,
+.theater-dock-mantra-trigger.is-open,
+.theater-dock-mantra-trigger.is-in-mantra {
+  background: rgba(228, 186, 100, 0.24);
+  border-color: rgba(228, 186, 100, 0.62);
+  color: #ffe7a3;
+}
+
+.theater-root[data-theme-mode='light'] .theater-dock-mantra-trigger {
+  background: rgba(196, 60, 46, 0.08);
+  border-color: rgba(196, 60, 46, 0.28);
+  color: #9e2d22;
+}
+
+.theater-root[data-theme-mode='light'] .theater-dock-mantra-trigger:hover,
+.theater-root[data-theme-mode='light'] .theater-dock-mantra-trigger.is-open,
+.theater-root[data-theme-mode='light'] .theater-dock-mantra-trigger.is-in-mantra {
+  background: rgba(196, 60, 46, 0.16);
+  border-color: rgba(169, 47, 35, 0.52);
+  color: #8f2218;
+}
+
+.theater-dock-mantra-trigger svg {
+  flex-shrink: 0;
+}
+
+.theater-dock-mantra-ord {
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.theater-dock-mantra-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.theater-dock-mantra-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 5px;
+  border-radius: 999px;
+  font-style: normal;
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  font-weight: 700;
+  background: rgba(228, 186, 100, 0.24);
+  color: inherit;
+  flex-shrink: 0;
+}
+
+.theater-root[data-theme-mode='light'] .theater-dock-mantra-badge {
+  background: rgba(196, 60, 46, 0.15);
+}
+
+.theater-dock-mantra-caret {
+  opacity: 0.78;
+  transition: transform 0.16s ease;
+}
+
+.theater-dock-mantra-trigger.is-open .theater-dock-mantra-caret {
+  transform: rotate(180deg);
+}
+
+.theater-root.has-drawer-open .theater-dock-mantra-trigger,
+.theater-dock-bar.is-chant-dock-bar .theater-dock-mantra-trigger,
+.theater-dock-bar.is-recite-dock-bar .theater-dock-mantra-trigger {
+  max-width: clamp(72px, 11vw, 134px);
+}
+
+/* 3. Upward Level-2 Mantra Quick-Switch Popover (Above Bottom Dock) */
+.theater-dock-mantra-popover {
+  position: absolute;
+  left: 16px;
+  bottom: calc(100% + 12px);
+  z-index: 62;
+  width: min(400px, calc(100% - 32px));
+  max-height: min(56vh, 440px);
+  display: flex;
+  flex-direction: column;
+  border-radius: 16px;
+  background: rgba(16, 19, 30, 0.96);
+  border: 1px solid rgba(228, 186, 100, 0.28);
+  color: #f8f4ec;
+  box-shadow:
+    0 18px 42px rgba(0, 0, 0, 0.56),
+    0 0 0 1px rgba(255, 255, 255, 0.05);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  overflow: hidden;
+  animation: theaterMantraPopoverIn 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.theater-root[data-theme-mode='light'] .theater-dock-mantra-popover {
+  background: rgba(255, 251, 243, 0.98);
+  border-color: rgba(169, 47, 35, 0.26);
+  color: #291c12;
+  box-shadow:
+    0 16px 36px rgba(72, 46, 20, 0.2),
+    0 0 0 1px rgba(255, 255, 255, 0.85);
+}
+
+@keyframes theaterMantraPopoverIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.theater-dock-mantra-popover-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  flex-shrink: 0;
+}
+
+.theater-root[data-theme-mode='light'] .theater-dock-mantra-popover-head {
+  border-bottom-color: rgba(138, 104, 62, 0.16);
+}
+
+.theater-dock-mantra-popover-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 0.82rem;
+}
+
+.theater-dock-mantra-popover-title svg {
+  color: var(--th-gold, #e4ba64);
+  flex-shrink: 0;
+}
+
+.theater-root[data-theme-mode='light'] .theater-dock-mantra-popover-title svg {
+  color: #a92f23;
+}
+
+.theater-dock-mantra-popover-title strong {
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.theater-dock-mantra-popover-title span {
+  font-size: 0.72rem;
+  opacity: 0.72;
+  white-space: nowrap;
+}
+
+.theater-dock-mantra-popover-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.theater-dock-mantra-step-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 25px;
+  padding: 0 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.06);
+  color: inherit;
+  font-size: 0.7rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.theater-dock-mantra-step-chip:hover:not(:disabled) {
+  background: rgba(228, 186, 100, 0.2);
+  border-color: rgba(228, 186, 100, 0.45);
+  color: #f6d57a;
+}
+
+.theater-root[data-theme-mode='light'] .theater-dock-mantra-step-chip {
+  background: rgba(138, 104, 62, 0.08);
+  border-color: rgba(138, 104, 62, 0.22);
+}
+
+.theater-root[data-theme-mode='light'] .theater-dock-mantra-step-chip:hover:not(:disabled) {
+  background: rgba(196, 60, 46, 0.12);
+  border-color: rgba(169, 47, 35, 0.4);
+  color: #a92f23;
+}
+
+.theater-dock-mantra-step-chip:disabled {
+  opacity: 0.34;
+  cursor: not-allowed;
+}
+
+.theater-dock-mantra-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 25px;
+  height: 25px;
+  border-radius: 999px;
+  border: none;
+  background: rgba(255, 255, 255, 0.07);
+  color: inherit;
+  cursor: pointer;
+}
+
+.theater-root[data-theme-mode='light'] .theater-dock-mantra-close {
+  background: rgba(138, 104, 62, 0.1);
+}
+
+.theater-dock-mantra-popover-body {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 8px 10px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.theater-dock-mantra-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.theater-dock-mantra-group-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 6px;
+  font-size: 0.72rem;
+  color: rgba(248, 244, 236, 0.72);
+}
+
+.theater-root[data-theme-mode='light'] .theater-dock-mantra-group-head {
+  color: #6d5237;
+}
+
+.theater-dock-mantra-group-head.is-current-ch {
+  color: #f3cf7a;
+}
+
+.theater-root[data-theme-mode='light'] .theater-dock-mantra-group-head.is-current-ch {
+  color: #a92f23;
+}
+
+.theater-dock-mantra-group-ord {
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.theater-dock-mantra-group-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1 1 auto;
+  font-weight: 600;
+}
+
+.theater-dock-mantra-group-count {
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  opacity: 0.8;
+  flex-shrink: 0;
+}
+
+.theater-dock-mantra-group-items {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-left: 8px;
+  padding-left: 9px;
+  border-left: 1.5px solid rgba(228, 186, 100, 0.25);
+}
+
+.theater-root[data-theme-mode='light'] .theater-dock-mantra-group-items {
+  border-left-color: rgba(169, 47, 35, 0.24);
+}
+
+.theater-dock-mantra-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 7px 9px;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  background: rgba(255, 255, 255, 0.04);
+  color: inherit;
+  font-size: 0.77rem;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.theater-root[data-theme-mode='light'] .theater-dock-mantra-item {
+  background: rgba(138, 104, 62, 0.06);
+}
+
+.theater-dock-mantra-item:hover {
+  background: rgba(228, 186, 100, 0.14);
+  border-color: rgba(228, 186, 100, 0.32);
+}
+
+.theater-root[data-theme-mode='light'] .theater-dock-mantra-item:hover {
+  background: rgba(196, 60, 46, 0.09);
+  border-color: rgba(169, 47, 35, 0.26);
+}
+
+.theater-dock-mantra-item.is-active {
+  background: rgba(228, 186, 100, 0.22);
+  border-color: rgba(228, 186, 100, 0.62);
+}
+
+.theater-root[data-theme-mode='light'] .theater-dock-mantra-item.is-active {
+  background: rgba(196, 60, 46, 0.14);
+  border-color: rgba(169, 47, 35, 0.48);
+}
+
+.theater-dock-mantra-item-ord {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(228, 186, 100, 0.2);
+  color: #f6d57a;
+  font-size: 0.67rem;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.theater-root[data-theme-mode='light'] .theater-dock-mantra-item-ord {
+  background: rgba(196, 60, 46, 0.13);
+  color: #a92f23;
+}
+
+.theater-dock-mantra-item-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.theater-dock-mantra-item-range {
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  opacity: 0.68;
+  flex-shrink: 0;
+}
+
+/* 4. Right Drawer Chapters Panel — Filter Pills, Mantra Badges & Level-2 Mantra Tree */
+.theater-chapters-filter-strip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.theater-chapters-filter-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--th-border);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--th-ink-sub);
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.theater-root[data-theme-mode='light'] .theater-chapters-filter-pill {
+  background: rgba(255, 253, 248, 0.85);
+  border-color: rgba(138, 104, 62, 0.2);
+  color: #5b3f23;
+}
+
+.theater-chapters-filter-pill.is-active {
+  background: rgba(228, 186, 100, 0.2);
+  border-color: var(--th-gold, #e4ba64);
+  color: var(--th-gold, #f3cf7a);
+}
+
+.theater-root[data-theme-mode='light'] .theater-chapters-filter-pill.is-active {
+  background: rgba(196, 60, 46, 0.12);
+  border-color: #a92f23;
+  color: #a92f23;
+}
+
+.theater-chapter-ord.is-mantra-ord {
+  padding: 0 6px;
+  height: 18px;
+  line-height: 18px;
+  border-radius: 999px;
+  background: rgba(228, 186, 100, 0.2);
+  color: #f5d680;
+  font-size: 0.68rem;
+}
+
+.theater-root[data-theme-mode='light'] .theater-chapter-ord.is-mantra-ord {
+  background: rgba(196, 60, 46, 0.12);
+  color: #a92f23;
+}
+
+.theater-chapter-mantra-count-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 6px;
+  height: 17px;
+  line-height: 17px;
+  border-radius: 999px;
+  background: rgba(228, 186, 100, 0.18);
+  border: 1px solid rgba(228, 186, 100, 0.34);
+  color: #f5d680;
+  font-size: 0.66rem;
+  font-weight: 700;
+}
+
+.theater-root[data-theme-mode='light'] .theater-chapter-mantra-count-pill {
+  background: rgba(196, 60, 46, 0.1);
+  border-color: rgba(196, 60, 46, 0.24);
+  color: #a92f23;
+}
+
+.theater-chapter-mantras-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 23px;
+  padding: 0 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(228, 186, 100, 0.28);
+  background: rgba(228, 186, 100, 0.1);
+  color: #f0ca72;
+  font-size: 0.67rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.14s ease;
+}
+
+.theater-chapter-mantras-toggle:hover {
+  background: rgba(228, 186, 100, 0.2);
+  border-color: rgba(228, 186, 100, 0.5);
+}
+
+.theater-root[data-theme-mode='light'] .theater-chapter-mantras-toggle {
+  background: rgba(196, 60, 46, 0.08);
+  border-color: rgba(196, 60, 46, 0.24);
+  color: #a92f23;
+}
+
+.theater-root[data-theme-mode='light'] .theater-chapter-mantras-toggle:hover {
+  background: rgba(196, 60, 46, 0.15);
+  border-color: rgba(169, 47, 35, 0.45);
+}
+
+.theater-chapter-mantras-caret {
+  transition: transform 0.16s ease;
+}
+
+.theater-chapter-mantras-toggle.is-open .theater-chapter-mantras-caret {
+  transform: rotate(180deg);
+}
+
+.theater-chapter-mantras-tree {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin: 0 11px 10px 18px;
+  padding: 6px 0 2px 11px;
+  border-left: 1.5px solid rgba(228, 186, 100, 0.28);
+}
+
+.theater-root[data-theme-mode='light'] .theater-chapter-mantras-tree {
+  border-left-color: rgba(169, 47, 35, 0.26);
+}
+
+.theater-chapter-mantra-item {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  width: 100%;
+  padding: 7px 9px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.035);
+  color: var(--th-ink);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.theater-root[data-theme-mode='light'] .theater-chapter-mantra-item {
+  background: rgba(252, 246, 236, 0.92);
+  border-color: rgba(138, 104, 62, 0.18);
+  color: #2b1d12;
+}
+
+.theater-chapter-mantra-item:hover {
+  background: rgba(228, 186, 100, 0.12);
+  border-color: rgba(228, 186, 100, 0.36);
+}
+
+.theater-root[data-theme-mode='light'] .theater-chapter-mantra-item:hover {
+  background: rgba(196, 60, 46, 0.08);
+  border-color: rgba(169, 47, 35, 0.34);
+}
+
+.theater-chapter-mantra-item.is-active {
+  background: rgba(228, 186, 100, 0.2);
+  border-color: rgba(228, 186, 100, 0.65);
+  box-shadow: 0 2px 10px rgba(228, 186, 100, 0.14);
+}
+
+.theater-root[data-theme-mode='light'] .theater-chapter-mantra-item.is-active {
+  background: rgba(196, 60, 46, 0.12);
+  border-color: rgba(169, 47, 35, 0.56);
+  box-shadow: 0 2px 10px rgba(169, 47, 35, 0.12);
+}
+
+.theater-chapter-mantra-branch {
+  position: absolute;
+  left: -12px;
+  top: 15px;
+  width: 11px;
+  height: 1.5px;
+  background: rgba(228, 186, 100, 0.35);
+  pointer-events: none;
+}
+
+.theater-root[data-theme-mode='light'] .theater-chapter-mantra-branch {
+  background: rgba(169, 47, 35, 0.3);
+}
+
+.theater-chapter-mantra-item.is-active .theater-chapter-mantra-branch {
+  background: var(--th-gold, #e4ba64);
+}
+
+.theater-root[data-theme-mode='light']
+  .theater-chapter-mantra-item.is-active
+  .theater-chapter-mantra-branch {
+  background: #a92f23;
+}
+
+.theater-chapter-mantra-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  width: 100%;
+}
+
+.theater-chapter-mantra-top {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  line-height: 1.35;
+}
+
+.theater-chapter-mantra-ord {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 17px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: rgba(228, 186, 100, 0.2);
+  color: #f6d57a;
+  font-size: 0.66rem;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.theater-root[data-theme-mode='light'] .theater-chapter-mantra-ord {
+  background: rgba(196, 60, 46, 0.13);
+  color: #a92f23;
+}
+
+.theater-chapter-mantra-title {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--th-ink);
+  word-break: break-word;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.theater-chapter-mantra-range {
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  color: var(--th-ink-muted);
+  flex-shrink: 0;
+}
+
+.theater-chapter-mantra-active-tag {
+  padding: 0 5px;
+  height: 16px;
+  line-height: 16px;
+  border-radius: 999px;
+  background: var(--th-gold, #e4ba64);
+  color: #1c140b;
+  font-size: 0.63rem;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.theater-root[data-theme-mode='light'] .theater-chapter-mantra-active-tag {
+  background: #a92f23;
+  color: #fffdf8;
+}
+
+.theater-chapter-mantra-excerpt {
+  font-size: 0.72rem;
+  color: var(--th-ink-sub);
+  line-height: 1.45;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  opacity: 0.85;
+}
+
+/* 5. Full Scroll (`全卷`) Chapter Mantra Quick-Jump Strip */
+.theater-scroll-mantra-strip {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-top: 2px;
+}
+
+.theater-scroll-mantra-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.theater-scroll-mantra-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--th-gold, #e4ba64);
+  white-space: nowrap;
+  flex-shrink: 0;
+  padding-right: 2px;
+}
+
+.theater-root[data-theme-mode='light'] .theater-scroll-mantra-label {
+  color: #a92f23;
+}
+
+.theater-scroll-mantra-pill {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 25px;
+  max-width: 196px;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(228, 186, 100, 0.28);
+  background: rgba(228, 186, 100, 0.08);
+  color: var(--th-ink);
+  font-size: 0.7rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  transition: all 0.14s ease;
+}
+
+.theater-root[data-theme-mode='light'] .theater-scroll-mantra-pill {
+  background: rgba(255, 250, 241, 0.92);
+  border-color: rgba(169, 47, 35, 0.22);
+  color: #3a2315;
+}
+
+.theater-scroll-mantra-pill:hover,
+.theater-scroll-mantra-pill.is-active {
+  background: rgba(228, 186, 100, 0.24);
+  border-color: var(--th-gold, #e4ba64);
+  color: #ffe7a3;
+}
+
+.theater-root[data-theme-mode='light'] .theater-scroll-mantra-pill:hover,
+.theater-root[data-theme-mode='light'] .theater-scroll-mantra-pill.is-active {
+  background: #a92f23;
+  border-color: #a92f23;
+  color: #fffdf8;
+}
+
+.theater-scroll-mantra-ord {
+  font-weight: 700;
+  opacity: 0.9;
+  flex-shrink: 0;
+}
+
+.theater-scroll-mantra-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+/* 6. Mobile Responsive Mantra Pill & Quick-Switch Popover (<= 960px) */
+@media (max-width: 960px) {
+  .theater-mobile-mantra-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    height: 34px;
+    padding: 0 9px;
+    border-radius: 999px;
+    border: 1px solid rgba(228, 186, 100, 0.42);
+    background: rgba(228, 186, 100, 0.16);
+    color: #f6d57a;
+    font-size: 0.72rem;
+    font-weight: 700;
+    cursor: pointer;
+    flex-shrink: 0;
+    white-space: nowrap;
+    transition: transform 0.12s ease, background-color 0.14s ease, border-color 0.14s ease;
+  }
+
+  .theater-mobile-mantra-pill:active {
+    transform: scale(0.95);
+  }
+
+  .theater-mobile-mantra-pill.is-open,
+  .theater-mobile-mantra-pill.is-in-mantra {
+    background: rgba(228, 186, 100, 0.28);
+    border-color: var(--th-gold, #e4ba64);
+    color: #fff2c4;
+  }
+
+  .theater-root[data-theme-mode='light'] .theater-mobile-mantra-pill {
+    background: rgba(196, 60, 46, 0.11);
+    border-color: rgba(169, 47, 35, 0.34);
+    color: #9e2d22;
+  }
+
+  .theater-root[data-theme-mode='light'] .theater-mobile-mantra-pill.is-open,
+  .theater-root[data-theme-mode='light'] .theater-mobile-mantra-pill.is-in-mantra {
+    background: rgba(196, 60, 46, 0.2);
+    border-color: #a92f23;
+    color: #841e15;
+  }
+
+  .theater-dock-mantra-popover {
+    left: 10px;
+    right: 10px;
+    width: auto;
+    bottom: calc(100% + 8px);
+    max-height: min(58vh, 420px);
+  }
+
+  .theater-chapter-mantra-item {
+    padding: 9px 10px;
+  }
+}
+
+@media (max-width: 390px) {
+  .theater-mobile-mantra-pill {
+    padding: 0 7px;
+    font-size: 0.69rem;
+    gap: 2px;
+  }
+}
+
+
