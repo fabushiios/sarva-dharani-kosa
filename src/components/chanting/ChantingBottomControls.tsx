@@ -2,11 +2,13 @@ import '../../styles/mobileProgressBar.css';
 import React, { useCallback, useEffect, useMemo } from 'react';
 import {
   CheckCircle2,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Film,
   Layers,
   LayoutGrid,
+  LayoutList,
   Loader2,
   Maximize2,
   Mic,
@@ -43,6 +45,16 @@ import type { RainbowRailPlan } from '../../core/theater/theaterRainbowRail';
 
 const EMPTY_CHANT_VERSES: readonly DharaniVerse[] = [];
 
+export interface TheaterDockChapterControlsProps {
+  activeChapter: { ordinalLabel: string; shortTitle: string; title: string };
+  totalChapters: number;
+  prevChapter: { ordinalLabel: string; title: string } | null;
+  nextChapter: { ordinalLabel: string; title: string } | null;
+  isDrawerOpen: boolean;
+  onToggleDrawer: () => void;
+  onStepChapter: (delta: -1 | 1) => void;
+}
+
 export interface ChantingBottomControlsProps {
   theme: 'light' | 'dark';
   phase: 'idle' | 'listening' | 'paused' | 'completed';
@@ -54,6 +66,8 @@ export interface ChantingBottomControlsProps {
   activeEngine?: string;
   /** Retry downloading/initializing the on-device phone model after an error */
   onRetryPhoneModel?: () => void;
+  /** Optional stage verses so hovering the chapter/verse scrubber displays rich previews */
+  verses?: readonly DharaniVerse[];
   verseNumber: number;
   totalVerses: number;
   segmentIdx: number;
@@ -77,6 +91,8 @@ export interface ChantingBottomControlsProps {
   rainbowPlan?: RainbowRailPlan;
   /** Optional chapter selector callback when clicking/dragging a chapter bar */
   onSelectChapter?: (chapterIndex: number, targetVerseIdx: number) => void;
+  /** Inline desktop chapter directory trigger + prev/next chapter stepper (parity with Listen dock) */
+  chapterControls?: TheaterDockChapterControlsProps | null;
   /** Theater continuous-play ("连播") switch state, synced with Listen Mode */
   autoAdvance?: boolean;
   onToggleAutoAdvance?: () => void;
@@ -114,6 +130,7 @@ export const ChantingBottomControls: React.FC<ChantingBottomControlsProps> = ({
   phoneModelStatus,
   activeEngine,
   onRetryPhoneModel,
+  verses = EMPTY_CHANT_VERSES,
   verseNumber,
   totalVerses,
   segmentIdx,
@@ -134,6 +151,7 @@ export const ChantingBottomControls: React.FC<ChantingBottomControlsProps> = ({
   onSeekVerse,
   rainbowPlan,
   onSelectChapter,
+  chapterControls = null,
   autoAdvance = true,
   onToggleAutoAdvance,
   inSutraCollection = false,
@@ -320,7 +338,7 @@ export const ChantingBottomControls: React.FC<ChantingBottomControlsProps> = ({
     <>
       {totalVerses > 0 && (
         <TheaterBottomRainbowScrubber
-          verses={EMPTY_CHANT_VERSES}
+          verses={verses}
           totalVerses={totalVerses}
           focusVerseIdx={focusVerseIdx}
           isPlaying={false}
@@ -452,6 +470,71 @@ export const ChantingBottomControls: React.FC<ChantingBottomControlsProps> = ({
                 aria-label="下一句"
               >
                 <ChevronRight size={13} />
+              </button>
+            </div>
+          )}
+
+          {chapterControls && (
+            <div
+              id="theater-dock-chapter-controls"
+              className="theater-dock-chapter-controls"
+              role="group"
+              aria-label="章节切换与目录"
+            >
+              <span className="theater-dock-chapter-sep" aria-hidden="true" />
+              <button
+                id="theater-dock-chapter-btn"
+                type="button"
+                className={`theater-dock-chapter-trigger ${chapterControls.isDrawerOpen ? 'is-open' : ''}`}
+                onClick={chapterControls.onToggleDrawer}
+                aria-expanded={chapterControls.isDrawerOpen}
+                title={`当前：${chapterControls.activeChapter.ordinalLabel} ${chapterControls.activeChapter.title}（共 ${chapterControls.totalChapters} 章）· 点击展开章节目录`}
+              >
+                <LayoutList size={13} aria-hidden="true" />
+                <span className="theater-dock-chapter-ord">
+                  {chapterControls.activeChapter.ordinalLabel}
+                </span>
+                <span className="theater-dock-chapter-name">
+                  {chapterControls.activeChapter.shortTitle}
+                </span>
+                <ChevronDown size={12} className="theater-dock-chapter-caret" aria-hidden="true" />
+              </button>
+
+              <span className="theater-dock-chapter-sep" aria-hidden="true" />
+
+              {chapterControls.prevChapter && (
+                <button
+                  id="theater-dock-prev-chapter-btn"
+                  type="button"
+                  className="theater-dock-chapter-step-btn is-prev"
+                  onClick={() => chapterControls.onStepChapter(-1)}
+                  aria-label={`上一章：${chapterControls.prevChapter.title}`}
+                  title={`上一章：${chapterControls.prevChapter.ordinalLabel} · ${chapterControls.prevChapter.title} (Shift+←)`}
+                >
+                  <ChevronLeft size={13} aria-hidden="true" />
+                  <span className="theater-dock-chapter-step-label">上一章</span>
+                </button>
+              )}
+
+              <button
+                id="theater-dock-next-chapter-btn"
+                type="button"
+                className="theater-dock-chapter-step-btn is-next"
+                disabled={!chapterControls.nextChapter}
+                onClick={() => chapterControls.onStepChapter(1)}
+                aria-label={
+                  chapterControls.nextChapter
+                    ? `下一章：${chapterControls.nextChapter.title}`
+                    : '已是最后一章'
+                }
+                title={
+                  chapterControls.nextChapter
+                    ? `下一章：${chapterControls.nextChapter.ordinalLabel} · ${chapterControls.nextChapter.title} (Shift+→)`
+                    : '已是最后一章'
+                }
+              >
+                <span>下一章</span>
+                <ChevronRight size={13} aria-hidden="true" />
               </button>
             </div>
           )}

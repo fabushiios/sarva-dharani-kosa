@@ -16238,13 +16238,17 @@
   cursor: not-allowed;
 }
 
-/* Keep desktop dock spacious when side drawer is open */
-.theater-root.has-drawer-open .theater-dock-chapter-trigger {
-  max-width: clamp(104px, 14vw, 176px);
+/* Keep desktop dock spacious when side drawer is open or in chanting/recitation docks */
+.theater-root.has-drawer-open .theater-dock-chapter-trigger,
+.theater-dock-bar.is-chant-dock-bar .theater-dock-chapter-trigger,
+.theater-dock-bar.is-recite-dock-bar .theater-dock-chapter-trigger {
+  max-width: clamp(96px, 14vw, 184px);
 }
 
 @media (max-width: 1220px) {
-  .theater-root.has-drawer-open .theater-dock-chapter-step-btn.is-prev .theater-dock-chapter-step-label {
+  .theater-root.has-drawer-open .theater-dock-chapter-step-btn.is-prev .theater-dock-chapter-step-label,
+  .theater-dock-bar.is-chant-dock-bar .theater-dock-chapter-step-btn.is-prev .theater-dock-chapter-step-label,
+  .theater-dock-bar.is-recite-dock-bar .theater-dock-chapter-step-btn.is-prev .theater-dock-chapter-step-label {
     display: none;
   }
 }

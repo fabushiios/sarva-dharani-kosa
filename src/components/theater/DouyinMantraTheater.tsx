@@ -8465,6 +8465,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                   phoneModelStatus={phoneModelStatus}
                   activeEngine={chantingTelemetry.activeEngine}
                   onRetryPhoneModel={handleRetryPhoneModel}
+                  verses={stageEntry.verses}
                   verseNumber={effectiveDisplayVerseIdx + 1}
                   totalVerses={stageEntry.verses.length}
                   segmentIdx={clampedDisplaySegmentIdx}
@@ -8491,11 +8492,26 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                   onStepPrev={() => stepVerse(-1)}
                   onStepNext={() => stepVerse(1)}
                   onResetLine={handleResetChantingLine}
+                  onSeekVerse={(verseIdx) => handleSeekVerse(verseIdx, 0)}
                   rainbowPlan={hasChapters ? rainbowRailPlan : undefined}
                   onSelectChapter={
                     hasChapters
                       ? (chIdx, targetVerseIdx) => handleSelectChapter(chIdx, targetVerseIdx)
                       : undefined
+                  }
+                  chapterControls={
+                    hasChapters && activeDisplayChapter
+                      ? {
+                          activeChapter: activeDisplayChapter,
+                          totalChapters: stageChapters.length,
+                          prevChapter: prevDisplayChapter,
+                          nextChapter: nextDisplayChapter,
+                          isDrawerOpen: drawerTab === 'chapters',
+                          onToggleDrawer: () =>
+                            setDrawerTab((cur) => (cur === 'chapters' ? null : 'chapters')),
+                          onStepChapter: handleStepChapter,
+                        }
+                      : null
                   }
                   autoAdvance={autoAdvance}
                   onToggleAutoAdvance={() => setAutoAdvance((v) => !v)}
@@ -8587,6 +8603,20 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                     hasChapters
                       ? (chIdx, targetVerseIdx) => handleSelectChapter(chIdx, targetVerseIdx)
                       : undefined
+                  }
+                  chapterControls={
+                    hasChapters && activeDisplayChapter
+                      ? {
+                          activeChapter: activeDisplayChapter,
+                          totalChapters: stageChapters.length,
+                          prevChapter: prevDisplayChapter,
+                          nextChapter: nextDisplayChapter,
+                          isDrawerOpen: drawerTab === 'chapters',
+                          onToggleDrawer: () =>
+                            setDrawerTab((cur) => (cur === 'chapters' ? null : 'chapters')),
+                          onStepChapter: handleStepChapter,
+                        }
+                      : null
                   }
                   onAuditionVerse={
                     stageEntry.verses.length > 0

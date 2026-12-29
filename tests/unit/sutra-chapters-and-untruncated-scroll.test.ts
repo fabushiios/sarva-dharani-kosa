@@ -316,6 +316,19 @@ describe('Ultra-long Scripture Untruncated Hydration & Canonical Chapter Navigat
     expect(stageHtml).toContain('id="theater-mobile-prev-chapter-btn"');
     expect(stageHtml).toContain('id="theater-mobile-next-chapter-btn"');
 
+    // 1b. Chanting Mode (`念诵`) preserves inline desktop chapter selector + next-chapter controls & chapter scrubber
+    const chantHtml = renderToStaticMarkup(
+      React.createElement(DouyinMantraTheater, {
+        ...baseProps,
+        initialChantingMode: true,
+      })
+    );
+    expect(chantHtml).toContain('id="chant-bottom-dock"');
+    expect(chantHtml).toContain('id="theater-dock-chapter-controls"');
+    expect(chantHtml).toContain('id="theater-dock-chapter-btn"');
+    expect(chantHtml).toContain('id="theater-dock-next-chapter-btn"');
+    expect(chantHtml).toContain('is-chapter-scrubber');
+
     // 2. Full Scroll drawer (`全卷`) renders chapter navigator + untruncated total count + 章节 tab
     const scrollDrawerHtml = renderToStaticMarkup(
       React.createElement(DouyinMantraTheater, {
