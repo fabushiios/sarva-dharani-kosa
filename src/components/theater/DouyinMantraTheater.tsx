@@ -9825,33 +9825,35 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                           </div>
                         </div>
 
-                        {(() => {
-                          const visibleDrawerLayers = THEATER_SCRIPT_LAYER_DEFS.filter(
-                            (layer) =>
-                              stageEntry.verses.length === 0 || entryLayerPresence[layer.id]
-                          );
-                          if (visibleDrawerLayers.length <= 1) return null;
-                          return (
-                            <div className="reader-script-chips-row" role="group" aria-label="全卷快速切换文字层">
-                              <span className="reader-script-chips-label">文字层</span>
-                              {visibleDrawerLayers.map((layer) => {
-                                const isOn = Boolean(fullSummaryConfig[layer.key]);
-                                return (
-                                  <button
-                                    key={layer.key}
-                                    type="button"
-                                    aria-pressed={isOn}
-                                    className={`reader-script-mini-pill ${isOn ? 'is-on' : ''}`}
-                                    onClick={() => handleToggleDrawerLayer(layer.key)}
-                                  >
-                                    <span className="reader-script-mini-dot" aria-hidden="true" />
-                                    <span>{layer.label}</span>
-                                  </button>
-                                );
-                              })}
-                            </div>
-                          );
-                        })()}
+                        {drawerViewLayout === 'cards' &&
+                          stageEntry.verses.length > 1 &&
+                          (() => {
+                            const visibleDrawerLayers = THEATER_SCRIPT_LAYER_DEFS.filter(
+                              (layer) =>
+                                stageEntry.verses.length === 0 || entryLayerPresence[layer.id]
+                            );
+                            if (visibleDrawerLayers.length <= 1) return null;
+                            return (
+                              <div className="reader-script-chips-row" role="group" aria-label="全卷快速切换文字层">
+                                <span className="reader-script-chips-label">文字层</span>
+                                {visibleDrawerLayers.map((layer) => {
+                                  const isOn = Boolean(fullSummaryConfig[layer.key]);
+                                  return (
+                                    <button
+                                      key={layer.key}
+                                      type="button"
+                                      aria-pressed={isOn}
+                                      className={`reader-script-mini-pill ${isOn ? 'is-on' : ''}`}
+                                      onClick={() => handleToggleDrawerLayer(layer.key)}
+                                    >
+                                      <span className="reader-script-mini-dot" aria-hidden="true" />
+                                      <span>{layer.label}</span>
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            );
+                          })()}
                       </div>
 
                       <div className="verses-stack theater-drawer-verses-stack">
@@ -9877,6 +9879,10 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                                 : null;
 
                             if (drawerViewLayout === 'flow' || stageEntry.verses.length <= 1) {
+                              const visibleDrawerLayers = THEATER_SCRIPT_LAYER_DEFS.filter(
+                                (layer) =>
+                                  stageEntry.verses.length === 0 || entryLayerPresence[layer.id]
+                              );
                               return (
                                 <>
                                   <FullDharaniSummaryCard
@@ -9885,6 +9891,12 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                                     activeVerseIndex={drawerActiveVerseIndex}
                                     verseArrayIndexOffset={scrollSlice.startIdx}
                                     summaryTitleOverride={scrollSlice.summaryTitleOverride}
+                                    scriptLayerControls={
+                                      visibleDrawerLayers.length > 1
+                                        ? visibleDrawerLayers
+                                        : undefined
+                                    }
+                                    onToggleScriptLayer={handleToggleDrawerLayer}
                                     onPlayVerse={(vIdx) => startChantingFromVerse(stageEntry, vIdx)}
                                     onPlaySyllable={onPlaySingleSyllable}
                                     onToggleBracketIast={() =>

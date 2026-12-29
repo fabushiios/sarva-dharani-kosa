@@ -435,7 +435,18 @@ describe('Google-Style Search, Own-DB Original Content, Word-Style Directory & O
     expect(summaryHtml).toContain('prov-seg-orig');
     expect(summaryHtml).toContain('prov-seg-ref');
     expect(summaryHtml).toContain('◇ 原刻字表+林氏法拟构');
-    expect(summaryHtml).toContain('namo loke arhatāṃ');
+    expect(summaryHtml).toContain('siddham-phonetic-sub');
+    const summaryIastHtml = renderToStaticMarkup(
+      React.createElement(FullDharaniSummaryCard, {
+        entry: fs14,
+        config: DEFAULT_SCRIPT_CFG,
+        initialActiveColumn: 'iast',
+        onToggleBracketIast: () => {},
+        onToggleHideDerivedReference: () => {},
+        onOpenInterlinearTab: () => {},
+      })
+    );
+    expect(summaryIastHtml).toContain('namo loke arhatāṃ');
 
     // Toggling hideDerivedReference=true switches cleanly to strict stone-only view (0 reconstructed syllables)
     const strictSummaryHtml = renderToStaticMarkup(

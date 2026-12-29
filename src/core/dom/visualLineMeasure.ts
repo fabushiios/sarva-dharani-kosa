@@ -231,11 +231,33 @@ export function collectContentTextRects(contentEl: HTMLElement): RawRectBox[] {
   const rects: RawRectBox[] = [];
   const range = document.createRange();
   const walker = document.createTreeWalker(contentEl, NodeFilter.SHOW_TEXT);
+  const seenRubyCells = new Set<Element>();
 
   let node: Node | null = walker.nextNode();
   while (node) {
     const text = node.nodeValue;
     if (text && text.length > 0 && hasNonWhitespaceChar(text)) {
+      const parentEl = node.parentElement;
+      const rubyCell = parentEl?.closest?.('.siddham-ruby-cell') ?? null;
+      if (rubyCell) {
+        if (!seenRubyCells.has(rubyCell)) {
+          seenRubyCells.add(rubyCell);
+          const cr = rubyCell.getBoundingClientRect();
+          if (cr.width >= 0.5 && cr.height >= 0.5) {
+            rects.push({
+              top: cr.top,
+              bottom: cr.bottom,
+              left: cr.left,
+              right: cr.right,
+              width: cr.width,
+              height: cr.height,
+            });
+          }
+        }
+        node = walker.nextNode();
+        continue;
+      }
+
       range.selectNodeContents(node);
       const clientRects = range.getClientRects();
       for (let i = 0; i < clientRects.length; i++) {

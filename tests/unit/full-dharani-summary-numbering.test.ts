@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { FullDharaniSummaryCard } from '../../src/components/reader/FullDharaniSummaryCard';
+import {
+  FullDharaniSummaryCard,
+  type SummaryColumnId,
+  type SummaryScriptLayerControl,
+} from '../../src/components/reader/FullDharaniSummaryCard';
 import { TWELVE_DATABASES_ADAPTED_DHARANIS } from '../../src/data/kosa-corpus/twelve-databases-adapter';
 import { FIRST_SCREEN_CORPUS } from '../../src/data/firstScreenCorpus';
 import type { DharaniEntry, ScriptVisibilityConfig } from '../../src/types/kosaTypes';
@@ -22,6 +26,15 @@ const ALL_LAYERS_ON: ScriptVisibilityConfig = {
   hideDerivedReference: false,
 };
 
+const SAMPLE_LAYER_CONTROLS: readonly SummaryScriptLayerControl[] = [
+  { key: 'showSiddham', id: 'siddham', label: '悉昙' },
+  { key: 'showModernPhoneticZh', id: 'phonetic', label: '拼读' },
+  { key: 'showIast', id: 'iast', label: 'IAST' },
+  { key: 'showClassicalZh', id: 'classical', label: '古汉' },
+  { key: 'showDevanagari', id: 'devanagari', label: '天城' },
+  { key: 'showMeaningZh', id: 'meaning', label: '释义' },
+];
+
 function extractRowHtml(fullHtml: string, rowLabel: string): string {
   const marker = `<span>${rowLabel}</span>`;
   const idx = fullHtml.indexOf(marker);
@@ -31,78 +44,148 @@ function extractRowHtml(fullHtml: string, rowLabel: string): string {
 }
 
 function extractVerseNumIndices(rowHtml: string): number[] {
-  const matches = [...rowHtml.matchAll(/class="summary-verse-num[^"]*"[^>]*data-verse-index="(\d+)"[^>]*>(\d+)<\/span>/g)];
+  const matches = [
+    ...rowHtml.matchAll(
+      /class="summary-verse-num[^"]*"[^>]*data-verse-index="(\d+)"[^>]*>(\d+)<\/span>/g
+    ),
+  ];
   for (const m of matches) {
     expect(m[1]).toBe(m[2]);
   }
   return matches.map((m) => Number(m[1]));
 }
 
-describe('FullDharaniSummaryCard — Share-Poster Style Clause Number Separators', () => {
-  it('numbers every sentence across ALL 8 rows (including mixed Siddhaṃ) on DB1 Fangshan F28n1071_pF28p0113a1901 (256 verses)', () => {
+describe('FullDharaniSummaryCard — Parallel Columns, 3-Tier Playback-Style Summary & Clause Numbering', () => {
+  it('renders 3-tier composite 全咒汇总 (IAST top + Siddhaṃ center + shrunken 拼读 bottom), embeds 文字层 ONLY inside 全咒汇总, and numbers every sentence 1..256 across ALL parallel columns on DB1 Fangshan F28n1071_pF28p0113a1901', () => {
     const entry = TWELVE_DATABASES_ADAPTED_DHARANIS.find((e) =>
       e.id.includes('pF28p0113a1901')
     );
     expect(entry).toBeDefined();
     expect(entry!.verses.length).toBe(256);
 
-    const html = renderToStaticMarkup(
+    const expectedAll256 = Array.from({ length: 256 }, (_, i) => i + 1);
+
+    // 1. Default 全咒汇总 (combined) tab: IAST ruby above + Siddhaṃ center + shrunken 拼读 below + inline 文字层
+    const combinedHtml = renderToStaticMarkup(
       React.createElement(FullDharaniSummaryCard, {
         entry: entry!,
         config: ALL_LAYERS_ON,
+        scriptLayerControls: SAMPLE_LAYER_CONTROLS,
+        onToggleScriptLayer: () => {},
         onToggleBracketIast: () => {},
         onPlayVerse: () => {},
       })
     );
+    expect(combinedHtml).toContain('data-summary-column="combined"');
+    expect(combinedHtml).toContain('id="summary-col-tab-combined"');
+    expect(combinedHtml).toContain('id="summary-col-tab-siddham"');
+    expect(combinedHtml).toContain('id="summary-col-tab-phonetic"');
+    expect(combinedHtml).toContain('id="summary-col-tab-iast"');
+    expect(combinedHtml).toContain('id="summary-col-tab-classical"');
+    expect(combinedHtml).toContain('id="summary-col-tab-devanagari"');
+    expect(combinedHtml).toContain('id="summary-col-tab-meaning"');
+    expect(combinedHtml).toContain('id="summary-col-tab-ipa"');
+    expect(combinedHtml).toContain('summary-inline-layer-chips');
+    expect(combinedHtml).toContain('<ruby class="siddham-iast-ruby">');
+    expect(combinedHtml).toContain('class="siddham-phonetic-sub"');
+    expect(combinedHtml).toContain('has-phonetic-sub');
+    // Does not duplicate standalone 梵音拼读 / 梵文 IAST rows beneath composite Siddhaṃ in 全咒汇总
+    expect(combinedHtml).not.toContain('<span>梵音拼读</span>');
+    expect(combinedHtml).not.toContain('<span>梵文 IAST</span>');
 
-    const expectedAll256 = Array.from({ length: 256 }, (_, i) => i + 1);
-    for (const label of [
-      '悉昙梵字',
-      '梵音拼读',
-      '天城梵文',
-      '梵文 IAST',
-      '古汉语音译',
-      '国际音标',
-      '汉文释义',
-      '英文释义',
-    ]) {
-      const rowHtml = extractRowHtml(html, label);
-      const nums = extractVerseNumIndices(rowHtml);
-      expect(nums, `Row "${label}" should have exact verse numbers 1..256`).toEqual(expectedAll256);
-      // Every marker is glued to the preceding clause via a non-breaking space wrapper to prevent line-start orphans
-      expect(rowHtml).toContain('summary-verse-num-wrap');
-      expect(rowHtml).toMatch(/\u00A0<span\b[^>]*class="summary-verse-num/);
+    const combinedSiddhamRow = extractRowHtml(combinedHtml, '悉昙梵字');
+    expect(extractVerseNumIndices(combinedSiddhamRow)).toEqual(expectedAll256);
+    expect(combinedSiddhamRow).toContain('prov-seg-orig');
+    expect(combinedSiddhamRow).toContain('prov-seg-ref');
+
+    // 2. Every standalone parallel column tab numbers 1..256 and omits 文字层 chips
+    const columnCases: Array<{ col: SummaryColumnId; labels: string[] }> = [
+      { col: 'siddham', labels: ['悉昙梵字'] },
+      { col: 'phonetic', labels: ['梵音拼读'] },
+      { col: 'iast', labels: ['梵文 IAST'] },
+      { col: 'classical', labels: ['古汉语音译'] },
+      { col: 'devanagari', labels: ['天城梵文'] },
+      { col: 'ipa', labels: ['国际音标'] },
+      { col: 'meaning', labels: ['汉文释义', '英文释义'] },
+    ];
+
+    for (const { col, labels } of columnCases) {
+      const colHtml = renderToStaticMarkup(
+        React.createElement(FullDharaniSummaryCard, {
+          entry: entry!,
+          config: ALL_LAYERS_ON,
+          initialActiveColumn: col,
+          scriptLayerControls: SAMPLE_LAYER_CONTROLS,
+          onToggleScriptLayer: () => {},
+          onToggleBracketIast: () => {},
+          onPlayVerse: () => {},
+        })
+      );
+      expect(colHtml).toContain(`data-summary-column="${col}"`);
+      // 文字层 switches are NOT rendered on single-script parallel columns
+      expect(colHtml).not.toContain('summary-inline-layer-chips');
+
+      if (col === 'siddham') {
+        // Pure Siddhaṃ column renders ONLY Siddhaṃ glyphs (no IAST ruby, no phonetic sub-row)
+        expect(colHtml).not.toContain('<ruby class="siddham-iast-ruby">');
+        expect(colHtml).not.toContain('siddham-phonetic-sub');
+        expect(colHtml).toContain('prov-seg-orig');
+        expect(colHtml).toContain('prov-seg-ref');
+      }
+
+      for (const label of labels) {
+        const rowHtml = extractRowHtml(colHtml, label);
+        const nums = extractVerseNumIndices(rowHtml);
+        expect(nums, `Column "${col}" row "${label}" should have exact verse numbers 1..256`).toEqual(
+          expectedAll256
+        );
+        expect(rowHtml).toContain('summary-verse-num-wrap');
+        expect(rowHtml).toMatch(/\u00A0<span\b[^>]*class="summary-verse-num/);
+        if (label === '梵音拼读' || label === '古汉语音译') {
+          expect(rowHtml).not.toContain(' ｜ ');
+        }
+        if (label === '梵文 IAST' || label === '国际音标') {
+          expect(rowHtml).not.toContain(' | ');
+        }
+      }
     }
-
-    // Mixed provenance highlights remain intact on Siddhaṃ row
-    const siddhamRow = extractRowHtml(html, '悉昙梵字');
-    expect(siddhamRow).toContain('prov-seg-orig');
-    expect(siddhamRow).toContain('prov-seg-ref');
-
-    // No legacy vertical-bar separators injected between clauses in phonetic / IAST / IPA / classical rows
-    expect(extractRowHtml(html, '梵音拼读')).not.toContain(' ｜ ');
-    expect(extractRowHtml(html, '梵文 IAST')).not.toContain(' | ');
-    expect(extractRowHtml(html, '古汉语音译')).not.toContain(' ｜ ');
-    expect(extractRowHtml(html, '国际音标')).not.toContain(' | ');
   });
 
-  it('numbers every sentence on non-mixed multi-verse entries (e.g. curated Sanskrit Great Compassion / Śūraṅgama)', () => {
+  it('numbers every sentence on non-mixed multi-verse entries and renders standalone parallel tabs even when toggled off in combined config', () => {
     const entry = FIRST_SCREEN_CORPUS.find((e) => e.verses.length >= 5 && e.verses.length <= 120);
     expect(entry).toBeDefined();
 
-    const html = renderToStaticMarkup(
-      React.createElement(FullDharaniSummaryCard, {
-        entry: entry!,
-        config: ALL_LAYERS_ON,
-        onToggleBracketIast: () => {},
-        onPlayVerse: () => {},
-      })
-    );
-
     const expectedNums = entry!.verses.map((v) => v.index);
-    for (const label of ['悉昙梵字', '梵音拼读', '天城梵文', '梵文 IAST', '国际音标']) {
+    // Chant-like config with Devanagari & Meaning turned OFF in 全咒汇总
+    const chantOnlyConfig: ScriptVisibilityConfig = {
+      ...ALL_LAYERS_ON,
+      showDevanagari: false,
+      showMeaningZh: false,
+      showMeaningEn: false,
+    };
+
+    const columnChecks: Array<{ col: SummaryColumnId; label: string }> = [
+      { col: 'siddham', label: '悉昙梵字' },
+      { col: 'phonetic', label: '梵音拼读' },
+      { col: 'devanagari', label: '天城梵文' },
+      { col: 'iast', label: '梵文 IAST' },
+      { col: 'ipa', label: '国际音标' },
+    ];
+
+    for (const { col, label } of columnChecks) {
+      const html = renderToStaticMarkup(
+        React.createElement(FullDharaniSummaryCard, {
+          entry: entry!,
+          config: chantOnlyConfig,
+          initialActiveColumn: col,
+          onToggleBracketIast: () => {},
+          onPlayVerse: () => {},
+        })
+      );
       const rowHtml = extractRowHtml(html, label);
-      expect(extractVerseNumIndices(rowHtml), `Row "${label}" numbers`).toEqual(expectedNums);
+      expect(extractVerseNumIndices(rowHtml), `Column "${col}" row "${label}" numbers`).toEqual(
+        expectedNums
+      );
     }
   });
 
@@ -205,7 +288,40 @@ describe('FullDharaniSummaryCard — Share-Poster Style Clause Number Separators
       ],
     };
 
-    const html = renderToStaticMarkup(
+    const classicalHtml = renderToStaticMarkup(
+      React.createElement(FullDharaniSummaryCard, {
+        entry: syntheticEntry,
+        config: ALL_LAYERS_ON,
+        initialActiveColumn: 'classical',
+        activeVerseIndex: 2,
+        onToggleBracketIast: () => {},
+        onPlayVerse: () => {},
+      })
+    );
+
+    // Sparse classical column skips empty verse 2 and keeps exact verse numbers [1, 3]
+    const classicalRow = extractRowHtml(classicalHtml, '古汉语音译');
+    expect(extractVerseNumIndices(classicalRow)).toEqual([1, 3]);
+
+    // Active verse 2 gets active-spoken highlight and active verse number badge on both combined and IAST columns
+    const iastHtml = renderToStaticMarkup(
+      React.createElement(FullDharaniSummaryCard, {
+        entry: syntheticEntry,
+        config: ALL_LAYERS_ON,
+        initialActiveColumn: 'iast',
+        activeVerseIndex: 2,
+        onToggleBracketIast: () => {},
+        onPlayVerse: () => {},
+      })
+    );
+    const iastRow = extractRowHtml(iastHtml, '梵文 IAST');
+    expect(extractVerseNumIndices(iastRow)).toEqual([1, 2, 3]);
+    expect(iastRow).toContain('active-spoken');
+    expect(iastRow).toContain('class="summary-verse-num is-active is-playable" data-verse-index="2"');
+    expect(iastRow).not.toContain('class="summary-verse-num is-active is-playable" data-verse-index="1"');
+
+    // Combined tab also embeds playback-identical shrunken phonetics beneath Siddhaṃ
+    const combinedHtml = renderToStaticMarkup(
       React.createElement(FullDharaniSummaryCard, {
         entry: syntheticEntry,
         config: ALL_LAYERS_ON,
@@ -214,16 +330,9 @@ describe('FullDharaniSummaryCard — Share-Poster Style Clause Number Separators
         onPlayVerse: () => {},
       })
     );
-
-    // Sparse classical row skips empty verse 2 and keeps exact verse numbers [1, 3]
-    const classicalRow = extractRowHtml(html, '古汉语音译');
-    expect(extractVerseNumIndices(classicalRow)).toEqual([1, 3]);
-
-    // Active verse 2 gets active-spoken highlight and active verse number badge in full rows
-    const iastRow = extractRowHtml(html, '梵文 IAST');
-    expect(extractVerseNumIndices(iastRow)).toEqual([1, 2, 3]);
-    expect(iastRow).toContain('active-spoken');
-    expect(iastRow).toContain('class="summary-verse-num is-active is-playable" data-verse-index="2"');
-    expect(iastRow).not.toContain('class="summary-verse-num is-active is-playable" data-verse-index="1"');
+    expect(combinedHtml).toContain('class="siddham-phonetic-sub"');
+    expect(combinedHtml).toContain('拿');
+    expect(combinedHtml).toContain('摩');
+    expect(combinedHtml).toContain('class="summary-verse-num is-active is-playable" data-verse-index="2"');
   });
 });

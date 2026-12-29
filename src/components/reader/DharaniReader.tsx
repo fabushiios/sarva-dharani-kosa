@@ -1011,6 +1011,36 @@ const DharaniReaderInner: React.FC<DharaniReaderProps> = ({
     });
   }, [handleToggleSoftGuide, onScriptConfigChange, scriptConfig, effectiveScriptConfig.showRainbowLineGuide]);
 
+  const visibleReaderLayerControls = useMemo(
+    () =>
+      (
+        [
+          { key: 'showSiddham', id: 'siddham', label: '悉昙', elementId: 'quick-script-toggle-showSiddham' },
+          { key: 'showModernPhoneticZh', id: 'phonetic', label: '拼读', elementId: 'quick-script-toggle-showModernPhoneticZh' },
+          { key: 'showIast', id: 'iast', label: 'IAST', elementId: 'quick-script-toggle-showIast' },
+          { key: 'showClassicalZh', id: 'classical', label: '古汉', elementId: 'quick-script-toggle-showClassicalZh' },
+          { key: 'showDevanagari', id: 'devanagari', label: '天城', elementId: 'quick-script-toggle-showDevanagari' },
+          { key: 'showMeaningZh', id: 'meaning', label: '释义', elementId: 'quick-script-toggle-showMeaningZh' },
+        ] as const
+      ).filter((layer) => entry.verses.length === 0 || entryScriptLayerPresence[layer.id]),
+    [entry.verses.length, entryScriptLayerPresence]
+  );
+
+  const handleToggleReaderLayer = useCallback(
+    (key: keyof ScriptVisibilityConfig) => {
+      const nextVal = !effectiveScriptConfig[key];
+      setManualLayerOverrides((prev) => ({
+        ...prev,
+        [key]: nextVal,
+      }));
+      onScriptConfigChange({
+        ...scriptConfig,
+        [key]: nextVal,
+      });
+    },
+    [effectiveScriptConfig, onScriptConfigChange, scriptConfig]
+  );
+
   const triggerShare = useCallback(
     (verseIdx: number | null = null) => {
       if (!hasDharani) return;
@@ -1895,43 +1925,22 @@ const DharaniReaderInner: React.FC<DharaniReaderProps> = ({
               </div>
             </div>
 
-            {!recitationMode && (() => {
-              const visibleReaderLayers = (
-                [
-                  { key: 'showSiddham', id: 'siddham', label: '悉昙' },
-                  { key: 'showModernPhoneticZh', id: 'phonetic', label: '拼读' },
-                  { key: 'showIast', id: 'iast', label: 'IAST' },
-                  { key: 'showClassicalZh', id: 'classical', label: '古汉' },
-                  { key: 'showDevanagari', id: 'devanagari', label: '天城' },
-                  { key: 'showMeaningZh', id: 'meaning', label: '释义' },
-                ] as const
-              ).filter(
-                (layer) => entry.verses.length === 0 || entryScriptLayerPresence[layer.id]
-              );
-              if (visibleReaderLayers.length === 0) return null;
-              return (
+            {!recitationMode &&
+              viewLayout === 'cards' &&
+              entry.verses.length > 1 &&
+              visibleReaderLayerControls.length > 0 && (
                 <div className="reader-script-chips-row" role="group" aria-label="快速切换显示文字层">
                   <span className="reader-script-chips-label">文字层</span>
-                  {visibleReaderLayers.map((layer) => {
+                  {visibleReaderLayerControls.map((layer) => {
                     const isOn = Boolean(effectiveScriptConfig[layer.key]);
                     return (
                       <button
                         key={layer.key}
-                        id={`quick-script-toggle-${layer.key}`}
+                        id={layer.elementId}
                         type="button"
                         aria-pressed={isOn}
                         className={`reader-script-mini-pill ${isOn ? 'is-on' : ''}`}
-                        onClick={() => {
-                          const nextVal = !isOn;
-                          setManualLayerOverrides((prev) => ({
-                            ...prev,
-                            [layer.key]: nextVal,
-                          }));
-                          onScriptConfigChange({
-                            ...scriptConfig,
-                            [layer.key]: nextVal,
-                          });
-                        }}
+                        onClick={() => handleToggleReaderLayer(layer.key)}
                         title={isOn ? `隐藏「${layer.label}」层` : `显示「${layer.label}」层`}
                       >
                         <span className="reader-script-mini-dot" aria-hidden="true" />
@@ -1940,8 +1949,7 @@ const DharaniReaderInner: React.FC<DharaniReaderProps> = ({
                     );
                   })}
                 </div>
-              );
-            })()}
+              )}
           </div>
         )}
 
@@ -2820,6 +2828,8 @@ const DharaniReaderInner: React.FC<DharaniReaderProps> = ({
                     entry={entry}
                     config={effectiveScriptConfig}
                     activeVerseIndex={playbackState.isPlaying ? playbackState.currentVerseIndex : null}
+                    scriptLayerControls={visibleReaderLayerControls}
+                    onToggleScriptLayer={handleToggleReaderLayer}
                     onPlayVerse={canChant ? onPlaySingleVerse : undefined}
                     onPlaySyllable={onPlaySingleSyllable}
                     onOpenInterlinearTab={hasInterlinearTab ? handleOpenInterlinearTab : undefined}
