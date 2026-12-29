@@ -894,6 +894,137 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
     );
   };
 
+  const renderChantingHanTokens = (tokens: readonly HanSyllableToken[], keyPrefix: string) => {
+    const doneUpTo = chantingProgress?.chantedUpToCharIndex ?? 0;
+    const activeChar = chantingProgress?.activeCharIndex ?? null;
+    const allDoneFlash = activeChar === null && doneUpTo > 0;
+    const feedbackMap = chantingProgress?.syllableFeedback;
+    const chantPunctRe = /^[\s.,;:!?，。！？；：、·•\-—–()（）「」『』《》〈〉【】\[\]|।॥𑗂𑗃'"`~]+$/u;
+    let charCounter = 0;
+
+    return (
+      <span
+        className={`theater-parallel-flow is-han is-han-pure is-chanting-han-flow ${hanRubyMode !== 'off' ? 'has-han-ruby' : ''}`}
+      >
+        {tokens.map((tok, i) => {
+          if (tok.isGloss) {
+            const gKind = tok.glossKind || 'editorial';
+            return (
+              <span
+                key={`${keyPrefix}-cg-${i}`}
+                className={`theater-han-gloss is-gloss-${gKind}`}
+                data-gloss-kind={gKind}
+                title={tok.glossTipZh}
+              >
+                {tok.glossLabel || tok.char}
+              </span>
+            );
+          }
+
+          if (!tok.isHan) {
+            const cleanCh = (tok.char || '').replace(/[₍₎]/g, '');
+            if (!cleanCh) return null;
+            if (chantPunctRe.test(cleanCh)) {
+              return (
+                <span key={`${keyPrefix}-cp-${i}`} className="theater-han-punct">
+                  {cleanCh}
+                </span>
+              );
+            }
+            charCounter += 1;
+            const myIdx = charCounter;
+            const isCur = activeChar !== null && myIdx === activeChar;
+            const isDone =
+              !isCur &&
+              ((activeChar !== null && myIdx < activeChar) || (allDoneFlash && myIdx <= doneUpTo));
+            const stateClass = isCur
+              ? 'is-chant-current'
+              : isDone
+                ? 'is-chant-done'
+                : 'is-chant-pending';
+            const evalFb = feedbackMap?.[myIdx] ?? null;
+            return (
+              <span
+                key={`${keyPrefix}-cn-${myIdx}`}
+                role="button"
+                tabIndex={-1}
+                data-char-index={myIdx}
+                data-chant-state={isCur ? 'current' : isDone ? 'done' : 'pending'}
+                data-chant-eval={evalFb?.status}
+                className={`theater-k-tok theater-chant-tok is-classical ${stateClass}`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  chantingProgress?.onSelectChar?.(myIdx);
+                }}
+                title={`点击同步念诵进度至第 ${myIdx} 字`}
+              >
+                <span className="theater-han-base">{cleanCh}</span>
+              </span>
+            );
+          }
+
+          charCounter += 1;
+          const myIdx = charCounter;
+          const isCur = activeChar !== null && myIdx === activeChar;
+          const isDone =
+            !isCur &&
+            ((activeChar !== null && myIdx < activeChar) || (allDoneFlash && myIdx <= doneUpTo));
+          const stateClass = isCur
+            ? 'is-chant-current'
+            : isDone
+              ? 'is-chant-done'
+              : 'is-chant-pending';
+          const evalFb = feedbackMap?.[myIdx] ?? null;
+          const showRuby =
+            hanRubyMode !== 'off' &&
+            Boolean(tok.pinyinMarked) &&
+            (hanRubyMode === 'all' || tok.isBuddhistOverride || RARE_HAN_CHAR_RE.test(tok.char));
+          const titleParts = [
+            tok.overrideNote
+              ? `${tok.overrideNote} (${tok.pinyinMarked})`
+              : tok.pinyinMarked || '',
+            `点击同步念诵进度至第 ${myIdx} 字`,
+          ].filter(Boolean);
+
+          return (
+            <span
+              key={`${keyPrefix}-ch-${myIdx}`}
+              role="button"
+              tabIndex={-1}
+              data-char-index={myIdx}
+              data-chant-state={isCur ? 'current' : isDone ? 'done' : 'pending'}
+              data-chant-eval={evalFb?.status}
+              data-prosody={
+                tok.isElongated
+                  ? 'elongate'
+                  : tok.conjunctRole === 'lead'
+                    ? 'conjunct-lead'
+                    : undefined
+              }
+              className={`theater-k-tok theater-chant-tok is-classical ${stateClass}${showRuby ? ' has-han-char-ruby' : ''}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                chantingProgress?.onSelectChar?.(myIdx);
+              }}
+              title={titleParts.join(' · ')}
+            >
+              {showRuby ? (
+                <ruby
+                  className={`theater-han-ruby is-chanting-ruby ${tok.isBuddhistOverride ? 'is-override' : ''}`}
+                >
+                  <span className="theater-han-base">{tok.char}</span>
+                  <rt>{tok.pinyinMarked}</rt>
+                </ruby>
+              ) : (
+                <span className="theater-han-base">{tok.char}</span>
+              )}
+            </span>
+          );
+        })}
+      </span>
+    );
+  };
+
   const renderUnitCell = (
     unit: TheaterInterlinearUnit,
     unitIdx: number,
@@ -1366,7 +1497,19 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
                 );
               })
             ) : isChantingFollow && !hasAlignedSyllables && unit.plainClassical ? (
-              renderChantingPlainChars(unit.plainClassical, 'classical')
+              hanClassicalTokens && plan.units.length === 1 ? (
+                renderChantingHanTokens(hanClassicalTokens, `${unit.id}-stchan`)
+              ) : HAN_CHAR_LOCAL_RE.test(unit.plainClassical) ? (
+                renderChantingHanTokens(
+                  analyzeBuddhistChineseG2p(
+                    unit.plainClassical,
+                    verse.hanClauseKind === 'dharani' ? { isMantraContext: true } : undefined
+                  ).tokens,
+                  `${unit.id}-stchan`
+                )
+              ) : (
+                renderChantingPlainChars(unit.plainClassical, 'classical')
+              )
             ) : hanClassicalTokens && plan.units.length === 1 ? (
               renderPureHanTokens(hanClassicalTokens, `${unit.id}-sthan`)
             ) : unit.plainClassical && HAN_CHAR_LOCAL_RE.test(unit.plainClassical) ? (
@@ -2020,6 +2163,9 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
         plan.units.some((u) => u.classicalTokens && u.classicalTokens.length > 0);
       if (!hasAlignedClassical) {
         if (isChantingFollow) {
+          if (hanClassicalTokens) {
+            return renderChantingHanTokens(hanClassicalTokens, `${verse.id}-pchan`);
+          }
           return (
             <span className="theater-parallel-static-text">
               {renderChantingPlainChars(display.classicalZh, 'classical')}
@@ -2357,6 +2503,8 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
     expandedParallelColsCount,
     plan.activeAllLayers.join(','),
     hanRubyMode,
+    hanUnihanReady,
+    isChantingFollow,
     showIastRubyOnSiddham,
     unifiedModel.atoms.length,
     unifiedModel.hierarchy.bottomLayers.join(','),
@@ -2801,7 +2949,7 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
             >
               <span className="theater-il-cell-inner">
                 {isChantingFollow
-                  ? renderChantingPlainChars(display.classicalZh, 'classical')
+                  ? renderChantingHanTokens(hanClassicalTokens!, `${verse.id}-uchan`)
                   : renderPureHanTokens(hanClassicalTokens!, `${verse.id}-uhan`)}
               </span>
             </div>

@@ -1016,6 +1016,7 @@ const RAW_BUDDHIST_LEXICON: ReadonlyArray<[string, string[], string?]> = [
   ['音樂', ['yin1', 'yue4'], '音樂 yīn yuè'],
   ['奏樂', ['zou4', 'yue4'], '奏樂 zòu yuè'],
   ['妙樂', ['miao4', 'yue4'], '妙樂 miào yuè'],
+  ['應供養', ['ying1', 'gong4', 'yang3'], '應供養 yīng gòng yǎng'],
   ['應供', ['ying4', 'gong4'], '應供 yìng gòng'],
   ['相應', ['xiang1', 'ying4'], '相應 xiāng yìng'],
   ['感應', ['gan3', 'ying4'], '感應 gǎn yìng'],
@@ -1104,8 +1105,8 @@ const RAW_BUDDHIST_LEXICON: ReadonlyArray<[string, string[], string?]> = [
   ['無量壽', ['wu2', 'liang4', 'shou4']],
   ['無量光', ['wu2', 'liang4', 'guang1']],
   ['無量', ['wu2', 'liang4']],
-  ['不可量', ['bu4', 'ke3', 'liang4']],
-  ['不可稱量', ['bu4', 'ke3', 'cheng1', 'liang4']],
+  ['不可量', ['bu4', 'ke3', 'liang2'], '不可量 liáng'],
+  ['不可稱量', ['bu4', 'ke3', 'cheng1', 'liang2'], '不可稱量 chēng liáng'],
   ['思量', ['si1', 'liang2']],
   ['籌量', ['chou2', 'liang2']],
   ['稱量', ['cheng1', 'liang2']],
@@ -1262,8 +1263,8 @@ const RAW_BUDDHIST_LEXICON: ReadonlyArray<[string, string[], string?]> = [
   ['慈悲喜舍', ['ci2', 'bei1', 'xi3', 'she3']],
   ['難舍能舍', ['nan2', 'she3', 'neng2', 'she3']],
   ['難捨能舍', ['nan2', 'she3', 'neng2', 'she3']],
-  ['顛倒夢想', ['dian1', 'dao3', 'meng4', 'xiang3']],
-  ['顛倒', ['dian1', 'dao3']],
+  ['顛倒夢想', ['dian1', 'dao4', 'meng4', 'xiang3'], '顛倒 diān dào'],
+  ['顛倒', ['dian1', 'dao4'], '顛倒 diān dào'],
   ['究竟涅槃', ['jiu1', 'jing4', 'nie4', 'pan2']],
   ['究竟', ['jiu1', 'jing4']],
   ['無掛礙', ['wu2', 'gua4', 'ai4']],
@@ -1326,6 +1327,95 @@ const RAW_BUDDHIST_LEXICON: ReadonlyArray<[string, string[], string?]> = [
   ['毘盧遮那', ['pi2', 'lu2', 'zhe1', 'na4']],
   ['阿彌唎哆', ['a1', 'mi2', 'li4', 'duo1'], '阿彌唎哆 ā mí lì duō'],
   ['阿彌唎都', ['a1', 'mi2', 'li4', 'du1'], '阿彌唎都 ā mí lì dū'],
+  // Classical Chinese Buddhist sutra polyphone phrases (eliminates vernacular misreadings)
+  ['差別', ['cha1', 'bie2'], '差別 chā bié'],
+  ['無差別', ['wu2', 'cha1', 'bie2'], '無差別 wú chā bié'],
+  ['參差', ['cen1', 'ci1'], '參差 cēn cī'],
+  ['更相', ['geng1', 'xiang1'], '更相 gēng xiāng'],
+  ['更互', ['geng1', 'hu4'], '更互 gēng hù'],
+  ['更衣', ['geng1', 'yi1'], '更衣 gēng yī'],
+  ['星宿', ['xing1', 'xiu4'], '星宿 xīng xiù'],
+  ['二十八宿', ['er4', 'shi2', 'ba1', 'xiu4'], '二十八宿 xiù'],
+  ['校量', ['jiao4', 'liang2'], '校量 jiào liáng'],
+  ['稱性', ['chen4', 'xing4'], '稱性 chèn xìng'],
+  ['稱理', ['chen4', 'li3'], '稱理 chèn lǐ'],
+  ['相稱', ['xiang1', 'chen4'], '相稱 xiāng chèn'],
+  ['省察', ['xing3', 'cha2'], '省察 xǐng chá'],
+  ['反省', ['fan3', 'xing3'], '反省 fǎn xǐng'],
+  ['自省', ['zi4', 'xing3'], '自省 zì xǐng'],
+  ['內省', ['nei4', 'xing3'], '內省 nèi xǐng'],
+  ['省悟', ['xing3', 'wu4'], '省悟 xǐng wù'],
+  ['不省', ['bu4', 'xing3'], '不省 bù xǐng'],
+  ['鮮少', ['xian3', 'shao3'], '鮮少 xiǎn shǎo'],
+  ['負荷', ['fu4', 'he4'], '負荷 fù hè'],
+  ['荷負', ['he4', 'fu4'], '荷負 hè fù'],
+  ['荷擔', ['he4', 'dan1'], '荷擔 hè dān'],
+  ['擔荷', ['dan1', 'he4'], '擔荷 dān hè'],
+  ['無間斷', ['wu2', 'jian4', 'duan4'], '無間斷 wú jiàn duàn'],
+  ['間雜', ['jian4', 'za2'], '間雜 jiàn zá'],
+  ['間錯', ['jian4', 'cuo4'], '間錯 jiàn cuò'],
+  ['間歇', ['jian4', 'xie1'], '間歇 jiàn xiē'],
+  ['出沒', ['chu1', 'mo4'], '出沒 chū mò'],
+  ['隱沒', ['yin3', 'mo4'], '隱沒 yǐn mò'],
+  ['沉沒', ['chen2', 'mo4'], '沉沒 chén mò'],
+  ['沈沒', ['chen2', 'mo4'], '沈沒 chén mò'],
+  ['沒溺', ['mo4', 'ni4'], '沒溺 mò nì'],
+  ['沒入', ['mo4', 'ru4'], '沒入 mò rù'],
+  ['滅沒', ['mie4', 'mo4'], '滅沒 miè mò'],
+  ['終沒', ['zhong1', 'mo4'], '終沒 zhōng mò'],
+  ['死沒', ['si3', 'mo4'], '死沒 sǐ mò'],
+  ['淹沒', ['yan1', 'mo4'], '淹沒 yān mò'],
+  ['湮沒', ['yan1', 'mo4'], '湮沒 yān mò'],
+  ['還歸', ['huan2', 'gui1'], '還歸 huán guī'],
+  ['往還', ['wang3', 'huan2'], '往還 wǎng huán'],
+  ['還復', ['huan2', 'fu4'], '還復 huán fù'],
+  ['還至', ['huan2', 'zhi4'], '還至 huán zhì'],
+  ['還本', ['huan2', 'ben3'], '還本 huán běn'],
+  ['還源', ['huan2', 'yuan2'], '還源 huán yuán'],
+  ['還滅', ['huan2', 'mie4'], '還滅 huán miè'],
+  ['循環', ['xun2', 'huan2']],
+  ['無見頂相', ['wu2', 'jian4', 'ding3', 'xiang4'], '無見頂相 xiàng'],
+  ['如來相', ['ru2', 'lai2', 'xiang4'], '如來相 xiàng'],
+  ['清淨相', ['qing1', 'jing4', 'xiang4'], '清淨相 xiàng'],
+  ['微妙相', ['wei1', 'miao4', 'xiang4'], '微妙相 xiàng'],
+  ['差別相', ['cha1', 'bie2', 'xiang4'], '差別相 chā bié xiàng'],
+  ['顛倒相', ['dian1', 'dao4', 'xiang4'], '顛倒相 diān dào xiàng'],
+  ['平等相', ['ping2', 'deng3', 'xiang4'], '平等相 xiàng'],
+  ['生滅相', ['sheng1', 'mie4', 'xiang4'], '生滅相 xiàng'],
+  ['寂滅相', ['ji4', 'mie4', 'xiang4'], '寂滅相 xiàng'],
+  ['虛妄相', ['xu1', 'wang4', 'xiang4'], '虛妄相 xiàng'],
+  ['有為相', ['you3', 'wei2', 'xiang4'], '有為相 xiàng'],
+  ['無為相', ['wu2', 'wei2', 'xiang4'], '無為相 xiàng'],
+  ['一切相', ['yi2', 'qie4', 'xiang4'], '一切相 xiàng'],
+  ['如是相', ['ru2', 'shi4', 'xiang4'], '如是相 xiàng'],
+  ['種種相', ['zhong3', 'zhong3', 'xiang4'], '種種相 xiàng'],
+  ['百福相', ['bai3', 'fu2', 'xiang4'], '百福相 xiàng'],
+  ['大人相', ['da4', 'ren2', 'xiang4'], '大人相 xiàng'],
+  ['圓滿相', ['yuan2', 'man3', 'xiang4'], '圓滿相 xiàng'],
+  ['身相', ['shen1', 'xiang4'], '身相 xiàng'],
+  ['非相', ['fei1', 'xiang4'], '非相 xiàng'],
+  ['名相', ['ming2', 'xiang4'], '名相 xiàng'],
+  ['心相', ['xin1', 'xiang4'], '心相 xiàng'],
+  ['真相', ['zhen1', 'xiang4'], '真相 xiàng'],
+  ['本相', ['ben3', 'xiang4'], '本相 xiàng'],
+  ['自相', ['zi4', 'xiang4'], '自相 xiàng'],
+  ['共相', ['gong4', 'xiang4'], '共相 xiàng'],
+  ['總相', ['zong3', 'xiang4'], '總相 xiàng'],
+  ['別相', ['bie2', 'xiang4'], '別相 xiàng'],
+  ['有相', ['you3', 'xiang4'], '有相 xiàng'],
+  ['諸相', ['zhu1', 'xiang4'], '諸相 xiàng'],
+  ['福相', ['fu2', 'xiang4'], '福相 xiàng'],
+  ['吉相', ['ji2', 'xiang4'], '吉相 xiàng'],
+  ['惡相', ['e4', 'xiang4'], '惡相 xiàng'],
+  ['幻相', ['huan4', 'xiang4'], '幻相 xiàng'],
+  ['假相', ['jia3', 'xiang4'], '假相 xiàng'],
+  ['相視', ['xiang1', 'shi4']],
+  ['相似', ['xiang1', 'si4']],
+  ['相待', ['xiang1', 'dai4']],
+  ['相依', ['xiang1', 'yi1']],
+  ['不相', ['bu4', 'xiang1']],
+  ['互相', ['hu4', 'xiang1']],
+  ['遞相', ['di4', 'xiang1']],
 ];
 
 // Build prefix-indexed phrase lookup map (supporting both Trad & Simp)
@@ -1577,6 +1667,32 @@ const YING4_PREV = new Set(Array.from('相感报報酬顺順随隨呼回迴响�
 const YING4_NEXT = new Set(Array.from('供化身机機现現病答声聲时時验驗缘緣物世对對和诺諾'));
 const ZHANG3_NEXT = new Set(Array.from('老者养養育幼大成益进進增'));
 const YI1_KEEP_PREV = new Set(Array.from('第唯惟统統归歸合专專无無不其之十百千万萬二三四五六七八九'));
+const JUAN3_PREV = new Set(Array.from('舒席翻风風云雲波浪烟煙花蛋春龙龍气氣'));
+const JUAN3_NEXT = new Set(Array.from('起舒舌毛发髮曲土入走去来來缩縮怀懷甲叶葉帘簾袖衣云雲风風浪尘塵'));
+const JUAN4_PREV = new Set(
+  Array.from(
+    '经經论論律疏钞鈔记記释釋传傳忏懺仪儀轨軌咒呪品集录錄志史书書典藏部文章偈颂頌赞讚义義法宝寶圣聖妙金玉贝貝梵汉漢手画畫图圖试試考答案全上中下初末本此前后後次诸諸每各数數几幾余餘一二三四五六七八九十百千万萬两兩双雙半单單开開披展阅閱读讀诵誦持写寫抄译譯刻印刷收分成合共凡计計总總毕畢竟终終'
+  )
+);
+const JUAN4_NEXT = new Set(
+  Array.from(
+    '第上中下初末终終前后後一二三四五六七八九十百千万萬零〇廿卅轴軸帙函册冊本首尾端头頭目录錄数數宗纸紙'
+  )
+);
+const HUAN2_MODERN_NEXT = new Set(Array.from('有是没沒要在能会會可不未想算好行真'));
+const MO4_PREV = new Set(Array.from('出隐隱沉沈灭滅终終死淹湮沦淪陷覆藏没沒'));
+const MO4_NEXT = new Set(Array.from('溺入尽盡于於海水泥世命'));
+const NING4_NEXT = new Set(Array.from('舍捨可死当當自为為于於受碎断斷失亡堕墮入以愿願不无無有复復得'));
+const XIANG1_NEXT = new Set(
+  Array.from(
+    '应應续續互见見视視违違似待依即入同等随隨从從伴和合亲親爱愛敬助益成生对對向望顾顧問问语語告赞讚叹歎嘆念忆憶称稱当當近去离離距隔交接连連杂雜混融摄攝资資因缘緣关關系繫属屬承传傳继繼值遇逢会會共俱偕携攜扶持护護害杀殺恼惱嫉妒诤諍斗鬥打骂罵欺诳誑轻輕慢憎怨恨嗔瞋报報酬感'
+  )
+);
+const XIANG4_PREV = new Set(
+  Array.from(
+    '实實法色名心性真本自共总總别別无無有诸諸我人生者二福瑞吉恶惡幻假空灭滅等严嚴净淨妙来來倒妄为為切是种種好美胜勝奇异異殊宝寶金光明圆圓满滿顶頂毫身形貌容仪儀状狀尘塵境界业業果报報苦乐樂寿壽梵天佛魔鬼死老病衰败敗坏壞常断斷一此彼斯其何非离離著着取执執住见見观觀现現具成显顯'
+  )
+);
 
 function resolveContextualSingleChar(
   chars: string[],
@@ -1585,6 +1701,7 @@ function resolveContextualSingleChar(
   const ch = chars[idx];
   const prev = idx > 0 ? chars[idx - 1] : '';
   const next = idx + 1 < chars.length ? chars[idx + 1] : '';
+  const next2 = idx + 2 < chars.length ? chars[idx + 2] : '';
 
   if (ch === '为' || ch === '為' || ch === '爲') {
     if (prev && WEI2_PREV.has(prev)) {
@@ -1624,6 +1741,10 @@ function resolveContextualSingleChar(
   }
 
   if (ch === '应' || ch === '應') {
+    // Distinguish `應供養` ("ought to make offerings", yīng) from `應供` (Arhat epithet, yìng)
+    if (next === '供' && (next2 === '養' || next2 === '养')) {
+      return { pinyin: 'ying1', isOverride: false };
+    }
     if ((prev && YING4_PREV.has(prev)) || (next && YING4_NEXT.has(next))) {
       return { pinyin: 'ying4', isOverride: true, note: '感應/應供 yìng' };
     }
@@ -1706,6 +1827,47 @@ function resolveContextualSingleChar(
     return { pinyin: 'nan2', isOverride: false };
   }
 
+  if (ch === '卷') {
+    if ((prev && JUAN3_PREV.has(prev)) || (next && JUAN3_NEXT.has(next))) {
+      return { pinyin: 'juan3', isOverride: false };
+    }
+    if ((next && JUAN4_NEXT.has(next)) || (prev && JUAN4_PREV.has(prev))) {
+      return { pinyin: 'juan4', isOverride: true, note: '佛經卷第 juàn' };
+    }
+    return { pinyin: 'juan3', isOverride: false };
+  }
+
+  if (ch === '還' || ch === '还') {
+    if (next && HUAN2_MODERN_NEXT.has(next)) {
+      return { pinyin: 'hai2', isOverride: false };
+    }
+    return { pinyin: 'huan2', isOverride: true, note: '文言還歸 huán' };
+  }
+
+  if (ch === '沒' || ch === '没') {
+    if ((prev && MO4_PREV.has(prev)) || (next && MO4_NEXT.has(next))) {
+      return { pinyin: 'mo4', isOverride: true, note: '出沒/沉沒 mò' };
+    }
+    return null;
+  }
+
+  if (ch === '寧' || ch === '宁') {
+    if (next && NING4_NEXT.has(next)) {
+      return { pinyin: 'ning4', isOverride: true, note: '文言寧可 nìng' };
+    }
+    return { pinyin: 'ning2', isOverride: false };
+  }
+
+  if (ch === '相') {
+    if (next && XIANG1_NEXT.has(next)) {
+      return { pinyin: 'xiang1', isOverride: false };
+    }
+    if (prev && XIANG4_PREV.has(prev)) {
+      return { pinyin: 'xiang4', isOverride: true, note: '佛經法相 xiàng' };
+    }
+    return null;
+  }
+
   return null;
 }
 
@@ -1726,14 +1888,19 @@ const SAFE_HOMOPHONE_CHAR: Readonly<Record<string, string>> = Object.freeze({
   bi3: '比',
   bo1: '波',
   bo2: '博',
+  cen1: '岑',
+  cha1: '叉',
   cha4: '岔',
   chan2: '蝉',
   chan4: '颤',
+  chen4: '衬',
   chong2: '崇',
   chu4: '触',
   chuang2: '床',
+  ci1: '疵',
   da2: '达',
   dao1: '刀',
+  dao4: '道',
   di1: '低',
   di3: '底',
   du3: '堵',
@@ -1742,33 +1909,40 @@ const SAFE_HOMOPHONE_CHAR: Readonly<Record<string, string>> = Object.freeze({
   duo3: '朵',
   e2: '鹅',
   fo2: '佛',
+  geng1: '耕',
   gong4: '共',
   guan1: '观',
   hang2: '航',
   hao4: '浩',
   he1: '喝',
+  he4: '贺',
   hong1: '轰',
   hou2: '侯',
   hua2: '华',
+  huan2: '环',
   ji3: '己',
   ji4: '记',
   jia1: '加',
   jian1: '坚',
+  jian4: '见',
   jie1: '接',
   jie2: '洁',
   ju4: '巨',
+  juan4: '眷',
   jue2: '决',
   la4: '辣',
   le4: '乐',
   leng2: '棱',
   li1: '哩',
   li4: '利',
+  liang2: '良',
   lu1: '撸',
   lu2: '卢',
   luo2: '罗',
   man2: '蛮',
   miao3: '秒',
   mo2: '摩',
+  mo4: '末',
   na1: '那',
   na4: '纳',
   nan2: '南',
@@ -1776,6 +1950,7 @@ const SAFE_HOMOPHONE_CHAR: Readonly<Record<string, string>> = Object.freeze({
   nang3: '囊',
   ni3: '你',
   nie4: '聂',
+  ning4: '佞',
   nou4: '诺',
   ou3: '偶',
   pan2: '盘',
@@ -1814,11 +1989,15 @@ const SAFE_HOMOPHONE_CHAR: Readonly<Record<string, string>> = Object.freeze({
   wei4: '卫',
   wu4: '务',
   xi1: '西',
+  xian3: '显',
   xian4: '现',
   xiang1: '香',
   xiang4: '象',
   xing2: '刑',
+  xing3: '醒',
   xing4: '性',
+  xiu4: '秀',
+  yan2: '严',
   yang3: '养',
   yao4: '要',
   ye1: '耶',

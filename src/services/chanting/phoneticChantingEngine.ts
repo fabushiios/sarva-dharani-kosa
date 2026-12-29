@@ -474,6 +474,7 @@ export function chantingTargetToLexicon(target: ChantingLineTarget): LexiconSyll
     modernSubChars: u.modernSubChars,
     modernRaw: (u.displayByLayer.phonetic || '').trim() || undefined,
     classicalChars: u.classicalChars,
+    classicalPinyins: u.classicalPinyins,
   }));
 }
 

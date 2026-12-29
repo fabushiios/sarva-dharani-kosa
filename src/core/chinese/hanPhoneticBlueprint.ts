@@ -144,6 +144,131 @@ export interface HanAcousticPlan {
   config: HanArticulationConfig;
 }
 
+const SCRIPTURE_TITLE_END_CHARS = new Set(
+  Array.from('經经論论律疏鈔钞記记釋释傳传懺忏儀仪軌轨咒呪品集錄录讚赞頌颂')
+);
+const CHAPTER_PARENT_END_CHARS = new Set(Array.from('經经論论律'));
+const CHAPTER_HEAD_END_CHARS = new Set(Array.from('品會会章'));
+const FASCICLE_NUM_CHARS = new Set(Array.from('第一二三四五六七八九十百千万萬廿卅'));
+const FASCICLE_POS_CHARS = new Set(Array.from('上中下初末終终'));
+
+function collectRemainingSpokenHan(g2p: BuddhistG2pResult, fromIdx: number, maxCount: number): string[] {
+  const out: string[] = [];
+  for (let j = fromIdx; j < g2p.tokens.length && out.length < maxCount; j++) {
+    const t = g2p.tokens[j];
+    if (t.isGloss) continue;
+    if (/^\s+$/.test(t.char)) continue;
+    if (!t.isHan) break;
+    out.push(t.char);
+  }
+  return out;
+}
+
+function findNextSpokenToken(
+  g2p: BuddhistG2pResult,
+  fromIdx: number
+): { idx: number; isHan: boolean; char: string } | null {
+  for (let j = fromIdx + 1; j < g2p.tokens.length; j++) {
+    const t = g2p.tokens[j];
+    if (t.isGloss) continue;
+    if (/^\s+$/.test(t.char)) continue;
+    return { idx: j, isHan: t.isHan, char: t.char };
+  }
+  return null;
+}
+
+function getRecentEmittedHanChars(
+  g2p: BuddhistG2pResult,
+  roles: readonly PlannedHanTokenRole[],
+  g2pTokenIndices: readonly number[],
+  count: number
+): string {
+  const chars: string[] = [];
+  for (let k = roles.length - 1; k >= 0 && chars.length < count; k--) {
+    if (roles[k] !== 'han') break;
+    const gi = g2pTokenIndices[k];
+    if (gi < 0 || !g2p.tokens[gi]?.isHan) break;
+    chars.push(g2p.tokens[gi].char);
+  }
+  return chars.reverse().join('');
+}
+
+/**
+ * Detects natural monastic prosodic boundaries inside unpunctuated CBETA headers & bylines:
+ *   1. Scripture title + fascicle (`大方廣佛華嚴經 | 卷第一`, `華嚴經 | 卷上`)
+ *   2. Scripture title + chapter name (`妙法蓮華經 | 觀世音菩薩普門品`)
+ *   3. Chapter name + chapter ordinal (`世間淨眼品 | 第一之一`, `普門品 | 第二十五`)
+ *   4. Translator office + name (`姚秦三藏法師 | 鳩摩羅什譯`, `唐于闐國三藏沙門 | 實叉難陀譯`)
+ *
+ * Inserting a subtle comma pause (`g2pTokenIndices: -1`) reflects authentic liturgical reading
+ * cadence and prevents Matcha's duration predictor from swallowing syllables (`嚴經` -> `yīn`,
+ * `三藏` -> `藏`) or splitting mid-name (`觀|世音`).
+ */
+function shouldInsertHeaderProsodyPause(
+  g2p: BuddhistG2pResult,
+  idx: number,
+  hanCount: number,
+  roles: readonly PlannedHanTokenRole[],
+  g2pTokenIndices: readonly number[]
+): boolean {
+  if (hanCount < 2 || roles.length === 0) return false;
+  const tok = g2p.tokens[idx];
+  if (!tok.isHan) return false;
+  if (roles[roles.length - 1] !== 'han') return false;
+  const prevG2pIdx = g2pTokenIndices[g2pTokenIndices.length - 1];
+  const prevChar = prevG2pIdx >= 0 ? g2p.tokens[prevG2pIdx]?.char : '';
+  if (!prevChar) return false;
+
+  // 1. Scripture title + fascicle suffix `卷` (`juàn`)
+  if (tok.char === '卷' && tok.pinyinNumbered === 'juan4' && SCRIPTURE_TITLE_END_CHARS.has(prevChar)) {
+    const nextTok = findNextSpokenToken(g2p, idx);
+    if (!nextTok || !nextTok.isHan) return false;
+    if (FASCICLE_NUM_CHARS.has(nextTok.char)) return true;
+    if (FASCICLE_POS_CHARS.has(nextTok.char)) {
+      const afterPos = findNextSpokenToken(g2p, nextTok.idx);
+      // Match `…經卷上` / `…經卷中。` / `…經卷下`, while leaving prose like `此經卷中有所說` unbroken
+      return !afterPos || !afterPos.isHan;
+    }
+    return false;
+  }
+
+  // 2. Scripture title (`…經/論/律`) followed directly by a multi-char chapter name (`…品`)
+  if (hanCount >= 3 && CHAPTER_PARENT_END_CHARS.has(prevChar) && tok.char !== '卷') {
+    const ahead = collectRemainingSpokenHan(g2p, idx, 14);
+    const pinPos = ahead.indexOf('品');
+    if (pinPos >= 2) {
+      return true;
+    }
+  }
+
+  // 3. Chapter title (`…品/會/章`) followed directly by ordinal `第…` (`世間淨眼品 | 第一之一`)
+  if (hanCount >= 3 && tok.char === '第' && CHAPTER_HEAD_END_CHARS.has(prevChar)) {
+    const nextTok = findNextSpokenToken(g2p, idx);
+    if (nextTok && nextTok.isHan && FASCICLE_NUM_CHARS.has(nextTok.char)) {
+      return true;
+    }
+  }
+
+  // 4. Translator byline office (`…三藏法師` / `…三藏沙門`) followed by translator name ending in `譯`/`译`
+  if (hanCount >= 4) {
+    const recent4 = getRecentEmittedHanChars(g2p, roles, g2pTokenIndices, 4);
+    if (
+      recent4 === '三藏法師' ||
+      recent4 === '三藏法师' ||
+      recent4 === '三藏沙門' ||
+      recent4 === '三藏沙门'
+    ) {
+      const ahead = collectRemainingSpokenHan(g2p, idx, 12);
+      const lastAhead = ahead[ahead.length - 1];
+      if (ahead.length >= 3 && (lastAhead === '譯' || lastAhead === '译')) {
+        return true;
+      }
+    }
+  }
+
+  return false;
+}
+
 /**
  * Compiles a `BuddhistG2pResult` into a white-box Matcha-ZH-EN acoustic plan
  * with exact per-token duration multipliers and 0% UNK / 0% untrained IDs.
@@ -181,6 +306,12 @@ export function planHanUtterance(
     if (tok.isHan) {
       const id = resolveMatchaZhPinyinId(tok.pinyinNumbered);
       if (id === null) continue;
+      if (shouldInsertHeaderProsodyPause(g2p, i, hanCount, roles, g2pTokenIndices)) {
+        tokenIds.push(MATCHA_ZH_PUNCT_IDS[',']);
+        roles.push('punct-comma');
+        g2pTokenIndices.push(-1);
+        durationMultipliers.push(0.72 * cfg.pauseScale);
+      }
       tokenIds.push(id);
       g2pTokenIndices.push(i);
       hanCount++;

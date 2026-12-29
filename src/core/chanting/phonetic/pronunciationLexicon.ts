@@ -56,6 +56,8 @@ export interface LexiconSyllableInput {
   classicalChars: string[];
   /** Raw 拼读 text with ₍sub₎ markers, preserving order (preferred over core/sub arrays) */
   modernRaw?: string;
+  /** Optional context-disambiguated Buddhist G2P toneless pinyins parallel to classicalChars */
+  classicalPinyins?: string[];
   /** Optional trailing IAST coda phoneme(s) from the previous syllable (supports akṣara display like pa + ñca / ska + ndhās) */
   prevIastCoda?: string;
 }
@@ -881,6 +883,7 @@ function pinyinInitialOnlySlots(raw: string): Slot[] {
 interface CharItem {
   ch: string;
   sub: boolean;
+  pinyins?: string[];
 }
 
 /** Parses a 拼读 string like `₍希₎啦` / `阿₍尔₎` into ordered core/sub characters. */
@@ -909,12 +912,15 @@ function compileCharSequence(
   const allowMedialZeroDrop = Boolean(opts.allowMultiSylMedialNasalDrop) && coreItems.length === 1;
   let coreOrdinal = 0;
 
-  for (const { ch, sub } of items) {
+  for (const { ch, sub, pinyins: itemPinyins } of items) {
     if (!sub) {
       const isFirstOfMultiCore = coreItems.length >= 2 && coreOrdinal === 0;
       const isLastOfMultiCore = coreItems.length >= 2 && coreOrdinal === coreItems.length - 1;
       coreOrdinal += 1;
-      const pys = lookup(ch).slice(0, opts.maxPinyinAlts);
+      const pys = (itemPinyins && itemPinyins.length > 0 ? itemPinyins : lookup(ch)).slice(
+        0,
+        opts.maxPinyinAlts
+      );
       const alts: { seq: PhoneSpec[]; cost: number }[] = [];
       pys.forEach((py, rank) => {
         const s = pinyinToSlots(
@@ -1392,8 +1398,14 @@ export function compileSyllablePronunciation(
   }
   const iastDedupVars = dedupeByTrack(iastAugmented, MAX_VARIANTS_PER_SOURCE);
   const phoneticRawVars = dedupeByTrack(phoneticAugmented, MAX_VARIANTS_PER_SOURCE);
+  const classicalItems: CharItem[] = syl.classicalChars.map((ch, idx) => {
+    const ctxPy = syl.classicalPinyins?.[idx];
+    if (!ctxPy) return { ch, sub: false };
+    const merged = [ctxPy, ...lookup(ch).filter((p) => p !== ctxPy)];
+    return { ch, sub: false, pinyins: merged };
+  });
   const classicalRawUnfiltered = compileCharSequence(
-    syl.classicalChars.map((ch) => ({ ch, sub: false })),
+    classicalItems,
     lookup,
     'classical',
     opts

@@ -118,6 +118,98 @@ describe('Programmatic Chinese Matcha-Vocos 48kHz Engine', () => {
     expect(plan.durationMultipliers[leadIdx]).toBeLessThan(0.85);
   });
 
+  it('disambiguates scripture fascicle 卷 -> juan4 and inserts subtle prosodic breath before fascicle suffix', async () => {
+    await ensureUnihanPinyinLoaded();
+
+    const huayan = analyzeBuddhistChineseG2p('大方廣佛華嚴經卷第一');
+    const huayanPinyins = huayan.tokens.filter((t) => t.isHan).map((t) => t.pinyinNumbered);
+    expect(huayanPinyins).toEqual([
+      'da4',
+      'fang1',
+      'guang3',
+      'fo2',
+      'hua2',
+      'yan2',
+      'jing1',
+      'juan4',
+      'di4',
+      'yi1',
+    ]);
+    const juanTok = huayan.tokens.find((t) => t.char === '卷');
+    expect(juanTok?.pinyinMarked).toBe('juàn');
+    expect(juanTok?.isBuddhistOverride).toBe(true);
+    expect(huayan.homophoneSafeText).toContain('眷');
+
+    // Blueprint inserts a subtle prosodic comma pause between 經 and 卷 (preventing Matcha from collapsing 嚴經 -> yīn)
+    const huayanPlan = planHanUtterance(huayan, HAN_ARTICULATION_PRESETS['broadcast-pure'].config);
+    expect(huayanPlan.hanCount).toBe(10);
+    expect(huayanPlan.roles).toEqual([
+      'han',
+      'han',
+      'han',
+      'han',
+      'han',
+      'han',
+      'han',
+      'punct-comma',
+      'han',
+      'han',
+      'han',
+      'synthetic-end',
+    ]);
+    expect(huayanPlan.g2pTokenIndices[7]).toBe(-1);
+
+    // Terminal fascicle position marker (`卷上`) also pauses cleanly
+    const juanShang = analyzeBuddhistChineseG2p('華嚴經卷上');
+    const juanShangPlan = planHanUtterance(juanShang);
+    expect(juanShangPlan.roles).toContain('punct-comma');
+
+    // Prose compound `此經卷中有所說` keeps juan4 WITHOUT inserting an artificial mid-clause pause
+    const prose = analyzeBuddhistChineseG2p('此經卷中有所說');
+    expect(prose.tokens.find((t) => t.char === '卷')?.pinyinNumbered).toBe('juan4');
+    const prosePlan = planHanUtterance(prose);
+    expect(prosePlan.roles).not.toContain('punct-comma');
+
+    // Verb/curling senses `卷起` and `舒卷` stay juan3
+    expect(analyzeBuddhistChineseG2p('卷起').tokens.find((t) => t.char === '卷')?.pinyinNumbered).toBe('juan3');
+    expect(analyzeBuddhistChineseG2p('舒卷').tokens.find((t) => t.char === '卷')?.pinyinNumbered).toBe('juan3');
+
+    // Generalized CBETA header & translator byline prosody pauses
+    const kumPlan = planHanUtterance(analyzeBuddhistChineseG2p('姚秦三藏法師鳩摩羅什譯'));
+    expect(kumPlan.roles.filter((r) => r === 'punct-comma').length).toBe(1);
+    const pumenPlan = planHanUtterance(analyzeBuddhistChineseG2p('妙法蓮華經觀世音菩薩普門品第二十五'));
+    expect(pumenPlan.roles.filter((r) => r === 'punct-comma').length).toBe(2);
+    const pin1Plan = planHanUtterance(analyzeBuddhistChineseG2p('世間淨眼品第一之一'));
+    expect(pin1Plan.roles.filter((r) => r === 'punct-comma').length).toBe(1);
+
+    // Classical Chinese Buddhist polyphone regression checks
+    const pyOf = (s: string, ch: string) =>
+      analyzeBuddhistChineseG2p(s).tokens.find((t) => t.char === ch)?.pinyinNumbered;
+    expect(pyOf('還歸本處', '還')).toBe('huan2');
+    expect(pyOf('更相瞻視', '更')).toBe('geng1');
+    expect(pyOf('出沒自在', '沒')).toBe('mo4');
+    expect(pyOf('隱沒無蹤', '沒')).toBe('mo4');
+    expect(pyOf('觀察諸法差別相', '差')).toBe('cha1');
+    expect(pyOf('觀察諸法差別相', '相')).toBe('xiang4');
+    expect(pyOf('遠離一切顛倒相', '倒')).toBe('dao4');
+    expect(pyOf('遠離一切顛倒相', '相')).toBe('xiang4');
+    expect(pyOf('星宿羅列', '宿')).toBe('xiu4');
+    expect(pyOf('不可稱量', '量')).toBe('liang2');
+    expect(pyOf('稱性起修', '稱')).toBe('chen4');
+    expect(pyOf('省察己過', '省')).toBe('xing3');
+    expect(pyOf('鮮少能行', '鮮')).toBe('xian3');
+    expect(pyOf('負荷大法', '荷')).toBe('he4');
+    expect(pyOf('曾無間斷', '間')).toBe('jian4');
+    expect(pyOf('寧捨身命', '寧')).toBe('ning4');
+    expect(pyOf('一切世間天人阿修羅皆應供養', '應')).toBe('ying1');
+    expect(pyOf('如來應供正遍知', '應')).toBe('ying4');
+    expect(pyOf('遠離顛倒夢想', '倒')).toBe('dao4');
+    expect(pyOf('功德不可量', '量')).toBe('liang2');
+    expect(pyOf('可以身相見如來', '相')).toBe('xiang4');
+    expect(pyOf('身相即非身相', '相')).toBe('xiang4');
+    expect(pyOf('若見諸相非相', '相')).toBe('xiang4');
+  });
+
   it('upsamples 16kHz -> 48kHz cleanly with exact 3x Kaiser polyphase unity DC gain', () => {
     const dc = new Float32Array(64).fill(0.5);
     const up = upsample16kTo48kPolyphase(dc);

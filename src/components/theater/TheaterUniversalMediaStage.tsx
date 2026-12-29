@@ -226,7 +226,7 @@ export const TheaterUniversalMediaStage: React.FC<TheaterUniversalMediaStageProp
 
     // Text / Sutra clause teleprompter state
     const [focusParaIdx, setFocusParaIdx] = useState<number>(0);
-    const [rubyMode, setRubyMode] = useState<HanRubyMode>('overrides');
+    const [rubyMode, setRubyMode] = useState<HanRubyMode>('all');
     const [unihanReady, setUnihanReady] = useState<boolean>(() => isUnihanPinyinLoaded());
     const [exportingWav, setExportingWav] = useState<boolean>(false);
     const [autoReadPlaying, setAutoReadPlaying] = useState<boolean>(false);

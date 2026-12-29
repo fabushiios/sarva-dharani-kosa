@@ -33,6 +33,7 @@ import {
   type TheaterVerseSegment,
 } from '../theater/theaterInterlinear';
 import { resolvePlanAksharaPhoneticMap } from '../theater/unifiedGlyphBlocks';
+import { analyzeBuddhistChineseG2p, stripInlineGlosses } from '../chinese/buddhistG2p';
 
 export type ChantingEnginePreference = 'auto' | 'asr-zh' | 'asr-sa' | 'acoustic';
 export type ChantingRecognitionMode = 'programmatic' | 'model';
@@ -293,7 +294,7 @@ const BUDDHIST_EXTRA_PINYINS: Record<string, readonly string[]> = {
   涅: ['nie'],
   槃: ['pan'],
   磐: ['pan'],
-  度: ['du', 'tu'],
+  度: ['du', 'duo', 'tu'],
   药: ['yao', 'ya'],
   藥: ['yao', 'ya'],
   师: ['shi'],
@@ -309,6 +310,56 @@ const BUDDHIST_EXTRA_PINYINS: Record<string, readonly string[]> = {
   吠: ['fei', 'vai', 'wei'],
   吡: ['bi', 'pi'],
   藥叉: ['yao'],
+  // Classical Chinese Buddhist sutra polyphones (keeps voice chanting 100% aligned with Buddhist审音)
+  藏: ['zang', 'cang'],
+  剎: ['cha', 'sha'],
+  刹: ['cha', 'sha'],
+  薄: ['bo', 'bao'],
+  率: ['shuai', 'lv'],
+  彈: ['tan', 'dan'],
+  弹: ['tan', 'dan'],
+  調: ['tiao', 'diao'],
+  调: ['tiao', 'diao'],
+  長: ['chang', 'zhang'],
+  长: ['chang', 'zhang'],
+  校: ['jiao', 'xiao'],
+  了: ['liao', 'le'],
+  著: ['zhuo', 'zhu', 'zhe'],
+  着: ['zhuo', 'zhe', 'zhu'],
+  還: ['huan', 'hai'],
+  还: ['huan', 'hai'],
+  乘: ['sheng', 'cheng'],
+  降: ['xiang', 'jiang'],
+  重: ['chong', 'zhong'],
+  樂: ['le', 'yue', 'yao'],
+  乐: ['le', 'yue', 'yao'],
+  什: ['shi', 'shen'],
+  葉: ['she', 'ye'],
+  叶: ['she', 'ye'],
+  行: ['xing', 'hang', 'heng'],
+  省: ['xing', 'sheng'],
+  宿: ['su', 'xiu'],
+  數: ['shu', 'shuo'],
+  数: ['shu', 'shuo'],
+  惡: ['e', 'wu'],
+  恶: ['e', 'wu'],
+  說: ['shuo', 'yue'],
+  说: ['shuo', 'yue'],
+  見: ['jian', 'xian'],
+  见: ['jian', 'xian'],
+  差: ['cha', 'ci', 'chai'],
+  參: ['can', 'cen', 'shen'],
+  参: ['can', 'cen', 'shen'],
+  傳: ['chuan', 'zhuan'],
+  传: ['chuan', 'zhuan'],
+  祇: ['qi', 'zhi'],
+  給: ['ji', 'gei'],
+  繫: ['xi', 'ji'],
+  系: ['xi', 'ji'],
+  禪: ['chan', 'shan'],
+  禅: ['chan', 'shan'],
+  偈: ['ji', 'jie'],
+  卷: ['juan'],
 };
 
 // Lazy BMP + astral CJK character -> Mandarin pinyin string index built from CJK_PHONETIC_GROUPS
@@ -755,6 +806,8 @@ export interface ChantingSyllableTarget {
   modernSubChars: string[];
   /** Aligned Classical Chinese characters for this syllable (e.g. ['三']) */
   classicalChars: string[];
+  /** Optional context-disambiguated Buddhist G2P toneless pinyins parallel to classicalChars */
+  classicalPinyins?: string[];
   /** Precomputed Mandarin pinyins for core modern + classical characters */
   corePinyins: string[];
   /** Precomputed Mandarin pinyins for optional subscript characters */
@@ -945,11 +998,38 @@ export function buildChantingLineTarget(segment: TheaterVerseSegment): ChantingL
     (['classical', 'phonetic', 'siddham', 'devanagari', 'meaning'] as const).find(
       (id) => getLayerDisplayText(display, id).trim().length > 0
     ) || 'classical';
-  const rawText = stripPhoneticSubscriptMarkers(getLayerDisplayText(display, primaryLayer));
+  const layerRaw = getLayerDisplayText(display, primaryLayer);
+  const isHanClassical =
+    primaryLayer === 'classical' && /[\u3400-\u9FFF\uF900-\uFAFF]/.test(layerRaw);
+  const withoutInlineGlosses = isHanClassical ? stripInlineGlosses(layerRaw) : layerRaw;
+  const rawText = stripPhoneticSubscriptMarkers(withoutInlineGlosses);
   const rawChars = Array.from(rawText).filter((ch) => !PUNCT_OR_SPACE_RE.test(ch));
 
+  // Single-source-of-truth Buddhist审音 alignment: extract exact context-disambiguated toneless
+  // pinyins from `analyzeBuddhistChineseG2p` (e.g. `卷 -> juan`, `什 -> shi` in `鳩摩羅什`,
+  // `藏 -> zang` in `三藏`, `著 -> zhuo` in `執著`, `還 -> huan` in `還歸`, `沒 -> mo` in `出沒`)
+  // so Ruby display, Matcha TTS, and voice chanting recognition NEVER disagree.
+  const g2pTonelessByOrdinal: string[] = [];
+  if (isHanClassical) {
+    const g2pRes = analyzeBuddhistChineseG2p(
+      layerRaw,
+      segment.verse.hanClauseKind === 'dharani' ? { isMantraContext: true } : undefined
+    );
+    for (const tok of g2pRes.tokens) {
+      if (tok.isGloss) continue;
+      const clean = (tok.char || '').replace(/[₍₎]/g, '');
+      if (!clean || PUNCT_OR_SPACE_RE.test(clean)) continue;
+      const toneless = tok.isHan
+        ? (tok.pinyinNumbered || '').toLowerCase().replace(/[1-5]$/, '').replace(/u:|ü/g, 'v')
+        : '';
+      g2pTonelessByOrdinal.push(toneless);
+    }
+  }
+
   const units: ChantingSyllableTarget[] = rawChars.map((ch, ordinal) => {
-    const pys = isCjkChar(ch) ? getMandarinPinyinsForChar(ch) : [];
+    const basePys = isCjkChar(ch) ? getMandarinPinyinsForChar(ch) : [];
+    const ctxPy = isCjkChar(ch) ? (g2pTonelessByOrdinal[ordinal] || '') : '';
+    const pys = ctxPy ? [ctxPy, ...basePys.filter((p) => p !== ctxPy)] : basePys;
     const latin = !isCjkChar(ch) ? normalizeLatinPhonetic(ch) : '';
     const corePinyins = latin ? [...pys, latin] : pys;
     return {
@@ -958,6 +1038,7 @@ export function buildChantingLineTarget(segment: TheaterVerseSegment): ChantingL
       modernCoreChars: primaryLayer === 'phonetic' ? [ch] : [],
       modernSubChars: [],
       classicalChars: primaryLayer === 'classical' ? [ch] : [ch],
+      ...(ctxPy ? { classicalPinyins: [ctxPy] } : {}),
       corePinyins,
       subPinyins: [],
       iastNorm: latin,

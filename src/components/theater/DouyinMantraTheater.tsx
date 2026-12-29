@@ -1294,12 +1294,14 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
   const [hanRubyMode, setHanRubyModeState] = useState<'off' | 'overrides' | 'all'>(() => {
     try {
       const saved =
-        typeof window !== 'undefined' ? window.localStorage?.getItem('sarva_han_ruby_mode') : null;
+        typeof window !== 'undefined'
+          ? window.localStorage?.getItem('sarva_theater_han_ruby_mode_v2')
+          : null;
       if (saved === 'off' || saved === 'overrides' || saved === 'all') return saved;
     } catch {
       // ignore
     }
-    return 'overrides';
+    return 'all';
   });
   const [hanUnihanReady, setHanUnihanReady] = useState<boolean>(() => isUnihanPinyinLoaded());
   const [hanExportingWav, setHanExportingWav] = useState<boolean>(false);
@@ -1308,7 +1310,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
   const handleSetHanRubyMode = useCallback((next: 'off' | 'overrides' | 'all') => {
     setHanRubyModeState(next);
     try {
-      window.localStorage?.setItem('sarva_han_ruby_mode', next);
+      window.localStorage?.setItem('sarva_theater_han_ruby_mode_v2', next);
     } catch {
       // ignore
     }
@@ -1345,6 +1347,18 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     }
     return false;
   }, [isUniversalMediaStageActive, activeCardKind, stageEntry.verses]);
+
+  const hasPureHanStageVerses = useMemo(() => {
+    if (isUniversalMediaStageActive) return false;
+    if (isHanAudioCard) return true;
+    return stageEntry.verses
+      .slice(0, 6)
+      .some(
+        (v) =>
+          !(v.iast && v.iast.trim()) &&
+          /[\u3400-\u9FFF\uF900-\uFAFF]/.test(v.classicalTranslitZh || '')
+      );
+  }, [isUniversalMediaStageActive, isHanAudioCard, stageEntry.verses]);
 
   const isSourceAutoReadCard =
     !isUniversalMediaStageActive && activeCardKind === 'source-text' && !isHanAudioCard;
@@ -1470,12 +1484,21 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
 
   // Lazy-hydrate Unihan table & silently prewarm cached Programmatic Matcha-Vocos engine on Classical Chinese cards
   useEffect(() => {
-    if (viewMode !== 'fullscreen' || !isHanAudioCard) return;
+    if (viewMode !== 'fullscreen' || !hasPureHanStageVerses) return;
     let cancelled = false;
     if (!hanUnihanReady) {
-      void ensureUnihanPinyinLoaded().then(() => {
-        if (!cancelled) setHanUnihanReady(true);
-      });
+      void ensureUnihanPinyinLoaded()
+        .then(() => {
+          if (!cancelled) setHanUnihanReady(true);
+        })
+        .catch(() => {
+          // Transient chunk failure: unihanLoadPromise resets automatically for next retry
+        });
+    }
+    if (!isHanAudioCard) {
+      return () => {
+        cancelled = true;
+      };
     }
     void hasCachedProgrammaticHanModel().then((cached) => {
       if (cancelled || !cached) return;
@@ -1491,7 +1514,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [viewMode, isHanAudioCard, hanUnihanReady, stageEntry.id]);
+  }, [viewMode, hasPureHanStageVerses, isHanAudioCard, hanUnihanReady, stageEntry.id]);
 
   // Clear synced scrubber/rail hover when leaving fullscreen or switching to recitation/universal stage
   useEffect(() => {
@@ -1613,21 +1636,45 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     stageEntry.verses,
   ]);
 
-  // Follow live Classical Chinese VITS clause index cleanly
+  // Follow live Classical Chinese VITS clause index cleanly (only during full-sutra 持诵 playback,
+  // NEVER during single-verse 示范 auditions in 念诵 / 背诵 mode!)
   useEffect(() => {
-    if (!isHanPlayingThis || hanPlaybackState.activeClauseIndex === null) return;
+    if (
+      !isHanPlayingThis ||
+      chantingMode ||
+      recitationMode ||
+      hanPlaybackState.activeClauseIndex === null ||
+      hanPlaybackState.totalClauses !== stageEntry.verses.length
+    ) {
+      return;
+    }
     const idx = Math.max(
       0,
       Math.min(Math.max(0, stageEntry.verses.length - 1), hanPlaybackState.activeClauseIndex)
     );
     setFocusVerseIdx(idx);
-  }, [isHanPlayingThis, hanPlaybackState.activeClauseIndex, stageEntry.verses.length]);
+  }, [
+    isHanPlayingThis,
+    chantingMode,
+    recitationMode,
+    hanPlaybackState.activeClauseIndex,
+    hanPlaybackState.totalClauses,
+    stageEntry.verses.length,
+  ]);
 
   // Strict Audio↔Screen Text Lock: if stageEntry.verses finishes hydrating or updates while
-  // Han audio is active, immediately re-sync playback to the exact displayed verses so audio
-  // can NEVER drift from or lag behind the visible focal text!
+  // full-sutra Han audio is active in 持诵 mode, immediately re-sync playback to the exact displayed verses.
+  // Must NOT hijack single-verse 示范 auditions triggered from 念诵 / 背诵 mode!
   useEffect(() => {
-    if (!isHanPlayingThis || isHydratingFullText || stageEntry.verses.length === 0) return;
+    if (
+      !isHanPlayingThis ||
+      chantingMode ||
+      recitationMode ||
+      isHydratingFullText ||
+      stageEntry.verses.length === 0
+    ) {
+      return;
+    }
     const activeIdx = hanPlaybackState.activeClauseIndex;
     const expectedText =
       activeIdx !== null ? (stageEntry.verses[activeIdx]?.classicalTranslitZh || '') : '';
@@ -1654,6 +1701,8 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     });
   }, [
     isHanPlayingThis,
+    chantingMode,
+    recitationMode,
     isHydratingFullText,
     stageEntry,
     hanAudioClauses,
@@ -5695,9 +5744,13 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                     chantingControllerRef.current?.pause();
                     setChantingPhase('paused');
                   }
-                  if (isHanAudioCard) {
-                    const targetVerse = stageEntry.verses[effectiveDisplayVerseIdx];
-                    const clauseText = targetVerse?.classicalTranslitZh || '';
+                  const targetVerse = stageEntry.verses[effectiveDisplayVerseIdx];
+                  const clauseText = targetVerse?.classicalTranslitZh || '';
+                  const useHanAudition =
+                    isHanAudioCard ||
+                    (!(targetVerse?.iast && targetVerse.iast.trim()) &&
+                      /[\u3400-\u9FFF\uF900-\uFAFF]/.test(clauseText));
+                  if (useHanAudition) {
                     if (clauseText) {
                       hanSutraAudioEngine.unlockFromUserGesture();
                       void hanSutraAudioEngine.playClauses({
@@ -7592,7 +7645,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                                     }
                                     chantingProgress={progressProp}
                                     hanActiveCharIndex={null}
-                                    hanRubyMode={isHanAudioCard ? hanRubyMode : 'off'}
+                                    hanRubyMode={hasPureHanStageVerses ? hanRubyMode : 'off'}
                                     hanUnihanReady={hanUnihanReady}
                                   />
                                 </div>
@@ -7646,7 +7699,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                               chantingProgress={chantingFocalProgressProp}
                               hanScriptureId={isHanAudioCard ? stageEntry.id : null}
                               hanClauseIndex={isHanAudioCard ? focusVerseIdx : null}
-                              hanRubyMode={isHanAudioCard ? hanRubyMode : 'off'}
+                              hanRubyMode={hasPureHanStageVerses ? hanRubyMode : 'off'}
                               hanUnihanReady={hanUnihanReady}
                             />
                           ) : null;
@@ -8241,19 +8294,19 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                       <div className="theater-popover-chips">
                         <button
                           type="button"
-                          className={`theater-pop-chip ${hanRubyMode === 'overrides' ? 'active' : ''}`}
-                          onClick={() => handleSetHanRubyMode('overrides')}
-                          title="仅为般若/南無/王舍/降伏/調伏等佛经特读字标注审音"
+                          className={`theater-pop-chip ${hanRubyMode === 'all' ? 'active' : ''}`}
+                          onClick={() => handleSetHanRubyMode('all')}
+                          title="为全部古汉字上方标注审音拼音（默认开启）"
                         >
-                          难字审音
+                          全字注音
                         </button>
                         <button
                           type="button"
-                          className={`theater-pop-chip ${hanRubyMode === 'all' ? 'active' : ''}`}
-                          onClick={() => handleSetHanRubyMode('all')}
-                          title="为全部古汉字上方标注审音拼音"
+                          className={`theater-pop-chip ${hanRubyMode === 'overrides' ? 'active' : ''}`}
+                          onClick={() => handleSetHanRubyMode('overrides')}
+                          title="仅为般若/南無/卷第/王舍/降伏/調伏等佛经特读字标注审音"
                         >
-                          全字注音
+                          难字审音
                         </button>
                         <button
                           type="button"
@@ -8363,6 +8416,38 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                         />
                       )}
                     </div>
+
+                    {hasPureHanStageVerses && (
+                      <div className="theater-popover-section">
+                        <div className="theater-popover-label">佛经审音注音</div>
+                        <div className="theater-popover-chips">
+                          <button
+                            type="button"
+                            className={`theater-pop-chip ${hanRubyMode === 'all' ? 'active' : ''}`}
+                            onClick={() => handleSetHanRubyMode('all')}
+                            title="为全部古汉字上方标注审音拼音（默认开启）"
+                          >
+                            全字注音
+                          </button>
+                          <button
+                            type="button"
+                            className={`theater-pop-chip ${hanRubyMode === 'overrides' ? 'active' : ''}`}
+                            onClick={() => handleSetHanRubyMode('overrides')}
+                            title="仅为般若/南無/卷第/王舍/降伏/調伏等佛经特读字标注审音"
+                          >
+                            难字审音
+                          </button>
+                          <button
+                            type="button"
+                            className={`theater-pop-chip ${hanRubyMode === 'off' ? 'active' : ''}`}
+                            onClick={() => handleSetHanRubyMode('off')}
+                            title="仅显示纯净古汉原文"
+                          >
+                            纯古汉原文
+                          </button>
+                        </div>
+                      </div>
+                    )}
 
                     <div className="theater-popover-exports">
                       <button
@@ -8796,9 +8881,13 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                   onAuditionVerse={
                     stageEntry.verses.length > 0
                       ? () => {
-                          if (isHanAudioCard) {
-                            const targetVerse = stageEntry.verses[effectiveDisplayVerseIdx];
-                            const clauseText = targetVerse?.classicalTranslitZh || '';
+                          const targetVerse = stageEntry.verses[effectiveDisplayVerseIdx];
+                          const clauseText = targetVerse?.classicalTranslitZh || '';
+                          const useHanAudition =
+                            isHanAudioCard ||
+                            (!(targetVerse?.iast && targetVerse.iast.trim()) &&
+                              /[\u3400-\u9FFF\uF900-\uFAFF]/.test(clauseText));
+                          if (useHanAudition) {
                             if (clauseText) {
                               hanSutraAudioEngine.unlockFromUserGesture();
                               void hanSutraAudioEngine.playClauses({
@@ -8852,6 +8941,8 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                     setModeSettingsOpen((v) => !v);
                   }}
                   onCloseSettings={() => setModeSettingsOpen(false)}
+                  hanRubyMode={hasPureHanStageVerses ? hanRubyMode : undefined}
+                  onChangeHanRubyMode={hasPureHanStageVerses ? handleSetHanRubyMode : undefined}
                   isBrowserFullscreen={isBrowserFullscreen}
                   onToggleBrowserFullscreen={toggleBrowserFullscreen}
                 />
@@ -8911,9 +9002,13 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                   onAuditionVerse={
                     stageEntry.verses.length > 0
                       ? () => {
-                          if (isHanAudioCard) {
-                            const targetVerse = stageEntry.verses[effectiveDisplayVerseIdx];
-                            const clauseText = targetVerse?.classicalTranslitZh || '';
+                          const targetVerse = stageEntry.verses[effectiveDisplayVerseIdx];
+                          const clauseText = targetVerse?.classicalTranslitZh || '';
+                          const useHanAudition =
+                            isHanAudioCard ||
+                            (!(targetVerse?.iast && targetVerse.iast.trim()) &&
+                              /[\u3400-\u9FFF\uF900-\uFAFF]/.test(clauseText));
+                          if (useHanAudition) {
                             if (clauseText) {
                               hanSutraAudioEngine.unlockFromUserGesture();
                               void hanSutraAudioEngine.playClauses({

@@ -567,5 +567,273 @@ describe('Tang Esoteric Mantra G2P, Silent Inline Glosses & Ren Hui Cao Tang *�
     expect(html).toContain('data-prosody="elongate"');
     expect(html).toContain('là');
   });
+
+  it('renders full-character Ruby pinyin annotations with synced data-char-index in Chanting Mode (念诵模式)', async () => {
+    await ensureUnihanPinyinLoaded();
+    const { TheaterLiveFocalVerse } = await import(
+      '../../src/components/theater/TheaterLiveFocalVerse'
+    );
+    const { resolveTheaterVerseDisplay } = await import('../../src/core/theater/theaterFeed');
+    const { buildSemanticTheaterVerseSegments } = await import(
+      '../../src/core/theater/theaterInterlinear'
+    );
+    const { buildChantingLineTarget } = await import(
+      '../../src/core/chanting/chantingAlignmentEngine'
+    );
+
+    const verse = {
+      id: 't09n0278-v1',
+      index: 0,
+      iast: '',
+      classicalTranslitZh: '大方廣佛華嚴經卷第一',
+      modernPhoneticZh: '',
+      meaningZh: '',
+      meaningEn: '',
+      words: [],
+      hanClauseKind: 'head' as const,
+      fieldSources: { classicalTranslitZh: 'db-original' as const },
+    };
+    const display = resolveTheaterVerseDisplay(verse);
+    const html = renderToStaticMarkup(
+      React.createElement(TheaterLiveFocalVerse, {
+        verse,
+        display,
+        layers: {
+          showSiddham: false,
+          showDevanagari: false,
+          showIast: false,
+          showPhoneticZh: false,
+          showClassicalZh: true,
+          showMeaningZh: false,
+        },
+        isPlaying: false,
+        onPlaySingleSyllable: () => {},
+        hanRubyMode: 'all',
+        hanUnihanReady: true,
+        chantingProgress: {
+          chantedUpToSylIndex: 0,
+          activeSylIndex: null,
+          chantedUpToCharIndex: 5,
+          activeCharIndex: 6,
+          fillProgress: 0.5,
+          colorTheme: 'vermilion-indigo',
+        },
+      })
+    );
+
+    expect(html).toContain('is-chanting-han-flow');
+    expect(html).toContain('theater-han-ruby is-chanting-ruby');
+    // All 10 characters annotated with accurate Buddhist审音 pinyin (including 嚴 yán & 卷 juàn)
+    for (const rt of ['dà', 'fāng', 'guǎng', 'fó', 'huá', 'yán', 'jīng', 'juàn', 'dì', 'yī']) {
+      expect(html).toContain(`<rt>${rt}</rt>`);
+    }
+    // 1-based data-char-index 1..10 & exact chanting state classes
+    expect(html).toContain('data-char-index="1" data-chant-state="done"');
+    expect(html).toContain('data-char-index="6" data-chant-state="current"');
+    expect(html).toContain('data-char-index="10" data-chant-state="pending"');
+
+    // Inline glosses `(二合)` / `(引)` / `(九)` stay non-spoken in BOTH target builder and chanting Ruby UI
+    const glossVerse = {
+      id: 't19-chant-gloss',
+      index: 1,
+      iast: '',
+      classicalTranslitZh: '鉢囉(二合)設訖哆(二合)曩野(引)(九)',
+      modernPhoneticZh: '',
+      meaningZh: '',
+      meaningEn: '',
+      words: [],
+      hanClauseKind: 'dharani' as const,
+      fieldSources: { classicalTranslitZh: 'db-original' as const },
+    };
+    const glossLayers = {
+      showSiddham: false,
+      showDevanagari: false,
+      showIast: false,
+      showPhoneticZh: false,
+      showClassicalZh: true,
+      showMeaningZh: false,
+    };
+    const segs = buildSemanticTheaterVerseSegments({
+      verse: glossVerse,
+      verseIdx: 1,
+      display: resolveTheaterVerseDisplay(glossVerse),
+      layers: glossLayers,
+    });
+    const chantTarget = buildChantingLineTarget(segs[0]);
+    expect(chantTarget.trackingMode).toBe('char');
+    expect(chantTarget.units.length).toBe(7); // 鉢 囉 設 訖 哆 曩 野 (excludes 二合/引/九)
+
+    const glossHtml = renderToStaticMarkup(
+      React.createElement(TheaterLiveFocalVerse, {
+        verse: glossVerse,
+        display: segs[0].display,
+        segment: segs[0],
+        layers: glossLayers,
+        isPlaying: false,
+        onPlaySingleSyllable: () => {},
+        hanRubyMode: 'all',
+        hanUnihanReady: true,
+        chantingProgress: {
+          chantedUpToSylIndex: 0,
+          activeSylIndex: null,
+          chantedUpToCharIndex: 2,
+          activeCharIndex: 3,
+          fillProgress: 0.4,
+          colorTheme: 'vermilion-indigo',
+        },
+      })
+    );
+    expect(glossHtml).toContain('data-char-index="7"');
+    expect(glossHtml).not.toContain('data-char-index="8"');
+    expect(glossHtml).toContain('theater-han-gloss is-gloss-conjunct');
+  });
+
+  it('exposes 全字注音 / 难字审音 / 纯古汉原文 toggle inside ChantingBottomControls settings popover', async () => {
+    const { ChantingBottomControls } = await import(
+      '../../src/components/chanting/ChantingBottomControls'
+    );
+    const { DEFAULT_CHANTING_SETTINGS } = await import(
+      '../../src/core/chanting/chantingAlignmentEngine'
+    );
+    const html = renderToStaticMarkup(
+      React.createElement(ChantingBottomControls, {
+        theme: 'dark',
+        phase: 'idle',
+        settings: DEFAULT_CHANTING_SETTINGS,
+        onUpdateSettings: () => {},
+        verseNumber: 1,
+        totalVerses: 10,
+        segmentIdx: 0,
+        segmentCount: 1,
+        completedSyllables: 0,
+        totalSyllables: 10,
+        elapsedSec: 0,
+        hasRecordedAudio: false,
+        isFinalizingExport: false,
+        canStepPrev: false,
+        canStepNext: true,
+        onStartOrPause: () => {},
+        onFinishAndExport: () => {},
+        onStepPrev: () => {},
+        onStepNext: () => {},
+        onResetLine: () => {},
+        isBrowserFullscreen: false,
+        onToggleBrowserFullscreen: () => {},
+        settingsOpen: true,
+        hanRubyMode: 'all',
+        onChangeHanRubyMode: () => {},
+      })
+    );
+    expect(html).toContain('id="chant-ruby-all-btn"');
+    expect(html).toContain('全字注音');
+    expect(html).toContain('难字审音');
+    expect(html).toContain('纯古汉原文');
+    expect(html).toContain('id="chant-ruby-all-btn" type="button" aria-pressed="true"');
+  });
+
+  it('unifies Buddhist G2P polyphone readings into pure-Han chanting targets and phonetic recognition lexicon at cost 0', async () => {
+    await ensureUnihanPinyinLoaded();
+    const { resolveTheaterVerseDisplay } = await import('../../src/core/theater/theaterFeed');
+    const { buildSemanticTheaterVerseSegments } = await import(
+      '../../src/core/theater/theaterInterlinear'
+    );
+    const {
+      buildChantingLineTarget,
+      getMandarinPinyinsForChar,
+    } = await import('../../src/core/chanting/chantingAlignmentEngine');
+    const { chantingTargetToLexicon } = await import(
+      '../../src/services/chanting/phoneticChantingEngine'
+    );
+    const { compileSyllablePronunciation } = await import(
+      '../../src/core/chanting/phonetic/pronunciationLexicon'
+    );
+
+    const verse = {
+      id: 't09-g2p-chant-sync',
+      index: 0,
+      iast: '',
+      classicalTranslitZh: '姚秦三藏法師鳩摩羅什譯，還歸出沒執著佛剎',
+      modernPhoneticZh: '',
+      meaningZh: '',
+      meaningEn: '',
+      words: [],
+      hanClauseKind: 'text' as const,
+      fieldSources: { classicalTranslitZh: 'db-original' as const },
+    };
+    const layers = {
+      showSiddham: false,
+      showDevanagari: false,
+      showIast: false,
+      showPhoneticZh: false,
+      showClassicalZh: true,
+      showMeaningZh: false,
+    };
+    const segs = buildSemanticTheaterVerseSegments({
+      verse,
+      verseIdx: 0,
+      display: resolveTheaterVerseDisplay(verse),
+      layers,
+    });
+    const allUnits = segs.flatMap((seg) => {
+      const target = buildChantingLineTarget(seg);
+      const lexInputs = chantingTargetToLexicon(target);
+      return target.units.map((u, idx) => ({
+        ch: u.classicalChars[0],
+        unit: u,
+        pron: compileSyllablePronunciation(lexInputs[idx], getMandarinPinyinsForChar),
+      }));
+    });
+
+    const canonicalTextOf = (ch: string) => {
+      const found = allUnits.find((item) => item.ch === ch);
+      expect(found, `missing chanting unit for ${ch}`).toBeDefined();
+      const top = found!.pron.variantsBySource?.classical[0];
+      return {
+        coreFirst: found!.unit.corePinyins[0],
+        lexTopText: top?.text,
+        lexTopCost: top?.cost,
+      };
+    };
+
+    for (const [ch, expectedPy] of [
+      ['藏', 'zang'],
+      ['什', 'shi'],
+      ['還', 'huan'],
+      ['沒', 'mo'],
+      ['著', 'zhuo'],
+      ['剎', 'cha'],
+    ] as const) {
+      const res = canonicalTextOf(ch);
+      expect(res.coreFirst).toBe(expectedPy);
+      expect(res.lexTopText).toBe(expectedPy);
+      expect(res.lexTopCost).toBe(0);
+    }
+  });
+
+  it('defaults Theater & UniversalMediaStage Han pinyin to full-character (all) and guards single-verse 示范 auditions from verse-0 jump', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const theaterSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/components/theater/DouyinMantraTheater.tsx'),
+      'utf8'
+    );
+    const mediaStageSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/components/theater/TheaterUniversalMediaStage.tsx'),
+      'utf8'
+    );
+
+    // Default full-character pinyin with isolated v2 storage key (immune to stale beta v115 values)
+    expect(theaterSrc).toContain("getItem('sarva_theater_han_ruby_mode_v2')");
+    expect(theaterSrc).toMatch(/useState<'off' \| 'overrides' \| 'all'>\([\s\S]{0,360}return 'all';/);
+    expect(mediaStageSrc).toContain("useState<HanRubyMode>('all')");
+
+    // Pure-Han single-verse 示范 audition guards in 念诵 / 背诵 mode
+    expect(theaterSrc).toContain('hanPlaybackState.totalClauses !== stageEntry.verses.length');
+    expect(theaterSrc).toMatch(
+      /!isHanPlayingThis\s*\|\|\s*chantingMode\s*\|\|\s*recitationMode/
+    );
+    expect(theaterSrc).toContain('paraIndex: effectiveDisplayVerseIdx');
+  });
 });
+
 

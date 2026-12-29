@@ -121,6 +121,9 @@ export interface ChantingBottomControlsProps {
   settingsOpen?: boolean;
   onToggleSettings?: () => void;
   onCloseSettings?: () => void;
+  /** Optional Classical Chinese Buddhist Ruby annotation mode (shown in 念诵设置 for Han sutra cards) */
+  hanRubyMode?: 'off' | 'overrides' | 'all';
+  onChangeHanRubyMode?: (next: 'off' | 'overrides' | 'all') => void;
 }
 
 /**
@@ -174,6 +177,8 @@ export const ChantingBottomControls: React.FC<ChantingBottomControlsProps> = ({
   settingsOpen = false,
   onToggleSettings,
   onCloseSettings,
+  hanRubyMode,
+  onChangeHanRubyMode,
 }) => {
   const isListening = phase === 'listening';
   const isPaused = phase === 'paused';
@@ -844,6 +849,44 @@ export const ChantingBottomControls: React.FC<ChantingBottomControlsProps> = ({
               </span>
             </button>
           </div>
+
+          {hanRubyMode !== undefined && onChangeHanRubyMode && (
+            <div className="theater-mode-popover-section">
+              <div className="theater-popover-label">拼音标注</div>
+              <div className="theater-popover-chips" role="group" aria-label="念诵拼音标注模式">
+                <button
+                  id="chant-ruby-all-btn"
+                  type="button"
+                  aria-pressed={hanRubyMode === 'all'}
+                  className={`theater-pop-chip ${hanRubyMode === 'all' ? 'active' : ''}`}
+                  onClick={() => onChangeHanRubyMode('all')}
+                  title="为全部古汉字上方标注审音拼音（默认开启）"
+                >
+                  全字注音
+                </button>
+                <button
+                  id="chant-ruby-overrides-btn"
+                  type="button"
+                  aria-pressed={hanRubyMode === 'overrides'}
+                  className={`theater-pop-chip ${hanRubyMode === 'overrides' ? 'active' : ''}`}
+                  onClick={() => onChangeHanRubyMode('overrides')}
+                  title="仅为般若/南無/卷第/降伏等佛经特读字标注审音"
+                >
+                  难字审音
+                </button>
+                <button
+                  id="chant-ruby-off-btn"
+                  type="button"
+                  aria-pressed={hanRubyMode === 'off'}
+                  className={`theater-pop-chip ${hanRubyMode === 'off' ? 'active' : ''}`}
+                  onClick={() => onChangeHanRubyMode('off')}
+                  title="隐藏上方拼音，仅显示纯净古汉原文"
+                >
+                  纯古汉原文
+                </button>
+              </div>
+            </div>
+          )}
 
           <div className="theater-mode-popover-section">
             <div className="theater-popover-label">已念 / 未念双色配色</div>
