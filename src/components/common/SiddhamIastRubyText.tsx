@@ -97,6 +97,18 @@ export const SiddhamStringRuby: React.FC<SiddhamStringRubyProps> = React.memo(
               {rubies}
             </span>
           );
+        } else if (runLen > MAX_UNBREAKABLE_RUBY_WORD_AKSHARAS) {
+          // Keep ultra-long samāsa compounds wrappable in the middle while preventing
+          // lonely 1-akṣara orphans at the leading/trailing edge (e.g. `tī | tā nā ga ta...`).
+          content.push(
+            <span key={`w-head-${runStart}`} className="siddham-ruby-word">
+              {rubies.slice(0, 2)}
+            </span>,
+            ...rubies.slice(2, runLen - 2),
+            <span key={`w-tail-${runStart}`} className="siddham-ruby-word">
+              {rubies.slice(runLen - 2)}
+            </span>
+          );
         } else {
           content.push(...rubies);
         }

@@ -256,7 +256,7 @@ describe('GRETIL Completeness, Accurate Titles, Shared Parser & Ruby Word Groupi
     expect(hydrated[2].words.length).toBeGreaterThan(0);
   });
 
-  it('SiddhamStringRuby groups normal Sanskrit words (2-7 akṣaras) in .siddham-ruby-word while leaving ultra-long compounds wrappable', () => {
+  it('SiddhamStringRuby groups normal Sanskrit words (2-7 akṣaras) and guards leading/trailing 2-akṣara pairs on long compounds against single-syllable orphans', () => {
     const shortWordsSiddham = iastToSiddham("atīte 'jñānam anāgate jñānam");
     const html = renderToStaticMarkup(
       React.createElement(SiddhamStringRuby, {
@@ -267,7 +267,8 @@ describe('GRETIL Completeness, Accurate Titles, Shared Parser & Ruby Word Groupi
     expect(html).toContain('class="siddham-ruby-word"');
     expect(html).toContain('class="siddham-iast-ruby"');
 
-    // Ultra-long 12-akṣara samāsa compound stays unwrapped so it can wrap cleanly on narrow screens
+    // Ultra-long samāsa compound wraps ONLY leading 2 + trailing 2 akṣaras (anti-orphan),
+    // leaving middle akṣaras unwrapped so long compounds still wrap cleanly without overflow.
     const megaCompound = iastToSiddham('sarvatathāgatādhiṣṭhānahṛdayaguhyadhātu');
     const megaHtml = renderToStaticMarkup(
       React.createElement(SiddhamStringRuby, {
@@ -276,6 +277,13 @@ describe('GRETIL Completeness, Accurate Titles, Shared Parser & Ruby Word Groupi
       })
     );
     expect(megaHtml).toContain('class="siddham-iast-ruby"');
-    expect(megaHtml).not.toContain('class="siddham-ruby-word"');
+    const wordSpans = megaHtml.match(/class="siddham-ruby-word"/g) || [];
+    expect(wordSpans.length).toBe(2);
+    // Middle akṣaras remain directly wrappable outside the 2 edge spans
+    const strippedWordSpans = megaHtml.replace(
+      /<span class="siddham-ruby-word">[\s\S]*?<\/span>/g,
+      ''
+    );
+    expect(strippedWordSpans).toContain('class="siddham-iast-ruby"');
   });
 });

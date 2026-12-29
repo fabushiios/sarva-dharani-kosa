@@ -1088,7 +1088,7 @@ export const TIER3_TESTS = [
       assert.match(cloudSrc, /entryShards/, 'cloudCorpusService.ts must iterate manifest.entryShards');
 
       const cloudMod = await ctx.loadTargetModule('src/services/corpus/cloudCorpusService.ts');
-      assert.equal(cloudMod.CORPUS_CACHE_BUCKET, 'sarva-dharani-corpus-v28');
+      assert.equal(cloudMod.CORPUS_CACHE_BUCKET, 'sarva-dharani-corpus-v29');
 
       const manifest = ctx.loadManifest();
       const origFetch = globalThis.fetch;

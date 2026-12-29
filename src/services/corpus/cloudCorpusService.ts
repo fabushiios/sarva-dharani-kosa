@@ -45,9 +45,9 @@ export type TaishoEntry = TaishoMikkyoFileEntry;
 export const HF_CORPUS_CDN_BASE =
   'https://huggingface.co/bhrum108/sarva-dharani-kosa-tts/resolve/main/corpus';
 
-export const CORPUS_CACHE_BUCKET = 'sarva-dharani-corpus-v28';
+export const CORPUS_CACHE_BUCKET = 'sarva-dharani-corpus-v29';
 const CORPUS_QUERY_VERSION =
-  (CORPUS_CACHE_BUCKET.match(/v(\d+)$/)?.[1] as string | undefined) || '28';
+  (CORPUS_CACHE_BUCKET.match(/v(\d+)$/)?.[1] as string | undefined) || '29';
 const CORPUS_IDB_NAMESPACE = 'corpus:';
 const CORPUS_IDB_PREFIX = `corpus:v${CORPUS_QUERY_VERSION}:`;
 
@@ -148,7 +148,7 @@ async function openCorpusCache(): Promise<Cache | null> {
   try {
     if (!didPurgeLegacyCache) {
       didPurgeLegacyCache = true;
-      const currentVer = Number(CORPUS_QUERY_VERSION) || 28;
+      const currentVer = Number(CORPUS_QUERY_VERSION) || 29;
       for (let v = 1; v < currentVer; v++) {
         window.caches.delete(`sarva-dharani-corpus-v${v}`).catch(() => {});
       }
@@ -661,7 +661,12 @@ async function fetchShardFromNetworkAndPersist<T>(
  */
 export async function fetchCachedJsonShard<T>(
   fileName: string,
-  options?: { gzOnly?: boolean; networkFirst?: boolean; staleWhileRevalidate?: boolean }
+  options?: {
+    gzOnly?: boolean;
+    networkFirst?: boolean;
+    staleWhileRevalidate?: boolean;
+    onRevalidated?: (freshData: T) => void;
+  }
 ): Promise<{ data: T; fromCache: boolean; source: 'cache-storage' | 'cloud-cdn' | 'local-shard' }> {
   const normalizedBase = fileName.endsWith('.gz') ? fileName.slice(0, -3) : fileName;
   const dedupKey = `${normalizedBase}|${options?.gzOnly ? 'gz' : 'any'}|${options?.networkFirst ? 'nf' : 'cf'}`;
@@ -697,7 +702,11 @@ export async function fetchCachedJsonShard<T>(
             plainCacheKeyUrl,
             idbKey,
             { gzOnly: options?.gzOnly, noCache: true }
-          ).catch(() => {});
+          )
+            .then((fresh) => {
+              if (fresh?.data !== undefined) options?.onRevalidated?.(fresh.data);
+            })
+            .catch(() => {});
         }
         return { data: idbHit, fromCache: true, source: 'cache-storage' };
       }
@@ -715,7 +724,11 @@ export async function fetchCachedJsonShard<T>(
             plainCacheKeyUrl,
             idbKey,
             { gzOnly: options?.gzOnly, noCache: true }
-          ).catch(() => {});
+          )
+            .then((fresh) => {
+              if (fresh?.data !== undefined) options?.onRevalidated?.(fresh.data);
+            })
+            .catch(() => {});
         }
         return { data: cachedData, fromCache: true, source: 'cache-storage' };
       }
@@ -1336,10 +1349,70 @@ let catalogIndexPromise: Promise<{
   loadedCatalog: boolean;
 }> | null = null;
 
+let activeCatalogGeneratedAt: string | null = null;
+let stalePurgeInFlight: Promise<void> | null = null;
+
+async function purgeStaleCorpusCacheAndRefreshCatalog(freshGeneratedAt: string): Promise<void> {
+  if (stalePurgeInFlight) return stalePurgeInFlight;
+  const run = (async () => {
+    try {
+      // 1. Drop stale Worker RAM shard cache + CacheStorage + IDB corpus entries
+      teardownShardParseWorker('corpus manifest refreshed', false);
+      if (typeof window !== 'undefined' && 'caches' in window) {
+        await window.caches.delete(CORPUS_CACHE_BUCKET).catch(() => {});
+      }
+      await idbPurgeStaleNamespace(CORPUS_IDB_NAMESPACE, '__force_purge__').catch(() => {});
+
+      // 2. Remember already-requested entry IDs so active views re-hydrate cleanly with fresh verses
+      const previouslyHydratedIds = Array.from(hydratedEntryIds);
+      hydratedEntryIds.clear();
+      if (FIRST_SCREEN_CORPUS.length > 0) {
+        hydratedEntryIds.add(FIRST_SCREEN_CORPUS[0].id);
+      }
+
+      // 3. Re-fetch fresh catalog-index-v1.json.gz from network
+      const freshCatalog = await fetchCachedJsonShard<CatalogIndexV1Payload>('catalog-index-v1.json', {
+        gzOnly: true,
+        networkFirst: true,
+      }).catch(() => null);
+
+      if (
+        freshCatalog?.data &&
+        Array.isArray(freshCatalog.data.entries) &&
+        freshCatalog.data.entries.length > 0
+      ) {
+        activeCatalogGeneratedAt = freshCatalog.data.generatedAt || freshGeneratedAt;
+        currentEntries = decodeCatalogIndexToEntries(freshCatalog.data);
+        rebuildEntryIndexMap();
+        currentStatus = {
+          ...currentStatus,
+          loadedCount: currentEntries.length,
+          totalCount: Math.max(freshCatalog.data.totalEntries || 0, currentEntries.length),
+          source: freshCatalog.source,
+        };
+        notifyListeners();
+
+        // Re-hydrate up to 8 recently viewed entries immediately so the active Theater card refreshes live
+        const toRehydrate = previouslyHydratedIds
+          .filter((id) => entryShardFileById.has(id))
+          .slice(-8);
+        if (toRehydrate.length > 0) {
+          await ensureEntriesHydrated(toRehydrate).catch(() => {});
+        }
+      }
+    } finally {
+      stalePurgeInFlight = null;
+    }
+  })();
+  stalePurgeInFlight = run;
+  return run;
+}
+
 /**
  * Lightweight Catalog-First Boot (`manifest.json` + `catalog-index-v1.json.gz`, ~1.2 MiB gz / <5ms IDB):
- * Populates ALL 14,522 directory entries + per-entry sub-shard pointers (`ensureEntryHydrated`)
+ * Populates ALL directory entries + per-entry sub-shard pointers (`ensureEntryHydrated`)
  * in a SINGLE coalesced emission WITHOUT eagerly downloading 25+ MiB of full-text shards on Home load!
+ * Automatically detects `manifest.generatedAt` drift and self-heals stale CacheStorage / IDB shards.
  */
 export function loadCloudCatalogIndex(): Promise<{
   manifestShards: ManifestEntryShardDescriptor[] | null;
@@ -1350,14 +1423,49 @@ export function loadCloudCatalogIndex(): Promise<{
   }
 
   const p = (async () => {
-    const [manifestResult, catalogResult] = await Promise.all([
+    const [manifestResult, initialCatalogResult] = await Promise.all([
       fetchCachedJsonShard<CloudCorpusManifestV2>('manifest.json', {
         staleWhileRevalidate: true,
+        onRevalidated: (freshManifest) => {
+          const freshGen = freshManifest?.generatedAt;
+          if (
+            freshGen &&
+            activeCatalogGeneratedAt &&
+            freshGen !== activeCatalogGeneratedAt &&
+            typeof window !== 'undefined'
+          ) {
+            void purgeStaleCorpusCacheAndRefreshCatalog(freshGen);
+          }
+        },
       }).catch(() => null),
       fetchCachedJsonShard<CatalogIndexV1Payload>('catalog-index-v1.json', {
         gzOnly: true,
       }).catch(() => null),
     ]);
+
+    let catalogResult = initialCatalogResult;
+    const manifestGen = manifestResult?.data?.generatedAt || '';
+    const catalogGen = catalogResult?.data?.generatedAt || '';
+    if (
+      manifestGen &&
+      catalogGen &&
+      manifestGen !== catalogGen &&
+      catalogResult?.fromCache
+    ) {
+      // Cached catalog is from an older corpus build than manifest.json — purge and fetch fresh immediately!
+      teardownShardParseWorker('corpus manifest version mismatch', false);
+      if (typeof window !== 'undefined' && 'caches' in window) {
+        await window.caches.delete(CORPUS_CACHE_BUCKET).catch(() => {});
+      }
+      await idbPurgeStaleNamespace(CORPUS_IDB_NAMESPACE, '__force_purge__').catch(() => {});
+      const refreshed = await fetchCachedJsonShard<CatalogIndexV1Payload>('catalog-index-v1.json', {
+        gzOnly: true,
+        networkFirst: true,
+      }).catch(() => null);
+      if (refreshed?.data) {
+        catalogResult = refreshed;
+      }
+    }
 
     const manifestShards: ManifestEntryShardDescriptor[] | null =
       Array.isArray(manifestResult?.data?.entryShards) &&
@@ -1372,6 +1480,7 @@ export function loadCloudCatalogIndex(): Promise<{
       catalogResult.data.entries.length > 0
     ) {
       loadedCatalog = true;
+      activeCatalogGeneratedAt = catalogResult.data.generatedAt || manifestGen || null;
       if (currentStatus.phase !== 'ready') {
         currentEntries = decodeCatalogIndexToEntries(catalogResult.data);
         rebuildEntryIndexMap();
