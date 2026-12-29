@@ -42,16 +42,18 @@ import {
   type HanSyllableToken,
 } from '../../core/chinese/buddhistG2p';
 import {
-  HAN_KOKORO_VOICES,
-  hasCachedChineseKokoroModel,
-  type HanKokoroVoiceId,
-} from '../../services/audio/chineseKokoroOnnxEngine';
+  HAN_ARTICULATION_PRESETS,
+  type HanArticulationPresetId,
+} from '../../core/chinese/hanPhoneticBlueprint';
+import { hasCachedProgrammaticHanModel } from '../../services/audio/programmaticHanClient';
 import {
   hanSutraAudioEngine,
+  isProgrammaticHanMode,
   type HanSutraAudioMode,
   type HanSutraParagraphInput,
   type HanSutraPlaybackState,
 } from '../../services/audio/hanSutraAudioEngine';
+import { ProgrammaticHanArticulationTuner } from '../audio/ProgrammaticHanArticulationTuner';
 
 export type HanRubyMode = 'off' | 'overrides' | 'all';
 
@@ -117,7 +119,7 @@ export function useHanSutraRecitation({
   useEffect(() => {
     if (!enabled) return;
     let alive = true;
-    void hasCachedChineseKokoroModel().then((cached) => {
+    void hasCachedProgrammaticHanModel().then((cached) => {
       if (alive) setModelCached(cached);
     });
     return () => {
@@ -671,20 +673,25 @@ export const HanSutraRecitationBar: React.FC<HanSutraRecitationBarProps> = React
               value={playback.mode}
               onChange={(e) => hanSutraAudioEngine.setMode(e.target.value as HanSutraAudioMode)}
             >
-              <option value="neural-vits-48k">48kHz 佛经神经正音（纯净 · 18MB）</option>
-              <option value="neural-vits-hall">48kHz 神经正音 · 禅堂共鸣</option>
+              <option value="programmatic-han-48k">⚡ 程序古汉正音 · 48kHz 播音级</option>
+              <option value="programmatic-han-solemn">⚡ 程序庄严讽诵 · 沉稳持诵</option>
+              <option value="programmatic-han-hall">⚡ 程序殿堂共鸣 · 石窟立体声场</option>
               <option value="instant-corrected-speech">极速审音语音（免下载）</option>
             </select>
 
             <select
               className="han-recite-select"
-              aria-label="诵读音色"
-              value={playback.voice}
-              onChange={(e) => hanSutraAudioEngine.setVoice(e.target.value as HanKokoroVoiceId)}
+              aria-label="程序汉字诵读风格"
+              value={playback.articulationPreset}
+              onChange={(e) =>
+                hanSutraAudioEngine.setArticulationPreset(
+                  e.target.value as HanArticulationPresetId
+                )
+              }
             >
-              {HAN_KOKORO_VOICES.map((v) => (
-                <option key={v.id} value={v.id}>
-                  {v.shortLabel}
+              {Object.values(HAN_ARTICULATION_PRESETS).map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.shortLabelZh}
                 </option>
               ))}
             </select>
@@ -757,17 +764,25 @@ export const HanSutraRecitationBar: React.FC<HanSutraRecitationBarProps> = React
           </button>
         </div>
 
-        {/* First-time 18MB VITS neural model download / compile progress bar with instant-speech escape hatch */}
+        {/* White-box Programmatic Han Articulation Tuner */}
+        {isProgrammaticHanMode(playback.mode) && (
+          <ProgrammaticHanArticulationTuner
+            preset={playback.articulationPreset}
+            articulation={playback.articulation}
+          />
+        )}
+
+        {/* First-time Matcha-Vocos model download / cache progress bar with instant-speech escape hatch */}
         {isModelBusy && (
           <div className="han-recite-progress-row">
             <div className="han-recite-progress-info">
               <Loader2 size={12} className="spin" aria-hidden="true" />
               <span>
                 {mp.status === 'compiling'
-                  ? '正在启动 48kHz 汉文 VITS 神经正音引擎…'
-                  : `首次下载轻量 48kHz 汉文神经模型 ${mp.percent}%${
+                  ? '正在启动 48kHz 程序古汉正音引擎（Matcha-Vocos）…'
+                  : `首次缓存 48kHz 程序古汉播音模型 ${mp.percent}%${
                       mp.totalBytes > 0 ? ` (${loadedMB}/${totalMB} MB)` : ''
-                    } · 缓存后永久秒开`}
+                    } · 缓存后永久离线秒开`}
               </span>
               <button
                 type="button"
@@ -814,7 +829,7 @@ export const HanSutraRecitationBar: React.FC<HanSutraRecitationBarProps> = React
               </span>
               {playback.modelProgress.status === 'ready' && isNeuralMode && (
                 <span className="han-recite-engine-badge">
-                  VITS 48kHz · WASM
+                  Matcha-Vocos 48kHz · WASM
                 </span>
               )}
               {playback.activeG2p.highlights.length > 0 && (

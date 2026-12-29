@@ -96,6 +96,7 @@ jobs:
             tests/unit/chantingRecitationAccuracy.test.ts \
             tests/unit/programmaticChantingStream.test.ts \
             tests/unit/programmatic-sanskrit-tts.test.ts \
+            tests/unit/programmatic-han-tts.test.ts \
             tests/unit/chanting-smart-trim.test.ts \
             tests/unit/antiNoiseRecitation.test.ts \
             tests/unit/speakerAndChatterDefense.test.ts \

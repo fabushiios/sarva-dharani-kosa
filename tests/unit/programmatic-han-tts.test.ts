@@ -1,0 +1,296 @@
+/**
+ * tests/unit/programmatic-han-tts.test.ts
+ *
+ * Comprehensive verification of:
+ *   1. Native Programmatic Chinese Matcha-OT-CFM + Vocos-16kHz WASM SIMD128 engine
+ *      - Cloudflare Pages < 23.5 MiB weight pack invariants (`prog-han-matcha.bin`, `prog-han-vocos.bin`)
+ *      - 100.0% ZERO-UNK, ZERO-UNTRAINED Matcha token coverage across all 44,692 Unihan CJK chars
+ *      - Strict exclusion of pad `0` and untrained `:` (`3`) tokens
+ *      - White-box programmatic duration hooks (`(引)` elongation, `(二合)` conjunct tightening, solemn cadence)
+ *      - End-to-end 48 kHz studio broadcast audio synthesis (mono & stereo hall), -1.0 dBFS mastering,
+ *        and strictly monotonic frame-synced `charTimings`
+ *      - `hanSutraAudioEngine` state, legacy mode migration, and articulation tuning controls
+ *   2. Classical Chinese pre-populated verse segmentation & single-layer Theater interlinear safety
+ *      - `db25-K0308` gigantic woodblock lines cleanly segmented into 6-14 Han-char clauses (zero overflow)
+ *      - Surrogate-pair safe handling of CJK Ext-B glyphs like `𤙖` (U+24656)
+ *      - Single-layer (`字层 1`) `buildSemanticTheaterVerseSegments` never collapses long lines into 1 giant row
+ */
+
+import { describe, expect, it } from 'vitest';
+import fs from 'node:fs';
+import path from 'node:path';
+import {
+  analyzeBuddhistChineseG2p,
+  buildSutraRecitationClauses,
+  ensureUnihanPinyinLoaded,
+} from '../../src/core/chinese/buddhistG2p';
+import {
+  MATCHA_ZH_PINYIN_TO_ID,
+  MATCHA_ZH_PUNCT_IDS,
+  resolveMatchaZhPinyinId,
+  resolveMatchaZhPunctId,
+} from '../../src/core/chinese/hanMatchaVocab';
+import {
+  HAN_ARTICULATION_PRESETS,
+  planHanUtterance,
+} from '../../src/core/chinese/hanPhoneticBlueprint';
+import {
+  PROGRAMMATIC_HAN_TARGET_SR,
+  synthesizeProgrammaticHanLoaded,
+  upsample16kTo48kPolyphase,
+} from '../../src/services/audio/programmaticHanTts';
+import {
+  hanSutraAudioEngine,
+  isProgrammaticHanMode,
+} from '../../src/services/audio/hanSutraAudioEngine';
+import {
+  buildStarterTheaterVerses,
+  needsExistingHanVersesSegmentation,
+} from '../../src/core/theater/theaterEntryHydrator';
+import { buildSemanticTheaterVerseSegments } from '../../src/core/theater/theaterInterlinear';
+import type { DharaniEntry } from '../../src/types/dharani';
+
+const ROOT = process.cwd();
+
+describe('Programmatic Chinese Matcha-Vocos 48kHz Engine', () => {
+  it('ships both PVTS v6 weight packs strictly below Cloudflare Pages 24 MiB single-file cap', () => {
+    const matchaPath = path.join(ROOT, 'public/audio/prog-han-matcha.bin');
+    const vocosPath = path.join(ROOT, 'public/audio/prog-han-vocos.bin');
+    expect(fs.existsSync(matchaPath)).toBe(true);
+    expect(fs.existsSync(vocosPath)).toBe(true);
+
+    const mBytes = fs.statSync(matchaPath).size;
+    const vBytes = fs.statSync(vocosPath).size;
+    expect(mBytes).toBeGreaterThan(10 * 1024 * 1024);
+    expect(vBytes).toBeGreaterThan(10 * 1024 * 1024);
+    expect(mBytes).toBeLessThan(23.5 * 1024 * 1024);
+    expect(vBytes).toBeLessThan(23.5 * 1024 * 1024);
+
+    // Check PVTS v6 magic header
+    const mHdr = fs.readFileSync(matchaPath).subarray(0, 8);
+    const vHdr = fs.readFileSync(vocosPath).subarray(0, 8);
+    expect(mHdr.subarray(0, 4).toString('ascii')).toBe('PVTS');
+    expect(mHdr.readUInt32LE(4)).toBe(6);
+    expect(vHdr.subarray(0, 4).toString('ascii')).toBe('PVTS');
+    expect(vHdr.readUInt32LE(4)).toBe(6);
+  });
+
+  it('guarantees 100% zero-UNK coverage across all Unihan pinyins and forbids pad 0 / untrained colon 3', async () => {
+    await ensureUnihanPinyinLoaded();
+    const unihanSrc = fs.readFileSync(
+      path.join(ROOT, 'src/core/chinese/generated/unihanTonedPinyin.ts'),
+      'utf8'
+    );
+    const pinyins = Array.from(
+      new Set(Array.from(unihanSrc.matchAll(/(?:^|\\n)([a-z]+[1-5]):/g), (m) => m[1]))
+    );
+    expect(pinyins.length).toBeGreaterThan(1300);
+
+    for (const py of pinyins) {
+      const id = resolveMatchaZhPinyinId(py);
+      expect(id, `missing Matcha token for Unihan pinyin ${py}`).not.toBeNull();
+      expect(id!).toBeGreaterThan(0);
+      expect(id!).not.toBe(3); // never untrained colon
+    }
+
+    // Punctuation safety: colon maps to trained comma (4), never untrained colon (3)
+    expect(resolveMatchaZhPunctId('：')).toBe(MATCHA_ZH_PUNCT_IDS[',']);
+    expect(resolveMatchaZhPunctId(':')).toBe(MATCHA_ZH_PUNCT_IDS[',']);
+    expect(resolveMatchaZhPunctId('。')).toBe(MATCHA_ZH_PUNCT_IDS['.']);
+    expect(Object.values(MATCHA_ZH_PINYIN_TO_ID).every((id) => id > 0 && id !== 3)).toBe(true);
+  });
+
+  it('compiles Buddhist审音 + Tang Esoteric (引)/(二合) glosses into white-box duration multipliers', async () => {
+    await ensureUnihanPinyinLoaded();
+    const g2p = analyzeBuddhistChineseG2p(
+      '南無阿彌陀佛，鉢囉(二合)設訖哆(二合)曩野(引)',
+      { isMantraContext: true }
+    );
+    const plan = planHanUtterance(g2p, HAN_ARTICULATION_PRESETS['broadcast-pure'].config);
+    expect(plan.hanCount).toBe(13);
+    expect(plan.tokenIds.every((id) => id > 0 && id !== 3)).toBe(true);
+    expect(plan.roles).toContain('elongated');
+    expect(plan.roles).toContain('conjunct-lead');
+
+    const elongIdx = plan.roles.indexOf('elongated');
+    const leadIdx = plan.roles.indexOf('conjunct-lead');
+    expect(plan.durationMultipliers[elongIdx]).toBeGreaterThan(1.3);
+    expect(plan.durationMultipliers[leadIdx]).toBeLessThan(0.85);
+  });
+
+  it('upsamples 16kHz -> 48kHz cleanly with exact 3x Kaiser polyphase unity DC gain', () => {
+    const dc = new Float32Array(64).fill(0.5);
+    const up = upsample16kTo48kPolyphase(dc);
+    expect(up.length).toBe(192);
+    for (let i = 24; i < 168; i++) {
+      expect(Math.abs(up[i] - 0.5)).toBeLessThan(1e-5);
+    }
+  });
+
+  it(
+    'synthesizes genuine 48kHz studio broadcast audio with white-box duration modulation and frame-synced charTimings',
+    async () => {
+      const pure = await synthesizeProgrammaticHanLoaded('南無阿彌陀佛。', {
+        style: 'broadcast-pure',
+        preset: 'broadcast-pure',
+        rate: 1.0,
+        seed: 108,
+      });
+
+      expect(pure.sampleRate).toBe(PROGRAMMATIC_HAN_TARGET_SR);
+      expect(pure.channels.length).toBe(1);
+      expect(pure.pcm48k.length).toBeGreaterThan(48000 * 0.8);
+      expect(pure.durationSec).toBeGreaterThan(0.8);
+
+      // Finite & mastered to -1.0 dBFS (~0.891)
+      let peak = 0;
+      let energy = 0;
+      for (let i = 0; i < pure.pcm48k.length; i++) {
+        const v = pure.pcm48k[i];
+        expect(Number.isFinite(v)).toBe(true);
+        const a = Math.abs(v);
+        if (a > peak) peak = a;
+        energy += v * v;
+      }
+      expect(peak).toBeGreaterThan(0.85);
+      expect(peak).toBeLessThanOrEqual(0.91);
+      expect(Math.sqrt(energy / pure.pcm48k.length)).toBeGreaterThan(0.05);
+
+      // Frame-synced charTimings strictly monotonic and aligned to all 6 Han chars
+      expect(pure.charTimings.length).toBe(6);
+      for (let i = 0; i < pure.charTimings.length; i++) {
+        const cur = pure.charTimings[i];
+        expect(cur.endSec).toBeGreaterThan(cur.startSec);
+        expect(pure.g2p.tokens[cur.tokenIdx]?.isHan).toBe(true);
+        if (i > 0) {
+          expect(cur.startSec).toBeGreaterThanOrEqual(pure.charTimings[i - 1].endSec - 1e-4);
+        }
+      }
+
+      // White-box solemn preset produces measurably longer duration than broadcast-pure
+      const solemn = await synthesizeProgrammaticHanLoaded('南無阿彌陀佛。', {
+        style: 'solemn-chant',
+        preset: 'solemn-chant',
+        rate: 1.0,
+        seed: 108,
+      });
+      expect(solemn.durationSec).toBeGreaterThan(pure.durationSec * 1.08);
+
+      // Hall resonance produces stereo 2-channel 48 kHz PCM with smooth reverb tail
+      const hall = await synthesizeProgrammaticHanLoaded('南無阿彌陀佛。', {
+        style: 'hall-resonance',
+        preset: 'broadcast-pure',
+        rate: 1.0,
+        seed: 108,
+      });
+      expect(hall.channels.length).toBe(2);
+      expect(hall.channels[0].length).toBe(hall.channels[1].length);
+      expect(hall.channels[0].length).toBeGreaterThan(pure.pcm48k.length);
+    },
+    60000
+  );
+
+  it('migrates legacy Piper/Kokoro modes to programmatic-han-* and supports live articulation tuning', () => {
+    hanSutraAudioEngine.setMode('neural-vits-48k');
+    expect(hanSutraAudioEngine.getState().mode).toBe('programmatic-han-48k');
+    expect(isProgrammaticHanMode(hanSutraAudioEngine.getState().mode)).toBe(true);
+
+    hanSutraAudioEngine.setMode('neural-kokoro-hall');
+    expect(hanSutraAudioEngine.getState().mode).toBe('programmatic-han-hall');
+
+    hanSutraAudioEngine.setArticulationPreset('teaching-clear');
+    expect(hanSutraAudioEngine.getState().articulationPreset).toBe('teaching-clear');
+    expect(hanSutraAudioEngine.getState().articulation.presenceDb).toBeCloseTo(1.4, 2);
+
+    hanSutraAudioEngine.updateArticulation({ elongationRatio: 1.85 });
+    expect(hanSutraAudioEngine.getState().articulation.elongationRatio).toBeCloseTo(1.85, 2);
+
+    hanSutraAudioEngine.resetArticulation();
+    expect(hanSutraAudioEngine.getState().articulation.elongationRatio).toBeCloseTo(
+      HAN_ARTICULATION_PRESETS['teaching-clear'].config.elongationRatio,
+      2
+    );
+
+    // Restore default broadcast-pure mode cleanly
+    hanSutraAudioEngine.setMode('programmatic-han-48k');
+    hanSutraAudioEngine.setArticulationPreset('broadcast-pure');
+  });
+});
+
+describe('Pre-populated Classical Chinese verse segmentation & Theater single-layer safety (db25-K0308)', () => {
+  it('segments gigantic unpunctuated Tang dhāraṇī + prose blocks cleanly without splitting Ext-B surrogates', async () => {
+    const rawBlock =
+      '那謨薩婆若耶唵多他揭都烏瑟膩沙阿那婆盧吉跢慕囉駄阿鉢囉底訶多烏瑟膩沙馱迦馱迦毘馱迦毘馱迦陀囉陀囉毘陁囉毘陁囉瞋馱瞋馱頻馱頻馱嗚𤙖嗚𤙖㧊㧊㧊莎訶若有受持此法輪印陁羅尼者當知是人獲得無量無邊不可思議功德聚';
+
+    const clauses = buildSutraRecitationClauses(
+      [{ index: 0, text: rawBlock, kind: 'dharani' }],
+      12
+    );
+    expect(clauses.length).toBeGreaterThanOrEqual(8);
+
+    // Zero orphaned UTF-16 surrogates (e.g. `𤙖` U+24656 must remain intact)
+    for (const c of clauses) {
+      expect(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(c.text)).toBe(false);
+      const cpCount = Array.from(c.text.replace(/[，。！？；：、\s]/g, '')).length;
+      expect(cpCount).toBeLessThanOrEqual(14);
+    }
+
+    // Mantra closer `莎訶` cleanly separates mantra from prose `若有受持...`
+    const sahaClause = clauses.find((c) => c.text.includes('莎訶'));
+    expect(sahaClause).toBeDefined();
+    expect(sahaClause!.text.endsWith('莎訶')).toBe(true);
+    expect(clauses.some((c) => c.text.includes('嗚𤙖嗚𤙖'))).toBe(true);
+
+    // Pre-populated entry detection & starter hydration
+    const mockEntry = {
+      id: 'db25-K0308-mock',
+      titleZh: '佛說陀羅尼集經（高丽大藏经 K0308）',
+      titleSanskritIast: '',
+      titleEnglish: '',
+      categoryId: 'canon',
+      taishoNo: 'K0308',
+      translatorZh: '阿地瞿多',
+      sutraSourceZh: '高丽大藏经',
+      deityZh: '',
+      meritsAndSummaryZh: '',
+      recitationTipsZh: '',
+      verses: [
+        {
+          id: 'v1',
+          index: 1,
+          iast: '',
+          siddham: '',
+          devanagari: '',
+          classicalTranslitZh: rawBlock,
+          modernPhoneticZh: '',
+          ipa: '',
+          meaningZh: '',
+          meaningEn: '',
+        },
+      ],
+    } as unknown as DharaniEntry;
+
+    expect(needsExistingHanVersesSegmentation(mockEntry)).toBe(true);
+    const segmented = buildStarterTheaterVerses(mockEntry);
+    expect(segmented.length).toBeGreaterThanOrEqual(8);
+    expect(segmented.every((v) => Array.from(v.classicalTranslitZh).length <= 16)).toBe(true);
+
+    // Single-layer mode (`字层 1`) MUST still segment an ultra-long plain Han verse if passed directly
+    const { resolveTheaterVerseDisplay } = await import('../../src/core/theater/theaterFeed');
+    const singleLayerSegs = buildSemanticTheaterVerseSegments({
+      verse: mockEntry.verses[0],
+      verseIdx: 0,
+      display: resolveTheaterVerseDisplay(mockEntry.verses[0]),
+      layers: {
+        siddham: false,
+        devanagari: false,
+        iast: false,
+        classicalZh: true,
+        modernZh: false,
+        meaningZh: false,
+        meaningEn: false,
+      },
+    });
+    expect(singleLayerSegs.length).toBeGreaterThanOrEqual(8);
+  });
+});

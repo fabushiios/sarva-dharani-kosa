@@ -1596,6 +1596,12 @@ export default defineConfig({
             return 'sanskrit-vits-native';
           }
           if (
+            normId.includes('/src/services/audio/nativeHanMatchaEngine') ||
+            normId.includes('/src/core/chinese/hanMatchaVocab')
+          ) {
+            return 'han-matcha-native';
+          }
+          if (
             normId.includes('/src/core/sanskrit/sanskritLexicon') ||
             normId.includes('/src/core/sanskrit/wordGlossBuilder') ||
             normId.endsWith('/src/core/sanskrit/phoneticMapper.ts') ||

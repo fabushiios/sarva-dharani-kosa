@@ -20,11 +20,131 @@ import {
 } from './theaterCardKind';
 import { extractSutraChapters, type SutraChapter } from './sutraChapters';
 
-const HAN_CHAR_RE = /[\u3400-\u9FFF\uF900-\uFAFF]/;
+const HAN_CHAR_RE = /[\u3400-\u9FFF\uF900-\uFAFF\u{20000}-\u{323AF}]/u;
+const HAN_CHAR_GLOBAL_RE = /[\u3400-\u9FFF\uF900-\uFAFF\u{20000}-\u{323AF}]/gu;
+const HARD_HAN_PUNCT_RE = /[。！？；\n]/;
+const MIXED_DHARANI_BOUNDARY_RE = /(?:莎婆訶|娑嚩訶|娑婆訶|莎訶|娑訶|呪曰|咒曰|陀羅尼曰|陁羅尼曰|真言曰)/;
+const DHARANI_PHONETIC_GLYPH_RE = /[唵嗡吽𤙖泮㧊囉囉嚩紇跢怛薩婆訶娑娜謨囊曩摩隸毘陁鉢伽揭膩瑟鬱]/g;
+const PROSE_GRAMMAR_RE =
+  /[若有能人欲知者矣也則之而以於與為此印指頭節掌腕壇水香火病罪滅除成就佛菩薩善男子世尊修善惡正法眾衆生諸一]/g;
 const FULL_VERSES_CACHE = new Map<string, DharaniVerse[]>();
 const FULL_CHAPTERS_CACHE = new Map<string, SutraChapter[]>();
 const INFLIGHT_HYDRATIONS = new Map<string, Promise<DharaniVerse[]>>();
 const MAX_HYDRATED_CACHE = 24;
+
+function inferSegmentedHanClauseKind(
+  text: string,
+  fallback: 'head' | 'text' | 'dharani'
+): 'head' | 'text' | 'dharani' {
+  if (fallback === 'head') return 'head';
+  const clean = text.trim();
+  if (!clean) return fallback;
+  if (/[，。！？；：]/.test(clean) && !/(?:唵|那謨|南無|曩莫|跢姪他|怛姪他|莎訶|莎婆訶|娑嚩訶)/.test(clean)) {
+    return 'text';
+  }
+  const hanCount = (clean.match(HAN_CHAR_GLOBAL_RE) || []).length;
+  if (hanCount === 0) return fallback;
+  const dharaniHits = (clean.match(DHARANI_PHONETIC_GLYPH_RE) || []).length;
+  const proseHits = (clean.match(PROSE_GRAMMAR_RE) || []).length;
+  if (
+    /(?:唵|那謨|南無|囊謨|曩莫|跢姪他|怛姪他|莎訶|莎婆訶|娑嚩訶|嗚𤙖|鳴吽|㧊)/.test(clean) &&
+    dharaniHits >= proseHits
+  ) {
+    return 'dharani';
+  }
+  if (dharaniHits >= Math.max(3, Math.ceil(hanCount * 0.4)) && proseHits <= 1) {
+    return 'dharani';
+  }
+  if (proseHits >= 2 && proseHits > dharaniHits) {
+    return 'text';
+  }
+  return fallback;
+}
+
+/**
+ * Detects prepopulated entries (e.g. DB25 Koryo Tripitaka `db25-K0308`, DB13 Kanripo, DB11 Dunhuang)
+ * whose `entry.verses` carry ONLY Classical Chinese text (zero Sanskrit IAST / Siddhaṃ / Devanāgarī /
+ * modern phonetic / diplomatic lines) in long unsegmented woodblock blocks (> 12 Han chars or multi-sentence).
+ */
+export function needsExistingHanVersesSegmentation(
+  entry: DharaniEntry,
+  cardKind?: TheaterCardKind
+): boolean {
+  if (!entry.verses || entry.verses.length === 0) return false;
+  if (cardKind === 'image-folio') return false;
+
+  let hasLongOrCompoundHan = false;
+  for (let i = 0; i < entry.verses.length; i++) {
+    const v = entry.verses[i];
+    if (!v) continue;
+    // Never disturb aligned Sanskrit / Siddhaṃ / Devanāgarī / diplomatic multi-layer verses
+    if (
+      (v.iast && v.iast.trim()) ||
+      (v.siddhamOriginal && v.siddhamOriginal.trim()) ||
+      (v.devanagariOriginal && v.devanagariOriginal.trim()) ||
+      (v.modernPhoneticZh && v.modernPhoneticZh.trim()) ||
+      (v.diplomaticOriginal && v.diplomaticOriginal.trim())
+    ) {
+      return false;
+    }
+    const zh = (v.classicalTranslitZh || '').trim();
+    if (!zh || !HAN_CHAR_RE.test(zh)) continue;
+    if (!hasLongOrCompoundHan) {
+      const hanMatches = zh.match(HAN_CHAR_GLOBAL_RE);
+      const hanCount = hanMatches ? hanMatches.length : 0;
+      const inner = zh.slice(0, Math.max(0, zh.length - 1));
+      if (
+        hanCount > 12 ||
+        HARD_HAN_PUNCT_RE.test(inner) ||
+        (hanCount > 8 && MIXED_DHARANI_BOUNDARY_RE.test(inner))
+      ) {
+        hasLongOrCompoundHan = true;
+      }
+    }
+  }
+  return hasLongOrCompoundHan;
+}
+
+/**
+ * Synchronously splits prepopulated unsegmented pure-Chinese verses (such as DB25 Koryo woodblock
+ * blocks of 70–2,493 chars) into crisp <= 12-Han-char single-line theater clauses while preserving
+ * original `tangNoteZh`, `meaningZh`, `meaningEn`, `sourceParaIndex`, and accurate dharani/prose kinds.
+ */
+export function segmentPrepopulatedHanVerses(entry: DharaniEntry): DharaniVerse[] {
+  const cacheKey = `${entry.id}::seg-v1::${entry.verses.length}`;
+  const cached = FULL_VERSES_CACHE.get(cacheKey);
+  if (cached && cached.length > 0) return cached;
+
+  const out: DharaniVerse[] = [];
+  for (let vIdx = 0; vIdx < entry.verses.length; vIdx++) {
+    const orig = entry.verses[vIdx];
+    const rawZh = (orig?.classicalTranslitZh || '').trim();
+    if (!rawZh) continue;
+    const baseKind: 'head' | 'text' | 'dharani' = orig.hanClauseKind ?? 'dharani';
+    const clauses = buildTheaterHanClauses([{ index: vIdx, text: rawZh, kind: baseKind }]);
+    if (clauses.length === 0) {
+      out.push({ ...orig, index: out.length + 1, sourceParaIndex: orig.sourceParaIndex ?? vIdx });
+      continue;
+    }
+    for (let cIdx = 0; cIdx < clauses.length; cIdx++) {
+      const clause = clauses[cIdx];
+      const clauseKind = inferSegmentedHanClauseKind(clause.text, baseKind);
+      const nextIndex = out.length + 1;
+      out.push({
+        ...orig,
+        id: `${orig.id || `${entry.id}-v${vIdx + 1}`}-c${cIdx + 1}`,
+        index: nextIndex,
+        classicalTranslitZh: clause.text,
+        hanClauseKind: clauseKind,
+        sourceParaIndex: orig.sourceParaIndex ?? vIdx,
+      });
+    }
+  }
+
+  const finalVerses = out.length > 0 ? out : entry.verses;
+  putHydratedCache(cacheKey, finalVerses, entry.titleZh);
+  return finalVerses;
+}
 
 function putHydratedCache(key: string, verses: DharaniVerse[], sutraTitle?: string): void {
   if (FULL_VERSES_CACHE.size >= MAX_HYDRATED_CACHE) {
@@ -162,7 +282,11 @@ export function buildStarterTheaterVerses(
   entry: DharaniEntry,
   cardKind: TheaterCardKind
 ): DharaniVerse[] {
-  if (entry.verses.length > 0) return entry.verses;
+  if (entry.verses.length > 0) {
+    return needsExistingHanVersesSegmentation(entry, cardKind)
+      ? segmentPrepopulatedHanVerses(entry)
+      : entry.verses;
+  }
 
   const cached = FULL_VERSES_CACHE.get(entry.id);
   if (cached && cached.length > 0) return cached;
@@ -205,7 +329,11 @@ export async function hydrateFullTheaterVerses(
   entry: DharaniEntry,
   cardKind: TheaterCardKind
 ): Promise<DharaniVerse[]> {
-  if (entry.verses.length > 0) return entry.verses;
+  if (entry.verses.length > 0) {
+    return needsExistingHanVersesSegmentation(entry, cardKind)
+      ? segmentPrepopulatedHanVerses(entry)
+      : entry.verses;
+  }
 
   const cached = FULL_VERSES_CACHE.get(entry.id);
   if (cached && cached.length > 0) return cached;
@@ -320,11 +448,23 @@ export function useTheaterHydratedStageEntry(
   stageChapters: readonly SutraChapter[];
   isHydratingFullText: boolean;
 } {
-  const needsSynthesis = enabled && entry.verses.length === 0 && cardKind !== 'image-folio';
+  const needsZeroVerseSynthesis = enabled && entry.verses.length === 0 && cardKind !== 'image-folio';
+  const needsPrepopulatedHanSeg = useMemo(
+    () => enabled && !needsZeroVerseSynthesis && needsExistingHanVersesSegmentation(entry, cardKind),
+    [enabled, needsZeroVerseSynthesis, entry, cardKind]
+  );
+
+  const prepopulatedSegmentedVerses = useMemo<DharaniVerse[] | null>(
+    () => (needsPrepopulatedHanSeg ? segmentPrepopulatedHanVerses(entry) : null),
+    [needsPrepopulatedHanSeg, entry]
+  );
 
   const starterVerses = useMemo(
-    () => (needsSynthesis ? buildStarterTheaterVerses(entry, cardKind) : entry.verses),
-    [needsSynthesis, entry, cardKind]
+    () =>
+      needsZeroVerseSynthesis
+        ? buildStarterTheaterVerses(entry, cardKind)
+        : prepopulatedSegmentedVerses ?? entry.verses,
+    [needsZeroVerseSynthesis, prepopulatedSegmentedVerses, entry, cardKind]
   );
 
   const [hydratedState, setHydratedState] = useState<{
@@ -332,13 +472,13 @@ export function useTheaterHydratedStageEntry(
     verses: DharaniVerse[];
     settled: boolean;
   } | null>(() => {
-    if (!needsSynthesis) return null;
+    if (!needsZeroVerseSynthesis) return null;
     const hit = FULL_VERSES_CACHE.get(entry.id);
     return hit ? { entryId: entry.id, verses: hit, settled: true } : null;
   });
 
   useEffect(() => {
-    if (!needsSynthesis) {
+    if (!needsZeroVerseSynthesis) {
       return;
     }
     const cached = FULL_VERSES_CACHE.get(entry.id);
@@ -357,16 +497,19 @@ export function useTheaterHydratedStageEntry(
     return () => {
       cancelled = true;
     };
-  }, [needsSynthesis, entry, cardKind]);
+  }, [needsZeroVerseSynthesis, entry, cardKind]);
 
-  const cachedNow = needsSynthesis ? FULL_VERSES_CACHE.get(entry.id) ?? null : null;
+  const cachedNow = needsZeroVerseSynthesis ? FULL_VERSES_CACHE.get(entry.id) ?? null : null;
   const isSettledForEntry =
-    !needsSynthesis ||
+    !needsZeroVerseSynthesis ||
     Boolean(cachedNow && cachedNow.length > 0) ||
     (hydratedState !== null && hydratedState.entryId === entry.id && hydratedState.settled);
 
   const stageEntry = useMemo<DharaniEntry>(() => {
-    if (!needsSynthesis) return entry;
+    if (prepopulatedSegmentedVerses && prepopulatedSegmentedVerses !== entry.verses) {
+      return { ...entry, verses: prepopulatedSegmentedVerses };
+    }
+    if (!needsZeroVerseSynthesis) return entry;
     const verses =
       cachedNow && cachedNow.length > 0
         ? cachedNow
@@ -375,20 +518,40 @@ export function useTheaterHydratedStageEntry(
           : starterVerses;
     if (verses === entry.verses) return entry;
     return { ...entry, verses };
-  }, [needsSynthesis, entry, cachedNow, hydratedState, starterVerses]);
+  }, [
+    prepopulatedSegmentedVerses,
+    needsZeroVerseSynthesis,
+    entry,
+    cachedNow,
+    hydratedState,
+    starterVerses,
+  ]);
 
   const stageChapters = useMemo<readonly SutraChapter[]>(() => {
     if (stageEntry.verses.length === 0) return EMPTY_CHAPTERS;
+    if (needsPrepopulatedHanSeg) {
+      const segKey = `${entry.id}::seg-v1::${entry.verses.length}`;
+      const cachedSegCh = FULL_CHAPTERS_CACHE.get(segKey);
+      if (cachedSegCh) return cachedSegCh;
+    }
     const cachedCh = FULL_CHAPTERS_CACHE.get(stageEntry.id);
     if (cachedCh && cachedNow === stageEntry.verses) {
       return cachedCh;
     }
     return extractSutraChapters(stageEntry.verses, { sutraTitle: stageEntry.titleZh });
-  }, [stageEntry.id, stageEntry.titleZh, stageEntry.verses, cachedNow]);
+  }, [
+    needsPrepopulatedHanSeg,
+    entry.id,
+    entry.verses.length,
+    stageEntry.id,
+    stageEntry.titleZh,
+    stageEntry.verses,
+    cachedNow,
+  ]);
 
   return {
     stageEntry,
     stageChapters,
-    isHydratingFullText: needsSynthesis && !isSettledForEntry,
+    isHydratingFullText: needsZeroVerseSynthesis && !isSettledForEntry,
   };
 }

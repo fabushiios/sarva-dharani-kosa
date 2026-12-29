@@ -125,16 +125,14 @@ import {
   type PlaybackState,
 } from '../../services/audio/sanskritAudioEngine';
 import { ProgrammaticArticulationTuner } from '../audio/ProgrammaticArticulationTuner';
+import { ProgrammaticHanArticulationTuner } from '../audio/ProgrammaticHanArticulationTuner';
 import {
   hanSutraAudioEngine,
+  isProgrammaticHanMode,
   type HanSutraAudioMode,
   type HanSutraPlaybackState,
 } from '../../services/audio/hanSutraAudioEngine';
-import {
-  HAN_VITS_VOICES,
-  hasCachedChineseVitsModel,
-  type HanVitsVoiceId,
-} from '../../services/audio/chineseVitsOnnxEngine';
+import { hasCachedProgrammaticHanModel } from '../../services/audio/programmaticHanClient';
 import {
   ensureUnihanPinyinLoaded,
   isUnihanPinyinLoaded,
@@ -1478,7 +1476,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     focusPosition.verseIdx,
   ]);
 
-  // Lazy-hydrate Unihan table & silently prewarm cached 18MB VITS engine on Classical Chinese cards
+  // Lazy-hydrate Unihan table & silently prewarm cached Programmatic Matcha-Vocos engine on Classical Chinese cards
   useEffect(() => {
     if (viewMode !== 'fullscreen' || !isHanAudioCard) return;
     let cancelled = false;
@@ -1487,7 +1485,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
         if (!cancelled) setHanUnihanReady(true);
       });
     }
-    void hasCachedChineseVitsModel(hanPlaybackState.voice).then((cached) => {
+    void hasCachedProgrammaticHanModel().then((cached) => {
       if (cancelled || !cached) return;
       void hanSutraAudioEngine
         .warmupNeuralModel()
@@ -1501,7 +1499,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [viewMode, isHanAudioCard, hanUnihanReady, hanPlaybackState.voice, stageEntry.id]);
+  }, [viewMode, isHanAudioCard, hanUnihanReady, stageEntry.id]);
 
   // Clear synced scrubber/rail hover when leaving fullscreen or switching to recitation/universal stage
   useEffect(() => {
@@ -6599,8 +6597,8 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                               loadingText={
                                 isHanAudioCard
                                   ? hanPlaybackState.modelProgress.status === 'downloading'
-                                    ? `正在加载轻量 18MB 古汉语音模型 ${hanPlaybackState.modelProgress.percent}%…`
-                                    : '正在唤醒 48kHz 古汉正音…'
+                                    ? `正在缓存 48kHz 程序古汉播音模型 ${hanPlaybackState.modelProgress.percent}%…`
+                                    : '正在合成 48kHz 程序古汉正音…'
                                   : undefined
                               }
                               idleText={
@@ -6926,8 +6924,8 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                               loadingText={
                                 isHanAudioCard
                                   ? hanPlaybackState.modelProgress.status === 'downloading'
-                                    ? `正在加载 18MB 古汉语音 ${hanPlaybackState.modelProgress.percent}%…`
-                                    : '正在唤醒 48kHz 古汉正音…'
+                                    ? `正在缓存程序古汉播音 ${hanPlaybackState.modelProgress.percent}%…`
+                                    : '正在合成 48kHz 程序古汉正音…'
                                   : undefined
                               }
                               idleText={
@@ -8047,19 +8045,8 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                 {isHanAudioCard ? (
                   <>
                     <div className="theater-popover-section">
-                      <div className="theater-popover-label">48kHz 古汉正音 · 18.6MB VITS</div>
+                      <div className="theater-popover-label">⚡ 48kHz 程序古汉正音 · Matcha-Vocos 播音级</div>
                       <div className="theater-popover-chips">
-                        {HAN_VITS_VOICES.map((v) => (
-                          <button
-                            key={v.id}
-                            type="button"
-                            className={`theater-pop-chip ${hanPlaybackState.voice === v.id ? 'active' : ''}`}
-                            onClick={() => hanSutraAudioEngine.setVoice(v.id as HanVitsVoiceId)}
-                            title={v.description}
-                          >
-                            {v.shortLabel}
-                          </button>
-                        ))}
                         <button
                           type="button"
                           className={`theater-pop-chip ${hanPlaybackState.loopParagraph ? 'active' : ''}`}
@@ -8081,8 +8068,9 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                               hanSutraAudioEngine.setMode(e.target.value as HanSutraAudioMode)
                             }
                           >
-                            <option value="neural-vits-48k">清净播音 · 18MB 48kHz 神经正音</option>
-                            <option value="neural-vits-hall">殿堂共鸣 · 石窟立体声场</option>
+                            <option value="programmatic-han-48k">⚡ 程序古汉正音 · 48kHz 播音级</option>
+                            <option value="programmatic-han-solemn">⚡ 程序庄严讽诵 · 沉稳持诵</option>
+                            <option value="programmatic-han-hall">⚡ 程序殿堂共鸣 · 石窟立体声场</option>
                             <option value="instant-corrected-speech">零等待 · 佛经审音语音</option>
                           </select>
                         </label>
@@ -8100,6 +8088,14 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                           </select>
                         </label>
                       </div>
+
+                      {isProgrammaticHanMode(hanPlaybackState.mode) && (
+                        <ProgrammaticHanArticulationTuner
+                          preset={hanPlaybackState.articulationPreset}
+                          articulation={hanPlaybackState.articulation}
+                          compact
+                        />
+                      )}
                     </div>
 
                     <div className="theater-popover-section">
@@ -8832,7 +8828,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                     }}
                     title={
                       isHanAudioCard
-                        ? '18.6MB 48kHz 古汉正音音色、佛经审音注音与 WAV 导出'
+                        ? '48kHz 程序古汉正音调校（Matcha-Vocos 播音级）、佛经审音注音与 WAV 导出'
                         : '48kHz 梵音声学风格、语速与 MP3/WAV 导出'
                     }
                     aria-label="打开声学与音频导出设置"

@@ -68,9 +68,9 @@ import {
   type BuddhistG2pResult,
 } from '../../core/chinese/buddhistG2p';
 import {
-  HAN_KOKORO_VOICES,
-  type HanKokoroVoiceId,
-} from '../../services/audio/chineseKokoroOnnxEngine';
+  HAN_ARTICULATION_PRESETS,
+  type HanArticulationPresetId,
+} from '../../core/chinese/hanPhoneticBlueprint';
 import {
   hanSutraAudioEngine,
   type HanSutraAudioMode,
@@ -1218,20 +1218,25 @@ export const TheaterUniversalMediaStage: React.FC<TheaterUniversalMediaStageProp
                     value={hanPlayback.mode}
                     onChange={(e) => hanSutraAudioEngine.setMode(e.target.value as HanSutraAudioMode)}
                   >
-                    <option value="neural-kokoro-48k">48kHz 神经正音</option>
-                    <option value="neural-kokoro-hall">禅堂共鸣</option>
+                    <option value="programmatic-han-48k">⚡ 程序古汉正音 · 48kHz</option>
+                    <option value="programmatic-han-solemn">⚡ 程序庄严讽诵</option>
+                    <option value="programmatic-han-hall">⚡ 程序殿堂共鸣</option>
                     <option value="instant-corrected-speech">极速审音(免下载)</option>
                   </select>
 
                   <select
                     className="th-univ-select"
-                    aria-label="汉文诵读音色"
-                    value={hanPlayback.voice}
-                    onChange={(e) => hanSutraAudioEngine.setVoice(e.target.value as HanKokoroVoiceId)}
+                    aria-label="程序汉字诵读风格"
+                    value={hanPlayback.articulationPreset}
+                    onChange={(e) =>
+                      hanSutraAudioEngine.setArticulationPreset(
+                        e.target.value as HanArticulationPresetId
+                      )
+                    }
                   >
-                    {HAN_KOKORO_VOICES.map((v) => (
-                      <option key={v.id} value={v.id}>
-                        {v.shortLabel}
+                    {(Object.values(HAN_ARTICULATION_PRESETS)).map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.shortLabelZh}
                       </option>
                     ))}
                   </select>
@@ -1323,10 +1328,10 @@ export const TheaterUniversalMediaStage: React.FC<TheaterUniversalMediaStageProp
                   <Loader2 size={12} className="spin-icon" aria-hidden="true" />
                   <span>
                     {mp.status === 'compiling'
-                      ? '正在初始化 18.6MB 48kHz 古汉正音神经引擎（VITS）…'
-                      : `首次下载 18.6MB 古汉正音神经模型 ${mp.percent}%${
+                      ? '正在启动 48kHz 程序古汉正音引擎（Matcha-Vocos）…'
+                      : `首次缓存 48kHz 程序古汉播音模型 ${mp.percent}%${
                           mp.totalBytes > 0 ? ` (${loadedMB}/${totalMB} MB)` : ''
-                        } · 缓存后永久秒开`}
+                        } · 缓存后永久离线秒开`}
                   </span>
                   <button
                     type="button"

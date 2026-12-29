@@ -513,22 +513,38 @@ function decodeB64(b64: string): Uint8Array {
   return out;
 }
 
+let cachedWasmModule: WebAssembly.Module | null | undefined;
 let cachedWasmRuntime: VitsWasmRuntime | null | undefined;
 
-export function getVitsSimdWasmRuntime(): VitsWasmRuntime | null {
-  if (cachedWasmRuntime !== undefined) return cachedWasmRuntime;
+function getCompiledVitsWasmModule(): WebAssembly.Module | null {
+  if (cachedWasmModule !== undefined) return cachedWasmModule;
   if (typeof WebAssembly === 'undefined') {
-    cachedWasmRuntime = null;
+    cachedWasmModule = null;
     return null;
   }
   try {
     const bytes = decodeB64(VITS_SIMD_WASM_B64);
     if (!WebAssembly.validate(bytes)) {
-      cachedWasmRuntime = null;
+      cachedWasmModule = null;
       return null;
     }
-    const memory = new WebAssembly.Memory({ initial: 768, maximum: 4096 });
-    const mod = new WebAssembly.Module(bytes);
+    cachedWasmModule = new WebAssembly.Module(bytes);
+    return cachedWasmModule;
+  } catch {
+    cachedWasmModule = null;
+    return null;
+  }
+}
+
+/**
+ * Instantiates an isolated WASM SIMD128 runtime sharing the compiled module,
+ * preventing linear memory collisions when multiple native engines coexist.
+ */
+export function createVitsSimdWasmRuntime(initialPages = 768): VitsWasmRuntime | null {
+  const mod = getCompiledVitsWasmModule();
+  if (!mod) return null;
+  try {
+    const memory = new WebAssembly.Memory({ initial: initialPages, maximum: 4096 });
     const inst = new WebAssembly.Instance(mod, { env: { memory } });
     const exports = inst.exports as unknown as VitsWasmExports;
     let curBuf: ArrayBuffer = memory.buffer;
@@ -543,7 +559,7 @@ export function getVitsSimdWasmRuntime(): VitsWasmRuntime | null {
       }
     };
 
-    cachedWasmRuntime = {
+    return {
       memory,
       exports,
       ensureBytes(minBytes: number) {
@@ -562,9 +578,13 @@ export function getVitsSimdWasmRuntime(): VitsWasmRuntime | null {
         return curU8;
       },
     };
-    return cachedWasmRuntime;
   } catch {
-    cachedWasmRuntime = null;
     return null;
   }
+}
+
+export function getVitsSimdWasmRuntime(): VitsWasmRuntime | null {
+  if (cachedWasmRuntime !== undefined) return cachedWasmRuntime;
+  cachedWasmRuntime = createVitsSimdWasmRuntime(768);
+  return cachedWasmRuntime;
 }

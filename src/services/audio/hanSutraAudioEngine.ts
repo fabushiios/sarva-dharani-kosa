@@ -1,15 +1,19 @@
 /**
  * src/services/audio/hanSutraAudioEngine.ts
  *
- * Full-Featured Classical Chinese Buddhist Sutra Recitation Orchestrator.
- * Drives clause-by-clause streaming playback across all CBETA / Classical Chinese scriptures:
- *  - Primary: 48,000 Hz Fast 18.6 MB Chinese Neural VITS (`neural-vits-48k`, xiao_ya / chaowen)
- *  - Hall Resonance: 48,000 Hz Neural VITS + Stone-Sanctum FDN Hall DSP (`neural-vits-hall`)
- *  - Zero-Wait Fallback: Buddhist-homophone-corrected instant Web Speech (`instant-corrected-speech`)
+ * Full-Featured Classical Chinese Buddhist Sutra Programmatic Recitation Orchestrator.
+ * Powered by the zero-ORT Native Matcha-OT-CFM + Vocos-16kHz WASM SIMD128 Engine
+ * (`programmaticHanTts.ts` + `nativeHanMatchaEngine.ts` + `programmaticHanWorker.ts`):
+ *  - Primary: `programmatic-han-48k` (`⚡ 程序古汉正音 · 48kHz 播音级`, Matcha-Vocos studio female)
+ *  - Solemn Chant: `programmatic-han-solemn` (`⚡ 程序庄严讽诵 · 沉稳持诵`)
+ *  - Hall Resonance: `programmatic-han-hall` (`⚡ 程序殿堂共鸣 · 石窟立体声场`)
+ *  - Zero-Wait Fallback: `instant-corrected-speech` (`零等待 · 佛经审音语音`)
  *
  * Features:
- *  - 2-clause lookahead background prefetch in Dedicated Web Worker (zero dead air)
- *  - Live per-character karaoke index (`activeCharIndex`) & clause progress (`progressFraction`)
+ *  - Dedicated off-thread Web Worker with priority queue (high-priority active clause, low-priority lookahead)
+ *  - White-box programmatic articulation controls (`broadcast-pure` / `solemn-chant` / `teaching-clear`
+ *    presets + real-time `(引)` elongation, `(二合)` conjunct tightness, pause scale, steadiness & EQ)
+ *  - Exact frame-synced per-character karaoke timings derived straight from Matcha neural durations
  *  - Live per-clause Buddhist G2P + 审音 highlight state for synchronized Ruby & auto-scroll UI
  *  - Mutual exclusion with `sanskritAudioEngine` so two audio tracks never collide
  *  - One-click 48 kHz WAV export of the active paragraph or scripture excerpt
@@ -23,30 +27,60 @@ import {
   type SutraRecitationClause,
 } from '../../core/chinese/buddhistG2p';
 import {
-  CHINESE_VITS_SAMPLE_RATE,
-  getChineseVitsProgress,
-  normalizeHanVitsVoiceId,
-  subscribeChineseVitsProgress,
-  synthesizeChineseSutraClauseWithVits,
-  warmupChineseVitsEngine,
-  type HanVitsLoadProgress,
-  type HanVitsVoiceId,
-} from './chineseVitsOnnxEngine';
+  DEFAULT_HAN_ARTICULATION,
+  HAN_ARTICULATION_PRESETS,
+  clampHanArticulationConfig,
+  type HanArticulationConfig,
+  type HanArticulationPresetId,
+  type PlannedHanCharTiming,
+} from '../../core/chinese/hanPhoneticBlueprint';
+import {
+  cancelQueuedProgrammaticHanPrefetches,
+  getProgrammaticHanProgress,
+  hasCachedProgrammaticHanModel,
+  subscribeProgrammaticHanProgress,
+  synthesizeProgrammaticHanAsync,
+  warmupProgrammaticHanWorker,
+  type ProgrammaticHanLoadProgress,
+} from './programmaticHanClient';
+import {
+  PROGRAMMATIC_HAN_TARGET_SR,
+  type ProgrammaticHanAudioStyle,
+  type ProgrammaticHanSynthesisOptions,
+} from './programmaticHanTts';
 import { renderNeuralResonanceStereoPcm } from './neuralResonanceDsp';
 import { sanskritAudioEngine } from './sanskritAudioEngine';
 
+export const HAN_PROGRAMMATIC_SAMPLE_RATE = PROGRAMMATIC_HAN_TARGET_SR; // 48000
+
 export type HanSutraAudioMode =
-  | 'neural-vits-48k'
-  | 'neural-vits-hall'
+  | 'programmatic-han-48k'
+  | 'programmatic-han-solemn'
+  | 'programmatic-han-hall'
   | 'instant-corrected-speech'
   // Legacy aliases accepted seamlessly by setMode()
+  | 'neural-vits-48k'
+  | 'neural-vits-hall'
   | 'neural-kokoro-48k'
   | 'neural-kokoro-hall';
 
 export type CanonicalHanSutraAudioMode =
-  | 'neural-vits-48k'
-  | 'neural-vits-hall'
+  | 'programmatic-han-48k'
+  | 'programmatic-han-solemn'
+  | 'programmatic-han-hall'
   | 'instant-corrected-speech';
+
+export type HanProgrammaticVoiceId = 'matcha-studio';
+
+export interface HanModelProgressView {
+  status: 'idle' | 'downloading' | 'compiling' | 'ready' | 'error';
+  loadedBytes: number;
+  totalBytes: number;
+  percent: number;
+  backend: 'wasm';
+  modelLabel: string;
+  error?: string;
+}
 
 export interface HanSutraParagraphInput {
   index: number;
@@ -60,7 +94,9 @@ export interface HanSutraPlaybackState {
   isPlaying: boolean;
   isLoadingClause: boolean;
   mode: CanonicalHanSutraAudioMode;
-  voice: HanVitsVoiceId;
+  voice: HanProgrammaticVoiceId;
+  articulationPreset: HanArticulationPresetId;
+  articulation: HanArticulationConfig;
   rate: number;
   autoScroll: boolean;
   loopParagraph: boolean;
@@ -73,7 +109,7 @@ export interface HanSutraPlaybackState {
   /** 0..1 intra-clause playback progress for hairline progress scrubbers */
   progressFraction: number;
   activeG2p: BuddhistG2pResult | null;
-  modelProgress: HanVitsLoadProgress;
+  modelProgress: HanModelProgressView;
   error: string | null;
 }
 
@@ -102,69 +138,118 @@ function safeSavePref(key: string, value: unknown): void {
   }
 }
 
+export function isProgrammaticHanMode(mode: HanSutraAudioMode | string): boolean {
+  return (
+    mode === 'programmatic-han-48k' ||
+    mode === 'programmatic-han-solemn' ||
+    mode === 'programmatic-han-hall' ||
+    mode === 'neural-vits-48k' ||
+    mode === 'neural-vits-hall' ||
+    mode === 'neural-kokoro-48k' ||
+    mode === 'neural-kokoro-hall'
+  );
+}
+
 function normalizeMode(m: unknown): CanonicalHanSutraAudioMode {
-  if (m === 'neural-vits-hall' || m === 'neural-kokoro-hall') return 'neural-vits-hall';
-  if (m === 'instant-corrected-speech') return 'instant-corrected-speech';
-  return 'neural-vits-48k';
+  if (m === 'programmatic-han-hall' || m === 'neural-vits-hall' || m === 'neural-kokoro-hall') {
+    return 'programmatic-han-hall';
+  }
+  if (m === 'programmatic-han-solemn') {
+    return 'programmatic-han-solemn';
+  }
+  if (m === 'instant-corrected-speech') {
+    return 'instant-corrected-speech';
+  }
+  return 'programmatic-han-48k';
+}
+
+function normalizePreset(p: unknown): HanArticulationPresetId {
+  if (p === 'solemn-chant' || p === 'teaching-clear' || p === 'broadcast-pure') {
+    return p;
+  }
+  return 'broadcast-pure';
+}
+
+function toModelProgressView(p: ProgrammaticHanLoadProgress): HanModelProgressView {
+  const percent =
+    p.status === 'ready'
+      ? 100
+      : p.totalBytes > 0
+        ? Math.min(99, Math.max(0, Math.round((p.loadedBytes / p.totalBytes) * 100)))
+        : 0;
+  return {
+    status: p.status,
+    loadedBytes: p.loadedBytes,
+    totalBytes: p.totalBytes,
+    percent,
+    backend: p.backend,
+    modelLabel: p.modelLabel,
+    error: p.error,
+  };
+}
+
+function styleForMode(mode: CanonicalHanSutraAudioMode): ProgrammaticHanAudioStyle {
+  if (mode === 'programmatic-han-hall') return 'hall-resonance';
+  if (mode === 'programmatic-han-solemn') return 'solemn-chant';
+  return 'broadcast-pure';
 }
 
 interface CachedClauseAudio {
+  channels: Float32Array[];
   pcm48k: Float32Array;
   g2p: BuddhistG2pResult;
+  charTimings: PlannedHanCharTiming[];
   durationSec: number;
 }
 
 interface CharTimeSpan {
   tokenIdx: number;
-  startRatio: number;
-  endRatio: number;
+  startSec: number;
+  endSec: number;
 }
 
-function buildCharTimeSpans(g2p: BuddhistG2pResult): CharTimeSpan[] {
+function buildFallbackCharSpans(g2p: BuddhistG2pResult, durationSec: number): CharTimeSpan[] {
   const weights: Array<{ tokenIdx: number; weight: number }> = [];
   let total = 0;
   for (let i = 0; i < g2p.tokens.length; i++) {
     const tok = g2p.tokens[i];
     if (tok.isGloss) {
-      if (tok.glossKind === 'verse-num') {
-        total += 0.85;
-      }
+      if (tok.glossKind === 'verse-num') total += 0.85;
       continue;
     }
     if (tok.isHan) {
-      const w = tok.isElongated ? 1.45 : tok.conjunctRole === 'lead' ? 0.68 : 1.0;
+      const w = tok.isElongated ? 1.45 : tok.conjunctRole === 'lead' ? 0.72 : 1.0;
       weights.push({ tokenIdx: i, weight: w });
       total += w;
     } else if (/[。！？!?]/.test(tok.char)) {
-      total += 1.6;
+      total += 1.5;
     } else if (/[，、；：,;:—…]/.test(tok.char)) {
-      total += 0.9;
+      total += 0.85;
     }
   }
   if (weights.length === 0 || total <= 0) return [];
-
   const spans: CharTimeSpan[] = [];
   let cursor = 0;
   let wPos = 0;
   for (let i = 0; i < g2p.tokens.length; i++) {
     const tok = g2p.tokens[i];
     if (tok.isGloss) {
-      if (tok.glossKind === 'verse-num') {
-        cursor += 0.85;
-      }
+      if (tok.glossKind === 'verse-num') cursor += 0.85;
       continue;
     }
     if (tok.isHan && wPos < weights.length && weights[wPos].tokenIdx === i) {
       const w = weights[wPos].weight;
-      const startRatio = cursor / total;
+      spans.push({
+        tokenIdx: i,
+        startSec: (cursor / total) * durationSec,
+        endSec: ((cursor + w) / total) * durationSec,
+      });
       cursor += w;
-      const endRatio = cursor / total;
-      spans.push({ tokenIdx: i, startRatio, endRatio });
       wPos++;
     } else if (/[。！？!?]/.test(tok.char)) {
-      cursor += 1.6;
+      cursor += 1.5;
     } else if (/[，、；：,;:—…]/.test(tok.char)) {
-      cursor += 0.9;
+      cursor += 0.85;
     }
   }
   return spans;
@@ -187,10 +272,16 @@ class HanSutraAudioEngine {
   private state: HanSutraPlaybackState;
 
   constructor() {
-    const savedMode = safeLoadPref<unknown>('mode', 'neural-vits-48k');
-    const savedVoice = safeLoadPref<unknown>('voice', 'xiao_ya');
+    const savedMode = safeLoadPref<unknown>('mode', 'programmatic-han-48k');
+    const savedPreset = normalizePreset(safeLoadPref<unknown>('articulationPreset', 'broadcast-pure'));
+    const savedArtic = safeLoadPref<Partial<HanArticulationConfig> | null>('articulation', null);
     const savedRate = Number(safeLoadPref<unknown>('rate', 1.0));
     const savedAutoScroll = Boolean(safeLoadPref<unknown>('autoScroll', true));
+
+    const effectiveArtic = clampHanArticulationConfig({
+      ...HAN_ARTICULATION_PRESETS[savedPreset].config,
+      ...(savedArtic ?? {}),
+    });
 
     this.state = {
       scriptureId: null,
@@ -198,8 +289,10 @@ class HanSutraAudioEngine {
       isPlaying: false,
       isLoadingClause: false,
       mode: normalizeMode(savedMode),
-      voice: normalizeHanVitsVoiceId(savedVoice),
-      rate: Number.isFinite(savedRate) ? Math.max(0.5, Math.min(2.0, savedRate)) : 1.0,
+      voice: 'matcha-studio',
+      articulationPreset: savedPreset,
+      articulation: effectiveArtic,
+      rate: Number.isFinite(savedRate) ? Math.max(0.55, Math.min(1.85, savedRate)) : 1.0,
       autoScroll: savedAutoScroll,
       loopParagraph: false,
       activeParaIndex: null,
@@ -209,12 +302,12 @@ class HanSutraAudioEngine {
       activeCharIndex: null,
       progressFraction: 0,
       activeG2p: null,
-      modelProgress: getChineseVitsProgress(),
+      modelProgress: toModelProgressView(getProgrammaticHanProgress()),
       error: null,
     };
 
-    subscribeChineseVitsProgress((prog) => {
-      this.patchState({ modelProgress: prog });
+    subscribeProgrammaticHanProgress((prog) => {
+      this.patchState({ modelProgress: toModelProgressView(prog) });
     });
 
     if (typeof window !== 'undefined') {
@@ -250,9 +343,10 @@ class HanSutraAudioEngine {
 
   private activatePlaybackAudioSession(): void {
     try {
-      const nav = typeof navigator !== 'undefined'
-        ? (navigator as Navigator & { audioSession?: { type?: string } })
-        : null;
+      const nav =
+        typeof navigator !== 'undefined'
+          ? (navigator as Navigator & { audioSession?: { type?: string } })
+          : null;
       if (nav?.audioSession && nav.audioSession.type !== 'playback') {
         nav.audioSession.type = 'playback';
       }
@@ -277,7 +371,7 @@ class HanSutraAudioEngine {
         window.AudioContext ||
         (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       try {
-        this.audioCtx = new Ctor({ sampleRate: CHINESE_VITS_SAMPLE_RATE });
+        this.audioCtx = new Ctor({ sampleRate: HAN_PROGRAMMATIC_SAMPLE_RATE });
       } catch {
         this.audioCtx = new Ctor();
       }
@@ -292,34 +386,98 @@ class HanSutraAudioEngine {
     const canonical = normalizeMode(mode);
     if (this.state.mode === canonical) return;
     safeSavePref('mode', canonical);
+
+    // Sync default preset smoothly when switching between broadcast & solemn modes
+    let nextPreset = this.state.articulationPreset;
+    let nextArtic = this.state.articulation;
+    if (canonical === 'programmatic-han-solemn' && nextPreset === 'broadcast-pure') {
+      nextPreset = 'solemn-chant';
+      nextArtic = { ...HAN_ARTICULATION_PRESETS['solemn-chant'].config };
+      safeSavePref('articulationPreset', nextPreset);
+      safeSavePref('articulation', nextArtic);
+    } else if (canonical === 'programmatic-han-48k' && nextPreset === 'solemn-chant') {
+      nextPreset = 'broadcast-pure';
+      nextArtic = { ...HAN_ARTICULATION_PRESETS['broadcast-pure'].config };
+      safeSavePref('articulationPreset', nextPreset);
+      safeSavePref('articulation', nextArtic);
+    }
+
     const wasPlaying = this.state.isPlaying;
     const resumeIdx = this.state.activeClauseIndex ?? 0;
-    this.patchState({ mode: canonical, error: null });
+    this.patchState({
+      mode: canonical,
+      articulationPreset: nextPreset,
+      articulation: nextArtic,
+      error: null,
+    });
     if (wasPlaying && this.clauses.length > 0) {
+      cancelQueuedProgrammaticHanPrefetches();
       void this.playFromClauseIndex(resumeIdx);
     }
   }
 
-  public setVoice(voice: HanVitsVoiceId | string): void {
-    const normalized = normalizeHanVitsVoiceId(voice);
-    if (this.state.voice === normalized) return;
-    safeSavePref('voice', normalized);
+  /**
+   * Retained for backward compatibility; all Chinese programmatic recitation uses the
+   * single highest-quality Matcha-Vocos studio broadcast model (`matcha-studio`).
+   */
+  public setVoice(_voice: string): void {
+    if (this.state.voice !== 'matcha-studio') {
+      this.patchState({ voice: 'matcha-studio' });
+    }
+  }
+
+  public setArticulationPreset(presetId: HanArticulationPresetId): void {
+    const preset = normalizePreset(presetId);
+    const cfg = { ...HAN_ARTICULATION_PRESETS[preset].config };
+    safeSavePref('articulationPreset', preset);
+    safeSavePref('articulation', cfg);
     const wasPlaying = this.state.isPlaying;
     const resumeIdx = this.state.activeClauseIndex ?? 0;
-    this.patchState({ voice: normalized, error: null });
+    this.patchState({
+      articulationPreset: preset,
+      articulation: cfg,
+      error: null,
+    });
     if (wasPlaying && this.clauses.length > 0 && this.state.mode !== 'instant-corrected-speech') {
+      cancelQueuedProgrammaticHanPrefetches();
+      void this.playFromClauseIndex(resumeIdx);
+    }
+  }
+
+  public updateArticulation(patch: Partial<HanArticulationConfig>): void {
+    const next = clampHanArticulationConfig({ ...this.state.articulation, ...patch });
+    safeSavePref('articulation', next);
+    const wasPlaying = this.state.isPlaying;
+    const resumeIdx = this.state.activeClauseIndex ?? 0;
+    this.patchState({ articulation: next, error: null });
+    if (wasPlaying && this.clauses.length > 0 && this.state.mode !== 'instant-corrected-speech') {
+      cancelQueuedProgrammaticHanPrefetches();
+      void this.playFromClauseIndex(resumeIdx);
+    }
+  }
+
+  public resetArticulation(): void {
+    const preset = this.state.articulationPreset;
+    const cfg = { ...(HAN_ARTICULATION_PRESETS[preset]?.config ?? DEFAULT_HAN_ARTICULATION) };
+    safeSavePref('articulation', cfg);
+    const wasPlaying = this.state.isPlaying;
+    const resumeIdx = this.state.activeClauseIndex ?? 0;
+    this.patchState({ articulation: cfg, error: null });
+    if (wasPlaying && this.clauses.length > 0 && this.state.mode !== 'instant-corrected-speech') {
+      cancelQueuedProgrammaticHanPrefetches();
       void this.playFromClauseIndex(resumeIdx);
     }
   }
 
   public setRate(rate: number): void {
-    const clamped = Math.max(0.5, Math.min(2.0, Number(rate) || 1.0));
+    const clamped = Math.max(0.55, Math.min(1.85, Number(rate) || 1.0));
     if (Math.abs(this.state.rate - clamped) < 0.005) return;
     safeSavePref('rate', clamped);
     const wasPlaying = this.state.isPlaying;
     const resumeIdx = this.state.activeClauseIndex ?? 0;
     this.patchState({ rate: clamped });
     if (wasPlaying && this.clauses.length > 0) {
+      cancelQueuedProgrammaticHanPrefetches();
       void this.playFromClauseIndex(resumeIdx);
     }
   }
@@ -341,9 +499,6 @@ class HanSutraAudioEngine {
     this.patchState({ loopParagraph: loop });
   }
 
-  /**
-   * Starts reciting a Chinese Buddhist scripture from the given paragraph index (default 0).
-   */
   public async playScripture(params: {
     scriptureId: string;
     scriptureTitle: string;
@@ -388,10 +543,6 @@ class HanSutraAudioEngine {
     await this.playFromClauseIndex(startClauseIdx);
   }
 
-  /**
-   * Direct 1-to-1 clause playback used by the unified native Douyin Theater stage,
-   * where each `DharaniVerse` corresponds to exactly one crisp single-line clause.
-   */
   public async playClauses(params: {
     scriptureId: string;
     scriptureTitle: string;
@@ -425,7 +576,7 @@ class HanSutraAudioEngine {
       isGatha: false,
       pauseAfterMs:
         c.pauseAfterMs ??
-        (c.kind === 'dharani' ? 210 : /[。！？]$/.test(c.text) ? 240 : 140),
+        (c.kind === 'dharani' ? 200 : /[。！？]$/.test(c.text) ? 240 : 140),
     }));
 
     if (normalized.length === 0) {
@@ -454,9 +605,6 @@ class HanSutraAudioEngine {
     await this.playFromClauseIndex(startIdx);
   }
 
-  /**
-   * Steps to previous or next paragraph while playing (or starts from that paragraph).
-   */
   public stepParagraph(delta: -1 | 1): void {
     if (this.clauses.length === 0) return;
     const currentPara = this.state.activeParaIndex ?? this.clauses[0].paraIndex;
@@ -477,6 +625,7 @@ class HanSutraAudioEngine {
 
   public stop(): void {
     this.playSessionId++;
+    cancelQueuedProgrammaticHanPrefetches();
     this.cancelActiveAudio();
     this.patchState({
       isPlaying: false,
@@ -499,11 +648,13 @@ class HanSutraAudioEngine {
     startCtxTime: number,
     durationSec: number,
     g2p: BuddhistG2pResult,
+    charTimings: PlannedHanCharTiming[],
     sessionId: number
   ): void {
     this.stopKaraokeTicker();
     if (typeof window === 'undefined' || durationSec <= 0.05) return;
-    const spans = buildCharTimeSpans(g2p);
+    const spans: CharTimeSpan[] =
+      charTimings.length > 0 ? charTimings : buildFallbackCharSpans(g2p, durationSec);
     if (spans.length === 0) return;
 
     let lastCharIdx = -1;
@@ -515,13 +666,13 @@ class HanSutraAudioEngine {
       const frac = Math.min(1, elapsed / durationSec);
       let curCharIdx = spans[spans.length - 1].tokenIdx;
       for (let i = 0; i < spans.length; i++) {
-        if (frac < spans[i].endRatio) {
+        if (elapsed < spans[i].endSec) {
           curCharIdx = spans[i].tokenIdx;
           break;
         }
       }
       const now = performance.now();
-      if (curCharIdx !== lastCharIdx || now - lastProgressTick >= 90) {
+      if (curCharIdx !== lastCharIdx || now - lastProgressTick >= 80) {
         lastCharIdx = curCharIdx;
         lastProgressTick = now;
         this.patchState({
@@ -572,13 +723,35 @@ class HanSutraAudioEngine {
     }
   }
 
-  private cacheKeyFor(
-    text: string,
-    voice: HanVitsVoiceId,
+  private buildSynthOpts(
+    clause: SutraRecitationClause,
+    mode: CanonicalHanSutraAudioMode,
     rate: number,
-    isMantra?: boolean
-  ): string {
-    return `${voice}|${rate.toFixed(2)}|${isMantra ? 'm' : 'a'}|${text}`;
+    preset: HanArticulationPresetId,
+    articulation: HanArticulationConfig
+  ): { key: string; opts: ProgrammaticHanSynthesisOptions } {
+    const style = styleForMode(mode);
+    const isMantra = clause.kind === 'dharani' ? true : undefined;
+    const aKey = [
+      articulation.syllablePacing.toFixed(2),
+      articulation.elongationRatio.toFixed(2),
+      articulation.conjunctTightness.toFixed(2),
+      articulation.pauseScale.toFixed(2),
+      articulation.timbreSteadiness.toFixed(2),
+      articulation.warmthDb.toFixed(1),
+      articulation.presenceDb.toFixed(1),
+    ].join(',');
+    const key = `matcha|${style}|${preset}|${rate.toFixed(2)}|${isMantra ? 'm' : 'a'}|${aKey}|${clause.text}`;
+    return {
+      key,
+      opts: {
+        rate,
+        isMantraContext: isMantra,
+        style,
+        preset,
+        articulation,
+      },
+    };
   }
 
   private putClauseCache(key: string, value: CachedClauseAudio): void {
@@ -591,28 +764,29 @@ class HanSutraAudioEngine {
 
   private async getOrSynthesizeClause(
     clause: SutraRecitationClause,
-    voice: HanVitsVoiceId,
-    rate: number,
+    priority: 'high' | 'low' = 'high',
     signal?: AbortSignal
   ): Promise<CachedClauseAudio> {
-    const isMantra = clause.kind === 'dharani' ? true : undefined;
-    const key = this.cacheKeyFor(clause.text, voice, rate, isMantra);
+    const { key, opts } = this.buildSynthOpts(
+      clause,
+      this.state.mode,
+      this.state.rate,
+      this.state.articulationPreset,
+      this.state.articulation
+    );
     const cached = this.clauseCache.get(key);
     if (cached) return cached;
 
     const inflight = this.inflightSynth.get(key);
     if (inflight) return inflight;
 
-    const p = synthesizeChineseSutraClauseWithVits(clause.text, {
-      voice,
-      speed: rate,
-      isMantraContext: isMantra,
-      signal,
-    })
+    const p = synthesizeProgrammaticHanAsync(clause.text, opts, key, priority)
       .then((res) => {
         const entry: CachedClauseAudio = {
+          channels: res.channels,
           pcm48k: res.pcm48k,
           g2p: res.g2p,
+          charTimings: res.charTimings,
           durationSec: res.durationSec,
         };
         if (entry.pcm48k.length > 0) {
@@ -625,13 +799,36 @@ class HanSutraAudioEngine {
       });
 
     this.inflightSynth.set(key, p);
+
+    if (signal) {
+      return await new Promise<CachedClauseAudio>((resolve, reject) => {
+        if (signal.aborted) {
+          const err = new Error('Aborted');
+          err.name = 'AbortError';
+          reject(err);
+          return;
+        }
+        const onAbort = () => {
+          const err = new Error('Aborted');
+          err.name = 'AbortError';
+          reject(err);
+        };
+        signal.addEventListener('abort', onAbort, { once: true });
+        p.then(
+          (val) => {
+            signal.removeEventListener('abort', onAbort);
+            resolve(val);
+          },
+          (err) => {
+            signal.removeEventListener('abort', onAbort);
+            reject(err);
+          }
+        );
+      });
+    }
     return p;
   }
 
-  /**
-   * Pre-synthesizes a single clause silently in the background (e.g., on card focus)
-   * when the 18.6 MB VITS model is ready, giving 0ms instant playback when user taps!
-   */
   public prewarmClause(
     clauseText: string,
     kind: 'head' | 'text' | 'dharani' = 'text'
@@ -645,22 +842,20 @@ class HanSutraAudioEngine {
       text: clauseText,
       kind,
       isGatha: false,
-      pauseAfterMs: kind === 'dharani' ? 210 : 140,
+      pauseAfterMs: kind === 'dharani' ? 200 : 140,
     };
-    void this.getOrSynthesizeClause(dummy, this.state.voice, this.state.rate).catch(() => {});
+    void this.getOrSynthesizeClause(dummy, 'low').catch(() => {});
   }
 
   private prefetchUpcoming(startIdx: number, sessionId: number): void {
     if (this.state.mode === 'instant-corrected-speech') return;
-    const voice = this.state.voice;
-    const rate = this.state.rate;
     void (async () => {
       for (let offset = 1; offset <= 3; offset++) {
         if (sessionId !== this.playSessionId) return;
         const target = this.clauses[startIdx + offset];
         if (!target) return;
         try {
-          await this.getOrSynthesizeClause(target, voice, rate);
+          await this.getOrSynthesizeClause(target, 'low');
         } catch {
           return;
         }
@@ -670,6 +865,7 @@ class HanSutraAudioEngine {
 
   private async playFromClauseIndex(startIdx: number): Promise<void> {
     this.cancelActiveAudio();
+    cancelQueuedProgrammaticHanPrefetches();
     const sessionId = ++this.playSessionId;
 
     if (startIdx < 0 || startIdx >= this.clauses.length) {
@@ -710,12 +906,7 @@ class HanSutraAudioEngine {
 
     try {
       const ctx = this.ensureAudioContext();
-      const synth = await this.getOrSynthesizeClause(
-        clause,
-        this.state.voice,
-        this.state.rate,
-        abortCtrl.signal
-      );
+      const synth = await this.getOrSynthesizeClause(clause, 'high', abortCtrl.signal);
       if (sessionId !== this.playSessionId) return;
 
       this.patchState({
@@ -730,7 +921,7 @@ class HanSutraAudioEngine {
         return;
       }
 
-      const audioBuffer = this.buildAudioBufferForMode(ctx, synth.pcm48k);
+      const audioBuffer = this.buildAudioBuffer(ctx, synth.channels);
       if (sessionId !== this.playSessionId) return;
 
       if ((ctx.state as string) !== 'running') {
@@ -747,7 +938,7 @@ class HanSutraAudioEngine {
           this.patchState({
             isLoadingClause: false,
             isPlaying: false,
-            error: '轻触屏幕开启古汉正音',
+            error: '轻触屏幕开启程序古汉正音',
           });
           return;
         }
@@ -759,7 +950,14 @@ class HanSutraAudioEngine {
       this.activeSource = src;
 
       const startCtxTime = ctx.currentTime;
-      this.startKaraokeTicker(ctx, startCtxTime, synth.durationSec, synth.g2p, sessionId);
+      this.startKaraokeTicker(
+        ctx,
+        startCtxTime,
+        synth.durationSec,
+        synth.g2p,
+        synth.charTimings,
+        sessionId
+      );
 
       src.onended = () => {
         this.stopKaraokeTicker();
@@ -792,29 +990,18 @@ class HanSutraAudioEngine {
         isLoadingClause: false,
         isPlaying: false,
         activeCharIndex: null,
-        error: `神经正音引擎加载受阻（${msg}）。可切换「系统即时语音」朗读，或重试加载。`,
+        error: `程序古汉正音引擎加载受阻（${msg}）。可切换「系统即时语音」朗读，或重试加载。`,
       });
     }
   }
 
-  private buildAudioBufferForMode(ctx: AudioContext, mono48k: Float32Array): AudioBuffer {
-    if (this.state.mode === 'neural-vits-hall') {
-      const isMale = this.state.voice === 'chaowen';
-      const stereo = renderNeuralResonanceStereoPcm(mono48k, {
-        sampleRate: CHINESE_VITS_SAMPLE_RATE,
-        voice: isMale ? 'male' : 'female',
-        variant: 'hall',
-        includeOpeningBell: false,
-        tailSec: 0.35,
-      });
-      const buf = ctx.createBuffer(2, stereo.left.length, CHINESE_VITS_SAMPLE_RATE);
-      buf.copyToChannel(new Float32Array(stereo.left), 0);
-      buf.copyToChannel(new Float32Array(stereo.right), 1);
-      return buf;
+  private buildAudioBuffer(ctx: AudioContext, channels: Float32Array[]): AudioBuffer {
+    const chCount = Math.max(1, channels.length);
+    const len = channels[0]?.length ?? 0;
+    const buf = ctx.createBuffer(chCount, len, HAN_PROGRAMMATIC_SAMPLE_RATE);
+    for (let c = 0; c < chCount; c++) {
+      buf.copyToChannel(new Float32Array(channels[c]), c);
     }
-
-    const buf = ctx.createBuffer(1, mono48k.length, CHINESE_VITS_SAMPLE_RATE);
-    buf.copyToChannel(new Float32Array(mono48k), 0);
     return buf;
   }
 
@@ -827,7 +1014,7 @@ class HanSutraAudioEngine {
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
       this.patchState({
         isPlaying: false,
-        error: '当前浏览器不支持系统语音合成，请使用 48kHz 神经正音引擎。',
+        error: '当前浏览器不支持系统语音合成，请使用 48kHz 程序古汉正音引擎。',
       });
       return;
     }
@@ -847,13 +1034,9 @@ class HanSutraAudioEngine {
       const voices = window.speechSynthesis.getVoices();
       const zhVoices = voices.filter((v) => /^zh[-_](CN|TW|HK)/i.test(v.lang));
       if (zhVoices.length > 0) {
-        const wantMale = this.state.voice === 'chaowen';
         const preferred =
-          zhVoices.find((v) =>
-            wantMale
-              ? /yunjian|yunxi|yunyang|kangkang|male|男/i.test(v.name)
-              : /xiaoxiao|xiaoyi|yaoyao|ting-?ting|female|女/i.test(v.name)
-          ) ?? zhVoices[0];
+          zhVoices.find((v) => /xiaoxiao|xiaoyi|yaoyao|ting-?ting|female|女/i.test(v.name)) ??
+          zhVoices[0];
         utter.voice = preferred;
       }
     } catch {
@@ -869,7 +1052,7 @@ class HanSutraAudioEngine {
       if (ev.error === 'interrupted' || ev.error === 'canceled') return;
       this.patchState({
         isPlaying: false,
-        error: '系统语音播放中断，建议切换至 48kHz 神经正音引擎。',
+        error: '系统语音播放中断，建议切换至 48kHz 程序古汉正音引擎。',
       });
     };
 
@@ -913,13 +1096,23 @@ class HanSutraAudioEngine {
     }, Math.max(40, pauseMs));
   }
 
-  public warmupNeuralModel(): Promise<{ backend: 'wasm'; modelRel: string; voiceId: HanVitsVoiceId }> {
-    return warmupChineseVitsEngine(this.state.voice);
+  public async warmupNeuralModel(): Promise<{
+    backend: 'wasm';
+    modelRel: string;
+    voiceId: HanProgrammaticVoiceId;
+  }> {
+    warmupProgrammaticHanWorker();
+    return {
+      backend: 'wasm',
+      modelRel: '/audio/prog-han-matcha.bin',
+      voiceId: 'matcha-studio',
+    };
   }
 
-  /**
-   * Synthesizes and downloads the currently active (or specified) paragraph as a studio 48 kHz WAV file.
-   */
+  public hasCachedModel(): Promise<boolean> {
+    return hasCachedProgrammaticHanModel();
+  }
+
   public async exportParagraphWav(paraIndex?: number): Promise<void> {
     await ensureUnihanPinyinLoaded();
     const targetPara = paraIndex ?? this.state.activeParaIndex ?? this.clauses[0]?.paraIndex;
@@ -932,11 +1125,11 @@ class HanSutraAudioEngine {
     const chunks: Float32Array[] = [];
     let totalSamples = 0;
     for (const c of targetClauses) {
-      const synth = await this.getOrSynthesizeClause(c, this.state.voice, this.state.rate);
+      const synth = await this.getOrSynthesizeClause(c, 'high');
       if (synth.pcm48k.length > 0) {
         chunks.push(synth.pcm48k);
         totalSamples += synth.pcm48k.length;
-        const gapSamples = Math.round((c.pauseAfterMs / 1000) * CHINESE_VITS_SAMPLE_RATE);
+        const gapSamples = Math.round((c.pauseAfterMs / 1000) * HAN_PROGRAMMATIC_SAMPLE_RATE);
         chunks.push(new Float32Array(gapSamples));
         totalSamples += gapSamples;
       }
@@ -952,23 +1145,23 @@ class HanSutraAudioEngine {
 
     const { encodePcmToWavBytes } = await import('./audioExportEncoder');
     let wavBytes: Uint8Array;
-    if (this.state.mode === 'neural-vits-hall') {
+    if (this.state.mode === 'programmatic-han-hall') {
       const stereo = renderNeuralResonanceStereoPcm(merged, {
-        sampleRate: CHINESE_VITS_SAMPLE_RATE,
-        voice: this.state.voice === 'chaowen' ? 'male' : 'female',
+        sampleRate: HAN_PROGRAMMATIC_SAMPLE_RATE,
+        voice: 'female',
         variant: 'hall',
         includeOpeningBell: true,
         tailSec: 0.65,
       });
-      wavBytes = encodePcmToWavBytes([stereo.left, stereo.right], CHINESE_VITS_SAMPLE_RATE);
+      wavBytes = encodePcmToWavBytes([stereo.left, stereo.right], HAN_PROGRAMMATIC_SAMPLE_RATE);
     } else {
-      wavBytes = encodePcmToWavBytes([merged], CHINESE_VITS_SAMPLE_RATE);
+      wavBytes = encodePcmToWavBytes([merged], HAN_PROGRAMMATIC_SAMPLE_RATE);
     }
 
     const safeTitle = (this.state.scriptureTitle || '汉文佛经')
       .replace(/[\\/:*?"<>|\s]+/g, '_')
       .slice(0, 32);
-    const filename = `${safeTitle}_第${targetPara + 1}段_48kHz正音诵读.wav`;
+    const filename = `${safeTitle}_第${targetPara + 1}段_48kHz程序古汉正音.wav`;
     const blob = new Blob([wavBytes.buffer as ArrayBuffer], { type: 'audio/wav' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -980,10 +1173,6 @@ class HanSutraAudioEngine {
     setTimeout(() => URL.revokeObjectURL(url), 4000);
   }
 
-  /**
-   * Synthesizes and downloads an explicit slice of Classical Chinese clauses as 48 kHz WAV
-   * (used by the unified Douyin Theater acoustic popover even before playback starts).
-   */
   public async exportClausesWav(params: {
     scriptureTitle: string;
     clauses: ReadonlyArray<{
@@ -1004,7 +1193,7 @@ class HanSutraAudioEngine {
     for (let i = 0; i < list.length; i++) {
       const c = list[i];
       const pauseAfterMs =
-        c.pauseAfterMs ?? (c.kind === 'dharani' ? 210 : /[。！？]$/.test(c.text) ? 240 : 140);
+        c.pauseAfterMs ?? (c.kind === 'dharani' ? 200 : /[。！？]$/.test(c.text) ? 240 : 140);
       const clauseObj: SutraRecitationClause = {
         paraIndex: i,
         clauseIndex: i,
@@ -1014,11 +1203,11 @@ class HanSutraAudioEngine {
         isGatha: false,
         pauseAfterMs,
       };
-      const synth = await this.getOrSynthesizeClause(clauseObj, this.state.voice, this.state.rate);
+      const synth = await this.getOrSynthesizeClause(clauseObj, 'high');
       if (synth.pcm48k.length > 0) {
         chunks.push(synth.pcm48k);
         totalSamples += synth.pcm48k.length;
-        const gapSamples = Math.round((pauseAfterMs / 1000) * CHINESE_VITS_SAMPLE_RATE);
+        const gapSamples = Math.round((pauseAfterMs / 1000) * HAN_PROGRAMMATIC_SAMPLE_RATE);
         chunks.push(new Float32Array(gapSamples));
         totalSamples += gapSamples;
       }
@@ -1034,24 +1223,24 @@ class HanSutraAudioEngine {
 
     const { encodePcmToWavBytes } = await import('./audioExportEncoder');
     let wavBytes: Uint8Array;
-    if (this.state.mode === 'neural-vits-hall') {
+    if (this.state.mode === 'programmatic-han-hall') {
       const stereo = renderNeuralResonanceStereoPcm(merged, {
-        sampleRate: CHINESE_VITS_SAMPLE_RATE,
-        voice: this.state.voice === 'chaowen' ? 'male' : 'female',
+        sampleRate: HAN_PROGRAMMATIC_SAMPLE_RATE,
+        voice: 'female',
         variant: 'hall',
         includeOpeningBell: true,
         tailSec: 0.65,
       });
-      wavBytes = encodePcmToWavBytes([stereo.left, stereo.right], CHINESE_VITS_SAMPLE_RATE);
+      wavBytes = encodePcmToWavBytes([stereo.left, stereo.right], HAN_PROGRAMMATIC_SAMPLE_RATE);
     } else {
-      wavBytes = encodePcmToWavBytes([merged], CHINESE_VITS_SAMPLE_RATE);
+      wavBytes = encodePcmToWavBytes([merged], HAN_PROGRAMMATIC_SAMPLE_RATE);
     }
 
     const safeTitle = (params.scriptureTitle || '汉文佛经')
       .replace(/[\\/:*?"<>|\s]+/g, '_')
       .slice(0, 32);
     const suffix = params.label ? `_${params.label}` : '';
-    const filename = `${safeTitle}${suffix}_48kHz正音诵读.wav`;
+    const filename = `${safeTitle}${suffix}_48kHz程序古汉正音.wav`;
     const blob = new Blob([wavBytes.buffer as ArrayBuffer], { type: 'audio/wav' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');

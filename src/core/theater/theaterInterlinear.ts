@@ -33,7 +33,7 @@ import {
   iastToSiddham,
 } from '../sanskrit/transliterator';
 import { resolveVerseFieldOrigin } from '../provenance/fieldProvenanceCore';
-import { stripInlineGlosses } from '../chinese/buddhistG2p';
+import { buildTheaterHanClauses, stripInlineGlosses } from '../chinese/buddhistG2p';
 import {
   resolveTheaterVerseDisplay,
   type TheaterVerseDisplay,
@@ -1756,28 +1756,85 @@ export function buildSemanticTheaterVerseSegments(params: {
     return [makeSingle()];
   }
 
-  // Split pure prose along natural Chinese/Tibetan clause punctuation into ~7–12 char single lines
-  const clauses = splitMeaningIntoClauses(primaryText, SEMANTIC_PLAIN_TARGET_CHARS + 2);
-  const targetSegCount = Math.max(
-    2,
-    clauses.length > 1 ? clauses.length : Math.ceil(primaryLen / SEMANTIC_PLAIN_TARGET_CHARS)
-  );
-  const segCount = Math.min(Math.max(1, basePlan.units.length), targetSegCount);
-  if (segCount <= 1) return [makeSingle()];
+  // Split pure prose/dhāraṇī along natural Chinese/Tibetan clause boundaries into crisp single lines
+  // NEVER clamp by `basePlan.units.length` (in single-layer mode `basePlan.units.length === 1`!),
+  // instead slice display fields directly into per-clause segments just like `buildCustomSizedTheaterVerseSegments`.
+  const hasHanInPrimary = /[\u3400-\u9FFF\uF900-\uFAFF\u{20000}-\u{323AF}]/u.test(primaryText);
+  let clauseTexts: string[] = [];
+  if (primaryLayer === 'classical' && hasHanInPrimary) {
+    clauseTexts = buildTheaterHanClauses([
+      { index: 0, text: primaryText, kind: verse.hanClauseKind ?? 'text' },
+    ])
+      .map((c) => c.text.trim())
+      .filter(Boolean);
+  }
+  if (clauseTexts.length <= 1) {
+    const rawClauses = splitMeaningIntoClauses(primaryText, SEMANTIC_PLAIN_TARGET_CHARS + 2);
+    for (const c of rawClauses) {
+      const chars = Array.from(c.trim());
+      if (chars.length <= SEMANTIC_PLAIN_NO_SPLIT_CHARS) {
+        if (chars.length > 0) clauseTexts.push(chars.join(''));
+      } else {
+        for (let off = 0; off < chars.length; off += SEMANTIC_PLAIN_TARGET_CHARS + 2) {
+          const piece = chars.slice(off, off + SEMANTIC_PLAIN_TARGET_CHARS + 2).join('').trim();
+          if (piece) clauseTexts.push(piece);
+        }
+      }
+    }
+  }
+  if (clauseTexts.length <= 1) return [makeSingle()];
 
+  const totalWeight = clauseTexts.reduce(
+    (sum, t) => sum + Math.max(1, Array.from(stripInlineGlosses(t) || t).length),
+    0
+  );
+  const sliceRatio = (raw: string, startRatio: number, endRatio: number): string => {
+    const chars = Array.from((raw || '').trim());
+    if (chars.length === 0) return '';
+    const s = Math.floor(startRatio * chars.length);
+    const e = Math.min(chars.length, Math.max(s + 1, Math.round(endRatio * chars.length)));
+    return chars.slice(s, e).join('').trim();
+  };
+
+  const segCount = clauseTexts.length;
   const out: TheaterVerseSegment[] = [];
+  let accWeight = 0;
   for (let sIdx = 0; sIdx < segCount; sIdx++) {
-    const startU = Math.floor((sIdx * basePlan.units.length) / segCount);
-    const endU = Math.floor(((sIdx + 1) * basePlan.units.length) / segCount);
-    const segUnits = basePlan.units.slice(startU, Math.max(startU + 1, endU));
-    const segMeaning = segUnits
-      .map((u) => u.meaningClause || '')
-      .filter(Boolean)
-      .join('');
-    const segDisplay = reconstructSegmentDisplay(segUnits, basePlan, segMeaning);
+    const cText = clauseTexts[sIdx];
+    const w = Math.max(1, Array.from(stripInlineGlosses(cText) || cText).length);
+    const startRatio = accWeight / Math.max(1, totalWeight);
+    accWeight += w;
+    const endRatio = accWeight / Math.max(1, totalWeight);
+
+    const segDisplay: TheaterVerseDisplay = {
+      siddham:
+        primaryLayer === 'siddham' ? cText : sliceRatio(display.siddham, startRatio, endRatio),
+      devanagari:
+        primaryLayer === 'devanagari'
+          ? cText
+          : sliceRatio(display.devanagari, startRatio, endRatio),
+      iast: sliceRatio(display.iast, startRatio, endRatio),
+      modernPhoneticZh:
+        primaryLayer === 'phonetic'
+          ? cText
+          : sliceRatio(display.modernPhoneticZh, startRatio, endRatio),
+      classicalZh:
+        primaryLayer === 'classical' ? cText : sliceRatio(display.classicalZh, startRatio, endRatio),
+      meaningZh:
+        primaryLayer === 'meaning' ? cText : sliceRatio(display.meaningZh, startRatio, endRatio),
+    };
+    const syntheticVerse: DharaniVerse = {
+      ...verse,
+      id: `${verse.id}-seg-${sIdx}`,
+      classicalTranslitZh: segDisplay.classicalZh,
+      modernPhoneticZh: segDisplay.modernPhoneticZh,
+      siddhamOriginal: segDisplay.siddham || undefined,
+      devanagariOriginal: segDisplay.devanagari || undefined,
+      meaningZh: segDisplay.meaningZh,
+    };
     out.push({
       key: `${verse.id}-seg-${sIdx}`,
-      verse,
+      verse: syntheticVerse,
       verseIdx,
       segmentIdx: sIdx,
       segmentCount: segCount,
@@ -1785,7 +1842,7 @@ export function buildSemanticTheaterVerseSegments(params: {
       lastSylIndex: -1,
       syllableCount: 0,
       display: segDisplay,
-      plan: { ...basePlan, units: segUnits, density: 'spacious' },
+      plan: buildTheaterInterlinearPlan(syntheticVerse, segDisplay, layers),
     });
   }
   return out.length > 0 ? out : [makeSingle()];

@@ -1397,6 +1397,8 @@ const BUDDHIST_SINGLE_CHAR_DEFAULTS: Readonly<Record<string, { pinyin: string; n
     呿: { pinyin: 'qie2', note: '唐密咒音 qié' },
     唵: { pinyin: 'an3', note: '咒首音 ǎn' },
     吽: { pinyin: 'hong1', note: '種子字 hōng' },
+    '𤙖': { pinyin: 'hong1', note: '唐密/高麗藏種子字 hōng（同「吽」hūṃ）' },
+    '㧊': { pinyin: 'pan4', note: '唐密/高麗藏咒音 pàn（同「泮」phaṭ）' },
     曩: { pinyin: 'nang3', note: '唐密咒音 nǎng' },
     誐: { pinyin: 'e2', note: '唐密咒音 é（梵音 ga）' },
     訖: { pinyin: 'qi4', note: '唐密咒音 qì' },
@@ -1546,7 +1548,7 @@ const MANTRA_SINGLE_CHAR_OVERRIDES: Readonly<Record<string, { pinyin: string; no
 const MANTRA_GLOSS_TRIGGER_RE =
   /[（(]\s*(?:二合|三合|四合|引|長聲|長呼|引聲|上聲|去聲|入聲|輕呼|轉舌|彈舌|捲舌|[一二三四五六七八九十百]+[）)]|[^（()）]{1,4}[反切])/;
 const MANTRA_GLYPH_TRIGGER_RE =
-  /[唵吽嚩囉啰曩誐儞抳柅紇訖蘗蘖唎嚧嚕噜鞞鏺泮㗚𡀔鑁麌醯]|(?:莎訶|娑嚩訶|蘇嚩訶|薩婆訶|娑婆訶|薩縛|縛日囉|縛那儞|怛姪他|怛儞也他|怛他揭多|南謨|那慕|那謨|娜謨|鉢囉|鉢臘|拔闍梨|跋闍梨|哩哆耶|摩囉|底瑟吒)/u;
+  /[唵吽𤙖嚩囉啰曩誐儞抳柅紇訖蘗蘖唎嚧嚕噜鞞鏺泮㧊㗚𡀔鑁麌醯]|(?:莎訶|娑嚩訶|蘇嚩訶|薩婆訶|娑婆訶|薩縛|縛日囉|縛那儞|怛姪他|怛儞也他|怛他揭多|南謨|那慕|那謨|娜謨|鉢囉|鉢臘|拔闍梨|跋闍梨|哩哆耶|摩囉|底瑟吒)/u;
 
 /**
  * Automatically detects whether a scripture clause is a Tang Esoteric / Buddhist Dhāraṇī mantra
@@ -2626,6 +2628,154 @@ function countUnitsNonGlossChars(units: readonly RawScriptureUnit[]): number {
 }
 
 /**
+ * Recognizes unpunctuated dhāraṇī-introducer cues (`即說呪曰`, `陀羅尼曰`, `呪曰`, `真言曰`, etc.)
+ * and mantra closers (`莎婆訶`, `娑嚩訶`, `莎訶`, etc.) to cleanly separate mantra lines from
+ * narrative prose inside raw woodblock blocks (e.g. DB25 Koryo Tripitaka `K0308`).
+ */
+const MANTRA_INTRO_CUES: readonly string[] = [
+  '即說呪曰', '卽說呪曰', '即說咒曰', '卽說咒曰',
+  '即說陀羅尼曰', '卽說陀羅尼曰', '即說陁羅尼曰', '卽說陁羅尼曰',
+  '說陀羅尼曰', '說陁羅尼曰', '陀羅尼曰', '陁羅尼曰',
+  '說真言曰', '說眞言曰', '真言曰', '眞言曰',
+  '說神呪曰', '說神咒曰', '神呪曰', '神咒曰',
+  '說呪曰', '說咒曰', '呪曰', '咒曰',
+];
+
+const MANTRA_CLOSER_CUES: readonly string[] = [
+  '莎婆訶', '娑嚩訶', '娑婆訶', '薩婆訶', '薩嚩訶', '僧莎呵', '莎訶', '娑訶', '莎呵', '梭哈',
+];
+
+const MANTRA_OPENER_CUES: readonly string[] = [
+  '那謨', '南無', '南謨', '娜謨', '囊謨', '曩莫', '曩謨',
+  '跢姪他', '怛姪他', '怛你也他', '怛他揭', '多他揭', '怛他蘖',
+  '三藐三菩', '薩婆', '薩嚩', '唵', '嗡',
+];
+
+const PROSE_OPENER_CUES: readonly string[] = [
+  '若有', '若能', '若人', '若欲', '若知', '善男子', '善女人',
+  '爾時', '尔时', '佛告', '世尊', '呪師', '咒師', '又法', '次作', '此印', '是名',
+];
+
+function matchCueAtCodePoints(
+  chars: readonly string[],
+  pos: number,
+  cues: readonly (readonly string[])[]
+): number {
+  for (let i = 0; i < cues.length; i++) {
+    const cue = cues[i];
+    if (pos + cue.length > chars.length) continue;
+    let ok = true;
+    for (let k = 0; k < cue.length; k++) {
+      if (chars[pos + k] !== cue[k]) {
+        ok = false;
+        break;
+      }
+    }
+    if (ok) return cue.length;
+  }
+  return 0;
+}
+
+function matchCueEndingAtCodePoints(
+  chars: readonly string[],
+  endPos: number,
+  cues: readonly (readonly string[])[]
+): number {
+  for (let i = 0; i < cues.length; i++) {
+    const cue = cues[i];
+    const start = endPos - cue.length;
+    if (start < 0) continue;
+    let ok = true;
+    for (let k = 0; k < cue.length; k++) {
+      if (chars[start + k] !== cue[k]) {
+        ok = false;
+        break;
+      }
+    }
+    if (ok) return cue.length;
+  }
+  return 0;
+}
+
+const MANTRA_INTRO_CUE_CPS = MANTRA_INTRO_CUES.map((s) => Array.from(s));
+const MANTRA_CLOSER_CUE_CPS = MANTRA_CLOSER_CUES.map((s) => Array.from(s));
+const MANTRA_OPENER_CUE_CPS = MANTRA_OPENER_CUES.map((s) => Array.from(s));
+const PROSE_OPENER_CUE_CPS = PROSE_OPENER_CUES.map((s) => Array.from(s));
+
+/**
+ * Splits a sentence's units cleanly at unpunctuated dhāraṇī↔prose boundaries:
+ *  - Right AFTER `即說呪曰` / `呪曰` / `陀羅尼曰` / `真言曰` (when not already followed by hard punct)
+ *  - Right AFTER `莎婆訶` / `娑嚩訶` / `莎訶` (when more spoken Han text follows)
+ */
+function splitMixedDharaniAndProseUnits(units: readonly RawScriptureUnit[]): RawScriptureUnit[][] {
+  // Build code-point index of non-gloss Han characters (safe for CJK Ext-B surrogate pairs like 𤙖)
+  const hanPositions: number[] = [];
+  const hanChars: string[] = [];
+  for (let i = 0; i < units.length; i++) {
+    if (units[i].isHan) {
+      for (const cp of Array.from(units[i].raw)) {
+        hanPositions.push(i);
+        hanChars.push(cp);
+      }
+    }
+  }
+  if (hanChars.length <= 12) return [units.slice()];
+
+  const breakAfterUnitIdx = new Set<number>();
+  for (let h = 0; h < hanChars.length; h++) {
+    // 1. Break AFTER mantra introducer cue (`...呪曰` | `唵...`)
+    const matchedIntroLen = matchCueAtCodePoints(hanChars, h, MANTRA_INTRO_CUE_CPS);
+    if (matchedIntroLen > 0) {
+      const endH = h + matchedIntroLen - 1;
+      if (endH + 1 < hanPositions.length) {
+        let uEnd = hanPositions[endH];
+        while (
+          uEnd + 1 < units.length &&
+          (units[uEnd + 1].isGloss || /^[：:；;，,。、」』”]$/u.test(units[uEnd + 1].raw))
+        ) {
+          uEnd++;
+        }
+        breakAfterUnitIdx.add(uEnd);
+      }
+      continue;
+    }
+
+    // 2. Break AFTER mantra closer cue (`...莎訶` | `若有受持...` or next mantra)
+    const matchedCloserLen = matchCueAtCodePoints(hanChars, h, MANTRA_CLOSER_CUE_CPS);
+    if (matchedCloserLen > 0) {
+      const endH = h + matchedCloserLen - 1;
+      const nextCh = endH + 1 < hanChars.length ? hanChars[endH + 1] : '';
+      if (endH + 1 < hanPositions.length && nextCh !== '前' && nextCh !== '字' && nextCh !== '下') {
+        let uEnd = hanPositions[endH];
+        while (
+          uEnd + 1 < units.length &&
+          (units[uEnd + 1].isGloss || /^[。！？；，、」』”]$/u.test(units[uEnd + 1].raw))
+        ) {
+          uEnd++;
+        }
+        breakAfterUnitIdx.add(uEnd);
+      }
+    }
+  }
+
+  if (breakAfterUnitIdx.size === 0) return [units.slice()];
+
+  const parts: RawScriptureUnit[][] = [];
+  let cur: RawScriptureUnit[] = [];
+  for (let i = 0; i < units.length; i++) {
+    cur.push(units[i]);
+    if (breakAfterUnitIdx.has(i)) {
+      if (countUnitsSpokenHan(cur) > 0) parts.push(cur);
+      cur = [];
+    }
+  }
+  if (cur.length > 0 && countUnitsSpokenHan(cur) > 0) {
+    parts.push(cur);
+  }
+  return parts.length > 0 ? parts : [units.slice()];
+}
+
+/**
  * Slices an unpunctuated long run of spoken Han characters + inline glosses into chunks of
  * `<= limit` spoken Han characters, NEVER splitting inside an inline gloss and NEVER splitting
  * a Tang Esoteric `(二合)` / `(三合)` conjunct pair across two lines!
@@ -2670,6 +2820,12 @@ function sliceLongUnitsPreservingGlosses(
   return sliceAtomicClusters(units, limit);
 }
 
+/**
+ * Splits atomic Han+gloss clusters into balanced lines of `<= limit` spoken Han characters
+ * using exact O(N * limit) DP that respects mantra openers (`那謨`/`唵`/`跢姪他`/`薩婆`),
+ * mantra closers (`吽`/`𤙖`/`泮`/`㧊`/`莎訶`), prose cues, and intact reduplicated mantra
+ * pairs (`ABAB` like `馱迦馱迦`/`陀囉陀囉`, `ABCABC` like `什皤羅什皤羅`/`毘馱迦毘馱迦`).
+ */
 function sliceAtomicClusters(
   units: readonly RawScriptureUnit[],
   limit: number
@@ -2695,22 +2851,210 @@ function sliceAtomicClusters(
     }
   }
 
-  const out: RawScriptureUnit[][] = [];
-  let acc: RawScriptureUnit[] = [];
-  let accHan = 0;
-  for (const cl of clusters) {
-    const clHan = countUnitsSpokenHan(cl);
-    if (accHan > 0 && accHan + clHan > limit) {
-      out.push(acc);
-      acc = [...cl];
-      accHan = clHan;
-    } else {
-      acc.push(...cl);
-      accHan += clHan;
+  const n = clusters.length;
+  if (n === 0) return [];
+
+  const clHan = new Int32Array(n);
+  const clChars: string[][] = new Array(n);
+  const prefixHan = new Int32Array(n + 1);
+  for (let i = 0; i < n; i++) {
+    const cps: string[] = [];
+    for (const u of clusters[i]) {
+      if (u.isHan) {
+        for (const cp of Array.from(u.raw)) {
+          cps.push(cp);
+        }
+      }
+    }
+    clHan[i] = cps.length;
+    clChars[i] = cps;
+    prefixHan[i + 1] = prefixHan[i] + cps.length;
+  }
+
+  const totalHan = prefixHan[n];
+  if (totalHan === 0) return [];
+  if (totalHan <= limit) {
+    return [clusters.flat()];
+  }
+
+  // Precompute boundary bonus/penalty at every inter-cluster cut position `b` (1..n-1)
+  const boundaryCost = new Float64Array(n + 1);
+
+  // Build flat code-point array (surrogate-pair safe for Ext-B characters like 𤙖)
+  const fullHanFromCluster: number[] = new Array(n + 1);
+  const flatChars: string[] = [];
+  for (let i = 0; i < n; i++) {
+    fullHanFromCluster[i] = flatChars.length;
+    for (const cp of clChars[i]) flatChars.push(cp);
+  }
+  fullHanFromCluster[n] = flatChars.length;
+
+  const hanPosToCluster = new Map<number, number>();
+  for (let i = 0; i <= n; i++) {
+    hanPosToCluster.set(fullHanFromCluster[i], i);
+  }
+
+  // 1. Detect reduplicated mantra phrases (`ABAB` len=4, `ABCABC` len=6, `AA`/`AAA`)
+  //    Never chop inside a reduplication; reward breaking cleanly before & after it!
+  for (let p = 0; p < flatChars.length; ) {
+    if (
+      p + 6 <= flatChars.length &&
+      flatChars[p] === flatChars[p + 3] &&
+      flatChars[p + 1] === flatChars[p + 4] &&
+      flatChars[p + 2] === flatChars[p + 5] &&
+      !(flatChars[p] === flatChars[p + 1] && flatChars[p + 1] === flatChars[p + 2])
+    ) {
+      const cStart = hanPosToCluster.get(p);
+      const cEnd = hanPosToCluster.get(p + 6);
+      if (cStart !== undefined) boundaryCost[cStart] -= 10;
+      if (cEnd !== undefined) boundaryCost[cEnd] -= 12;
+      for (let inner = p + 1; inner < p + 6; inner++) {
+        const ci = hanPosToCluster.get(inner);
+        if (ci !== undefined) boundaryCost[ci] += inner === p + 3 ? 16 : 30;
+      }
+      p += 6;
+      continue;
+    }
+    if (
+      p + 4 <= flatChars.length &&
+      flatChars[p] === flatChars[p + 2] &&
+      flatChars[p + 1] === flatChars[p + 3] &&
+      flatChars[p] !== flatChars[p + 1]
+    ) {
+      const cStart = hanPosToCluster.get(p);
+      const cEnd = hanPosToCluster.get(p + 4);
+      if (cStart !== undefined) boundaryCost[cStart] -= 9;
+      if (cEnd !== undefined) boundaryCost[cEnd] -= 11;
+      for (let inner = p + 1; inner < p + 4; inner++) {
+        const ci = hanPosToCluster.get(inner);
+        if (ci !== undefined) boundaryCost[ci] += inner === p + 2 ? 15 : 28;
+      }
+      p += 4;
+      continue;
+    }
+    if (p + 2 <= flatChars.length && flatChars[p] === flatChars[p + 1]) {
+      let runEnd = p + 2;
+      while (runEnd < flatChars.length && flatChars[runEnd] === flatChars[p]) runEnd++;
+      for (let inner = p + 1; inner < runEnd; inner++) {
+        const ci = hanPosToCluster.get(inner);
+        if (ci !== undefined) boundaryCost[ci] += 22;
+      }
+      p = runEnd;
+      continue;
+    }
+    p++;
+  }
+
+  const BUDDHIST_KEEP_TOGETHER_CPS = [
+    '陀羅尼', '陁羅尼', '波羅蜜', '三藐三菩', '阿彌陀', '觀世音', '觀自在',
+    '摩訶薩', '菩薩', '如來', '三昧', '金剛', '世尊', '比丘', '善男子', '大悲',
+  ].map((s) => Array.from(s));
+
+  // 2. Score mantra openers, mantra closers, prose cues, and indivisible Buddhist terms
+  for (let b = 1; b < n; b++) {
+    const pos = fullHanFromCluster[b];
+    const openerLen = matchCueAtCodePoints(flatChars, pos, MANTRA_OPENER_CUE_CPS);
+    if (openerLen > 0) {
+      const isOm = flatChars[pos] === '唵' || flatChars[pos] === '嗡';
+      const isNamah =
+        (flatChars[pos] === '那' || flatChars[pos] === '南' || flatChars[pos] === '娜' || flatChars[pos] === '囊' || flatChars[pos] === '曩') &&
+        openerLen >= 2;
+      boundaryCost[b] -= isOm ? 34 : isNamah ? 28 : openerLen >= 2 ? 20 : 16;
+      for (let k = 1; k < openerLen; k++) {
+        const ci = hanPosToCluster.get(pos + k);
+        if (ci !== undefined) boundaryCost[ci] += 24;
+      }
+      // Never leave `唵` stranded at the very end of the preceding line
+      if (isOm) {
+        const afterOm = hanPosToCluster.get(pos + 1);
+        if (afterOm !== undefined) boundaryCost[afterOm] += 36;
+      }
+    } else if (matchCueAtCodePoints(flatChars, pos, PROSE_OPENER_CUE_CPS) > 0) {
+      boundaryCost[b] -= 14;
+    }
+
+    const keepLen = matchCueAtCodePoints(flatChars, pos, BUDDHIST_KEEP_TOGETHER_CPS);
+    if (keepLen >= 2) {
+      for (let k = 1; k < keepLen; k++) {
+        const ci = hanPosToCluster.get(pos + k);
+        if (ci !== undefined) boundaryCost[ci] += 26;
+      }
+    }
+
+    const closerLen = matchCueEndingAtCodePoints(flatChars, pos, MANTRA_CLOSER_CUE_CPS);
+    if (closerLen > 0) {
+      boundaryCost[b] -= 28;
+      for (let k = 1; k < closerLen; k++) {
+        const ci = hanPosToCluster.get(pos - closerLen + k);
+        if (ci !== undefined) boundaryCost[ci] += 28;
+      }
+    }
+
+    const prevCh = pos > 0 ? flatChars[pos - 1] : '';
+    const nextCh = pos < flatChars.length ? flatChars[pos] : '';
+    if (
+      (prevCh === '吽' || prevCh === '𤙖' || prevCh === '泮' || prevCh === '㧊') &&
+      nextCh !== prevCh &&
+      nextCh !== '莎' &&
+      nextCh !== '娑' &&
+      nextCh !== '泮' &&
+      nextCh !== '㧊'
+    ) {
+      boundaryCost[b] -= 10;
     }
   }
-  if (acc.length > 0 && countUnitsSpokenHan(acc) > 0) {
-    out.push(acc);
+
+  // 3. Exact DP partitioning into crisp balanced lines (each strictly `<= limit` Han chars,
+  //    except if a single indivisible cluster itself exceeds `limit`)
+  const ideal = Math.max(6, Math.min(limit - 2, Math.round(limit * 0.78)));
+  const dp = new Float64Array(n + 1).fill(Infinity);
+  const prev = new Int32Array(n + 1).fill(-1);
+  dp[0] = 0;
+
+  for (let end = 1; end <= n; end++) {
+    for (let start = end - 1; start >= 0; start--) {
+      const spanHan = prefixHan[end] - prefixHan[start];
+      if (end - start > 1 && spanHan > limit) break;
+      if (!Number.isFinite(dp[start])) continue;
+
+      const diff = spanHan - ideal;
+      let cost = diff * diff * 1.4 + 14; // base line penalty prevents over-fragmenting
+      if (spanHan < 4) {
+        cost += (4 - spanHan) * 18;
+      } else if (spanHan < 5) {
+        cost += 6;
+      }
+      if (end < n) {
+        cost += boundaryCost[end];
+      }
+      const cand = dp[start] + cost;
+      if (cand < dp[end]) {
+        dp[end] = cand;
+        prev[end] = start;
+      }
+    }
+  }
+
+  // Backtrack optimal spans
+  const spans: Array<[number, number]> = [];
+  let cur = n;
+  while (cur > 0) {
+    const s = prev[cur];
+    if (s < 0 || s >= cur) break;
+    spans.push([s, cur]);
+    cur = s;
+  }
+  spans.reverse();
+
+  const out: RawScriptureUnit[][] = [];
+  for (const [s, e] of spans) {
+    const merged: RawScriptureUnit[] = [];
+    for (let k = s; k < e; k++) {
+      merged.push(...clusters[k]);
+    }
+    if (countUnitsSpokenHan(merged) > 0) {
+      out.push(merged);
+    }
   }
   return out;
 }
@@ -2810,7 +3154,7 @@ export function buildSutraRecitationClauses(
     const sentences = splitUnitsOnPredicate(
       paraUnits,
       (u) => !u.isGloss && HARD_SENTENCE_PUNCT_RE.test(u.raw)
-    );
+    ).flatMap((sent) => splitMixedDharaniAndProseUnits(sent));
     let clauseIndex = 0;
 
     for (let sIdx = 0; sIdx < sentences.length; sIdx++) {

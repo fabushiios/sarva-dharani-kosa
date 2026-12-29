@@ -355,7 +355,8 @@ describe('HanSutraRecitationBar & Buddhist Ruby SSR rendering', () => {
         onClose: () => {},
       })
     );
-    expect(barHtml).toContain('48kHz 佛经神经正音');
+    expect(barHtml).toContain('程序古汉正音');
+    expect(barHtml).toContain('Matcha-Vocos');
     expect(barHtml).toContain('bō');
     expect(barHtml).toContain('rě');
     expect(barHtml).toContain('<ruby');
