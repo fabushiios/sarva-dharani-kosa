@@ -22,6 +22,10 @@ import { ProvenanceBadge } from '../common/ProvenanceBadge';
 import { PhoneticText } from '../common/PhoneticText';
 import { SiddhamStringRuby } from '../common/SiddhamIastRubyText';
 import { RainbowLineGuide } from '../common/RainbowLineGuide';
+import {
+  flattenMixedSiddhamSegments,
+  resolveVerseUnderLayerAnnotations,
+} from './siddhamUnderAlign';
 
 export type SummaryColumnId =
   | 'combined'
@@ -440,10 +444,10 @@ const FullDharaniSummaryBodyInner: React.FC<FullDharaniSummaryBodyProps> = ({
 
     const fieldNeeded: Array<[MixedSegmentableField, boolean]> = [
       ['siddham', resolvedColumn === 'siddham' || (resolvedColumn === 'combined' && Boolean(config.showSiddham))],
-      ['devanagari', resolvedColumn === 'devanagari' || (resolvedColumn === 'combined' && Boolean(config.showDevanagari))],
+      ['devanagari', resolvedColumn === 'devanagari' || (resolvedColumn === 'combined' && Boolean(config.showDevanagari) && !siddhamPrimaryInCombined)],
       ['iast', resolvedColumn === 'iast' || (resolvedColumn === 'combined' && Boolean(config.showIast) && !siddhamPrimaryInCombined)],
       ['modernPhoneticZh', resolvedColumn === 'phonetic' || (resolvedColumn === 'combined' && Boolean(config.showModernPhoneticZh) && !siddhamPrimaryInCombined)],
-      ['classicalTranslitZh', resolvedColumn === 'classical' || (resolvedColumn === 'combined' && Boolean(config.showClassicalZh))],
+      ['classicalTranslitZh', resolvedColumn === 'classical' || (resolvedColumn === 'combined' && Boolean(config.showClassicalZh) && !siddhamPrimaryInCombined)],
     ];
     for (const [field, needed] of fieldNeeded) {
       if (!needed || provSummary.byField[field] !== 'mixed') continue;
@@ -588,16 +592,56 @@ const FullDharaniSummaryBodyInner: React.FC<FullDharaniSummaryBodyProps> = ({
     );
   };
 
+  interface SiddhamRubyRenderOpts {
+    stackLayersBelow?: boolean;
+    iastRuby?: boolean;
+    phoneticSub?: boolean;
+    classicalSub?: boolean;
+    devanagariSub?: boolean;
+    ipaSub?: boolean;
+    meaningZhSub?: boolean;
+    meaningEnSub?: boolean;
+  }
+
   const renderItemSegmentedRow = (
     items: SummaryVerseItem[],
     isPhoneticZh = false,
-    isSiddhamWithIastRuby = false,
-    isSiddhamWithPhoneticSub = false
-  ) =>
-    items.map((item, listPos) => {
+    siddhamOpts?: SiddhamRubyRenderOpts
+  ) => {
+    const useUnderStack = Boolean(siddhamOpts?.stackLayersBelow);
+    const useIast = Boolean(siddhamOpts?.iastRuby);
+    const usePhonetic = Boolean(siddhamOpts?.phoneticSub);
+    const useClassical = Boolean(siddhamOpts?.classicalSub);
+    const useDevanagari = Boolean(siddhamOpts?.devanagariSub);
+    const useIpa = Boolean(siddhamOpts?.ipaSub);
+    const useMeaningZh = Boolean(siddhamOpts?.meaningZhSub);
+    const useMeaningEn = Boolean(siddhamOpts?.meaningEnSub);
+    const hasAnySiddhamLayer =
+      useIast ||
+      usePhonetic ||
+      useClassical ||
+      useDevanagari ||
+      useIpa ||
+      useMeaningZh ||
+      useMeaningEn;
+
+    return items.map((item, listPos) => {
       const isPlayingThis = activeVerseIndex !== null && item.verseIndex === activeVerseIndex;
       const isLast = listPos === items.length - 1;
       const isInMantra = mantraGlobalSet.has(item.verseArrayIdx);
+      const localVerseIdx = item.verseArrayIdx - verseArrayIndexOffset;
+      const sourceVerse =
+        hasAnySiddhamLayer && (useClassical || useMeaningZh || useMeaningEn)
+          ? entry.verses[localVerseIdx]
+          : undefined;
+      const underAnn = sourceVerse
+        ? resolveVerseUnderLayerAnnotations(sourceVerse, item.text, {
+            needClassical: useClassical,
+            needMeaningZh: useMeaningZh,
+            needMeaningEn: useMeaningEn,
+          })
+        : undefined;
+
       return (
         <React.Fragment key={item.verseId}>
           {renderInlineMantraBadge(item.verseArrayIdx, listPos === 0)}
@@ -621,12 +665,27 @@ const FullDharaniSummaryBodyInner: React.FC<FullDharaniSummaryBodyProps> = ({
           >
             {isPhoneticZh ? (
               <PhoneticText text={item.text} />
-            ) : isSiddhamWithIastRuby || isSiddhamWithPhoneticSub ? (
-              <SiddhamStringRuby
-                text={item.text}
-                enabled={isSiddhamWithIastRuby}
-                showPhoneticSub={isSiddhamWithPhoneticSub}
-              />
+            ) : hasAnySiddhamLayer ? (
+              <>
+                <SiddhamStringRuby
+                  text={item.text}
+                  enabled={useIast}
+                  stackLayersBelow={useUnderStack}
+                  showPhoneticSub={usePhonetic}
+                  showDevanagariSub={useDevanagari}
+                  showIpaSub={useIpa}
+                  aksharaClassicalSubs={underAnn?.aksharaClassical}
+                  wordMeaningsZh={underAnn?.wordMeaningsZh}
+                  wordMeaningsEn={underAnn?.wordMeaningsEn}
+                />
+                {(underAnn?.fallbackMeaningZh || underAnn?.fallbackMeaningEn) && (
+                  <span className="siddham-verse-meaning-fallback">
+                    {[underAnn.fallbackMeaningZh, underAnn.fallbackMeaningEn]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </span>
+                )}
+              </>
             ) : (
               item.text
             )}
@@ -635,6 +694,7 @@ const FullDharaniSummaryBodyInner: React.FC<FullDharaniSummaryBodyProps> = ({
         </React.Fragment>
       );
     });
+  };
 
   if (!config.showFullCombinedSummary) {
     return null;
@@ -990,24 +1050,44 @@ const FullDharaniSummaryBodyInner: React.FC<FullDharaniSummaryBodyProps> = ({
     return true;
   };
 
-  interface SiddhamRubyRenderOpts {
-    iastRuby?: boolean;
-    phoneticSub?: boolean;
-  }
-
   const renderMixedSummaryRow = (
     field: MixedSegmentableField,
     siddhamOpts?: SiddhamRubyRenderOpts
   ) => {
     const isPhoneticZh = field === 'modernPhoneticZh';
-    const isSiddhamWithIastRuby = field === 'siddham' && Boolean(siddhamOpts?.iastRuby);
-    const isSiddhamWithPhoneticSub = field === 'siddham' && Boolean(siddhamOpts?.phoneticSub);
+    const isSiddham = field === 'siddham';
+    const useUnderStack = isSiddham && Boolean(siddhamOpts?.stackLayersBelow);
+    const useIast = isSiddham && Boolean(siddhamOpts?.iastRuby);
+    const usePhonetic = isSiddham && Boolean(siddhamOpts?.phoneticSub);
+    const useClassical = isSiddham && Boolean(siddhamOpts?.classicalSub);
+    const useDevanagari = isSiddham && Boolean(siddhamOpts?.devanagariSub);
+    const useIpa = isSiddham && Boolean(siddhamOpts?.ipaSub);
+    const useMeaningZh = isSiddham && Boolean(siddhamOpts?.meaningZhSub);
+    const useMeaningEn = isSiddham && Boolean(siddhamOpts?.meaningEnSub);
+    const hasAnySiddhamLayer =
+      useIast ||
+      usePhonetic ||
+      useClassical ||
+      useDevanagari ||
+      useIpa ||
+      useMeaningZh ||
+      useMeaningEn;
     const nonEmptyEntries = mixedSummaryByField[field] ?? [];
 
     return nonEmptyEntries.map(({ verse: v, idx, segments }, listPos) => {
       const isPlayingThis = activeVerseIndex !== null && v.index === activeVerseIndex;
       const isLast = listPos === nonEmptyEntries.length - 1;
       const isInMantra = mantraGlobalSet.has(idx);
+      const flattened = hasAnySiddhamLayer ? flattenMixedSiddhamSegments(segments) : null;
+      const underAnn =
+        flattened && (useClassical || useMeaningZh || useMeaningEn)
+          ? resolveVerseUnderLayerAnnotations(v, flattened.fullText, {
+              needClassical: useClassical,
+              needMeaningZh: useMeaningZh,
+              needMeaningEn: useMeaningEn,
+            })
+          : undefined;
+
       return (
         <React.Fragment key={`${v.id}-${field}`}>
           {renderInlineMantraBadge(idx, listPos === 0)}
@@ -1029,24 +1109,38 @@ const FullDharaniSummaryBodyInner: React.FC<FullDharaniSummaryBodyProps> = ({
                 : undefined
             }
           >
-            {segments.map((seg, sIdx) => (
-              <span
-                key={`${v.id}-${field}-seg-${sIdx}`}
-                className={seg.origin === 'db-original' ? 'prov-seg-orig' : 'prov-seg-ref'}
-              >
-                {isPhoneticZh ? (
-                  <PhoneticText text={seg.text} />
-                ) : isSiddhamWithIastRuby || isSiddhamWithPhoneticSub ? (
-                  <SiddhamStringRuby
-                    text={seg.text}
-                    enabled={isSiddhamWithIastRuby}
-                    showPhoneticSub={isSiddhamWithPhoneticSub}
-                  />
-                ) : (
-                  seg.text
+            {flattened ? (
+              <>
+                <SiddhamStringRuby
+                  text={flattened.fullText}
+                  enabled={useIast}
+                  stackLayersBelow={useUnderStack}
+                  showPhoneticSub={usePhonetic}
+                  showDevanagariSub={useDevanagari}
+                  showIpaSub={useIpa}
+                  aksharaClassicalSubs={underAnn?.aksharaClassical}
+                  wordMeaningsZh={underAnn?.wordMeaningsZh}
+                  wordMeaningsEn={underAnn?.wordMeaningsEn}
+                  aksharaOrigins={flattened.aksharaOrigins}
+                />
+                {(underAnn?.fallbackMeaningZh || underAnn?.fallbackMeaningEn) && (
+                  <span className="siddham-verse-meaning-fallback">
+                    {[underAnn.fallbackMeaningZh, underAnn.fallbackMeaningEn]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </span>
                 )}
-              </span>
-            ))}
+              </>
+            ) : (
+              segments.map((seg, sIdx) => (
+                <span
+                  key={`${v.id}-${field}-seg-${sIdx}`}
+                  className={seg.origin === 'db-original' ? 'prov-seg-orig' : 'prov-seg-ref'}
+                >
+                  {isPhoneticZh ? <PhoneticText text={seg.text} /> : seg.text}
+                </span>
+              ))
+            )}
           </span>
           {renderVerseNumberMarker(v.index, idx, isPlayingThis, isLast)}
         </React.Fragment>
@@ -1061,15 +1155,8 @@ const FullDharaniSummaryBodyInner: React.FC<FullDharaniSummaryBodyProps> = ({
     siddhamOpts?: SiddhamRubyRenderOpts
   ) => {
     const isPhoneticZh = field === 'modernPhoneticZh';
-    const isSiddhamWithIastRuby = field === 'siddham' && Boolean(siddhamOpts?.iastRuby);
-    const isSiddhamWithPhoneticSub = field === 'siddham' && Boolean(siddhamOpts?.phoneticSub);
     if (state === 'mixed') return renderMixedSummaryRow(field, siddhamOpts);
-    return renderItemSegmentedRow(
-      plainItems,
-      isPhoneticZh,
-      isSiddhamWithIastRuby,
-      isSiddhamWithPhoneticSub
-    );
+    return renderItemSegmentedRow(plainItems, isPhoneticZh, field === 'siddham' ? siddhamOpts : undefined);
   };
 
   const fullViewStoneCount = entry.provenance.cbetaInterlinearTokens?.length || 0;
@@ -1100,12 +1187,35 @@ const FullDharaniSummaryBodyInner: React.FC<FullDharaniSummaryBodyProps> = ({
   const showCombinedSiddham =
     canShowSummaryRow(config.showSiddham, provSummary.byField.siddham) &&
     combined.siddhamItems.length > 0;
-  const showCombinedIastRuby =
+  const showCombinedIastUnder =
     showCombinedSiddham && canShowSummaryRow(config.showIast, provSummary.byField.iast);
-  const showCombinedPhoneticSub =
+  const showCombinedPhoneticUnder =
     showCombinedSiddham &&
     canShowSummaryRow(config.showModernPhoneticZh, provSummary.byField.modernPhoneticZh);
+  const showCombinedClassicalUnder =
+    showCombinedSiddham &&
+    canShowSummaryRow(config.showClassicalZh, provSummary.byField.classicalTranslitZh) &&
+    provSummary.byField.classicalTranslitZh !== 'derived-reference' &&
+    combined.classicalZhItems.length > 0;
+  const showCombinedDevanagariUnder =
+    showCombinedSiddham &&
+    canShowSummaryRow(config.showDevanagari, provSummary.byField.devanagari) &&
+    combined.devanagariItems.length > 0;
+  const showCombinedIpaUnder =
+    showCombinedSiddham &&
+    canShowSummaryRow(config.showIpa, provSummary.byField.ipa) &&
+    combined.ipaItems.length > 0;
+  const showCombinedMeaningZhUnder =
+    showCombinedSiddham &&
+    canShowSummaryRow(config.showMeaningZh, provSummary.byField.meaningZh) &&
+    combined.meaningZhItems.length > 0;
+  const showCombinedMeaningEnUnder =
+    showCombinedSiddham &&
+    canShowSummaryRow(config.showMeaningEn, provSummary.byField.meaningEn) &&
+    combined.meaningEnItems.length > 0;
 
+  // Standalone rows in 全咒汇总 only render when 悉昙 is turned OFF; when 悉昙 is ON,
+  // every enabled layer stacks directly below Siddhaṃ so zero extra blocks are appended.
   const showCombinedStandalonePhonetic =
     !showCombinedSiddham &&
     canShowSummaryRow(config.showModernPhoneticZh, provSummary.byField.modernPhoneticZh) &&
@@ -1115,19 +1225,24 @@ const FullDharaniSummaryBodyInner: React.FC<FullDharaniSummaryBodyProps> = ({
     canShowSummaryRow(config.showIast, provSummary.byField.iast) &&
     combined.iastItems.length > 0;
   const showCombinedDevanagari =
+    !showCombinedSiddham &&
     canShowSummaryRow(config.showDevanagari, provSummary.byField.devanagari) &&
     combined.devanagariItems.length > 0;
   const showCombinedClassical =
+    !showCombinedSiddham &&
     canShowSummaryRow(config.showClassicalZh, provSummary.byField.classicalTranslitZh) &&
     provSummary.byField.classicalTranslitZh !== 'derived-reference' &&
     combined.classicalZhItems.length > 0;
   const showCombinedIpa =
+    !showCombinedSiddham &&
     canShowSummaryRow(config.showIpa, provSummary.byField.ipa) &&
     combined.ipaItems.length > 0;
   const showCombinedMeaningZh =
+    !showCombinedSiddham &&
     canShowSummaryRow(config.showMeaningZh, provSummary.byField.meaningZh) &&
     combined.meaningZhItems.length > 0;
   const showCombinedMeaningEn =
+    !showCombinedSiddham &&
     canShowSummaryRow(config.showMeaningEn, provSummary.byField.meaningEn) &&
     combined.meaningEnItems.length > 0;
 
@@ -1255,17 +1370,30 @@ const FullDharaniSummaryBodyInner: React.FC<FullDharaniSummaryBodyProps> = ({
   const metaHeadingSuffix = metaHeadingSuffixMatch ? metaHeadingSuffixMatch[2] : '';
 
   const renderSiddhamRow = (opts: { pureOnly: boolean }) => {
-    const useIastRuby = !opts.pureOnly && showCombinedIastRuby;
-    const usePhoneticSub = !opts.pureOnly && showCombinedPhoneticSub;
+    const useIastRuby = !opts.pureOnly && showCombinedIastUnder;
+    const usePhoneticSub = !opts.pureOnly && showCombinedPhoneticUnder;
+    const useClassicalSub = !opts.pureOnly && showCombinedClassicalUnder;
+    const useDevanagariSub = !opts.pureOnly && showCombinedDevanagariUnder;
+    const useIpaSub = !opts.pureOnly && showCombinedIpaUnder;
+    const useMeaningZhSub = !opts.pureOnly && showCombinedMeaningZhUnder;
+    const useMeaningEnSub = !opts.pureOnly && showCombinedMeaningEnUnder;
+    const hasUnderStack =
+      !opts.pureOnly &&
+      (useIastRuby ||
+        usePhoneticSub ||
+        useClassicalSub ||
+        useDevanagariSub ||
+        useIpaSub ||
+        useMeaningZhSub ||
+        useMeaningEnSub);
+
     const baseIastLineHeight = config.showIast ? 2.58 : rainbowEnabled ? 1.94 : 1.85;
     const siddhamLineHeight = opts.pureOnly
       ? rainbowEnabled
         ? 1.94
         : 1.85
-      : usePhoneticSub
-        ? useIastRuby
-          ? 3.08
-          : 2.46
+      : hasUnderStack
+        ? 1.32
         : baseIastLineHeight;
 
     return (
@@ -1293,15 +1421,25 @@ const FullDharaniSummaryBodyInner: React.FC<FullDharaniSummaryBodyProps> = ({
           enabled={rainbowEnabled}
           className={`script-content-siddham ${useIastRuby ? 'has-iast-ruby' : ''} ${
             usePhoneticSub ? 'has-phonetic-sub' : ''
+          } ${hasUnderStack ? 'has-under-stack' : ''} ${
+            useMeaningZhSub || useMeaningEnSub ? 'has-meaning-sub' : ''
           }`.trim()}
           style={{ lineHeight: siddhamLineHeight }}
           measureKey={`${opts.pureOnly ? 'pure-sid' : 'sid'}|${summaryMeasureKey}|${
             useIastRuby ? 1 : 0
-          }|${usePhoneticSub ? 1 : 0}`}
+          }${usePhoneticSub ? 1 : 0}${useClassicalSub ? 1 : 0}${useDevanagariSub ? 1 : 0}${
+            useIpaSub ? 1 : 0
+          }${useMeaningZhSub ? 1 : 0}${useMeaningEnSub ? 1 : 0}`}
         >
           {renderSummaryFieldContent('siddham', provSummary.byField.siddham, combined.siddhamItems, {
+            stackLayersBelow: hasUnderStack,
             iastRuby: useIastRuby,
             phoneticSub: usePhoneticSub,
+            classicalSub: useClassicalSub,
+            devanagariSub: useDevanagariSub,
+            ipaSub: useIpaSub,
+            meaningZhSub: useMeaningZhSub,
+            meaningEnSub: useMeaningEnSub,
           })}
         </RainbowLineGuide>
       </div>

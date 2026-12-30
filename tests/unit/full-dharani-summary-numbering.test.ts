@@ -65,7 +65,7 @@ describe('FullDharaniSummaryCard — Parallel Columns, 3-Tier Playback-Style Sum
 
     const expectedAll256 = Array.from({ length: 256 }, (_, i) => i + 1);
 
-    // 1. Default 全咒汇总 (combined) tab: IAST ruby above + Siddhaṃ center + shrunken 拼读 below + inline 文字层
+    // 1. Default 全咒汇总 (combined) tab: ALL enabled text layers stack directly below Siddhaṃ + inline 文字层
     const combinedHtml = renderToStaticMarkup(
       React.createElement(FullDharaniSummaryCard, {
         entry: entry!,
@@ -86,12 +86,22 @@ describe('FullDharaniSummaryCard — Parallel Columns, 3-Tier Playback-Style Sum
     expect(combinedHtml).toContain('id="summary-col-tab-meaning"');
     expect(combinedHtml).toContain('id="summary-col-tab-ipa"');
     expect(combinedHtml).toContain('summary-inline-layer-chips');
+    expect(combinedHtml).toContain('has-under-stack');
     expect(combinedHtml).toContain('<ruby class="siddham-iast-ruby">');
     expect(combinedHtml).toContain('class="siddham-phonetic-sub"');
+    expect(combinedHtml).toContain('class="siddham-classical-sub"');
+    expect(combinedHtml).toContain('class="siddham-devanagari-sub"');
+    expect(combinedHtml).toContain('class="siddham-ipa-sub"');
+    expect(combinedHtml).toContain('class="siddham-word-meaning-sub"');
     expect(combinedHtml).toContain('has-phonetic-sub');
-    // Does not duplicate standalone 梵音拼读 / 梵文 IAST rows beneath composite Siddhaṃ in 全咒汇总
+    // Zero duplicate standalone rows beneath unified Siddhaṃ block in 全咒汇总
     expect(combinedHtml).not.toContain('<span>梵音拼读</span>');
     expect(combinedHtml).not.toContain('<span>梵文 IAST</span>');
+    expect(combinedHtml).not.toContain('<span>古汉语音译</span>');
+    expect(combinedHtml).not.toContain('<span>天城梵文</span>');
+    expect(combinedHtml).not.toContain('<span>国际音标</span>');
+    expect(combinedHtml).not.toContain('<span>汉文释义</span>');
+    expect(combinedHtml).not.toContain('<span>英文释义</span>');
 
     const combinedSiddhamRow = extractRowHtml(combinedHtml, '悉昙梵字');
     expect(extractVerseNumIndices(combinedSiddhamRow)).toEqual(expectedAll256);
