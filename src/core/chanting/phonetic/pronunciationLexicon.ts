@@ -553,7 +553,7 @@ function affricate(label: string, stopFine: string, fricFine: string, allowFastS
   const s = one(
     [[ph(PhoneClass.T, label, stopFine), ph(PhoneClass.S, label, fricFine)], 0],
     [[ph(PhoneClass.C, label, 'cɟ')], 0],
-    [[ph(PhoneClass.S, label, fricFine)], 1.2]
+    [[ph(PhoneClass.S, label, fricFine)], 0.85]
   );
   if (allowFastStop) {
     s.alts.push({ seq: [ph(PhoneClass.T, label, stopFine)], cost: 1.65 });
@@ -596,7 +596,7 @@ function mandarinInitialSlot(ini: string): Slot | null {
         [[ph(PhoneClass.T, 'zh', 'ʈt'), ph(PhoneClass.S, 'zh', 'ʂʃ')], 0],
         [[ph(PhoneClass.T, 'zh', 't'), ph(PhoneClass.S, 'zh', 's')], 0.25],
         [[ph(PhoneClass.C, 'zh', 'cɟ')], 0],
-        [[ph(PhoneClass.S, 'zh', 'ʂʃs')], 1.2],
+        [[ph(PhoneClass.S, 'zh', 'ʂʃs')], 0.85],
         [[ph(PhoneClass.T, 'zh', 'ʈt')], 1.65]
       );
     case 'ch':
@@ -604,7 +604,7 @@ function mandarinInitialSlot(ini: string): Slot | null {
         [[ph(PhoneClass.T, 'ch', 'ʈt'), ph(PhoneClass.S, 'ch', 'ʂʃ')], 0],
         [[ph(PhoneClass.T, 'ch', 't'), ph(PhoneClass.S, 'ch', 's')], 0.25],
         [[ph(PhoneClass.C, 'ch', 'cɟ')], 0],
-        [[ph(PhoneClass.S, 'ch', 'ʂʃs')], 1.2]
+        [[ph(PhoneClass.S, 'ch', 'ʂʃs')], 0.85]
       );
     case 'sh':
       return one([[ph(PhoneClass.S, 'sh', 'ʂʃs')], 0], [[ph(PhoneClass.S, 'sh', 's')], 0.3]);
@@ -652,10 +652,11 @@ const nasalCoda = (
     ? one([[C_N(l)], 0])
     : one(
         [[C_N(l)], 0],
-        [[], zeroOnset ? (hasMedial ? (allowMedialZeroDrop ? 0.75 : 2.2) : 0.85) : 0.75]
+        [[], zeroOnset ? (hasMedial ? (allowMedialZeroDrop ? 0.55 : 2.2) : 0.75) : 0.45]
       );
 /** Medial glide that fast chanting often drops (`duo` -> `do`), except when it is the syllable's only onset (`ya`, `wa`). */
-const medial = (p: PhoneSpec, zeroOnset = false): Slot => (zeroOnset ? one([[p], 0]) : one([[p], 0], [[], 0.8]));
+const medial = (p: PhoneSpec, zeroOnset = false, dropCost = 0.55): Slot =>
+  zeroOnset ? one([[p], 0]) : one([[p], 0], [[], dropCost]);
 
 function mandarinFinalSlots(
   final: string,
@@ -666,9 +667,12 @@ function mandarinFinalSlots(
 ): Slot[] | null {
   const apicalInitial = ['z', 'c', 's', 'zh', 'ch', 'sh', 'r'].includes(initial);
   const labialInitial = ['b', 'p', 'm', 'f'].includes(initial);
+  const palatalInitial = ['j', 'q', 'x'].includes(initial);
   const zeroOnset = initial === '';
-  const medialI = () => medial(zeroOnset ? G_Y('i') : V_I('i'), zeroOnset);
-  const medialU = () => medial(zeroOnset ? G_W('u') : V_U('u'), zeroOnset);
+  // After Mandarin alveolo-palatals j/q/x ([tɕ/tɕʰ/ɕ]), orthographic medial -i- is coarticulated
+  // directly into the palatal consonant in IPA/ZIPA (e.g. 皆=[tɕɛ], 見=[tɕɛn], 香=[ɕaŋ]).
+  const medialI = () => medial(zeroOnset ? G_Y('i') : V_I('i'), zeroOnset, palatalInitial ? 0.15 : 0.55);
+  const medialU = () => medial(zeroOnset ? G_W('u') : V_U('u'), zeroOnset, 0.55);
   switch (final) {
     case 'a':
       return [one([[V_A('a')], 0])];
@@ -688,9 +692,13 @@ function mandarinFinalSlots(
       if (apicalInitial) {
         return [one([[], 0.3], [[ph(I, 'i', 'ɨiɪ')], 0], [[ph(E, 'i', 'əɘ')], 0.2], [[ph(PhoneClass.L, 'i', 'ɹɻ')], 0.2])];
       }
-      return [one([[V_I('i')], 0])];
+      return zeroOnset
+        ? [one([[V_I('i')], 0], [[G_Y('i'), V_I('i')], 0.05])]
+        : [one([[V_I('i')], 0])];
     case 'u':
-      return [one([[V_U('u')], 0], [[V_O('u')], 1.1])];
+      return zeroOnset
+        ? [one([[V_U('u')], 0], [[G_W('u'), V_U('u')], 0.05], [[V_O('u')], 1.1])]
+        : [one([[V_U('u')], 0], [[V_O('u')], 1.1])];
     case 'v':
       return [one([[V_Y('ü')], 0], [[V_U('ü')], 1.0])];
     case 'er':
@@ -698,6 +706,7 @@ function mandarinFinalSlots(
         one(
           [[V_E_SCHWA('er'), ph(PhoneClass.L, 'er', 'ɻɹr')], 0],
           [[V_A('er'), ph(PhoneClass.L, 'er', 'ɻɹr')], 0.4],
+          [[ph(PhoneClass.L, 'er', 'ɻɹr')], 0.45],
           [[V_E_SCHWA('er')], 0.8]
         ),
       ];
@@ -712,9 +721,23 @@ function mandarinFinalSlots(
         ),
       ];
     case 'ao':
-      return [one([[V_A('ao'), V_U('ao')], 0], [[V_A('ao'), V_O('ao')], 0], [[V_A('ao')], 0.9])];
+      return [
+        one(
+          [[V_A('ao'), V_U('ao')], 0],
+          [[V_A('ao'), V_O('ao')], 0],
+          [[V_A('ao')], 0.55],
+          [[V_O('ao')], 0.8]
+        ),
+      ];
     case 'ou':
-      return [one([[V_O('ou'), V_U('ou')], 0], [[V_O('ou')], 0.5], [[V_E_SCHWA('ou'), V_U('ou')], 0.5])];
+      return [
+        one(
+          [[V_O('ou'), V_U('ou')], 0],
+          [[V_O('ou')], 0.5],
+          [[V_E_SCHWA('ou'), V_U('ou')], 0.5],
+          [[V_U('ou')], 0.75]
+        ),
+      ];
     case 'an':
       return [one([[V_A('an')], 0]), nasalCoda('n', zeroOnset, false, allowZeroOnsetDrop)];
     case 'en':
@@ -740,7 +763,15 @@ function mandarinFinalSlots(
     case 'ie':
       return [medialI(), one([[V_E_FRONT('e')], 0], [[V_I('ie')], 1.15])];
     case 'iao':
-      return [medialI(), one([[V_A('ao'), V_U('ao')], 0], [[V_A('ao'), V_O('ao')], 0], [[V_A('ao')], 0.9])];
+      return [
+        medialI(),
+        one(
+          [[V_A('ao'), V_U('ao')], 0],
+          [[V_A('ao'), V_O('ao')], 0],
+          [[V_A('ao')], 0.55],
+          [[V_O('ao')], 0.8]
+        ),
+      ];
     case 'iu':
     case 'iou':
       return [medialI(), one([[V_O('ou'), V_U('ou')], 0], [[V_U('u')], 0.3], [[V_O('o')], 0.6])];
@@ -764,8 +795,8 @@ function mandarinFinalSlots(
         : [
             one(
               [[V_U('u'), V_O('o')], 0],
-              [[V_O('o')], 0.8],
-              [[V_U('u')], 0.95],
+              [[V_O('o')], 0.55],
+              [[V_U('u')], 0.85],
               [[V_U('u'), V_E_SCHWA('o')], 1.1]
             ),
           ];
@@ -773,6 +804,16 @@ function mandarinFinalSlots(
       return [medialU(), one([[V_A('ai'), V_I('ai')], 0])];
     case 'ui':
     case 'uei':
+      if (zeroOnset && allowZeroOnsetDrop) {
+        return [
+          one(
+            [[G_W('u'), V_E_FRONT('ei'), V_I('ei')], 0],
+            [[G_W('u'), V_E_FRONT('ei')], 0.3],
+            [[G_W('u'), V_I('i')], 0.3],
+            [[V_E_FRONT('ei'), V_I('ei')], 0.65]
+          ),
+        ];
+      }
       return [medialU(), one([[V_E_FRONT('ei'), V_I('ei')], 0], [[V_E_FRONT('ei')], 0.3], [[V_I('i')], 0.3])];
     case 'uan':
       return [medialU(), one([[V_A('an')], 0]), nasalCoda('n', zeroOnset, true)];
@@ -780,7 +821,7 @@ function mandarinFinalSlots(
     case 'uen':
       return [medialU(), one([[V_E_SCHWA('en')], 0], [[], 0.4]), nasalCoda('n', zeroOnset, true)];
     case 'uang':
-      return [medialU(), one([[V_A('ang')], 0]), nasalCoda('ng', zeroOnset, true)];
+      return [medialU(), one([[V_A('ang')], 0], [[V_O('ang')], 0.45]), nasalCoda('ng', zeroOnset, true)];
     case 'ueng':
       return [
         medialU(),
@@ -789,9 +830,9 @@ function mandarinFinalSlots(
       ];
     case 've':
     case 'ue':
-      return [medial(V_Y('ü'), zeroOnset), one([[V_E_FRONT('e')], 0])];
+      return [medial(V_Y('ü'), zeroOnset, palatalInitial ? 0.15 : 0.55), one([[V_E_FRONT('e')], 0])];
     case 'van':
-      return [medial(V_Y('ü'), zeroOnset), one([[V_E_FRONT('a')], 0], [[V_A('a')], 0]), nasalCoda('n', zeroOnset, true)];
+      return [medial(V_Y('ü'), zeroOnset, palatalInitial ? 0.15 : 0.55), one([[V_E_FRONT('a')], 0], [[V_A('a')], 0]), nasalCoda('n', zeroOnset, true)];
     case 'vn':
       return [one([[V_Y('ün')], 0]), nasalCoda('n', zeroOnset, false, allowZeroOnsetDrop)];
     default:
@@ -930,7 +971,8 @@ function compileCharSequence(
           rank === 0
         );
         if (!s) return;
-        for (const v of expandSlots(s, 6).slice(0, 6)) {
+        const perPyCap = rank === 0 && coreItems.length === 1 ? 14 : 6;
+        for (const v of expandSlots(s, perPyCap).slice(0, perPyCap)) {
           alts.push({
             seq: mergeAdjacentSameTrack(v.phones),
             cost: v.cost * opts.costScale + opts.pinyinRankCost * rank,

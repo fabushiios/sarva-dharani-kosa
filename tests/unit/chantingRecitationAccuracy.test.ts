@@ -1424,7 +1424,287 @@ describe('Root Cause 11: Bare 1-Phone Vowel Guard, Secondary e->o Guard & Chatte
     expect(sNoPause.getDiagnostics().confirmedGlobal).toBe(3);
     sNoPause.finish();
   });
+
+  it('tracks ultra-fast Chinese sutra recitation (Avatamsaka Line 444 -> 445) without mid-sentence stalls, recovers 2-3 slurred syllables in flow mode, bridges spoken line-ends, and keeps pure Chinese prose unbiased', () => {
+    const hanLine = (chars: string): LexiconSyllableInput[] =>
+      Array.from(chars).map((ch) => ({
+        iastRaw: '',
+        modernCoreChars: [],
+        modernSubChars: [],
+        classicalChars: [ch],
+      }));
+
+    // Exact sentences from user bug report screenshot (《大方廣佛華嚴經》第 444 句 & 第 445 句)
+    const LINE_444 = hanLine('如是等而為上首其數無量'); // 11 syllables
+    const LINE_445 = hanLine('皆勤散滅我慢之心'); // 8 syllables
+
+    const makeRow = (hot: string | null, hotProb = 0.88): Float32Array => {
+      const r = new Float32Array(ZIPA_VOCAB_SIZE).fill(-11);
+      if (!hot) {
+        r[0] = -0.02;
+        return r;
+      }
+      r.fill(Math.log((1 - hotProb) / (ZIPA_VOCAB_SIZE - 1)));
+      r[0] = -4.5;
+      r[tokenId(hot)] = Math.log(hotProb);
+      return r;
+    };
+
+    const feedStream = (
+      session: PhoneticChantSession,
+      rows: Float32Array[],
+      hopFrames = 6
+    ) => {
+      for (let start = 0; start < rows.length; start += hopFrames) {
+        const end = Math.min(rows.length, start + hopFrames);
+        const n = end - start;
+        const data = new Float32Array(n * ZIPA_VOCAB_SIZE);
+        const sp = new Float32Array(n);
+        for (let i = 0; i < n; i++) {
+          data.set(rows[start + i], i * ZIPA_VOCAB_SIZE);
+          sp[i] = rows[start + i][0] < -0.7 ? 0.95 : 0.03;
+        }
+        session.ingest({
+          startFrame: start,
+          numFrames: n,
+          tokenLogProbs: data,
+          commitBefore: Math.max(0, end - 6),
+          inferenceMs: 25,
+          audioEndFrame: end,
+          speechProbs: sp,
+        });
+      }
+    };
+
+    // Fast 10-12 syl/s realizations with zero inter-syllable blanks, coarticulated palatals,
+    // syllabic retroflex `而 -> ɻ`, fricative-only affricates, reduced nasal codas, and `數無` glide.
+    const pushFastSyl = (rows: Float32Array[], phones: string[], dur = 1) => {
+      for (const ph of phones) {
+        for (let d = 0; d < dur; d++) rows.push(makeRow(ph));
+      }
+    };
+
+    const buildFastLine444 = (): Float32Array[] => {
+      const rows: Float32Array[] = [makeRow(null), makeRow(null)];
+      pushFastSyl(rows, ['ʐ', 'u'], 1); // 如
+      pushFastSyl(rows, ['ʂ', 'ɨ'], 1); // 是
+      pushFastSyl(rows, ['t', 'ə'], 1); // 等 (fast nasal drop)
+      pushFastSyl(rows, ['ɻ'], 2); // 而 (syllabic retroflex)
+      pushFastSyl(rows, ['e', 'i'], 1); // 為 (fast glide reduction)
+      pushFastSyl(rows, ['ʂ', 'a'], 1); // 上 (fast nasal drop)
+      pushFastSyl(rows, ['ʂ', 'o'], 1); // 首
+      pushFastSyl(rows, ['ɕ', 'i'], 1); // 其 (fricative-only palatal)
+      pushFastSyl(rows, ['ʂ', 'u'], 1); // 數
+      pushFastSyl(rows, ['w', 'u'], 1); // 無 (direct 0-blank glide transition after 數)
+      pushFastSyl(rows, ['l', 'a'], 1); // 量 (fast palatal+nasal drop)
+      return rows;
+    };
+
+    const buildFastLine445 = (): Float32Array[] => {
+      const rows: Float32Array[] = [];
+      pushFastSyl(rows, ['ɕ', 'e'], 1); // 皆 (fricative-only + palatal medial drop)
+      pushFastSyl(rows, ['ɕ', 'i'], 1); // 勤 (fricative-only + nasal drop)
+      pushFastSyl(rows, ['s', 'a'], 1); // 散 (nasal drop)
+      pushFastSyl(rows, ['m', 'e'], 1); // 滅 (fast medial drop)
+      pushFastSyl(rows, ['w', 'o'], 1); // 我
+      pushFastSyl(rows, ['m', 'a'], 1); // 慢
+      pushFastSyl(rows, ['ʂ', 'ɨ'], 1); // 之
+      pushFastSyl(rows, ['ɕ', 'i'], 1); // 心
+      return rows;
+    };
+
+    // Case 1: Ultra-fast Line 444 followed by stopping speech — must complete 11/11 cleanly!
+    const completed1: string[] = [];
+    const s1 = new PhoneticChantSession(
+      [LINE_444, LINE_445],
+      getMandarinPinyinsForChar,
+      { onLineCompleted: (e) => completed1.push(e.lineTag) },
+      {
+        standard: 'auto',
+        practiceMode: 'flow',
+        visibleSources: { iast: true, phonetic: true, classical: false },
+      },
+      ['line444', 'line445']
+    );
+    const rows1 = [...buildFastLine444(), ...Array.from({ length: 14 }, () => makeRow(null))];
+    feedStream(s1, rows1, 6);
+    expect(completed1).toContain('line444');
+    expect(s1.getDiagnostics().confirmedGlobal).toBe(11);
+    s1.finish();
+
+    // Case 2: Ultra-fast continuous flow Line 444 -> Line 445 with ZERO pause between sentences!
+    const completed2: string[] = [];
+    const s2 = new PhoneticChantSession(
+      [LINE_444, LINE_445],
+      getMandarinPinyinsForChar,
+      { onLineCompleted: (e) => completed2.push(e.lineTag) },
+      {
+        standard: 'auto',
+        practiceMode: 'flow',
+        visibleSources: { iast: true, phonetic: true, classical: false },
+      },
+      ['line444', 'line445']
+    );
+    const rows2 = [
+      ...buildFastLine444(),
+      ...buildFastLine445(),
+      ...Array.from({ length: 14 }, () => makeRow(null)),
+    ];
+    feedStream(s2, rows2, 6);
+    expect(completed2).toContain('line444');
+    expect(completed2).toContain('line445');
+    expect(s2.getDiagnostics().confirmedGlobal).toBe(19);
+    s2.finish();
+
+    // Case 3: Mid-sentence fast slur recovery (3 slurred syllables `而為上` after `如是等`)
+    //   - `flow` mode recovers cleanly once `首其數無量` follow (no permanent deadlock at `等`!).
+    //   - `coach` mode stays strict (`maxBadGap = 1`) and refuses to skip 3 syllables.
+    const buildSlurred3Line444 = (): Float32Array[] => {
+      const rows: Float32Array[] = [makeRow(null), makeRow(null)];
+      pushFastSyl(rows, ['ʐ', 'u'], 2); // 如
+      pushFastSyl(rows, ['ʂ', 'ɨ'], 2); // 是
+      pushFastSyl(rows, ['t', 'ə', 'ŋ'], 2); // 等
+      // 3 fast slurred / mispronounced syllables in place of `而 為 上`
+      pushFastSyl(rows, ['p', 'o'], 1);
+      pushFastSyl(rows, ['k', 'u'], 1);
+      pushFastSyl(rows, ['f', 'i'], 1);
+      // Clean remaining 5 syllables `首 其 數 無 量`
+      pushFastSyl(rows, ['ʂ', 'o'], 2); // 首
+      pushFastSyl(rows, ['t', 'ɕ', 'i'], 1); // 其
+      pushFastSyl(rows, ['ʂ', 'u'], 2); // 數
+      pushFastSyl(rows, ['w', 'u'], 2); // 無
+      pushFastSyl(rows, ['l', 'a', 'ŋ'], 2); // 量
+      return [...rows, ...Array.from({ length: 14 }, () => makeRow(null))];
+    };
+    const completedFlow: string[] = [];
+    const sFlow = new PhoneticChantSession(
+      [LINE_444, LINE_445],
+      getMandarinPinyinsForChar,
+      { onLineCompleted: (e) => completedFlow.push(e.lineTag) },
+      { standard: 'auto', practiceMode: 'flow' },
+      ['line444', 'line445']
+    );
+    feedStream(sFlow, buildSlurred3Line444(), 6);
+    expect(completedFlow).toContain('line444');
+    expect(sFlow.getDiagnostics().confirmedGlobal).toBe(11);
+    sFlow.finish();
+
+    const completedCoach: string[] = [];
+    const sCoach = new PhoneticChantSession(
+      [LINE_444, LINE_445],
+      getMandarinPinyinsForChar,
+      { onLineCompleted: (e) => completedCoach.push(e.lineTag) },
+      { standard: 'auto', practiceMode: 'coach' },
+      ['line444', 'line445']
+    );
+    feedStream(sCoach, buildSlurred3Line444(), 6);
+    expect(completedCoach).not.toContain('line444');
+    expect(sCoach.getDiagnostics().confirmedGlobal).toBeLessThan(11);
+    sCoach.finish();
+
+    // Case 4: Spoken-line-end cross-line bridging — user fast-speaks `量` weakly (marginally
+    // below threshold on its onset, vowel `a` voiced) and flows directly into `皆勤散滅` on Line 445.
+    const buildWeakEndBridge = (): Float32Array[] => {
+      const rows: Float32Array[] = [makeRow(null), makeRow(null)];
+      pushFastSyl(rows, ['ʐ', 'u'], 2);
+      pushFastSyl(rows, ['ʂ', 'ɨ'], 2);
+      pushFastSyl(rows, ['t', 'ə'], 2);
+      pushFastSyl(rows, ['ɻ'], 2);
+      pushFastSyl(rows, ['w', 'e', 'i'], 1);
+      pushFastSyl(rows, ['ʂ', 'a'], 2);
+      pushFastSyl(rows, ['ʂ', 'o'], 2);
+      pushFastSyl(rows, ['ɕ', 'i'], 2);
+      pushFastSyl(rows, ['ʂ', 'u'], 2);
+      pushFastSyl(rows, ['w', 'u'], 2);
+      // Weakly voiced `量`: faint `l` (0.03 -> worstPhone ~ -2.30 < -1.90 Gate-2 floor) +
+      // clear `a` (0.65) so token chain is entered & voiced yet marginally below Gate 2, exercising
+      // spoken-line-end cross-line bridging when `皆勤散滅` immediately follows.
+      const weakL = new Float32Array(ZIPA_VOCAB_SIZE).fill(-11);
+      weakL[0] = -1.2;
+      weakL[tokenId('l')] = Math.log(0.03);
+      weakL[tokenId('a')] = Math.log(0.30);
+      rows.push(weakL, makeRow('a', 0.65));
+      // Immediately flow into Line 445 (`皆勤散滅...`)
+      rows.push(...buildFastLine445(), ...Array.from({ length: 14 }, () => makeRow(null)));
+      return rows;
+    };
+    const completedBridge: string[] = [];
+    const sBridge = new PhoneticChantSession(
+      [LINE_444, LINE_445],
+      getMandarinPinyinsForChar,
+      { onLineCompleted: (e) => completedBridge.push(e.lineTag) },
+      { standard: 'auto', practiceMode: 'flow' },
+      ['line444', 'line445']
+    );
+    feedStream(sBridge, buildWeakEndBridge(), 6);
+    expect(completedBridge).toContain('line444');
+    expect(sBridge.getDiagnostics().confirmedGlobal).toBeGreaterThanOrEqual(15);
+    sBridge.finish();
+
+    // Case 5: Mixed Sanskrit mantra + pure Classical Chinese sutra window with `classical: false`
+    // visible: locking style to Sanskrit on Line 0 must NEVER penalize single-source Chinese Line 1!
+    const MANTRA_LINE_0: LexiconSyllableInput[] = [
+      syl('va', '哇', '縛'),
+      syl('jrā', '渣', '日囉'),
+      syl('daṇ', '丹', '彈'),
+      syl('ḍīṃ', '丁', '持'),
+    ];
+    const completedMixed: string[] = [];
+    const sMixed = new PhoneticChantSession(
+      [MANTRA_LINE_0, LINE_444],
+      getMandarinPinyinsForChar,
+      { onLineCompleted: (e) => completedMixed.push(e.lineTag) },
+      {
+        standard: 'auto',
+        practiceMode: 'flow',
+        visibleSources: { iast: true, phonetic: true, classical: false },
+      },
+      ['mantra0', 'line444']
+    );
+    const mixedRows: Float32Array[] = [makeRow(null), makeRow(null)];
+    pushFastSyl(mixedRows, ['v', 'a'], 2);
+    pushFastSyl(mixedRows, ['ɟ', 'r', 'a'], 2);
+    pushFastSyl(mixedRows, ['d', 'a', 'n'], 2);
+    pushFastSyl(mixedRows, ['d', 'i', 'n'], 2);
+    mixedRows.push(makeRow(null), makeRow(null));
+    mixedRows.push(...buildFastLine444(), ...Array.from({ length: 14 }, () => makeRow(null)));
+    feedStream(sMixed, mixedRows, 6);
+    expect(completedMixed).toContain('mantra0');
+    expect(completedMixed).toContain('line444');
+    expect(sMixed.getDiagnostics().confirmedGlobal).toBe(15);
+    sMixed.finish();
+
+    // Case 6: Ultra-fast 3-line continuous Sanskrit mantra (~10 syl/s, 0 ms pause) testing wide 40-syl lookahead
+    const SANSKRIT_3_LINES: LexiconSyllableInput[][] = [
+      [syl('ga', '嘎', '揭'), syl('te', '得', '諦'), syl('ga', '嘎', '揭'), syl('te', '得', '諦')],
+      [syl('pā', '巴', '波'), syl('ra', '拉', '羅'), syl('ga', '嘎', '揭'), syl('te', '得', '諦')],
+      [syl('bo', '波', '菩'), syl('dhi', '提', '提'), syl('svā', '娑', '薩'), syl('hā', '哈', '訶')],
+    ];
+    const completedSkt: string[] = [];
+    const sSkt = new PhoneticChantSession(
+      SANSKRIT_3_LINES,
+      getMandarinPinyinsForChar,
+      { onLineCompleted: (e) => completedSkt.push(e.lineTag) },
+      { standard: 'auto', practiceMode: 'flow' },
+      ['skt0', 'skt1', 'skt2']
+    );
+    const sktRows: Float32Array[] = [makeRow(null), makeRow(null)];
+    for (const p of [
+      ['k', 'a'], ['t', 'e'], ['k', 'a'], ['t', 'e'],
+      ['p', 'a'], ['r', 'a'], ['k', 'a'], ['t', 'e'],
+      ['p', 'o'], ['t', 'i'], ['s', 'v', 'a'], ['h', 'a'],
+    ]) {
+      pushFastSyl(sktRows, p, 1);
+    }
+    sktRows.push(...Array.from({ length: 14 }, () => makeRow(null)));
+    // Feed in one large 1.2s catch-up burst (simulating heavy lag during rapid multi-line burst)
+    feedStream(sSkt, sktRows, 60);
+    expect(completedSkt.length).toBeGreaterThanOrEqual(1);
+    expect(sSkt.getDiagnostics().confirmedGlobal).toBe(12);
+    sSkt.finish();
+  });
 });
+
 
 
 

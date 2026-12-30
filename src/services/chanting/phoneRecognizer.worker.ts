@@ -89,11 +89,13 @@ let speakerWorkTimer: ReturnType<typeof setTimeout> | null = null;
 let speakerWorkBusy = false;
 let lastConfirmedWallMs = 0;
 let lastVerifyWallMs = 0;
+let lastVoicedWallMs = 0;
 
 const MIN_MODEL_BYTES = 10 * 1024 * 1024;
-const SV_ACTIVE_CHANT_SKIP_MS = 1400;
-const SV_VERIFY_MIN_INTERVAL_MS = 1200;
-const SV_IDLE_DELAY_MS = 35;
+const SV_ACTIVE_CHANT_SKIP_MS = 1600;
+const SV_VERIFY_MIN_INTERVAL_MS = 1500;
+const SV_ENROLL_VOICE_QUIET_MS = 260;
+const SV_IDLE_DELAY_MS = 260;
 
 async function loadOrt(urls: string[]): Promise<OrtLike> {
   let lastErr: unknown = null;
@@ -332,9 +334,11 @@ async function createZipaSession(ort: OrtLike, bytes: Uint8Array): Promise<{ ses
 
 const PROD_WINDOW_SEC = 0.84;
 const PROD_COMPACT_WINDOW_SEC = 0.56;
+const PROD_MAX_CATCHUP_WINDOW_SEC = 1.60;
+const PROD_RIGHT_REVISION_SEC = 0.12;
 const PROD_LEFT_MARGIN_SEC = 0.20;
 const PROD_MIN_WINDOW_SEC = 0.12;
-const PROD_SILENT_HANGOVER_SEC = 0.16;
+const PROD_SILENT_HANGOVER_SEC = 0.24;
 
 async function init(msg: InitMsg): Promise<void> {
   const t0 = performance.now();
@@ -387,6 +391,8 @@ async function init(msg: InitMsg): Promise<void> {
   const warm = new ZipaStreamingFrontend(runner, {
     windowSec: PROD_WINDOW_SEC,
     compactWindowSec: PROD_COMPACT_WINDOW_SEC,
+    maxCatchupWindowSec: PROD_MAX_CATCHUP_WINDOW_SEC,
+    rightRevisionSec: PROD_RIGHT_REVISION_SEC,
     leftMarginSec: PROD_LEFT_MARGIN_SEC,
     minWindowSec: PROD_MIN_WINDOW_SEC,
     silentHangoverSec: PROD_SILENT_HANGOVER_SEC,
@@ -409,6 +415,8 @@ async function init(msg: InitMsg): Promise<void> {
   frontend = new ZipaStreamingFrontend(runner, {
     windowSec: PROD_WINDOW_SEC,
     compactWindowSec: PROD_COMPACT_WINDOW_SEC,
+    maxCatchupWindowSec: PROD_MAX_CATCHUP_WINDOW_SEC,
+    rightRevisionSec: PROD_RIGHT_REVISION_SEC,
     leftMarginSec: PROD_LEFT_MARGIN_SEC,
     minWindowSec: PROD_MIN_WINDOW_SEC,
     silentHangoverSec: PROD_SILENT_HANGOVER_SEC,
@@ -447,6 +455,18 @@ async function init(msg: InitMsg): Promise<void> {
 }
 
 function postChunk(chunk: FrontendChunk, gen: number): void {
+  let chunkHasVoice = chunk.vadMean !== undefined && chunk.vadMean >= 0.25;
+  if (!chunkHasVoice && chunk.speechProbs) {
+    for (let i = 0; i < chunk.speechProbs.length; i++) {
+      if (chunk.speechProbs[i] >= 0.35) {
+        chunkHasVoice = true;
+        break;
+      }
+    }
+  }
+  if (chunkHasVoice) {
+    lastVoicedWallMs = performance.now();
+  }
   const telemetry: WorkerTelemetry = {
     backend: activeBackend,
     vadReady: vad !== null,
@@ -495,10 +515,17 @@ function scheduleSpeakerWork(): void {
     now - lastConfirmedWallMs >= SV_ACTIVE_CHANT_SKIP_MS &&
     now - lastVerifyWallMs >= SV_VERIFY_MIN_INTERVAL_MS;
   if (!needsEnroll && !needsVerify) return;
+  // Wait for a genuine pause before firing heavy FP32 CAM++ enrollment so active fast chanting
+  // never suffers a 300–600 ms single-worker stall between consecutive hops.
+  const voiceQuietWait =
+    needsEnroll && !needsVerify && lastVoicedWallMs > 0
+      ? Math.max(0, SV_ENROLL_VOICE_QUIET_MS - (now - lastVoicedWallMs))
+      : 0;
+  const delayMs = Math.max(SV_IDLE_DELAY_MS, voiceQuietWait);
   speakerWorkTimer = setTimeout(() => {
     speakerWorkTimer = null;
     void runDeferredSpeakerWork();
-  }, SV_IDLE_DELAY_MS);
+  }, delayMs);
 }
 
 async function runDeferredSpeakerWork(): Promise<void> {
@@ -513,9 +540,13 @@ async function runDeferredSpeakerWork(): Promise<void> {
   }
   speakerWorkBusy = true;
   try {
-    // Process pending enrollment spans one at a time, yielding immediately if new mic PCM arrives.
+    // Process pending enrollment spans ONLY during genuine pauses between phrases so heavy
+    // FP32 CAM++ inference never delays live fast-chanting ZIPA hops.
     while (pendingEnrollSpans.length > 0) {
       if (pumping || !frontend || frontend.hasPendingHop() || flushRequested) break;
+      if (lastVoicedWallMs > 0 && performance.now() - lastVoicedWallMs < SV_ENROLL_VOICE_QUIET_MS) {
+        break;
+      }
       const span = pendingEnrollSpans.shift()!;
       if (span.gen !== currentSessionGen) continue;
       if (
@@ -530,8 +561,8 @@ async function runDeferredSpeakerWork(): Promise<void> {
       await speakerVerifier.enrollFromFrameRange(span.startFrame, span.endFrame);
     }
     // Only run heavy FP32 CAM++ verification when no confirmed chanting has occurred recently
-    // (>= 1.4 s), so smooth on-script chanting pays 0 ms CAM++ overhead while off-script
-    // background speakers are still verified and attenuated every >= 1.2 s.
+    // (>= 1.6 s), so smooth on-script chanting pays 0 ms CAM++ overhead while off-script
+    // background speakers are still verified and attenuated every >= 1.5 s.
     if (
       speakerVerifier.isEnrolled &&
       !pumping &&
@@ -602,8 +633,12 @@ async function pump(): Promise<void> {
         }
       }
       const gen = currentSessionGen;
-      const ch = await frontend.step(true);
-      if (ch && gen === currentSessionGen) postChunk(ch, gen);
+      for (;;) {
+        const ch = await frontend.step(true);
+        if (!ch) break;
+        if (gen === currentSessionGen) postChunk(ch, gen);
+        else break;
+      }
       ctx.postMessage({ type: 'flushed', gen });
     }
   } catch (e) {
@@ -702,6 +737,7 @@ ctx.onmessage = (ev: MessageEvent) => {
       if (msg.gen === undefined || msg.gen === currentSessionGen) {
         cancelSpeakerWorkTimer();
         lastVerifyWallMs = 0;
+        lastVoicedWallMs = 0;
         frontend?.markBoundary();
         vad?.resetStateOnly();
         speakerVerifier?.markBoundary();
@@ -717,6 +753,7 @@ ctx.onmessage = (ev: MessageEvent) => {
       pendingEnrollSpans = [];
       lastConfirmedWallMs = 0;
       lastVerifyWallMs = 0;
+      lastVoicedWallMs = 0;
       speakerVerifier?.reset(Boolean(msg.keepSpeakerEnrollment));
       flushRequested = false;
       receivedPcmSeq = 0;

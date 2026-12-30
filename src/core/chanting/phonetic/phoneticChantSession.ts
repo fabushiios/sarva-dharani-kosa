@@ -195,7 +195,8 @@ export class PhoneticChantSession {
     };
     this.trackerParams = {
       ...DEFAULT_TRACKER_PARAMS,
-      lookaheadSyllables: 20,
+      lookaheadSyllables: 40,
+      mispronounceCost: 4.5,
       numClasses: TRACK_PHONE_COUNT,
       enableRepeatArcs: true,
       ...options.tracker,
@@ -261,11 +262,25 @@ export class PhoneticChantSession {
     return 'flow';
   }
 
+  private hasMultiplePronSources(): boolean {
+    let mask = 0;
+    for (let i = 0; i < this.pronunciations.length; i++) {
+      const bySrc = this.pronunciations[i].variantsBySource;
+      if (bySrc) {
+        if (bySrc.iast.length > 0) mask |= 1;
+        if (bySrc.phonetic.length > 0) mask |= 2;
+        if (bySrc.classical.length > 0) mask |= 4;
+      }
+      if (mask !== 0 && (mask & (mask - 1)) !== 0) return true;
+    }
+    return false;
+  }
+
   private applyTrackerDynamicControls(): void {
     if (!this.tracker) return;
     this.tracker.setNoiseDefense(this.opts.noiseDefense);
     this.tracker.setPracticeMode(this.opts.practiceMode);
-    if (this.opts.standard === 'auto') {
+    if (this.opts.standard === 'auto' && this.hasMultiplePronSources()) {
       this.tracker.setStyleBiases(this.styleDetector.getStyleCostBias());
     } else {
       this.tracker.setStyleBiases(null);
@@ -371,12 +386,20 @@ export class PhoneticChantSession {
 
     const multiColumn = this.opts.standard === 'auto' || this.opts.standard === 'any-column';
     const dec: DecoderSyllable[] = this.pronunciations.map((p) => {
+      const bySrc = p.variantsBySource;
+      const srcMask =
+        (bySrc?.iast.length ? 1 : 0) |
+        (bySrc?.phonetic.length ? 2 : 0) |
+        (bySrc?.classical.length ? 4 : 0);
+      const isSingleSourceSyl = srcMask === 0 || (srcMask & (srcMask - 1)) === 0;
       if (multiColumn) {
         const trackVars = collectTrackVariants(p, 24);
         return {
           variants:
             trackVars.length > 0
-              ? trackVars
+              ? isSingleSourceSyl
+                ? trackVars.map((v) => ({ classes: v.classes, cost: v.cost, sourceMask: 0 }))
+                : trackVars
               : [{ classes: [], cost: 0 }],
         };
       }
@@ -387,7 +410,7 @@ export class PhoneticChantSession {
             ? selected.map((v) => ({
                 classes: v.phones.map((ph) => ph.track),
                 cost: v.cost,
-                sourceMask: PRON_SOURCE_BIT[v.source],
+                sourceMask: isSingleSourceSyl ? 0 : PRON_SOURCE_BIT[v.source],
               }))
             : [{ classes: [], cost: 0 }],
       };
@@ -538,7 +561,9 @@ export class PhoneticChantSession {
     }
 
     if (this.opts.standard === 'auto') {
-      this.tracker.setStyleBiases(this.styleDetector.getStyleCostBias());
+      this.tracker.setStyleBiases(
+        this.hasMultiplePronSources() ? this.styleDetector.getStyleCostBias() : null
+      );
     }
     const snap = this.styleDetector.getSnapshot();
     const styleKey = `${snap.style}:${snap.locked ? 1 : 0}`;
