@@ -328,6 +328,83 @@ function distributeAlignedTokensToUnits(
   return buckets;
 }
 
+const NON_SPEAKABLE_PUNCT_OR_SPACE_RE =
+  /^[\s\p{P}⋯⋮─═~～|`^°○●◎■□◆◇★☆※▲△▼▽\u200B-\u200D\uFEFF]+$/u;
+const TRAILING_NON_SPEAKABLE_PUNCT_RE =
+  /[\s\p{P}⋯⋮─═~～|`^°○●◎■□◆◇★☆※▲△▼▽\u200B-\u200D\uFEFF]+$/u;
+
+export function hasSpeakableScriptureText(text: string | undefined | null): boolean {
+  const stripped = stripInlineGlosses(text || '')
+    .replace(/[₍₎]/g, '')
+    .trim();
+  return stripped.length > 0 && !NON_SPEAKABLE_PUNCT_OR_SPACE_RE.test(stripped);
+}
+
+function countSpeakableChars(text: string): number {
+  const stripped = stripInlineGlosses(text || '')
+    .replace(/[₍₎]/g, '')
+    .trim();
+  if (!stripped) return 0;
+  let count = 0;
+  for (const ch of Array.from(stripped)) {
+    if (!NON_SPEAKABLE_PUNCT_OR_SPACE_RE.test(ch)) {
+      count++;
+    }
+  }
+  return count;
+}
+
+/**
+ * Merges any punctuation/ellipsis-only fragments (e.g. `……。`, `… … 。`, `。」`, `...`)
+ * onto their adjacent speakable clause so a standalone punctuation line can never be emitted.
+ */
+function mergePunctuationOnlyClauses(clauses: readonly string[]): string[] {
+  const merged: string[] = [];
+  let leadingPunct = '';
+  for (const raw of clauses) {
+    const trimmed = (raw || '').trim();
+    if (!trimmed) continue;
+    if (!hasSpeakableScriptureText(trimmed)) {
+      if (merged.length > 0) {
+        merged[merged.length - 1] = `${merged[merged.length - 1]}${trimmed}`;
+      } else {
+        leadingPunct = leadingPunct ? `${leadingPunct}${trimmed}` : trimmed;
+      }
+      continue;
+    }
+    merged.push(leadingPunct ? `${leadingPunct}${trimmed}` : trimmed);
+    leadingPunct = '';
+  }
+  return merged;
+}
+
+/**
+ * Slices plain text into chunks of up to `budget` speakable characters while keeping trailing
+ * punctuation/ellipses attached to their preceding chunk (never creating orphan punct lines).
+ */
+function splitBySpeakableBudget(text: string, budget: number): string[] {
+  const safeBudget = Math.max(1, budget);
+  const chars = Array.from((text || '').trim());
+  if (chars.length === 0) return [];
+  const chunks: string[] = [];
+  let cur = '';
+  let curSpeakable = 0;
+
+  for (const ch of chars) {
+    const isPunct = NON_SPEAKABLE_PUNCT_OR_SPACE_RE.test(ch);
+    if (!isPunct && curSpeakable >= safeBudget) {
+      if (cur.trim()) chunks.push(cur.trim());
+      cur = ch;
+      curSpeakable = 1;
+    } else {
+      cur += ch;
+      if (!isPunct) curSpeakable++;
+    }
+  }
+  if (cur.trim()) chunks.push(cur.trim());
+  return mergePunctuationOnlyClauses(chunks);
+}
+
 /**
  * Splits a Chinese meaning string at top-level clause punctuation (outside parentheses)
  * so word-by-word glosses (e.g. GRETIL sutras) align 1-to-1 with Sanskrit units without
@@ -358,7 +435,7 @@ export function splitMeaningIntoClauses(meaningZh: string, maxCharsPerClause = 2
   }
 
   const out: string[] = [];
-  for (const part of topLevelParts) {
+  for (const part of mergePunctuationOnlyClauses(topLevelParts)) {
     const chars = Array.from(part);
     if (chars.length <= maxCharsPerClause) {
       out.push(part);
@@ -389,7 +466,8 @@ export function splitMeaningIntoClauses(meaningZh: string, maxCharsPerClause = 2
       out.push(part);
     }
   }
-  return out.length > 0 ? out : [trimmed];
+  const finalClauses = mergePunctuationOnlyClauses(out);
+  return finalClauses.length > 0 ? finalClauses : [trimmed];
 }
 
 function splitPlainTextIntoChunks(text: string, targetCount: number): string[] {
@@ -1587,6 +1665,53 @@ function reconstructSegmentDisplay(
   };
 }
 
+function splitPlainVerseIntoClauseTexts(
+  verse: DharaniVerse,
+  display: TheaterVerseDisplay
+): { primaryLayer: TheaterScriptLayerId | null; clauses: string[] } {
+  const primaryLayer =
+    (['classical', 'siddham', 'phonetic', 'devanagari', 'meaning'] as const).find(
+      (id) => getLayerDisplayText(display, id).trim().length > 0
+    ) || null;
+  if (!primaryLayer) return { primaryLayer: null, clauses: [] };
+
+  const primaryText = getLayerDisplayText(display, primaryLayer).trim();
+  const spokenPrimary = stripInlineGlosses(primaryText).trim();
+  const baseForCheck = spokenPrimary || primaryText;
+  const primaryLen = countSpeakableChars(baseForCheck);
+  const bodyWithoutTrailingPunct = baseForCheck.replace(TRAILING_NON_SPEAKABLE_PUNCT_RE, '');
+  const hasHardZhPunct = /[。！？；!?]/.test(bodyWithoutTrailingPunct);
+  if (primaryLen <= SEMANTIC_PLAIN_NO_SPLIT_CHARS && !hasHardZhPunct) {
+    return { primaryLayer, clauses: [primaryText] };
+  }
+
+  const hasHanInPrimary = /[\u3400-\u9FFF\uF900-\uFAFF\u{20000}-\u{323AF}]/u.test(primaryText);
+  if (primaryLayer === 'classical' && hasHanInPrimary) {
+    const hanClauses = mergePunctuationOnlyClauses(
+      buildTheaterHanClauses([
+        { index: 0, text: primaryText, kind: verse.hanClauseKind ?? 'text' },
+      ])
+        .map((c) => c.text.trim())
+        .filter(Boolean)
+    );
+    return { primaryLayer, clauses: hanClauses.length > 0 ? hanClauses : [primaryText] };
+  }
+
+  const rawClauses = splitMeaningIntoClauses(primaryText, SEMANTIC_PLAIN_TARGET_CHARS + 2);
+  const rawChunks: string[] = [];
+  for (const c of rawClauses) {
+    const trimmed = c.trim();
+    if (!trimmed) continue;
+    if (countSpeakableChars(trimmed) <= SEMANTIC_PLAIN_NO_SPLIT_CHARS) {
+      rawChunks.push(trimmed);
+    } else {
+      rawChunks.push(...splitBySpeakableBudget(trimmed, SEMANTIC_PLAIN_TARGET_CHARS + 2));
+    }
+  }
+  const merged = mergePunctuationOnlyClauses(rawChunks);
+  return { primaryLayer, clauses: merged.length > 0 ? merged : [primaryText] };
+}
+
 /**
  * Splits a single verse into semantic, chanting-rhythm single-line segments (~4–8 syllables
  * per segment for Sanskrit/Pāli; ~7–12 chars for pure Chinese/Tibetan prose).
@@ -1742,47 +1867,13 @@ export function buildSemanticTheaterVerseSegments(params: {
     plan: basePlan,
   });
 
-  const primaryLayer =
-    (['classical', 'siddham', 'phonetic', 'devanagari', 'meaning'] as const).find(
-      (id) => getLayerDisplayText(display, id).trim().length > 0
-    ) || null;
-  if (!primaryLayer) return [makeSingle()];
-
-  const primaryText = getLayerDisplayText(display, primaryLayer).trim();
-  const spokenPrimary = stripInlineGlosses(primaryText).trim();
-  const primaryLen = Array.from(spokenPrimary || primaryText).length;
-  const hasHardZhPunct = /[。！？；!?]/.test((spokenPrimary || primaryText).slice(0, -1));
-  if (primaryLen <= SEMANTIC_PLAIN_NO_SPLIT_CHARS && !hasHardZhPunct) {
-    return [makeSingle()];
-  }
-
   // Split pure prose/dhāraṇī along natural Chinese/Tibetan clause boundaries into crisp single lines
   // NEVER clamp by `basePlan.units.length` (in single-layer mode `basePlan.units.length === 1`!),
   // instead slice display fields directly into per-clause segments just like `buildCustomSizedTheaterVerseSegments`.
-  const hasHanInPrimary = /[\u3400-\u9FFF\uF900-\uFAFF\u{20000}-\u{323AF}]/u.test(primaryText);
-  let clauseTexts: string[] = [];
-  if (primaryLayer === 'classical' && hasHanInPrimary) {
-    clauseTexts = buildTheaterHanClauses([
-      { index: 0, text: primaryText, kind: verse.hanClauseKind ?? 'text' },
-    ])
-      .map((c) => c.text.trim())
-      .filter(Boolean);
+  const { primaryLayer, clauses: clauseTexts } = splitPlainVerseIntoClauseTexts(verse, display);
+  if (!primaryLayer || clauseTexts.length <= 1) {
+    return [makeSingle()];
   }
-  if (clauseTexts.length <= 1) {
-    const rawClauses = splitMeaningIntoClauses(primaryText, SEMANTIC_PLAIN_TARGET_CHARS + 2);
-    for (const c of rawClauses) {
-      const chars = Array.from(c.trim());
-      if (chars.length <= SEMANTIC_PLAIN_NO_SPLIT_CHARS) {
-        if (chars.length > 0) clauseTexts.push(chars.join(''));
-      } else {
-        for (let off = 0; off < chars.length; off += SEMANTIC_PLAIN_TARGET_CHARS + 2) {
-          const piece = chars.slice(off, off + SEMANTIC_PLAIN_TARGET_CHARS + 2).join('').trim();
-          if (piece) clauseTexts.push(piece);
-        }
-      }
-    }
-  }
-  if (clauseTexts.length <= 1) return [makeSingle()];
 
   const totalWeight = clauseTexts.reduce(
     (sum, t) => sum + Math.max(1, Array.from(stripInlineGlosses(t) || t).length),
@@ -2021,8 +2112,12 @@ export function buildCustomSizedTheaterVerseSegments(params: {
   }
 
   const primaryText = getLayerDisplayText(display, primaryLayer).trim();
-  const primaryChars = Array.from(primaryText.replace(/\s+/g, ''));
-  if (primaryChars.length <= safeTarget) {
+  const compactPrimary = primaryText.replace(/\s+/g, '');
+  const customChunks =
+    countSpeakableChars(compactPrimary) <= safeTarget
+      ? [compactPrimary]
+      : splitBySpeakableBudget(compactPrimary, safeTarget);
+  if (customChunks.length <= 1) {
     const basePlan = buildTheaterInterlinearPlan(verse, display, layers);
     return [
       {
@@ -2048,21 +2143,29 @@ export function buildCustomSizedTheaterVerseSegments(params: {
     return chars.slice(s, e).join('').trim();
   };
 
-  const segCount = Math.ceil(primaryChars.length / safeTarget);
+  const segCount = customChunks.length;
   const out: TheaterVerseSegment[] = [];
   for (let sIdx = 0; sIdx < segCount; sIdx++) {
     const startRatio = sIdx / segCount;
     const endRatio = (sIdx + 1) / segCount;
     const segDisplay: TheaterVerseDisplay = {
-      siddham: sliceField(display.siddham, startRatio, endRatio),
-      devanagari: sliceField(display.devanagari, startRatio, endRatio),
+      siddham:
+        primaryLayer === 'siddham' ? customChunks[sIdx] : sliceField(display.siddham, startRatio, endRatio),
+      devanagari:
+        primaryLayer === 'devanagari'
+          ? customChunks[sIdx]
+          : sliceField(display.devanagari, startRatio, endRatio),
       iast: sliceField(display.iast, startRatio, endRatio),
-      modernPhoneticZh: sliceField(display.modernPhoneticZh, startRatio, endRatio),
+      modernPhoneticZh:
+        primaryLayer === 'phonetic'
+          ? customChunks[sIdx]
+          : sliceField(display.modernPhoneticZh, startRatio, endRatio),
       classicalZh:
         primaryLayer === 'classical'
-          ? primaryChars.slice(sIdx * safeTarget, (sIdx + 1) * safeTarget).join('')
+          ? customChunks[sIdx]
           : sliceField(display.classicalZh, startRatio, endRatio),
-      meaningZh: sliceField(display.meaningZh, startRatio, endRatio),
+      meaningZh:
+        primaryLayer === 'meaning' ? customChunks[sIdx] : sliceField(display.meaningZh, startRatio, endRatio),
     };
     const syntheticVerse: DharaniVerse = {
       ...verse,
@@ -2087,6 +2190,58 @@ export function buildCustomSizedTheaterVerseSegments(params: {
     });
   }
   return out;
+}
+
+/**
+ * Computes the exact count of semantic single-line segments produced by
+ * `buildSemanticTheaterVerseSegments` for one verse (pure, layout-independent, O(1) fast path).
+ */
+export function countSemanticTheaterVerseSegments(verse: DharaniVerse): number {
+  if (verse.iast && verse.iast.trim()) {
+    const rawSyllables = analyzeSanskritProsody(verse.iast);
+    if (rawSyllables.length > 0) {
+      const enrichedSyllables = enrichSyllablesWithPhonetics(rawSyllables);
+      if (enrichedSyllables.length > 0) {
+        const { ranges } = deriveSemanticSanskritRanges(verse.iast, enrichedSyllables);
+        return Math.max(1, ranges.length);
+      }
+    }
+  }
+  const disp = resolveTheaterVerseDisplay(verse, false);
+  const { primaryLayer, clauses } = splitPlainVerseIntoClauseTexts(verse, disp);
+  if (!primaryLayer || clauses.length <= 1) return 1;
+  return clauses.length;
+}
+
+const VERSE_SEGMENT_PREFIX_CACHE = new WeakMap<
+  readonly DharaniVerse[],
+  { prefix: number[]; computedUpTo: number }
+>();
+
+/**
+ * Returns the exact 0-based canonical global semantic segment index of `(verseIdx, segmentIdx)`
+ * across `verses`. Uses a lazy incremental WeakMap prefix-sum cache so stepping forward is O(1)
+ * amortized and stepping/jumping backward to any earlier line is strictly O(1).
+ */
+export function resolveGlobalSemanticSegmentIndex(
+  verses: readonly DharaniVerse[],
+  verseIdx: number,
+  segmentIdx: number
+): number {
+  if (verses.length === 0) return 0;
+  const safeVerseIdx = Math.max(0, Math.min(verses.length - 1, verseIdx));
+  let entry = VERSE_SEGMENT_PREFIX_CACHE.get(verses);
+  if (!entry) {
+    entry = { prefix: [0], computedUpTo: 0 };
+    VERSE_SEGMENT_PREFIX_CACHE.set(verses, entry);
+  }
+  while (entry.computedUpTo < safeVerseIdx) {
+    const v = verses[entry.computedUpTo];
+    const cnt = v ? countSemanticTheaterVerseSegments(v) : 1;
+    entry.prefix.push(entry.prefix[entry.computedUpTo] + Math.max(1, cnt));
+    entry.computedUpTo++;
+  }
+  return entry.prefix[safeVerseIdx] + Math.max(0, segmentIdx);
 }
 
 /**

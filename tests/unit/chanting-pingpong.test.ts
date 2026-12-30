@@ -284,4 +284,130 @@ describe('Chanting 2-Slot Alternating Ping-Pong Buffer (双行交替预载)', ()
     expect(html).toContain('↓ 接下一行');
     expect(html).toContain('chant-pair-divider is-relay-ready');
   });
+
+  it('locks every line to its exact canonical row across forward, backward, arbitrary jumps, and re-entry (even with multi-segment verses)', async () => {
+    const {
+      buildSemanticTheaterVerseSegments,
+      resolveGlobalSemanticSegmentIndex,
+    } = await import('../../src/core/theater/theaterInterlinear');
+    const { resolveTheaterVerseDisplay } = await import('../../src/core/theater/theaterFeed');
+
+    const base = FIRST_SCREEN_CORPUS[0].verses[0];
+    const makeHanVerse = (idx: number, text: string) => ({
+      ...base,
+      id: `canon-v${idx}`,
+      index: idx + 1,
+      iast: '',
+      siddhamOriginal: '',
+      devanagariOriginal: '',
+      modernPhoneticZh: '',
+      classicalTranslitZh: text,
+      meaningZh: '',
+      meaningEn: '',
+      words: [],
+      hanClauseKind: 'text' as const,
+    });
+
+    const verses = [
+      makeHanVerse(0, '如是我聞，'),
+      makeHanVerse(1, '一時佛在摩竭提國，'),
+      makeHanVerse(2, '阿蘭若法菩提場中，始成正覺，其地堅固金剛所成，'), // multi-segment verse
+      makeHanVerse(3, '廣大天面阿脩羅眼鳩槃茶王……。'), // 12 Han + trailing ellipses -> 1 segment
+      makeHanVerse(4, '如是等而為上首，'),
+      makeHanVerse(5, '其數無量，'),
+    ];
+
+    const hanLayers: TheaterStageLayerFlags = {
+      showSiddham: false,
+      showModernPhoneticZh: false,
+      showIast: false,
+      showClassicalZh: true,
+      showDevanagari: false,
+      showMeaningZh: false,
+    };
+
+    // Flatten exact semantic segments just like buildSemanticStageWindow does
+    const flatSegments = verses.flatMap((v, vIdx) =>
+      buildSemanticTheaterVerseSegments({
+        verse: v,
+        verseIdx: vIdx,
+        display: resolveTheaterVerseDisplay(v, false),
+        layers: hanLayers,
+      })
+    );
+    expect(flatSegments.length).toBeGreaterThanOrEqual(7);
+
+    // 1. Verify resolveGlobalSemanticSegmentIndex matches exact 0..M-1 positions
+    const canonicalSlotByKey = new Map<string, 0 | 1>();
+    flatSegments.forEach((seg, flatIdx) => {
+      const globalIdx = resolveGlobalSemanticSegmentIndex(verses, seg.verseIdx, seg.segmentIdx);
+      expect(globalIdx).toBe(flatIdx);
+      canonicalSlotByKey.set(seg.key, (globalIdx & 1) as 0 | 1);
+    });
+
+    // 2. Walk forward 0 -> M-1, then backward M-1 -> 0, then arbitrary jumps (scrubber/rail/chapter)
+    let anchor: ChantingPingPongAnchor | null = null;
+    const visit = (flatIdx: number, resetAnchor = false) => {
+      const cur = flatSegments[flatIdx];
+      const nxt = flatIdx + 1 < flatSegments.length ? flatSegments[flatIdx + 1] : null;
+      const canonicalSlot = (resolveGlobalSemanticSegmentIndex(
+        verses,
+        cur.verseIdx,
+        cur.segmentIdx
+      ) & 1) as 0 | 1;
+      anchor = resolveNextPingPongAnchor(resetAnchor ? null : anchor, {
+        activeSegKey: cur.key,
+        nextSegKey: nxt?.key ?? null,
+        preferredSlot: canonicalSlot,
+      });
+      const [row0, row1] = resolvePingPongRows({
+        activeItem: cur.key,
+        nextItem: nxt?.key ?? null,
+        activeSlot: anchor.activeSlot,
+        row0SwapTick: anchor.row0SwapTick,
+        row1SwapTick: anchor.row1SwapTick,
+        lastSwappedSlot: anchor.lastSwappedSlot,
+      });
+      // Active segment MUST ALWAYS sit on its exact original canonical row (0 = top, 1 = bottom)
+      expect(anchor.activeSlot).toBe(canonicalSlotByKey.get(cur.key));
+      if (canonicalSlot === 0) {
+        expect(row0).toMatchObject({ slotIndex: 0, item: cur.key, role: 'active' });
+        if (nxt) expect(row1).toMatchObject({ slotIndex: 1, item: nxt.key, role: 'waiting' });
+      } else {
+        expect(row1).toMatchObject({ slotIndex: 1, item: cur.key, role: 'active' });
+        if (nxt) expect(row0).toMatchObject({ slotIndex: 0, item: nxt.key, role: 'waiting' });
+      }
+    };
+
+    // Forward walk
+    for (let i = 0; i < flatSegments.length; i++) visit(i);
+    // Backward walk 1-by-1
+    for (let i = flatSegments.length - 2; i >= 0; i--) visit(i);
+    // Arbitrary non-sequential jumps (e.g. scrubber, left rainbow rail, chapter seek)
+    for (const jumpIdx of [flatSegments.length - 1, 1, 5, 3, 0, 4, 2, 1]) {
+      if (jumpIdx < flatSegments.length) visit(jumpIdx);
+    }
+    // Re-entering chanting mode (`prev = null`) directly on a Row-1 (odd) line keeps it on Row 1!
+    visit(1, true);
+    expect(anchor!.activeSlot).toBe(1);
+    visit(3, true);
+    expect(anchor!.activeSlot).toBe(1);
+
+    // Self-heals even if a previous anchor somehow had drifted parity on sequential step
+    const driftedPrev: ChantingPingPongAnchor = {
+      activeSlot: 1, // wrong parity for index 0
+      activeSegKey: flatSegments[0].key,
+      nextSegKey: flatSegments[1].key,
+      row0SwapTick: 0,
+      row1SwapTick: 0,
+      lastSwappedSlot: null,
+    };
+    const healed = resolveNextPingPongAnchor(driftedPrev, {
+      activeSegKey: flatSegments[1].key,
+      nextSegKey: flatSegments[2].key,
+      preferredSlot: 1, // canonical slot for index 1
+    });
+    expect(healed.activeSlot).toBe(1);
+  });
 });
+

@@ -187,6 +187,7 @@ import {
   getLayerDisplayText,
   isIastRubyOverSiddhamActive,
   resolveGhostVerseLines,
+  resolveGlobalSemanticSegmentIndex,
   resolveParallelWindowLayerPresence,
   type TheaterScriptLayerId,
 } from '../../core/theater/theaterInterlinear';
@@ -775,8 +776,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
   const chantingControllerRef = useRef<LiveChantingController | null>(null);
   const chantingAutoAdvanceTimerRef = useRef<number | null>(null);
   const chantingAutoAdvanceTargetKeyRef = useRef<string | null>(null);
-  const chantingSlotMemoryRef = useRef<Map<string, 0 | 1>>(new Map());
-  const chantingSlotMemoryEntryIdRef = useRef<string>('');
+  const chantingAnchorEntryIdRef = useRef<string>('');
   const chantingPendingCarryoverRef = useRef<string>('');
   const prevChantSegKeyRef = useRef<string>('');
   const chantingPhaseRef = useRef<'idle' | 'listening' | 'paused' | 'completed'>('idle');
@@ -2489,7 +2489,10 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
 
       const segs = focalSegmentsRef.current;
       const segCount = Math.max(1, segs.length);
-      const clampedSeg = Math.max(0, Math.min(segCount - 1, focusSegmentIdx));
+      const clampedSeg =
+        focusSegmentIdx < 0
+          ? segCount - 1
+          : Math.max(0, Math.min(segCount - 1, focusSegmentIdx));
       const shouldContinuePlaying = shouldAutoplayAfterLineSeek({
         recitationMode,
         chantingMode,
@@ -3816,35 +3819,43 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     [upcomingChantingItems]
   );
 
+  const canonicalActiveChantSlot = useMemo<0 | 1>(() => {
+    if (!chantingMode || !activeChantingFocalItem) return 0;
+    const seg = activeChantingFocalItem.segment;
+    const globalIdx = resolveGlobalSemanticSegmentIndex(
+      stageEntry.verses,
+      seg.verseIdx,
+      seg.segmentIdx
+    );
+    return (globalIdx & 1) as 0 | 1;
+  }, [chantingMode, activeChantingFocalItem, stageEntry.verses]);
+
   useLayoutEffect(() => {
     if (!chantingMode || !activeChantingFocalItem) {
-      chantingSlotMemoryRef.current.clear();
-      chantingSlotMemoryEntryIdRef.current = '';
+      chantingAnchorEntryIdRef.current = '';
       setChantingPairAnchor((prev) => (prev !== null ? null : prev));
       return;
     }
-    const entryChanged = chantingSlotMemoryEntryIdRef.current !== currentEntry.id;
+    const entryChanged = chantingAnchorEntryIdRef.current !== currentEntry.id;
     if (entryChanged) {
-      chantingSlotMemoryRef.current.clear();
-      chantingSlotMemoryEntryIdRef.current = currentEntry.id;
+      chantingAnchorEntryIdRef.current = currentEntry.id;
     }
     const curKey = activeChantingFocalItem.segment.key;
     const nextKey = chantingNextGhostItem?.segment.key ?? null;
-    const preferredSlot = chantingSlotMemoryRef.current.get(curKey) ?? null;
-    setChantingPairAnchor((prev) => {
-      const next = resolveNextPingPongAnchor(entryChanged ? null : prev, {
+    setChantingPairAnchor((prev) =>
+      resolveNextPingPongAnchor(entryChanged ? null : prev, {
         activeSegKey: curKey,
         nextSegKey: nextKey,
-        preferredSlot,
-      });
-      const mem = chantingSlotMemoryRef.current;
-      for (const it of activeStageItems) {
-        const expectedSlot = ((next.activeSlot + Math.abs(it.distance)) & 1) as 0 | 1;
-        mem.set(it.segment.key, expectedSlot);
-      }
-      return next;
-    });
-  }, [chantingMode, currentEntry.id, activeChantingFocalItem, chantingNextGhostItem, activeStageItems]);
+        preferredSlot: canonicalActiveChantSlot,
+      })
+    );
+  }, [
+    chantingMode,
+    currentEntry.id,
+    activeChantingFocalItem,
+    chantingNextGhostItem,
+    canonicalActiveChantSlot,
+  ]);
 
   const chantingWheelCanvasRef = useRef<HTMLCanvasElement | null>(null);
   useEffect(() => {
@@ -4220,7 +4231,6 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     let startInitialFrame = buildCurrentChantingVideoSnapshot(0);
     if (restartingFromCompletedEnd) {
       chantingAutoAdvanceTargetKeyRef.current = null;
-      chantingSlotMemoryRef.current.clear();
       pendingSegmentTargetRef.current = 0;
       setFocusVerseIdx(0);
       setFocusSegmentIdx(0);
@@ -4416,7 +4426,6 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
 
   const handleRestartChantingAll = useCallback(() => {
     chantingAutoAdvanceTargetKeyRef.current = null;
-    chantingSlotMemoryRef.current.clear();
     disposeChantingSession();
     pendingSegmentTargetRef.current = 0;
     setFocusVerseIdx(0);
@@ -4463,9 +4472,6 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
         if (pendingAdvance && pendingAdvance.targetEntryId === currentEntry.id) {
           chantingAutoAdvanceTargetKeyRef.current = null;
           chantingPendingCarryoverRef.current = '';
-          if (chantingSlotMemoryEntryIdRef.current !== currentEntry.id) {
-            chantingSlotMemoryRef.current.clear();
-          }
           setChantingLineProgress(createInitialLineProgress());
           setChantingLineCompleteFlash(false);
           setChantingLineScores({});
@@ -7193,15 +7199,27 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                         {(() => {
                           const focalItem =
                             activeStageItems.find((it) => it.distance === 0) || null;
-                          const activeChantSlot: 0 | 1 =
-                            chantingPairAnchor?.activeSlot ?? 0;
+                          const anchorMatchesFocal = Boolean(
+                            chantingPairAnchor &&
+                              focalItem &&
+                              chantingPairAnchor.activeSegKey === focalItem.segment.key
+                          );
+                          const activeChantSlot: 0 | 1 = anchorMatchesFocal
+                            ? chantingPairAnchor!.activeSlot
+                            : canonicalActiveChantSlot;
                           const [pingPongRow0, pingPongRow1] = resolvePingPongRows({
                             activeItem: focalItem,
                             nextItem: chantingNextGhostItem,
                             activeSlot: activeChantSlot,
-                            row0SwapTick: chantingPairAnchor?.row0SwapTick ?? 0,
-                            row1SwapTick: chantingPairAnchor?.row1SwapTick ?? 0,
-                            lastSwappedSlot: chantingPairAnchor?.lastSwappedSlot,
+                            row0SwapTick: anchorMatchesFocal
+                              ? chantingPairAnchor!.row0SwapTick
+                              : 0,
+                            row1SwapTick: anchorMatchesFocal
+                              ? chantingPairAnchor!.row1SwapTick
+                              : 0,
+                            lastSwappedSlot: anchorMatchesFocal
+                              ? chantingPairAnchor!.lastSwappedSlot
+                              : null,
                           });
                           const hasSecondSlot = Boolean(chantingNextGhostItem || activeChantSlot === 1);
                           const prevGhosts = activeStageItems.filter((it) => it.distance < 0);

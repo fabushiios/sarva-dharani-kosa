@@ -2747,10 +2747,10 @@ function splitUnitsOnPredicate(
     const u = units[i];
     cur.push(u);
     if (shouldBreakAfter(u)) {
-      // Also attach any immediately following closing quotes (`」`/`』`/`”`) or non-verse-num glosses
+      // Also attach any immediately following closing quotes (`」`/`』`/`”`), ellipses (`…`/`⋯`), or non-verse-num glosses
       while (
         i + 1 < units.length &&
-        ((!units[i + 1].isGloss && /^[」』”’》）】]$/u.test(units[i + 1].raw)) ||
+        ((!units[i + 1].isGloss && /^[」』”’》）】…⋯⋮—–]$/u.test(units[i + 1].raw)) ||
           (units[i + 1].isGloss && units[i + 1].glossKind === 'editorial' && !u.isGloss))
       ) {
         i++;
@@ -3023,7 +3023,12 @@ function sliceAtomicClusters(
         }
         clusters.splice(startIdx, u.conjunctSize, mergedCluster);
       }
-    } else if (!u.isHan && !u.isGloss && clusters.length > 0 && /^[」』”’、，。！？；：]$/u.test(u.raw)) {
+    } else if (
+      !u.isHan &&
+      !u.isGloss &&
+      clusters.length > 0 &&
+      /^[」』”’、，。！？；：…⋯⋮—–》）】.!?;,:·•・]$/u.test(u.raw)
+    ) {
       clusters[clusters.length - 1].push(u);
     } else {
       clusters.push([u]);

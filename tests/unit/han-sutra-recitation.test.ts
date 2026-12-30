@@ -834,6 +834,169 @@ describe('Tang Esoteric Mantra G2P, Silent Inline Glosses & Ren Hui Cao Tang *�
     );
     expect(theaterSrc).toContain('paraIndex: effectiveDisplayVerseIdx');
   });
+
+  it('never duplicates 12-char Han verses with trailing ellipses (…….) or emits punctuation-only next lines', async () => {
+    await ensureUnihanPinyinLoaded();
+    const { TheaterLiveFocalVerse } = await import(
+      '../../src/components/theater/TheaterLiveFocalVerse'
+    );
+    const { resolveTheaterVerseDisplay } = await import('../../src/core/theater/theaterFeed');
+    const {
+      buildSemanticStageWindow,
+      buildSemanticTheaterVerseSegments,
+      buildCustomSizedTheaterVerseSegments,
+      hasSpeakableScriptureText,
+    } = await import('../../src/core/theater/theaterInterlinear');
+    const { buildChantingLineTarget } = await import(
+      '../../src/core/chanting/chantingAlignmentEngine'
+    );
+    const { segmentPrepopulatedHanVerses } = await import(
+      '../../src/core/theater/theaterEntryHydrator'
+    );
+
+    const makeHanVerse = (id: string, index: number, text: string) => ({
+      id,
+      index,
+      iast: '',
+      classicalTranslitZh: text,
+      modernPhoneticZh: '',
+      meaningZh: '',
+      meaningEn: '',
+      words: [],
+      hanClauseKind: 'text' as const,
+      fieldSources: { classicalTranslitZh: 'db-original' as const },
+    });
+
+    const hanLayers = {
+      showSiddham: false,
+      showDevanagari: false,
+      showIast: false,
+      showModernPhoneticZh: false,
+      showClassicalZh: true,
+      showMeaningZh: false,
+    };
+
+    // Exact regression from CBETA T10n0279 verse 584: 12 spoken Han chars + trailing `…….` (15 raw chars)
+    const v583 = makeHanVerse('t10n0279-u-v583', 583, '無量威德鳩槃茶王、');
+    const v584 = makeHanVerse('t10n0279-u-v584', 584, '廣大天面阿脩羅眼鳩槃茶王……。');
+    const v585 = makeHanVerse('t10n0279-u-v585', 585, '如是等而為上首，');
+
+    expect(buildTheaterHanClauses([{ index: 0, text: v584.classicalTranslitZh, kind: 'text' }]).map((c) => c.text)).toEqual([
+      '廣大天面阿脩羅眼鳩槃茶王……。',
+    ]);
+
+    const segs584 = buildSemanticTheaterVerseSegments({
+      verse: v584,
+      verseIdx: 1,
+      display: resolveTheaterVerseDisplay(v584, false),
+      layers: hanLayers,
+    });
+    expect(segs584).toHaveLength(1);
+    expect(segs584[0].segmentCount).toBe(1);
+    expect(segs584[0].display.classicalZh).toBe('廣大天面阿脩羅眼鳩槃茶王……。');
+
+    // Stage window next line MUST advance directly to v585, NEVER to an orphan `…….` / `… … 。` segment
+    const win = buildSemanticStageWindow({
+      verses: [v583, v584, v585],
+      focusVerseIdx: 1,
+      focusSegmentIdx: 0,
+      layers: hanLayers,
+      prevCount: 1,
+      nextCount: 2,
+    });
+    const focal = win.items.find((it) => it.distance === 0);
+    const nextItem = win.items.find((it) => it.distance === 1);
+    expect(focal?.segment.display.classicalZh).toBe('廣大天面阿脩羅眼鳩槃茶王……。');
+    expect(nextItem?.segment.display.classicalZh).toBe('如是等而為上首，');
+
+    // Trailing period + ellipses (`。……。`) also stays 1 clean segment
+    const vTrailingCombo = makeHanVerse('t10n0279-combo', 586, '廣大天面阿脩羅眼鳩槃茶王。……。');
+    const comboSegs = buildSemanticTheaterVerseSegments({
+      verse: vTrailingCombo,
+      verseIdx: 0,
+      display: resolveTheaterVerseDisplay(vTrailingCombo, false),
+      layers: hanLayers,
+    });
+    expect(comboSegs).toHaveLength(1);
+    expect(comboSegs[0].display.classicalZh).toBe('廣大天面阿脩羅眼鳩槃茶王。……。');
+
+    // Long unsegmented Chinese block ending in `…….` splits cleanly with ZERO punctuation-only segments
+    const vLong = makeHanVerse(
+      't10n0279-long',
+      587,
+      '復有無量鳩槃茶王所謂增長鳩槃茶王龍主鳩槃茶王善莊嚴幢鳩槃茶王廣大天面阿脩羅眼鳩槃茶王……。'
+    );
+    const longSegs = buildSemanticTheaterVerseSegments({
+      verse: vLong,
+      verseIdx: 0,
+      display: resolveTheaterVerseDisplay(vLong, false),
+      layers: hanLayers,
+    });
+    expect(longSegs.length).toBeGreaterThanOrEqual(3);
+    for (const seg of longSegs) {
+      expect(hasSpeakableScriptureText(seg.display.classicalZh)).toBe(true);
+    }
+
+    // Custom-sized recitation segmentation (`unitsPerLine = 12`) also keeps trailing `…….` attached
+    const customSegs = buildCustomSizedTheaterVerseSegments({
+      verse: v584,
+      verseIdx: 1,
+      display: resolveTheaterVerseDisplay(v584, false),
+      layers: hanLayers,
+      targetUnitsPerLine: 12,
+    });
+    expect(customSegs).toHaveLength(1);
+    expect(customSegs[0].display.classicalZh).toBe('廣大天面阿脩羅眼鳩槃茶王……。');
+
+    // Chanting target builder & TheaterLiveFocalVerse both skip `…` / `。` so 12 Han chars = 12 chant units
+    const chantTarget = buildChantingLineTarget(segs584[0]);
+    expect(chantTarget.trackingMode).toBe('char');
+    expect(chantTarget.units).toHaveLength(12);
+    expect(chantTarget.units.map((u) => u.classicalChars[0]).join('')).toBe(
+      '廣大天面阿脩羅眼鳩槃茶王'
+    );
+
+    const html = renderToStaticMarkup(
+      React.createElement(TheaterLiveFocalVerse, {
+        verse: v584,
+        display: segs584[0].display,
+        segment: segs584[0],
+        layers: hanLayers,
+        isPlaying: false,
+        onPlaySingleSyllable: () => {},
+        hanRubyMode: 'all',
+        hanUnihanReady: true,
+        chantingProgress: {
+          chantedUpToSylIndex: 0,
+          activeSylIndex: null,
+          chantedUpToCharIndex: 11,
+          activeCharIndex: 12,
+          colorTheme: 'vermilion-indigo',
+        },
+      })
+    );
+    expect(html).toContain('data-char-index="12"');
+    expect(html).not.toContain('data-char-index="13"');
+    expect(html).toContain('<span class="theater-han-punct">…</span>');
+
+    // Prepopulated Han hydrator skips pure-ellipsis/punctuation verses
+    const mockEntry = {
+      id: 'test-punct-entry',
+      titleZh: '測試經',
+      verses: [
+        makeHanVerse('p1', 1, '廣大天面阿脩羅眼鳩槃茶王……。'),
+        makeHanVerse('p2', 2, '… … 。'),
+        makeHanVerse('p3', 3, '如是等而為上首，'),
+      ],
+    } as Parameters<typeof segmentPrepopulatedHanVerses>[0];
+    const hydrated = segmentPrepopulatedHanVerses(mockEntry);
+    expect(hydrated.every((v) => hasSpeakableScriptureText(v.classicalTranslitZh))).toBe(true);
+    expect(hydrated.map((v) => v.classicalTranslitZh)).toEqual([
+      '廣大天面阿脩羅眼鳩槃茶王……。',
+      '如是等而為上首，',
+    ]);
+  });
 });
+
 
 

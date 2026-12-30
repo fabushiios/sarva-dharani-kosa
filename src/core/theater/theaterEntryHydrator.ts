@@ -135,7 +135,9 @@ export function segmentPrepopulatedHanVerses(entry: DharaniEntry): DharaniVerse[
     const baseKind: 'head' | 'text' | 'dharani' = orig.hanClauseKind ?? 'dharani';
     const clauses = buildTheaterHanClauses([{ index: vIdx, text: rawZh, kind: baseKind }]);
     if (clauses.length === 0) {
-      out.push({ ...orig, index: out.length + 1, sourceParaIndex: orig.sourceParaIndex ?? vIdx });
+      if (!/^[\s\p{P}⋯⋮─═~～|`^°○●◎■□◆◇★☆※▲△▼▽\u200B-\u200D\uFEFF]+$/u.test(rawZh)) {
+        out.push({ ...orig, index: out.length + 1, sourceParaIndex: orig.sourceParaIndex ?? vIdx });
+      }
       continue;
     }
     for (let cIdx = 0; cIdx < clauses.length; cIdx++) {
@@ -201,6 +203,8 @@ function makeSingleLayerVerse(
   };
 }
 
+const PURE_PUNCT_ONLY_RE = /^[\s\p{P}⋯⋮─═~～|`^°○●◎■□◆◇★☆※▲△▼▽\u200B-\u200D\uFEFF]+$/u;
+
 /**
  * Splits a non-Han multilingual primary source text (Tibetan, Gandhari, Pali, Sanskrit prose,
  * academic lexicon/catalog text) into crisp single-line clauses (~18-44 chars) suitable for
@@ -208,7 +212,7 @@ function makeSingleLayerVerse(
  */
 function splitMultilingualLineIntoClauses(rawLine: string, maxChars = 42): string[] {
   const clean = rawLine.replace(/\s+/g, ' ').trim();
-  if (!clean) return [];
+  if (!clean || PURE_PUNCT_ONLY_RE.test(clean)) return [];
   if (HAN_CHAR_RE.test(clean)) {
     const hanClauses = buildTheaterHanClauses([{ index: 0, text: clean, kind: 'text' }]);
     if (hanClauses.length > 0) return hanClauses.map((c) => c.text);
@@ -222,9 +226,20 @@ function splitMultilingualLineIntoClauses(rawLine: string, maxChars = 42): strin
     .filter(Boolean);
 
   const out: string[] = [];
+  const pushClause = (piece: string) => {
+    const t = piece.trim();
+    if (!t) return;
+    if (PURE_PUNCT_ONLY_RE.test(t)) {
+      if (out.length > 0) {
+        out[out.length - 1] = `${out[out.length - 1]}${t}`;
+      }
+      return;
+    }
+    out.push(t);
+  };
   for (const sent of sentenceParts) {
     if (Array.from(sent).length <= maxChars) {
-      out.push(sent);
+      pushClause(sent);
       continue;
     }
     // Split on spaces (Latin/Pali/Gandhari) or Tibetan tsheg `་`
@@ -235,13 +250,13 @@ function splitMultilingualLineIntoClauses(rawLine: string, maxChars = 42): strin
       if (!tok) continue;
       const joined = acc ? (hasTsheg ? `${acc}${tok}` : `${acc} ${tok}`) : tok;
       if (acc && Array.from(joined).length > maxChars) {
-        out.push(acc.trim());
+        pushClause(acc);
         acc = tok;
       } else {
         acc = joined;
       }
     }
-    if (acc.trim()) out.push(acc.trim());
+    if (acc.trim()) pushClause(acc);
   }
   return out;
 }

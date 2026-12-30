@@ -651,7 +651,7 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
     let charCounter = 0;
 
     return chars.map((ch, idx) => {
-      if (/^[\s.,;:!?，。！？；：、·•\-—–()（）「」『』《》〈〉【】\[\]|।॥𑗂𑗃'"`~]+$/u.test(ch)) {
+      if (/^[\s\p{P}⋯⋮─═~～|`^°○●◎■□◆◇★☆※▲△▼▽\u200B-\u200D\uFEFF]+$/u.test(ch)) {
         return <span key={`ch-sep-${layer}-${idx}`}>{ch}</span>;
       }
       charCounter += 1;
@@ -898,7 +898,7 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
     const activeChar = chantingProgress?.activeCharIndex ?? null;
     const allDoneFlash = activeChar === null && doneUpTo > 0;
     const feedbackMap = chantingProgress?.syllableFeedback;
-    const chantPunctRe = /^[\s.,;:!?，。！？；：、·•\-—–()（）「」『』《》〈〉【】\[\]|।॥𑗂𑗃'"`~]+$/u;
+    const chantPunctRe = /^[\s\p{P}⋯⋮─═~～|`^°○●◎■□◆◇★☆※▲△▼▽\u200B-\u200D\uFEFF]+$/u;
     let charCounter = 0;
 
     return (

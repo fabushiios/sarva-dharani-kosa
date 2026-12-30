@@ -755,7 +755,7 @@ export function scoreLatinSimilarity(spokenLatin: string, targetIast: string): n
 }
 
 const CJK_CHAR_RE = /[\u2E80-\u9FFF\uF900-\uFAFF\u{20000}-\u{323AF}]/u;
-const PUNCT_OR_SPACE_RE = /^[\s.,;:!?，。！？；：、·•\-—–()（）「」『』《》〈〉【】\[\]|।॥𑗂𑗃'"`~]+$/u;
+const PUNCT_OR_SPACE_RE = /^[\s\p{P}⋯⋮─═~～|`^°○●◎■□◆◇★☆※▲△▼▽\u200B-\u200D\uFEFF]+$/u;
 
 export function isCjkChar(ch: string): boolean {
   return Boolean(ch) && CJK_CHAR_RE.test(ch);

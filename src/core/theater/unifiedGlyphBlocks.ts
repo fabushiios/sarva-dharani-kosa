@@ -114,7 +114,7 @@ const BOTTOM_ANNOTATION_ORDER: readonly TheaterAlignedLayerId[] = [
 ] as const;
 
 const PURE_PUNCT_OR_SPACE_RE =
-  /^[\s·•・\-—–_.,;:!?'"()（）\[\]【】{}<>《》〈〉「」『』、。，；：！？｜|/\\।॥𑗂𑗃𑗁\u200B-\u200D\uFEFF]+$/;
+  /^[\s\p{P}⋯⋮─═~～|`^°○●◎■□◆◇★☆※▲△▼▽\u200B-\u200D\uFEFF]+$/u;
 
 function hasMeaningfulText(text: string | undefined | null): boolean {
   const trimmed = (text || '').trim();

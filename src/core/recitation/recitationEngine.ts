@@ -164,7 +164,7 @@ export type RecitationSessionAction =
   | { type: 'RESTART_ALL'; totalLines: number; autoStart?: boolean };
 
 const PURE_PUNCT_OR_SPACE_RE =
-  /^[\s·•・\-—–_.,;:!?'"()（）\[\]【】{}<>《》〈〉「」『』、。，；：！？｜|/\\।॥𑗂𑗃𑗁\u200B-\u200D\uFEFF]+$/;
+  /^[\s\p{P}⋯⋮─═~～|`^°○●◎■□◆◇★☆※▲△▼▽\u200B-\u200D\uFEFF]+$/u;
 
 const SIDDHAM_AKSHARA_RE =
   /[\u{11580}-\u{115B5}](?:\u{115BF}[\u{1158E}-\u{115B5}])*[\u{115B8}-\u{115C0}]*/gu;
