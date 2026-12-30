@@ -71,9 +71,9 @@ export const PHONE_CLASS_LABELS: readonly string[] = [
 const CLASS_MEMBERS: Record<number, string> = {
   [PhoneClass.A]: 'aæɐɑɒɶʌ',
   [PhoneClass.E]: 'eɛəɘɜɞɤœø',
-  [PhoneClass.I]: 'iɪɨyʏjʝɥ',
+  [PhoneClass.I]: 'iɪɨɯyʏjʝɥ',
   [PhoneClass.O]: 'oɔɵ',
-  [PhoneClass.U]: 'uʊʉɯɰwʍ',
+  [PhoneClass.U]: 'uʊʉɰwʍ',
   [PhoneClass.P]: 'pbɓʙ',
   [PhoneClass.T]: 'tdʈɖɗᶑθð',
   [PhoneClass.K]: 'kg', // uvular/implosive qɢɠʛ (cough/click bursts) folded into Blank
@@ -166,9 +166,9 @@ const TRACK_PHONE_MEMBERS: Record<number, string> = {
   [TrackPhone.SCHWA]: 'əɤɘɜɞ',
   [TrackPhone.I]: 'iɪ',
   [TrackPhone.Y]: 'yʏɥ',
-  [TrackPhone.APICAL_I]: 'ɨʉ',
+  [TrackPhone.APICAL_I]: 'ɨʉɯ',
   [TrackPhone.O]: 'oɔɵ',
-  [TrackPhone.U]: 'uʊɯɰ',
+  [TrackPhone.U]: 'uʊɰ',
   [TrackPhone.P]: 'p',
   [TrackPhone.B]: 'bɓʙ',
   [TrackPhone.T]: 'tθ',
@@ -261,6 +261,7 @@ function buildSoftNeighbors(mode: SoftConfusionMode): SoftNeighbor[][] {
   link(TrackPhone.I, TrackPhone.Y, 0.55, true);
   link(TrackPhone.I, TrackPhone.APICAL_I, 0.32, true);
   link(TrackPhone.I, TrackPhone.J_GLIDE, 0.25, true);
+  link(TrackPhone.Y, TrackPhone.J_GLIDE, 0.45, true);
   link(TrackPhone.SCHWA, TrackPhone.APICAL_I, 0.45, true);
   link(TrackPhone.O, TrackPhone.U, 1.05, true);
   link(TrackPhone.U, TrackPhone.W, 0.25, true);

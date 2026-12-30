@@ -549,6 +549,22 @@ export function isUnihanPinyinLoaded(): boolean {
   return unihanMap !== null;
 }
 
+/**
+ * Synchronously looks up a character's toneless Mandarin pinyin from the loaded Unihan table
+ * (returns '' if Unihan has not yet been hydrated or the glyph is absent).
+ * Normalizes CJK Compatibility Ideographs via NFC (`你` -> `你`, `秫` -> `秫`, `嬾` -> `嬾`).
+ */
+export function getLoadedUnihanTonelessPinyin(ch: string): string {
+  if (!ch || !unihanMap) return '';
+  let raw = unihanMap.get(ch);
+  if (!raw) {
+    const nfc = ch.normalize('NFC');
+    if (nfc !== ch) raw = unihanMap.get(nfc);
+  }
+  if (!raw) return '';
+  return raw.toLowerCase().replace(/[1-5]$/, '').replace(/u:|ü/g, 'v');
+}
+
 // ============================================================================
 // Layer 1: Authoritative Buddhist Sutra Multi-Character Phrase Lexicon
 // (Automatically indexed for BOTH Simplified & Traditional variants!)
@@ -1507,6 +1523,27 @@ const BUDDHIST_SINGLE_CHAR_DEFAULTS: Readonly<Record<string, { pinyin: string; n
     唎: { pinyin: 'li4' },
     㗚: { pinyin: 'li4', note: '唐密咒音 lì' },
     '𡀔': { pinyin: 'lu2', note: '唐密咒音 lú' },
+    '𤚥': { pinyin: 'mo2', note: '唐密咒音 mó（同「摩/麼」māṃ）' },
+    '𭋸': { pinyin: 'la4', note: '唐密咒音 là（同「囉」rā）' },
+    '𦴭': { pinyin: 'miao3', note: '唐密咒音 miǎo（同「藐」myak）' },
+    '𡃤': { pinyin: 'la4', note: '唐密咒音 là（同「囉」ra）' },
+    '𫬠': { pinyin: 'la4', note: '唐密咒音 là（同「囉」ra）' },
+    '𢈔': { pinyin: 'yu3', note: '唐密咒音 yǔ（同「庾」yu）' },
+    '𠰢': { pinyin: 'pan4', note: '唐密咒音 pàn（同「泮/發」phaṭ）' },
+    '𠕀': { pinyin: 'wa1', note: '唐密咒音 wā（同「嚩」va）' },
+    '𥠖': { pinyin: 'li4', note: '唐密咒音 lì（同「隸/梨」le）' },
+    '𡛥': { pinyin: 'zha1', note: '唐密咒音 zhā（同「吒」ṭha）' },
+    '𭣱': { pinyin: 'sha1', note: '唐密咒音 shā（同「灑/殺」ṣa）' },
+    '𠯆': { pinyin: 'du3', note: '唐密咒音 dǔ（同「覩/琉」ḍū）' },
+    '𢅴': { pinyin: 'mo2', note: '唐密咒音 mó（同「麼/摩」ma）' },
+    '𡦗': { pinyin: 're3', note: '唐密咒音 rě（同「惹」ja）' },
+    '𮧬': { pinyin: 'wa1', note: '唐密咒音 wā（同「嚩」va）' },
+    '𭌆': { pinyin: 'he1', note: '唐密咒音 hē（同「訶/賀」hā）' },
+    '𡁠': { pinyin: 'zhe3', note: '唐密咒音 zhě（同「者/惹」ja/ji）' },
+    '𠸪': { pinyin: 'la4', note: '唐密咒音 là（同「囉」rā）' },
+    '𭼒': { pinyin: 'he1', note: '唐密咒音 hē（同「賀/訶」ha）' },
+    '𠰷': { pinyin: 'lu1', note: '唐密咒音 lū（同「嚧」ru）' },
+    '㘃': { pinyin: 'hu1', note: '唐密咒音 hū' },
     紇: { pinyin: 'he2' },
     纥: { pinyin: 'he2' },
     怛: { pinyin: 'da2' },
@@ -2466,7 +2503,8 @@ export function analyzeBuddhistChineseG2p(
           }
         }
       } else {
-        const unihanPy = unihanMap?.get(ch) || '';
+        const nfc = ch.normalize('NFC');
+        const unihanPy = unihanMap?.get(ch) || (nfc !== ch ? unihanMap?.get(nfc) : '') || '';
         pinyins[i] = unihanPy;
       }
     }

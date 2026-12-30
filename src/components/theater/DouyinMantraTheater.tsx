@@ -1504,9 +1504,9 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     focusPosition.verseIdx,
   ]);
 
-  // Lazy-hydrate Unihan table & silently prewarm cached Programmatic Matcha-Vocos engine on Classical Chinese cards
+  // Lazy-hydrate Unihan table & silently prewarm cached Programmatic Matcha-Vocos engine on Classical Chinese / Chanting cards
   useEffect(() => {
-    if (viewMode !== 'fullscreen' || !hasPureHanStageVerses) return;
+    if (viewMode !== 'fullscreen' || (!hasPureHanStageVerses && !chantingMode)) return;
     let cancelled = false;
     if (!hanUnihanReady) {
       void ensureUnihanPinyinLoaded()
@@ -1517,7 +1517,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
           // Transient chunk failure: unihanLoadPromise resets automatically for next retry
         });
     }
-    if (!isHanAudioCard) {
+    if (!hasPureHanStageVerses || !isHanAudioCard) {
       return () => {
         cancelled = true;
       };
@@ -1536,7 +1536,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [viewMode, hasPureHanStageVerses, isHanAudioCard, hanUnihanReady, stageEntry.id]);
+  }, [viewMode, hasPureHanStageVerses, chantingMode, isHanAudioCard, hanUnihanReady, stageEntry.id]);
 
   // Clear synced scrubber/rail hover when leaving fullscreen or switching to recitation/universal stage
   useEffect(() => {
@@ -3747,13 +3747,12 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     [chantingMode, activeStageItems]
   );
 
-  const activeChantingTarget = useMemo(
-    () =>
-      chantingMode && activeChantingFocalItem
-        ? buildChantingLineTarget(activeChantingFocalItem.segment)
-        : null,
-    [chantingMode, activeChantingFocalItem]
-  );
+  const activeChantingTarget = useMemo(() => {
+    void hanUnihanReady;
+    return chantingMode && activeChantingFocalItem
+      ? buildChantingLineTarget(activeChantingFocalItem.segment)
+      : null;
+  }, [chantingMode, activeChantingFocalItem, hanUnihanReady]);
 
   const effectiveChantingProgress = useMemo<ChantingLineProgressState>(() => {
     if (chantingMode && chantingLineCompleteFlash && activeChantingTarget) {
@@ -3814,10 +3813,10 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     [chantingMode, activeStageItems]
   );
 
-  const upcomingChantingTargets = useMemo(
-    () => upcomingChantingItems.map((it) => buildChantingLineTarget(it.segment)),
-    [upcomingChantingItems]
-  );
+  const upcomingChantingTargets = useMemo(() => {
+    void hanUnihanReady;
+    return upcomingChantingItems.map((it) => buildChantingLineTarget(it.segment));
+  }, [upcomingChantingItems, hanUnihanReady]);
 
   const canonicalActiveChantSlot = useMemo<0 | 1>(() => {
     if (!chantingMode || !activeChantingFocalItem) return 0;
@@ -4221,13 +4220,32 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       return;
     }
 
+    // Ensure full 44,692-char Unihan pinyin table is hydrated before compiling chanting targets
+    // so rare ancient Han glyphs resolve on the very first pass without needing a restart.
+    let unihanJustHydrated = false;
+    if (!isUnihanPinyinLoaded()) {
+      try {
+        await ensureUnihanPinyinLoaded();
+        unihanJustHydrated = true;
+        setHanUnihanReady(true);
+      } catch {
+        // Non-fatal: sync Buddhist lexicon & CJK_PHONETIC_GROUPS still cover 44,355+ chars
+      }
+    }
+
     const restartingFromCompletedEnd =
       chantingPhaseRef.current === 'completed' &&
       !chantingSeekedAfterCompleteRef.current &&
       stageEntry.verses.length > 0;
 
-    let startTarget = activeChantingTarget;
-    let startUpcomingTargets = upcomingChantingTargets;
+    let startTarget =
+      unihanJustHydrated && activeChantingFocalItem
+        ? buildChantingLineTarget(activeChantingFocalItem.segment)
+        : activeChantingTarget;
+    let startUpcomingTargets =
+      unihanJustHydrated && upcomingChantingItems.length > 0
+        ? upcomingChantingItems.map((it) => buildChantingLineTarget(it.segment))
+        : upcomingChantingTargets;
     let startInitialFrame = buildCurrentChantingVideoSnapshot(0);
     if (restartingFromCompletedEnd) {
       chantingAutoAdvanceTargetKeyRef.current = null;
@@ -4367,7 +4385,9 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     stageEntry.verses,
     effectiveStageLayers,
     activeRecitationLayers,
+    activeChantingFocalItem,
     activeChantingTarget,
+    upcomingChantingItems,
     upcomingChantingTargets,
     displayTitle.shortTitle,
     chantingSettings.engine,

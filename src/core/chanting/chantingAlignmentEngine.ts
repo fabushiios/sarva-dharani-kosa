@@ -33,7 +33,11 @@ import {
   type TheaterVerseSegment,
 } from '../theater/theaterInterlinear';
 import { resolvePlanAksharaPhoneticMap } from '../theater/unifiedGlyphBlocks';
-import { analyzeBuddhistChineseG2p, stripInlineGlosses } from '../chinese/buddhistG2p';
+import {
+  analyzeBuddhistChineseG2p,
+  getLoadedUnihanTonelessPinyin,
+  stripInlineGlosses,
+} from '../chinese/buddhistG2p';
 
 export type ChantingEnginePreference = 'auto' | 'asr-zh' | 'asr-sa' | 'acoustic';
 export type ChantingRecognitionMode = 'programmatic' | 'model';
@@ -358,6 +362,103 @@ const BUDDHIST_EXTRA_PINYINS: Record<string, readonly string[]> = {
   系: ['xi', 'ji'],
   禪: ['chan', 'shan'],
   禅: ['chan', 'shan'],
+  // Tang Esoteric & Classical Buddhist rare / ancient characters (sync 0ms coverage before Unihan hydrates)
+  闍: ['she', 'du'],
+  阇: ['she', 'du'],
+  鞞: ['pi', 'bi'],
+  儞: ['ni'],
+  抳: ['ni'],
+  柅: ['ni'],
+  罽: ['ji'],
+  佉: ['qie', 'qu'],
+  呿: ['qie', 'qu'],
+  閦: ['chu'],
+  憍: ['jiao'],
+  蕅: ['ou'],
+  顗: ['yi'],
+  '𤙖': ['hong', 'hum'],
+  '㧊': ['pan'],
+  '㗚': ['li', 'ri'],
+  '𡀔': ['lu'],
+  鑁: ['wan', 'van'],
+  鏺: ['po', 'bo'],
+  麌: ['yu', 'gu'],
+  羝: ['di'],
+  皤: ['po', 'bo'],
+  枳: ['zhi'],
+  覩: ['du'],
+  紇: ['he', 'ge'],
+  纥: ['he', 'ge'],
+  咥: ['die', 'xi'],
+  蘖: ['nie', 'bo'],
+  蘗: ['nie', 'bo'],
+  糝: ['san'],
+  毘: ['pi', 'bi'],
+  毗: ['pi', 'bi'],
+  呾: ['da', 'dan'],
+  陁: ['tuo', 'duo'],
+  駄: ['tuo', 'duo'],
+  泮: ['pan'],
+  勃: ['bo'],
+  拔: ['ba'],
+  跋: ['ba'],
+  賽: ['sai'],
+  赛: ['sai'],
+  臘: ['la'],
+  腊: ['la'],
+  賀: ['he', 'ha'],
+  贺: ['he', 'ha'],
+  尾: ['wei', 'vi'],
+  底: ['di'],
+  瑟: ['se'],
+  設: ['she'],
+  设: ['she'],
+  莎: ['suo', 'sha'],
+  謨: ['mo'],
+  谟: ['mo'],
+  慕: ['mu', 'mo'],
+  幢: ['chuang'],
+  忉: ['dao'],
+  耨: ['nou'],
+  睺: ['hou'],
+  犍: ['jian'],
+  旃: ['zhan'],
+  栴: ['zhan'],
+  闥: ['ta'],
+  闼: ['ta'],
+  荼: ['tu'],
+  瞋: ['chen'],
+  諂: ['chan'],
+  谄: ['chan'],
+  慳: ['qian'],
+  悭: ['qian'],
+  楯: ['shun', 'dun'],
+  瀑: ['pu', 'bao'],
+  嚕: ['lu', 'ru'],
+  噜: ['lu', 'ru'],
+  咤: ['zha', 'ta'],
+  // High-frequency CBETA Tang Esoteric Ext-B..G ancient glyphs lacking Unihan kMandarin
+  '𤚥': ['mo', 'ma', 'mang'],
+  '𭋸': ['la', 'luo'],
+  '𦴭': ['miao', 'mo'],
+  '𡃤': ['la', 'luo'],
+  '𫬠': ['la', 'luo'],
+  '𢈔': ['yu', 'you'],
+  '𠰢': ['pan', 'fa', 'po'],
+  '𠕀': ['wa', 'po'],
+  '𥠖': ['li', 'le'],
+  '𡛥': ['zha', 'ta'],
+  '𭣱': ['sha', 'sa'],
+  '𠯆': ['du', 'liu'],
+  '𢅴': ['mo', 'ma'],
+  '𡦗': ['re', 'zha', 'she'],
+  '𮧬': ['wa', 'po'],
+  '𭌆': ['he', 'ha'],
+  '𡁠': ['zhe', 'zha', 'ji'],
+  '𠸪': ['la', 'luo'],
+  '𭼒': ['he', 'ha'],
+  '𠰷': ['lu', 'ru'],
+  '㘃': ['hu', 'he', 'hong'],
   偈: ['ji', 'jie'],
   卷: ['juan'],
 };
@@ -431,7 +532,7 @@ function ensurePinyinLookup(): {
 
 /**
  * Returns all valid toneless Mandarin pinyin readings for a single CJK character
- * (Unihan kMandarin base + Buddhist chanting polyphone readings).
+ * (Buddhist chanting polyphone readings + Unihan kMandarin base + hydrated Unihan Ext-A..I fallback).
  */
 export function getMandarinPinyinsForChar(ch: string): string[] {
   if (!ch) return [];
@@ -441,13 +542,22 @@ export function getMandarinPinyinsForChar(ch: string): string[] {
     if (py && !out.includes(py)) out.push(py);
   };
 
+  // Resolve CJK Compatibility Ideographs (`你` -> `你`, `秫` -> `秫`, `嬾` -> `嬾`) via NFC
+  const nfc = ch.normalize('NFC');
+
   const extraDirect = BUDDHIST_EXTRA_PINYINS[ch];
   if (extraDirect) {
     for (const p of extraDirect) pushUnique(p);
   }
+  if (nfc !== ch) {
+    const extraNfc = BUDDHIST_EXTRA_PINYINS[nfc];
+    if (extraNfc) {
+      for (const p of extraNfc) pushUnique(p);
+    }
+  }
 
-  const folded = foldCjkVariant(ch);
-  if (folded !== ch) {
+  const folded = foldCjkVariant(nfc);
+  if (folded !== ch && folded !== nfc) {
     const extraFolded = BUDDHIST_EXTRA_PINYINS[folded];
     if (extraFolded) {
       for (const p of extraFolded) pushUnique(p);
@@ -465,7 +575,13 @@ export function getMandarinPinyinsForChar(ch: string): string[] {
   };
 
   pushUnique(lookupBase(ch));
-  if (folded !== ch) pushUnique(lookupBase(folded));
+  if (nfc !== ch) pushUnique(lookupBase(nfc));
+  if (folded !== ch && folded !== nfc) pushUnique(lookupBase(folded));
+
+  // Hydrated full 44,692-char Unihan table covers the remaining 332 Ext-B..I ancient characters
+  pushUnique(getLoadedUnihanTonelessPinyin(ch));
+  if (nfc !== ch) pushUnique(getLoadedUnihanTonelessPinyin(nfc));
+  if (folded !== ch && folded !== nfc) pushUnique(getLoadedUnihanTonelessPinyin(folded));
 
   return out;
 }
@@ -853,7 +969,8 @@ export function buildChantingLineTarget(segment: TheaterVerseSegment): ChantingL
       if (unit.classicalTokens && unit.classicalTokens.length > 0) {
         for (const tok of unit.classicalTokens) {
           if (tok.kind !== 'token') continue;
-          const chars = Array.from(tok.text).filter((c) => !PUNCT_OR_SPACE_RE.test(c));
+          const cleanClassicalText = stripInlineGlosses(tok.text);
+          const chars = Array.from(cleanClassicalText).filter((c) => !PUNCT_OR_SPACE_RE.test(c));
           if (chars.length === 0) continue;
           const spanCount = Math.max(1, tok.lastSylIndex - tok.firstSylIndex + 1);
           if (spanCount === 1) {
@@ -910,6 +1027,32 @@ export function buildChantingLineTarget(segment: TheaterVerseSegment): ChantingL
       meaningBySyl.set(mTok.firstSylIndex, cur + mTok.text);
     }
 
+    // Context-aware Buddhist审音 G2P across the full aligned 古汉 column of Path A lines
+    // (e.g. `南無 -> na mo`, `般若 -> bo re`, `縛 -> wa`, `鞞 -> pi`, `沒 -> mo`, `什 -> shi`).
+    const orderedClassicalChars: string[] = [];
+    for (const syl of plan.enrichedSyllables) {
+      const cList = classicalBySyl.get(syl.index);
+      if (cList && cList.length > 0) {
+        for (const c of cList) orderedClassicalChars.push(c);
+      }
+    }
+    const classicalG2pToneless: string[] = [];
+    if (orderedClassicalChars.length > 0) {
+      const g2pRes = analyzeBuddhistChineseG2p(orderedClassicalChars.join(''), {
+        isMantraContext: true,
+      });
+      for (const tok of g2pRes.tokens) {
+        if (tok.isGloss) continue;
+        const clean = (tok.char || '').replace(/[₍₎]/g, '');
+        if (!clean || PUNCT_OR_SPACE_RE.test(clean)) continue;
+        const toneless = tok.isHan
+          ? (tok.pinyinNumbered || '').toLowerCase().replace(/[1-5]$/, '').replace(/u:|ü/g, 'v')
+          : '';
+        classicalG2pToneless.push(toneless);
+      }
+    }
+    let classicalG2pOffset = 0;
+
     // When Siddhaṃ or Devanāgarī is active on screen, align chanting targets, pronunciation
     // feedback labels (`u.iastRaw`), and chanting video export layers (`displayByLayer`)
     // directly to the displayed orthographic akṣaras (`tyu / ₍蒂₎尤`, `tpa / ₍特₎巴`, `nne / ₍恩₎内`).
@@ -932,6 +1075,11 @@ export function buildChantingLineTarget(segment: TheaterVerseSegment): ChantingL
         : modernFallbackBySyl.get(syl.index) || syl.modernZh || '';
       const { coreChars, subChars } = splitModernPhoneticCoreAndSub(modernRaw);
       const classicalChars = classicalBySyl.get(syl.index) ?? [];
+      const classicalPinyins: string[] = [];
+      for (let ci = 0; ci < classicalChars.length; ci++) {
+        classicalPinyins.push(classicalG2pToneless[classicalG2pOffset++] || '');
+      }
+      const hasClassicalPinyins = classicalPinyins.some((p) => p.length > 0);
 
       const corePinyins: string[] = [];
       const addPy = (list: string[], py: string) => {
@@ -940,8 +1088,9 @@ export function buildChantingLineTarget(segment: TheaterVerseSegment): ChantingL
       for (const c of coreChars) {
         for (const py of getMandarinPinyinsForChar(c)) addPy(corePinyins, py);
       }
-      for (const c of classicalChars) {
-        for (const py of getMandarinPinyinsForChar(c)) addPy(corePinyins, py);
+      for (let ci = 0; ci < classicalChars.length; ci++) {
+        if (classicalPinyins[ci]) addPy(corePinyins, classicalPinyins[ci]);
+        for (const py of getMandarinPinyinsForChar(classicalChars[ci])) addPy(corePinyins, py);
       }
       const iastNorm = normalizeLatinPhonetic(effectiveIast);
       if (iastNorm) addPy(corePinyins, iastNorm);
@@ -967,6 +1116,7 @@ export function buildChantingLineTarget(segment: TheaterVerseSegment): ChantingL
         modernCoreChars: coreChars,
         modernSubChars: subChars,
         classicalChars,
+        ...(hasClassicalPinyins ? { classicalPinyins } : {}),
         corePinyins,
         subPinyins,
         iastNorm,
@@ -1000,7 +1150,7 @@ export function buildChantingLineTarget(segment: TheaterVerseSegment): ChantingL
     ) || 'classical';
   const layerRaw = getLayerDisplayText(display, primaryLayer);
   const isHanClassical =
-    primaryLayer === 'classical' && /[\u3400-\u9FFF\uF900-\uFAFF]/.test(layerRaw);
+    primaryLayer === 'classical' && /[\u3400-\u9FFF\uF900-\uFAFF\u{20000}-\u{323AF}]/u.test(layerRaw);
   const withoutInlineGlosses = isHanClassical ? stripInlineGlosses(layerRaw) : layerRaw;
   const rawText = stripPhoneticSubscriptMarkers(withoutInlineGlosses);
   const rawChars = Array.from(rawText).filter((ch) => !PUNCT_OR_SPACE_RE.test(ch));

@@ -1705,6 +1705,270 @@ describe('Root Cause 11: Bare 1-Phone Vowel Guard, Secondary e->o Guard & Chatte
   });
 });
 
+describe('Root Cause 12: Zero-Repeat Line Entry, Fast-Chanting SPRT Catch-Up, Ancient Han G2P & Multi-Column 古汉', () => {
+  const makeRow = (sym: string | null, p = 0.90) => {
+    const r = new Float32Array(ZIPA_VOCAB_SIZE).fill(
+      sym ? Math.log((1 - p - 0.03) / (ZIPA_VOCAB_SIZE - 2)) : -11
+    );
+    r[0] = sym ? Math.log(0.03) : -0.02;
+    if (sym) r[tokenId(sym)] = Math.log(p);
+    return r;
+  };
+  const feedSeq = (
+    session: PhoneticChantSession,
+    sylToks: Array<string[]>,
+    startFrame = 0,
+    dur = 2,
+    gap = 2,
+    tail = 14
+  ) => {
+    const rows: Float32Array[] = [];
+    const sp: number[] = [];
+    for (let i = 0; i < 4; i++) {
+      rows.push(makeRow(null));
+      sp.push(0.04);
+    }
+    for (const toks of sylToks) {
+      for (const t of toks) {
+        for (let d = 0; d < dur; d++) {
+          rows.push(makeRow(t));
+          sp.push(0.95);
+        }
+        rows.push(makeRow(null));
+        sp.push(0.8);
+      }
+      for (let g = 0; g < gap; g++) {
+        rows.push(makeRow(null));
+        sp.push(0.04);
+      }
+    }
+    for (let i = 0; i < tail; i++) {
+      rows.push(makeRow(null));
+      sp.push(0.04);
+    }
+    const data = new Float32Array(rows.length * ZIPA_VOCAB_SIZE);
+    rows.forEach((r, i) => data.set(r, i * ZIPA_VOCAB_SIZE));
+    const spArr = Float32Array.from(sp);
+    for (let f = 0; f < rows.length; f += 6) {
+      const n = Math.min(6, rows.length - f);
+      session.ingest({
+        startFrame: startFrame + f,
+        numFrames: n,
+        tokenLogProbs: data.subarray(f * ZIPA_VOCAB_SIZE, (f + n) * ZIPA_VOCAB_SIZE),
+        commitBefore: startFrame + f + n,
+        inferenceMs: 1,
+        audioEndFrame: startFrame + f + n,
+        speechProbs: spArr.subarray(f, f + n),
+      });
+    }
+    return startFrame + rows.length;
+  };
+
+  it('resolves rare Tang Esoteric, CJK Ext-B..G, and NFC Compatibility Ideographs for 古汉字 chanting', () => {
+    // NFC Compatibility Ideographs (`你` -> 你, `秫` -> 秫, `嬾` -> 嬾)
+    expect(getMandarinPinyinsForChar('你')).toContain('ni');
+    expect(getMandarinPinyinsForChar('秫')).toContain('shu');
+    expect(getMandarinPinyinsForChar('嬾')).toContain('lan');
+    // High-frequency CBETA Tang Esoteric Ext-B..G ancient glyphs
+    expect(getMandarinPinyinsForChar('𤚥')).toContain('mo');
+    expect(getMandarinPinyinsForChar('𦴭')).toContain('miao');
+    expect(getMandarinPinyinsForChar('𭋸')).toContain('la');
+    expect(getMandarinPinyinsForChar('𤙖')).toContain('hong');
+    expect(getMandarinPinyinsForChar('㧊')).toContain('pan');
+    expect(getMandarinPinyinsForChar('㗚')).toContain('li');
+    expect(getMandarinPinyinsForChar('𡀔')).toContain('lu');
+    // Classic Buddhist審音 rare BMP glyphs
+    for (const [ch, expected] of [
+      ['闍', 'she'],
+      ['鞞', 'pi'],
+      ['儞', 'ni'],
+      ['罽', 'ji'],
+      ['佉', 'qie'],
+      ['閦', 'chu'],
+      ['憍', 'jiao'],
+      ['蕅', 'ou'],
+      ['顗', 'yi'],
+    ] as const) {
+      expect(getMandarinPinyinsForChar(ch)).toContain(expected);
+    }
+  });
+
+  it('maps Mandarin apical ɯ to APICAL_I (此/自/子), links Y <-> J_GLIDE (願/卷/覺), and supports labial o->u (佛/波)', () => {
+    // `ɯ` must map to TrackPhone.APICAL_I (never U)
+    const obsW = tokenMatrixToTrackMatrix(makeRow('ɯ', 0.92), 1, 'flow');
+    expect(obsW[TrackPhone.APICAL_I]).toBeGreaterThan(-0.3);
+    expect(obsW[TrackPhone.U]).toBeLessThan(-3.0);
+
+    // `願` (`yuan` -> [j ɛ n]) and `佛` (`fo` -> [f u]) compile low-cost variants
+    const yuan = compileSyllablePronunciation(
+      { iastRaw: '', modernCoreChars: [], modernSubChars: [], classicalChars: ['願'], classicalPinyins: ['yuan'] },
+      getMandarinPinyinsForChar
+    );
+    const yuanPaths = collectTrackVariants(yuan).map((v) => v.classes);
+    expect(yuanPaths).toContainEqual([TrackPhone.J_GLIDE, TrackPhone.E, TrackPhone.N]);
+
+    const fo = compileSyllablePronunciation(
+      { iastRaw: '', modernCoreChars: [], modernSubChars: [], classicalChars: ['佛'], classicalPinyins: ['fo'] },
+      getMandarinPinyinsForChar
+    );
+    expect(collectTrackVariants(fo).some((v) => v.cost <= 0.35 && v.classes[1] === TrackPhone.U)).toBe(true);
+  });
+
+  it('advances cleanly on syllable 0 of Line 1 on the first pass (no repeat twice) and completes >20-syllable lines without beam starvation', () => {
+    const hanLine = (chars: string): LexiconSyllableInput[] =>
+      Array.from(chars).map((ch) => ({
+        iastRaw: '',
+        modernCoreChars: [],
+        modernSubChars: [],
+        classicalChars: [ch],
+      }));
+    const l0 = hanLine('波羅蜜多');
+    const l1 = hanLine('觀自在菩薩');
+    const completedLines: number[] = [];
+    const session = new PhoneticChantSession(
+      [l0, l1],
+      getMandarinPinyinsForChar,
+      { onLineCompleted: (e) => completedLines.push(e.lineIdx) },
+      { standard: 'auto', practiceMode: 'flow', visibleSources: { iast: false, phonetic: false, classical: true } }
+    );
+    let f = feedSeq(session, [['p', 'o'], ['l', 'o'], ['m', 'i'], ['t', 'o']], 0, 2, 2, 16);
+    expect(completedLines).toEqual([0]);
+    expect(session.getDiagnostics().confirmedGlobal).toBe(4);
+    // Speak ONLY syllable 0 of Line 1 (`觀` = [k w a n], short 2-frame onset) ONCE -> must advance immediately to 5!
+    feedSeq(session, [['k', 'w', 'a', 'n']], f, 1, 2, 14);
+    expect(session.getDiagnostics().confirmedGlobal).toBe(5);
+    session.finish();
+
+    // Long 24-syllable single line must complete 24/24 without hitting any activeLo+20 beam ceiling
+    const longLine = hanLine('南無波羅南無波羅南無波羅南無波羅南無波羅南無波羅');
+    let longDone = false;
+    const sLong = new PhoneticChantSession(
+      [longLine],
+      getMandarinPinyinsForChar,
+      { onLineCompleted: () => { longDone = true; } },
+      { standard: 'auto', practiceMode: 'flow', visibleSources: { iast: false, phonetic: false, classical: true } }
+    );
+    const longToks: string[][] = [];
+    for (let r = 0; r < 6; r++) longToks.push(['n', 'a'], ['m', 'o'], ['p', 'o'], ['l', 'o']);
+    feedSeq(sLong, longToks, 0, 2, 1, 14);
+    expect(longDone).toBe(true);
+    expect(sLong.getDiagnostics().confirmedGlobal).toBe(24);
+    sLong.finish();
+  });
+
+  it('recovers smoothly via SPRT net-accepted evidence during fast slurred chanting & never stalls on reduplicated 揭諦揭諦波羅揭諦', () => {
+    const hanLine = (chars: string): LexiconSyllableInput[] =>
+      Array.from(chars).map((ch) => ({
+        iastRaw: '',
+        modernCoreChars: [],
+        modernSubChars: [],
+        classicalChars: [ch],
+      }));
+    const l0 = hanLine('行深般若波羅蜜多時');
+    const l1 = hanLine('照見五蘊皆空');
+    const done: number[] = [];
+    const session = new PhoneticChantSession(
+      [l0, l1],
+      getMandarinPinyinsForChar,
+      { onLineCompleted: (e) => done.push(e.lineIdx) },
+      { standard: 'auto', practiceMode: 'flow', visibleSources: { iast: false, phonetic: false, classical: true } }
+    );
+    // Simulate fast chanting with interspersed compressed/slurred syllables (`深`, `羅` blurred):
+    // OK(行), blur(深), OK(般), OK(若), OK(波), blur(羅), OK(蜜), OK(多), OK(時), OK(照), OK(見), OK(五), OK(蘊), OK(皆), OK(空)
+    feedSeq(
+      session,
+      [
+        ['ɕ', 'i', 'ŋ'],
+        ['f', 'u'], // slurred 深
+        ['p', 'o'],
+        ['ʐ', 'o'],
+        ['p', 'o'],
+        ['k', 'a'], // slurred 羅
+        ['m', 'i'],
+        ['t', 'o'],
+        ['ʂ', 'ɨ'],
+        ['ʈ', 'ʂ', 'a', 'u'],
+        ['t', 'ɕ', 'j', 'ɛ', 'n'],
+        ['w', 'u'],
+        ['y', 'n'],
+        ['t', 'ɕ', 'j', 'ɛ'],
+        ['k', 'o', 'ŋ'],
+      ],
+      0,
+      2,
+      1,
+      14
+    );
+    expect(done).toEqual([0, 1]);
+    expect(session.getDiagnostics().confirmedGlobal).toBe(15);
+    session.finish();
+
+    // Reduplicated mantra line `揭諦揭諦波羅揭諦` must complete 8/8 without restart-arc theft
+    const gateLine = hanLine('揭諦揭諦波羅揭諦');
+    let gateDone = false;
+    const sGate = new PhoneticChantSession(
+      [gateLine],
+      getMandarinPinyinsForChar,
+      { onLineCompleted: () => { gateDone = true; } },
+      { standard: 'auto', practiceMode: 'flow', visibleSources: { iast: false, phonetic: false, classical: true } }
+    );
+    feedSeq(
+      sGate,
+      [
+        ['t', 'ɕ', 'j', 'ɛ'], ['t', 'i'],
+        ['t', 'ɕ', 'j', 'ɛ'], ['t', 'i'],
+        ['p', 'o'], ['l', 'o'],
+        ['t', 'ɕ', 'j', 'ɛ'], ['t', 'i'],
+      ],
+      0,
+      2,
+      1,
+      14
+    );
+    expect(gateDone).toBe(true);
+    expect(sGate.getDiagnostics().confirmedGlobal).toBe(8);
+    sGate.finish();
+  });
+
+  it('guards multi-char 古汉 syllables against short-slice style mis-locking and keeps seamless window rotation monotonic', () => {
+    // 3-char classical `喝囉怛` (6 phones) vs 3-phone `rat`: short 5-frame slice must be non-diagnostic
+    const det = new OnlineReadingStyleDetector({ iast: true, phonetic: true, classical: true });
+    const pron = compileSyllablePronunciation(
+      { iastRaw: 'rat', modernCoreChars: ['啦'], modernSubChars: ['特'], classicalChars: ['喝', '囉', '怛'] },
+      getMandarinPinyinsForChar
+    );
+    const shortFrames = new Float32Array(5 * ZIPA_VOCAB_SIZE);
+    ['l', 'a', 't', 'a', null].forEach((sym, i) => shortFrames.set(makeRow(sym), i * ZIPA_VOCAB_SIZE));
+    const snap = det.observeSyllable(pron, shortFrames, 0, 5);
+    expect(snap.diagnosticCount).toBe(0);
+    expect(snap.locked).toBe(false);
+
+    // Seamless window rotation (`replaceLines` keeping same line 0) must never rewind confirmed progress
+    const hanLine = (chars: string): LexiconSyllableInput[] =>
+      Array.from(chars).map((ch) => ({
+        iastRaw: '',
+        modernCoreChars: [],
+        modernSubChars: [],
+        classicalChars: [ch],
+      }));
+    const w0 = [hanLine('觀自在菩薩'), hanLine('照見五蘊皆空')];
+    const sRot = new PhoneticChantSession(
+      w0,
+      getMandarinPinyinsForChar,
+      {},
+      { standard: 'auto', practiceMode: 'flow', visibleSources: { iast: false, phonetic: false, classical: true } },
+      ['L0', 'L1']
+    );
+    feedSeq(sRot, [['k', 'w', 'a', 'n'], ['t', 's', 'ɯ'], ['t', 's', 'a', 'i']], 0, 2, 2, 14);
+    expect(sRot.getDiagnostics().confirmedGlobal).toBe(3);
+    // Rotate window keeping L0 active at index 0 with fresh anchor -> must keep >= 3 confirmed!
+    sRot.replaceLines([w0[0], w0[1], hanLine('度一切苦厄')], ['L0', 'L1', 'L2'], sRot.latestFrame, true);
+    expect(sRot.getDiagnostics().confirmedGlobal).toBe(3);
+    sRot.finish();
+  });
+});
+
+
 
 
 

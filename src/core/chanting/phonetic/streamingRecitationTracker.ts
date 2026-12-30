@@ -226,6 +226,8 @@ class Lattice {
   run: Int32Array;
   /** 1 when the rejected syllable right before a line boundary was genuinely voiced via its token chain (not skipped) */
   lineEndSpokenOk: Uint8Array;
+  /** Total Gate-2 accepted syllables strictly ahead of `good` along this path (SPRT fast-chanting evidence) */
+  accAhead: Int32Array;
   /** Exact global frame at which this path entered its current line (strictly after previous line's last token) */
   lineEnterFrame: Int32Array;
 
@@ -245,6 +247,7 @@ class Lattice {
     this.good = new Int32Array(n);
     this.run = new Int32Array(n);
     this.lineEndSpokenOk = new Uint8Array(n);
+    this.accAhead = new Int32Array(n);
     this.lineEnterFrame = new Int32Array(n);
   }
 
@@ -264,6 +267,7 @@ class Lattice {
     this.good.set(o.good.subarray(lo, hi), lo);
     this.run.set(o.run.subarray(lo, hi), lo);
     this.lineEndSpokenOk.set(o.lineEndSpokenOk.subarray(lo, hi), lo);
+    this.accAhead.set(o.accAhead.subarray(lo, hi), lo);
     this.lineEnterFrame.set(o.lineEnterFrame.subarray(lo, hi), lo);
   }
 }
@@ -285,6 +289,8 @@ export class StreamingRecitationTracker {
   private lastChatterEvalFrame = 0;
   /** Last global frame at which a genuine syllable was accepted */
   private lastAcceptedFrame = -1;
+  /** Last global frame at which the cursor crossed into a new line (scopes brief post-line echo guard) */
+  private lastLineCompleteFrame = -1;
   /** Last global frame at which the cursor advanced or was explicitly anchored (tracks true stall duration even when lastAcceptedFrame < 0) */
   private lastProgressFrame = 0;
   /** Dynamic per-source reading-style entry cost biases `[iast, phonetic, classical]` */
@@ -401,13 +407,18 @@ export class StreamingRecitationTracker {
       if (!sigsOverlap(sylSigs[k], sylSigs[ls])) continue;
       const le = this.lineEndOfSyl[k];
       // True reduplication boundary: immediate 1-syllable repeat (`oṃ | oṃ`), line-final repeat,
-      // or >=2-syllable phrase repeat (`ki ri | ki ri`, `ka ra | ka ra`, `sañ ca la | sañ ca la`).
+      // or >=2-syllable phrase repeat (`ki ri | ki ri`, `ka ra | ka ra`, `揭諦 | 揭諦`, `七重 | 七重`).
+      // Suppress the backward restart arc at `k` AND any earlier mid-line position `ls < m < k`
+      // on the same line, so forward chanting into the later repeated phrase is never stolen back
+      // to `ls` (non-reduplicated lines keep full mid-line restart absorption).
       if (
         k === ls + 1 ||
         k === le - 1 ||
         (k + 1 < le && ls + 1 < le && sigsOverlap(sylSigs[k + 1], sylSigs[ls + 1]))
       ) {
-        this.isReduplicatedRestartPoint[k] = 1;
+        for (let m = ls + 1; m <= k; m++) {
+          this.isReduplicatedRestartPoint[m] = 1;
+        }
       }
     }
     this.variantHasVowel = new Uint8Array(graph.numStates);
@@ -550,6 +561,7 @@ export class StreamingRecitationTracker {
       c.good[s] = k;
       c.run[s] = 0;
       c.lineEndSpokenOk[s] = 0;
+      c.accAhead[s] = 0;
       c.lineEnterFrame[s] = safeFrame;
     }
     this.committedFrame = safeFrame;
@@ -561,6 +573,7 @@ export class StreamingRecitationTracker {
     this.consecutiveSilentFrames = 0;
     this.lastChatterEvalFrame = safeFrame;
     this.lastProgressFrame = safeFrame;
+    this.lastLineCompleteFrame = -1;
     this.lastTail = null;
     if (frame <= 0) {
       this.userRefRms = 0;
@@ -571,7 +584,8 @@ export class StreamingRecitationTracker {
   private activeRange(): { sLo: number; sHi: number; kLo: number; kHi: number } {
     const g = this.graph;
     const kLo = Math.max(0, this.activeLo - this.params.lookbehindSyllables);
-    const kHi = Math.min(g.numSyllables, this.activeLo + this.params.lookaheadSyllables);
+    const kAnchor = Math.max(this.activeLo, this.displayedCompleted);
+    const kHi = Math.min(g.numSyllables, kAnchor + this.params.lookaheadSyllables);
     return { sLo: g.sylStart[kLo], sHi: g.sylStart[kHi + 1], kLo, kHi };
   }
 
@@ -603,8 +617,13 @@ export class StreamingRecitationTracker {
     const maxSinglePhoneLoss = isCoach ? 1.45 : 1.90;
     const maxExtraSpeech = isCoach ? 1.50 : 2.20;
     const chatterActive = this.chatterFrames >= CHATTER_BREAKER_FRAMES;
+    const maxRej =
+      chatterActive || isCoach
+        ? 1
+        : this.chatterFrames < 25
+          ? 5
+          : 2;
     const confirm = chatterActive ? Math.max(this.params.confirmSyllables, 3) : this.params.confirmSyllables;
-    const maxBadGap = !isCoach && !chatterActive ? 3 : 1;
     const gapThresh = -this.params.gapSpeechThreshold;
     const preLineGapThresh = -(this.params.gapSpeechThreshold + 2.0);
     const forcedGood = this.forcedAcceptedUpTo;
@@ -622,7 +641,10 @@ export class StreamingRecitationTracker {
       if ((m & 1) !== 0 && b0 < b) b = b0;
       if ((m & 2) !== 0 && b1 < b) b = b1;
       if ((m & 4) !== 0 && b2 < b) b = b2;
-      return b < Infinity ? b : 0;
+      if (b >= Infinity) return 0;
+      // Full suppression (>= 2.0, e.g. hidden classical homophone lock-out at 4.0) enforces Gate 2 rejection;
+      // soft visible-column preference biases (< 2.0) guide Viterbi without rejecting valid visible columns.
+      return b >= 2.0 ? b : b * 0.2;
     };
     // best non-blank class of this frame
     let nb = NEG_INF;
@@ -655,6 +677,7 @@ export class StreamingRecitationTracker {
       let good: number;
       let run: number;
       let lineEndSpokenOk = cur.lineEndSpokenOk[p];
+      let accAhead: number;
       let lineEnter = cur.lineEnterFrame[p];
 
       if (sRep) {
@@ -671,14 +694,17 @@ export class StreamingRecitationTracker {
         sylVoiced = cur.sylVoicedFrames[p];
         good = repGood;
         run = cur.run[p];
+        accAhead = cur.accAhead[p];
       } else if (kd === STATE_KIND_JB || kd === STATE_KIND_JG) {
         const isLineRestartEdge = pJunction && pSyl > k;
         if (p === s || (pJunction && pSyl === k) || pRep) {
           // Staying at junction k or cleanly returning from a self-repeat chain of syllable k-1
           sum = pRep ? 0 : cur.sum[p];
           sylVoiced = cur.sylVoicedFrames[p];
-          good = k >= forcedGood ? Math.max(cur.good[p], forcedGood) : cur.good[p];
+          const bumped = k >= forcedGood && cur.good[p] < forcedGood;
+          good = bumped ? forcedGood : cur.good[p];
           run = cur.run[p];
+          accAhead = bumped ? 0 : cur.accAhead[p];
         } else if (isLineRestartEdge) {
           // Backward mid-line restart edge (JB_{pSyl}/JG_{pSyl} -> JB_{lineStart}): preserve confirmed `good`
           sum = 0;
@@ -690,6 +716,7 @@ export class StreamingRecitationTracker {
           good = Math.max(cur.good[p], forcedGood);
           run = 0;
           lineEndSpokenOk = 0;
+          accAhead = 0;
         } else if (pk === STATE_KIND_TOKEN) {
           // finished syllable pSyl (= k - 1) through its last phone
           const lastPhone = phoneScoreFromTop2(cur.tok[p], cur.tok2[p]);
@@ -707,18 +734,21 @@ export class StreamingRecitationTracker {
           const segOk = worstPhone >= -maxSinglePhoneLoss && extra <= maxExtraSpeech;
           const accepted = score >= sylTheta && segOk && vowelOk && durOk;
           const strongMatch = !chatterActive && accepted && len >= 3 && score >= -1.2;
-          const prevGood = pSyl >= forcedGood ? Math.max(cur.good[p], forcedGood) : cur.good[p];
+          const bumped = pSyl >= forcedGood && cur.good[p] < forcedGood;
+          const prevGood = bumped ? forcedGood : cur.good[p];
+          const prevAcc = bumped ? 0 : cur.accAhead[p];
           const canBridgeLineEnd = !isCoach && !chatterActive && lineEndSpokenOk === 1;
-          [good, run] = finalize(
+          [good, run, accAhead] = finalize(
             accepted,
             prevGood,
             cur.run[p],
+            prevAcc,
             pSyl,
             confirm,
             isLineStart,
             strongMatch,
             chatterActive,
-            maxBadGap,
+            maxRej,
             canBridgeLineEnd
           );
           if (good >= k) {
@@ -744,17 +774,20 @@ export class StreamingRecitationTracker {
           if (isLineStart[k] === 1) lineEnter = frameIdx;
         } else {
           // junction k-1 -> junction k: syllable skipped / abandoned
-          const prevGood = pSyl >= forcedGood ? Math.max(cur.good[p], forcedGood) : cur.good[p];
-          [good, run] = finalize(
+          const bumped = pSyl >= forcedGood && cur.good[p] < forcedGood;
+          const prevGood = bumped ? forcedGood : cur.good[p];
+          const prevAcc = bumped ? 0 : cur.accAhead[p];
+          [good, run, accAhead] = finalize(
             emptyOk[pSyl] === 1 && !chatterActive,
             prevGood,
             cur.run[p],
+            prevAcc,
             pSyl,
             confirm,
             isLineStart,
             false,
             chatterActive,
-            maxBadGap,
+            maxRej,
             false
           );
           lineEndSpokenOk = 0;
@@ -794,6 +827,7 @@ export class StreamingRecitationTracker {
           sylVoiced = cur.sylVoicedFrames[p];
           good = cur.good[p];
           run = cur.run[p];
+          accAhead = cur.accAhead[p];
         } else if (pSyl === k && !pJunction && !pRep) {
           // next position inside the same chain: flush the finished phone
           const finishedPhone = pk === STATE_KIND_TOKEN ? phoneScoreFromTop2(cur.tok[p], cur.tok2[p]) : 0;
@@ -806,6 +840,7 @@ export class StreamingRecitationTracker {
           sylVoiced = cur.sylVoicedFrames[p];
           good = cur.good[p];
           run = cur.run[p];
+          accAhead = cur.accAhead[p];
         } else if (pJunction || pRep) {
           sum = -(variantCost[s] + computeEntryBias(s));
           minTok = 0;
@@ -814,7 +849,9 @@ export class StreamingRecitationTracker {
           tok2 = NEG_INF;
           hasVowel = 0;
           sylVoiced = 0;
-          good = pSyl >= forcedGood ? Math.max(cur.good[p], forcedGood) : cur.good[p];
+          const bumped = pSyl >= forcedGood && cur.good[p] < forcedGood;
+          good = bumped ? forcedGood : cur.good[p];
+          accAhead = bumped ? 0 : cur.accAhead[p];
           const activeGapThresh = pSyl === 0 ? preLineGapThresh : gapThresh;
           // Continuous unexplained speech right before this syllable (no silence break) requires
           // either a crisp >=3-phone match at the cursor or 2 consecutive matched syllables (3 if chatterActive).
@@ -849,18 +886,21 @@ export class StreamingRecitationTracker {
           const segOk = worstPhone >= -maxSinglePhoneLoss && extra <= maxExtraSpeech;
           const accepted = score >= sylTheta && segOk && vowelOk && durOk;
           const strongMatch = !chatterActive && accepted && len >= 3 && score >= -1.2;
-          const prevGood = pSyl >= forcedGood ? Math.max(cur.good[p], forcedGood) : cur.good[p];
+          const bumped = pSyl >= forcedGood && cur.good[p] < forcedGood;
+          const prevGood = bumped ? forcedGood : cur.good[p];
+          const prevAcc = bumped ? 0 : cur.accAhead[p];
           const canBridgeLineEnd = !isCoach && !chatterActive && lineEndSpokenOk === 1;
-          [good, run] = finalize(
+          [good, run, accAhead] = finalize(
             accepted,
             prevGood,
             cur.run[p],
+            prevAcc,
             pSyl,
             confirm,
             isLineStart,
             strongMatch,
             chatterActive,
-            maxBadGap,
+            maxRej,
             canBridgeLineEnd
           );
           if (good >= k) {
@@ -926,13 +966,14 @@ export class StreamingRecitationTracker {
           }
         }
       }
-      // Prune mathematically dead unrecoverable ahead-paths: because `finalize()` enforces
-      // `badGap <= maxBadGap` (3 in forgiving flow mode when chatter breaker is idle, 1 in coach
-      // or under active chatter breaker), any non-repeat state ahead of `displayedCompleted` with
-      // `k - effRun - good > maxBadGap` can never advance `good` on any future syllable.
+      // Prune unrecoverable ahead-paths based on actual rejected/skipped syllables (`rejAhead > maxRej`)
+      // rather than wiping progress on a single fast-speech blur. Under chatter breaker or coach mode,
+      // `maxRej === 1` keeps off-script drift strictly pruned to 1 syllable.
       if (!sRep && k > this.displayedCompleted) {
-        const effRun = run > 0 ? run : run <= -3 ? 1 : 0;
-        if (k - effRun - good > maxBadGap) {
+        const spanAhead = Math.max(0, k - good);
+        const effAcc = Math.max(accAhead, run > 0 ? run : run <= -3 ? 1 : 0);
+        const rejAhead = Math.max(0, spanAhead - effAcc);
+        if (rejAhead > maxRej) {
           nxt.alpha[s] = NEG_INF;
           continue;
         }
@@ -951,6 +992,7 @@ export class StreamingRecitationTracker {
       nxt.good[s] = good;
       nxt.run[s] = run;
       nxt.lineEndSpokenOk[s] = lineEndSpokenOk;
+      nxt.accAhead[s] = accAhead;
       nxt.lineEnterFrame[s] = lineEnter;
     }
   }
@@ -1117,13 +1159,21 @@ export class StreamingRecitationTracker {
     if (bestState < 0) return;
     // Never move the beam past the cursor (or past the current line start when line-restart arcs
     // are enabled): unaccepted hypotheses and current-line restart states must stay alive.
+    // Once committed bestState and displayedCompleted have both entered the current line, do not
+    // let stale hypotheses on already-completed prior lines pin activeLo behind curLineStart.
+    const curLineStart = this.lineStartOfSyl[this.displayedCompleted] ?? 0;
     let newLo = Math.min(g.syl[bestState], this.displayedCompleted);
-    if (g.hasLineRestartArcs) {
-      const curLineStart = this.lineStartOfSyl[this.displayedCompleted];
-      if (curLineStart < newLo) newLo = curLineStart;
+    if (g.hasLineRestartArcs && curLineStart < newLo) {
+      newLo = curLineStart;
     }
+    const minActiveFloor =
+      g.syl[bestState] >= curLineStart && this.displayedCompleted >= curLineStart
+        ? curLineStart
+        : 0;
     for (let s = sLo; s < sHi; s++) {
-      if (a[s] > best - 25 && g.syl[s] < newLo) newLo = g.syl[s];
+      if (a[s] > best - 25 && g.syl[s] >= minActiveFloor && g.syl[s] < newLo) {
+        newLo = g.syl[s];
+      }
     }
     if (newLo > this.activeLo) {
       // Clear states that fall out of the beam
@@ -1169,7 +1219,14 @@ export class StreamingRecitationTracker {
     }
     // If the practitioner is actively replaying earlier syllables of the current line (via the
     // single-anchor dynamic restart arc), absorb the replay cleanly without advancing or adding chatter debt.
-    if (allowLineRestartReplay && bestReplay > NEG_INF / 2 && bestReplay >= best - 0.1) {
+    // Guard against periodic clauses (`七重欄楯七重羅網七重行樹`): if a Gate-2-accepted forward path
+    // already progressed past `minK`, require replay to clearly beat forward (`+0.5` nats) before absorbing.
+    const hasAcceptedForward =
+      bestState >= 0 &&
+      stateCompletedCount(g, bestState) > minK &&
+      lat.good[bestState] > minK;
+    const replayThreshold = hasAcceptedForward ? best + 0.5 : best - 0.1;
+    if (allowLineRestartReplay && bestReplay > NEG_INF / 2 && bestReplay >= replayThreshold) {
       this.lastFill = 0;
       this.chatterFrames = Math.max(0, this.chatterFrames - 0.5);
       this.lastChatterEvalFrame = latest;
@@ -1191,6 +1248,7 @@ export class StreamingRecitationTracker {
     let decided = this.displayedCompleted;
     let bestCompleted = this.displayedCompleted;
     let fill = 0;
+    const isCoach = this.practiceMode === 'coach';
     if (bestState >= 0) {
       bestCompleted = stateCompletedCount(g, bestState);
       // prefixMax[i] = max(perK[minK-kLo .. i]) — stale hypotheses behind displayedCompleted
@@ -1205,19 +1263,29 @@ export class StreamingRecitationTracker {
         prefixMax[i] = prefix;
       }
       const curLineEnd = this.lineEndOfSyl[Math.min(g.numSyllables, this.displayedCompleted)] ?? g.numSyllables;
+      const inPostLineEchoWindow =
+        this.lastLineCompleteFrame >= 0 && latest - this.lastLineCompleteFrame <= 8;
       for (let P = bestCompleted; P > this.displayedCompleted; P--) {
         const below = P - kLo - 1 >= startI ? prefixMax[P - kLo - 1] : NEG_INF;
         let reqMargin = this.params.advanceMarginNats;
+        if (
+          !isCoach &&
+          P >= this.displayedCompleted + 2 &&
+          P <= curLineEnd &&
+          lat.good[bestState] >= P
+        ) {
+          reqMargin = Math.min(reqMargin, 0.85);
+        }
         // Cross-line 1-syllable overshoot guard:
-        // Entering the 1st syllable of a subsequent line (`line >= 1`, `ls > 0`) without a 2nd syllable
-        // on that new line (`P === ls + 1` on a >=2-syllable next line) requires sustained voicing + crisp
-        // segmental score + extra margin so trailing release/echo at the end of Line 0 never spills into Line 1.
+        // Only apply when ACTUALLY crossing from a prior line in the same update (`displayedCompleted < pLs`)
+        // OR within the brief 160 ms post-line-completion echo window (`inPostLineEchoWindow`).
+        // Never permanently penalize syllable 0 of Line L+1 after the user has cleanly entered that line!
         const pLs = this.lineStartOfSyl[Math.max(0, P - 1)] ?? 0;
         const isFirstSylOfSubsequentLine =
           pLs > 0 &&
           P === pLs + 1 &&
           this.isLineStart[P] === 0 &&
-          (this.displayedCompleted < pLs || bestCompleted === pLs + 1);
+          (this.displayedCompleted < pLs || (inPostLineEchoWindow && bestCompleted === pLs + 1));
         const isSingleSylCrossLineJump =
           P > curLineEnd &&
           this.displayedCompleted < curLineEnd &&
@@ -1225,16 +1293,17 @@ export class StreamingRecitationTracker {
           P === pLs + 1 &&
           this.isLineStart[P] === 1;
         if (isFirstSylOfSubsequentLine) {
+          const crossingNow = this.displayedCompleted < pLs;
           const crispNextLineOnset =
-            lat.sylVoicedFrames[bestState] >= 5 &&
+            lat.sylVoicedFrames[bestState] >= (crossingNow ? 4 : 3) &&
             lat.lastSylHasVowel[bestState] === 1 &&
-            lat.lastSylScore[bestState] >= -0.85 &&
-            lat.lastSylWorstPhone[bestState] >= -0.7 &&
-            lat.lastSylExtra[bestState] <= 0.6;
+            lat.lastSylScore[bestState] >= (crossingNow ? -1.0 : -1.15) &&
+            lat.lastSylWorstPhone[bestState] >= (crossingNow ? -0.85 : -1.0) &&
+            lat.lastSylExtra[bestState] <= (crossingNow ? 0.65 : 0.85);
           if (!crispNextLineOnset) {
             continue;
           }
-          reqMargin += 0.95;
+          reqMargin += crossingNow ? 0.75 : 0.5;
         } else if (isSingleSylCrossLineJump) {
           // Jumping from a prior line directly past a 1-syllable next line (e.g. repeating `hūṃ`
           // and accidentally swallowing `trūṃ`) requires crisp segmental evidence + extra margin.
@@ -1342,19 +1411,19 @@ export class StreamingRecitationTracker {
           usedSilentTail = true;
         }
       }
-      // Strictly Gate-2-verified single-syllable pause settlement (1-syllable bīja lines `oṃ/hūṃ/trūṃ`
-      // AND isolated mid-line syllable retries / slow syllable-by-syllable chanting):
-      // When Gate 2 already accepted the single syllable with high segmental fidelity and a >=160 ms
+      // Strictly Gate-2-verified pause settlement (1-syllable bīja lines `oṃ/hūṃ/trūṃ`
+      // AND mid-line syllable retries / slow or staccato chanting):
+      // When Gate 2 already accepted the syllable(s) with clean segmental fidelity and a >=160 ms
       // silence pause follows, settle with >= 0.40 nat margin (1-syllable bīja) or >= 0.25 nat margin
-      // (mid-line isolated retry) so crisp isolated syllables never stall on compact-CTC blank
-      // competition while clicks/coughs/wrong syllables stay strictly blocked.
+      // (mid-line in flow mode) so valid syllables never require repeating twice while clicks/coughs/wrong
+      // syllables stay strictly blocked.
       const isSingleSylBijaSettle =
         curLineEnd === curLs + 1 &&
         this.displayedCompleted === curLs &&
         bestCompleted >= curLineEnd &&
         allowed >= curLineEnd;
       const isMidLineCrispSettle =
-        bestCompleted === this.displayedCompleted + 1 &&
+        bestCompleted > this.displayedCompleted &&
         bestCompleted < curLineEnd &&
         this.isLineStart[bestCompleted] === 0 &&
         allowed >= bestCompleted;
@@ -1364,9 +1433,9 @@ export class StreamingRecitationTracker {
         decided < crispSettleTarget &&
         this.chatterFrames < CHATTER_BREAKER_FRAMES &&
         lat.lastSylHasVowel[bestState] === 1 &&
-        lat.lastSylScore[bestState] >= (isSingleSylBijaSettle ? -1.15 : -1.45) &&
-        lat.lastSylWorstPhone[bestState] >= (isSingleSylBijaSettle ? -0.85 : -1.40) &&
-        lat.lastSylExtra[bestState] <= (isSingleSylBijaSettle ? 0.65 : 0.75) &&
+        lat.lastSylScore[bestState] >= (isSingleSylBijaSettle ? -1.15 : isCoach ? -1.45 : -1.85) &&
+        lat.lastSylWorstPhone[bestState] >= (isSingleSylBijaSettle ? -0.85 : isCoach ? -1.40 : -1.65) &&
+        lat.lastSylExtra[bestState] <= (isSingleSylBijaSettle ? 0.65 : isCoach ? 0.75 : 1.25) &&
         lat.sylVoicedFrames[bestState] >= (isSingleSylBijaSettle || this.displayedCompleted === curLs ? 2 : 1) &&
         latest - this.store.firstFrame >= 8
       ) {
@@ -1379,7 +1448,7 @@ export class StreamingRecitationTracker {
           }
         }
         const below = crispSettleTarget - kLo - 1 >= startI ? prefixMax[crispSettleTarget - kLo - 1] : NEG_INF;
-        const minPauseMargin = isSingleSylBijaSettle ? 0.40 : 0.35;
+        const minPauseMargin = isSingleSylBijaSettle ? 0.40 : isCoach ? 0.35 : 0.25;
         if (endSilent && best - below >= minPauseMargin) {
           decided = crispSettleTarget;
           usedSilentTail = true;
@@ -1456,7 +1525,8 @@ export class StreamingRecitationTracker {
         const isNewLineFirstSyl =
           bestCompleted === decided &&
           decided > 0 &&
-          this.isLineStart[decided] === 1;
+          this.isLineStart[decided] === 1 &&
+          inPostLineEchoWindow;
         fill =
           isNewLineFirstSyl &&
           (lat.sylVoicedFrames[bestState] < 3 ||
@@ -1467,6 +1537,8 @@ export class StreamingRecitationTracker {
       if (decided > this.displayedCompleted) {
         const prevCompleted = this.displayedCompleted;
         const prevAccepted = this.lastAcceptedFrame;
+        const prevLineStart = this.lineStartOfSyl[Math.min(g.numSyllables, prevCompleted)] ?? 0;
+        const newLineStart = this.lineStartOfSyl[Math.min(g.numSyllables, decided)] ?? 0;
         this.displayedCompleted = decided;
         this.forcedAcceptedUpTo = Math.max(this.forcedAcceptedUpTo, decided);
         this.lastFill = 0;
@@ -1475,6 +1547,9 @@ export class StreamingRecitationTracker {
         this.lastChatterEvalFrame = latest;
         this.lastAcceptedFrame = latest;
         this.lastProgressFrame = latest;
+        if (newLineStart > prevLineStart || this.isLineStart[decided] === 1) {
+          this.lastLineCompleteFrame = latest;
+        }
         const spanStart = Math.max(
           this.store.firstFrame,
           prevAccepted >= 0 ? Math.max(prevAccepted, latest - 60) : Math.max(0, latest - 60)
@@ -1491,10 +1566,19 @@ export class StreamingRecitationTracker {
         }
         return this.buildUpdate(bestCompleted, latest, undefined, confirmedRange);
       } else {
+        const evalFrom = Math.max(this.store.firstFrame, this.lastChatterEvalFrame);
+        let hasNewVoicedSpeech = false;
+        for (let f = evalFrom; f < latest; f++) {
+          const { arr, off } = this.store.view(f);
+          if (this.speechProbAt(f) >= VAD_NON_SPEECH_THRESHOLD && arr[off] < -0.7) {
+            hasNewVoicedSpeech = true;
+            break;
+          }
+        }
         const buildingOnScriptStreak =
           bestCompleted > this.displayedCompleted &&
           (lat.run[bestState] > 0 || lat.run[bestState] <= -3);
-        if (g.isRepeat[bestState] === 1 || buildingOnScriptStreak) {
+        if (hasNewVoicedSpeech && (g.isRepeat[bestState] === 1 || buildingOnScriptStreak)) {
           // Legitimate repetition or active on-script confirmation streak under chatter breaker:
           // never charge extra chatter debt for correctly chanted syllables.
           this.chatterFrames = Math.max(0, this.chatterFrames - 0.5);
@@ -1502,21 +1586,22 @@ export class StreamingRecitationTracker {
         } else {
           this.accumulateChatterDebt(latest);
         }
-        // If Viterbi ran ahead on unaccepted syllables (`bestCompleted > displayedCompleted` and
-        // `allowed <= displayedCompleted`) and has stalled >= 1.5 s with a clean >= 400 ms silence pause,
-        // prune the stale ahead-path back to `displayedCompleted` so the next retry starts cleanly
-        // instead of being swallowed as garbage at `displayedCompleted + 1`.
+        // If Viterbi ran ahead on unaccepted syllables (`bestCompleted > displayedCompleted`,
+        // `allowed <= displayedCompleted`, and NOT actively building an on-script recovery run)
+        // and has stalled >= 0.8 s with a true acoustic silence pause >= 360 ms (`sp < 0.45`),
+        // prune the stale ahead-path back to `displayedCompleted` so the user's retry starts cleanly.
         const stalledFrames = latest - this.lastProgressFrame;
         if (
           bestCompleted > this.displayedCompleted &&
           allowed <= this.displayedCompleted &&
-          stalledFrames >= 75 &&
-          latest - this.store.firstFrame >= 20
+          lat.run[bestState] <= 0 &&
+          stalledFrames >= 40 &&
+          latest - this.store.firstFrame >= 18
         ) {
           let cleanPause = true;
-          for (let f = latest - 20; f < latest; f++) {
+          for (let f = latest - 18; f < latest; f++) {
             const { arr, off } = this.store.view(f);
-            if (arr[off] < -0.7) {
+            if (this.speechProbAt(f) >= 0.45 || arr[off] < -0.7) {
               cleanPause = false;
               break;
             }
@@ -1555,6 +1640,7 @@ export class StreamingRecitationTracker {
       c.good[s] = k;
       c.run[s] = 0;
       c.lineEndSpokenOk[s] = 0;
+      c.accAhead[s] = 0;
       c.lineEnterFrame[s] = safeFrame;
     }
     this.committedFrame = safeFrame;
@@ -1636,67 +1722,85 @@ export class StreamingRecitationTracker {
   }
 }
 
-/** Updates (accepted prefix, accepted run) when syllable `k` is finished along a path. */
+/** Updates (accepted prefix, accepted run, net accepted ahead) when syllable `k` finishes along a path. */
 function finalize(
   accepted: boolean,
   good: number,
   run: number,
+  accAhead: number,
   k: number,
   confirm: number,
   isLineStart: Uint8Array,
   strongMatch = false,
   chatterActive = false,
-  maxBadGap = 1,
+  maxRej = 1,
   canBridgeSpokenLineEnd = false
-): [number, number] {
-  if (!accepted) return [good, 0];
+): [number, number, number] {
+  if (!accepted) {
+    // Rejected/slurred syllable resets the instantaneous consecutive run to 0, while preserving
+    // previously accumulated accepted syllables ahead of `good` so fast 6-8 syl/s chanting with
+    // occasional compressed syllables does not wipe prior on-script evidence to zero.
+    return [good, 0, k >= good ? accAhead : 0];
+  }
   // Replaying an already-accepted syllable on a line restart never shrinks `good`.
   if (k < good) {
-    if (run === -2) return [good, -3];
-    if (run <= -3) return [good, 2];
-    return [good, Math.max(1, run + 1)];
+    if (run === -2) return [good, -3, 0];
+    if (run <= -3) return [good, 2, 0];
+    return [good, Math.max(1, run + 1), 0];
   }
   if (run < 0) {
     if (run === -2) {
       // Under active chatter breaker (>= 0.9s continuous off-script speech), require 3 consecutive matches:
       // 1st match transitions -2 -> -3; 2nd match transitions -3 -> +2 so the 3rd match has r=3 and badGap=0.
-      return [good, -3];
+      return [good, -3, 0];
     }
     if (run <= -3) {
-      return [good, 2];
+      return [good, 2, 0];
     }
-    if (!chatterActive && strongMatch && k <= good) return [k + 1, 1];
-    return [good, 1];
+    if (!chatterActive && strongMatch && k <= good) return [k + 1, 1, 0];
+    return [good, 1, 1];
   }
   const r = run + 1;
+  const totalSpan = k + 1 - good;
+  const nextAcc = Math.min(totalSpan, accAhead + 1);
   const badGap = k - r + 1 - good;
   if (badGap <= 0) {
-    if (chatterActive && k + 1 - good > 1 && r < confirm) {
-      return [good, r];
+    if (chatterActive && totalSpan > 1 && r < confirm) {
+      return [good, r, nextAcc];
     }
-    return [k + 1, r];
+    return [k + 1, r, 0];
   }
-  // Allow recovering from up to `maxBadGap` (3 in flow mode when idle, 1 in coach / chatter breaker)
-  // fast-slurred or dropped syllables within the SAME line once enough consecutive clean syllables
-  // follow (`r >= 2` for badGap=1, `r >= 3` for badGap=2..3).
-  // Never silently skip across a line boundary; only bridge a marginally-rejected line-final
-  // syllable that was genuinely voiced through its token chain (`canBridgeSpokenLineEnd`) once
-  // >= 3 consecutive clean syllables of the next line confirm continuous recitation.
-  if (badGap > maxBadGap) return [good, r];
+  const rejAhead = Math.max(0, totalSpan - nextAcc);
+  if (rejAhead > maxRej) return [good, r, nextAcc];
   const runStart = k - r + 1;
-  let crossesLineStart = false;
-  for (let s = good + 1; s <= runStart; s++) {
+  let crossesLine = false;
+  const boundaryEnd = rejAhead >= 2 ? k : runStart;
+  for (let s = good + 1; s <= boundaryEnd; s++) {
     if (isLineStart[s] === 1) {
-      crossesLineStart = true;
+      crossesLine = true;
       break;
     }
   }
-  if (crossesLineStart) {
-    if (!canBridgeSpokenLineEnd || badGap !== 1 || r < 3) {
-      return [good, r];
+  if (crossesLine) {
+    // 1. Bridge a genuinely voiced (not skipped) line-final syllable (`canBridgeSpokenLineEnd`)
+    //    once >= 3 consecutive clean syllables of the next line confirm continuous recitation.
+    if (canBridgeSpokenLineEnd && badGap === 1 && rejAhead === 1 && r >= 3) {
+      return [k + 1, r, 0];
     }
-    return [k + 1, r];
+    // 2. Strictly block short cross-line skips (r < 5 / nextAcc < 5, e.g. L105 -> L106 4-syl test)
+    //    and coach/chatter modes, while letting fast continuous flow chanting catch up once
+    //    net accepted syllables clearly outweigh slurred ones (`nextAcc >= max(5, rejAhead + 2) && r >= 2`).
+    if (chatterActive || maxRej < 2) return [good, r, nextAcc];
+    const reqCrossAcc = Math.max(5, rejAhead + 2);
+    if (r >= 2 && nextAcc >= reqCrossAcc) return [k + 1, r, 0];
+    return [good, r, nextAcc];
   }
-  const reqRun = badGap === 1 ? Math.max(confirm, 2) : Math.max(confirm, 3);
-  return [r >= reqRun ? k + 1 : good, r];
+  // Same-line recovery:
+  // - Single slurred syllable (rejAhead === 1): confirm after `max(confirm, 2)` consecutive clean syllables.
+  // - Multiple fast-speech compressions (rejAhead >= 2 in flow mode): confirm once net accepted syllables
+  //   outweigh rejected ones (`nextAcc >= rejAhead + 1`) AND the span closes with >= 2 consecutive clean syllables.
+  if (rejAhead <= 1) {
+    return r >= Math.max(confirm, 2) ? [k + 1, r, 0] : [good, r, nextAcc];
+  }
+  return r >= 2 && nextAcc >= rejAhead + 1 ? [k + 1, r, 0] : [good, r, nextAcc];
 }
