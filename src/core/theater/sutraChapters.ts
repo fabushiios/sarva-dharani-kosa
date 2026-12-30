@@ -438,7 +438,8 @@ function extractExcerptForRange(
       if (charTotal >= maxChars) break;
     }
   }
-  const joined = parts.join('').replace(/\s+/g, ' ').trim();
+  const hasHan = parts.some((p) => /[\u3400-\u9FFF]/.test(p));
+  const joined = parts.join(hasHan ? '' : ' ').replace(/\s+/g, ' ').trim();
   const chars = Array.from(joined);
   if (chars.length <= maxChars) return joined;
   return `${chars.slice(0, maxChars).join('').trimEnd()}…`;
@@ -704,6 +705,23 @@ function isIndexSplittingMantraSpan(
   return false;
 }
 
+function isIndexInsideMantraSpan(
+  idx: number,
+  rawMantras: readonly RawMantraSpan[]
+): boolean {
+  for (let i = 0; i < rawMantras.length; i++) {
+    const m = rawMantras[i];
+    if (m.startVerseIdx <= idx && idx <= m.endVerseIdx) {
+      return true;
+    }
+    if (m.startVerseIdx > idx) break;
+  }
+  return false;
+}
+
+const EVAM_MAYA_SECTION_RE =
+  /(?:^|\b)(?:evaṃ\s+mayā\s+śrutam|evaṃ\s+me\s+sutaṃ|śrutaṃ\s+mayā)/i;
+
 function buildSyntheticReadingSections(
   verses: readonly DharaniVerse[],
   prefixChars: Int32Array,
@@ -712,33 +730,68 @@ function buildSyntheticReadingSections(
   const total = verses.length;
   if (total < 24) return [];
 
+  const isMostlyLatin = !/[\u3400-\u9FFF]/.test(
+    verses
+      .slice(0, 6)
+      .map((v) => getVerseDisplayText(v))
+      .join('')
+  );
+
+  // Detect authentic Sanskrit/Pali opening preface/invocation preceding `evaṃ mayā śrutam`
+  // (e.g. Mahāmāyūrī's 16-verse opening homage & 启请法 right before `evaṃ mayā śrutam` at v[16],
+  // mirroring Amoghavajra's Chinese T19n0982 `序 · 读诵前启请法` -> `卷上 · 如是我闻`).
+  let prefaceEndBeforeEvam = -1;
+  if (isMostlyLatin && total >= 40) {
+    const scanHi = Math.min(48, Math.floor(total * 0.25));
+    for (let i = 6; i <= scanHi; i++) {
+      if (
+        EVAM_MAYA_SECTION_RE.test(getVerseDisplayText(verses[i])) &&
+        !isIndexSplittingMantraSpan(i, rawMantras)
+      ) {
+        prefaceEndBeforeEvam = i;
+        break;
+      }
+    }
+  }
+
+  const bodyStart = prefaceEndBeforeEvam > 0 ? prefaceEndBeforeEvam : 0;
+  const bodyLen = total - bodyStart;
+
   // Choose balanced section count so short/medium sutras get 2–4 clean sections and
   // ultra-long sutras get 4–18 sections (~140–220 verses per section) with zero truncation.
-  const targetSections =
-    total < 120
-      ? Math.max(2, Math.min(3, Math.round(total / 48)))
-      : total < 480
-        ? Math.max(2, Math.min(4, Math.round(total / 140)))
-        : Math.max(4, Math.min(18, Math.round(total / 180)));
-  const idealStep = total / targetSections;
-  const minGap = total < 120 ? 10 : 16;
+  const targetBodySections =
+    bodyLen < 120
+      ? Math.max(2, Math.min(3, Math.round(bodyLen / 48)))
+      : bodyLen < 480
+        ? Math.max(2, Math.min(4, Math.round(bodyLen / 140)))
+        : Math.max(4, Math.min(18, Math.round(bodyLen / 180)));
+  const idealStep = bodyLen / targetBodySections;
+  const minGap = bodyLen < 120 ? 10 : 16;
 
-  const starts: number[] = [0];
-  for (let s = 1; s < targetSections; s++) {
-    const ideal = Math.round(s * idealStep);
-    const prevStart = starts[starts.length - 1];
+  const isCleanProseStart = (i: number): boolean => {
+    if (isIndexSplittingMantraSpan(i, rawMantras)) return false;
+    if (isIndexInsideMantraSpan(i, rawMantras)) return false;
+    const t = getVerseDisplayText(verses[i]);
+    if (!t || /^tadyathāḥ?(?:\s|$|[,.:;])/i.test(t) || /^svāhā(?:\s|$|[,.:;])/i.test(t)) return false;
+    return true;
+  };
+
+  const bodyStarts: number[] = [bodyStart];
+  for (let s = 1; s < targetBodySections; s++) {
+    const ideal = Math.round(bodyStart + s * idealStep);
+    const prevStart = bodyStarts[bodyStarts.length - 1];
     const lo = Math.max(prevStart + minGap, ideal - Math.min(40, Math.floor(idealStep * 0.4)));
     const hi = Math.min(total - minGap, ideal + Math.min(40, Math.floor(idealStep * 0.4)));
 
     let chosen = -1;
-    // 1. Prefer paragraph boundary (`sourceParaIndex` transition) that NEVER splits an embedded mantra
+    // 1. Prefer paragraph boundary (`sourceParaIndex` transition) on a clean prose line
     const hasParaIdx = typeof verses[ideal]?.sourceParaIndex === 'number';
     if (hasParaIdx) {
       let bestOffset = Number.POSITIVE_INFINITY;
       for (let i = lo; i <= hi; i++) {
         if (
           verses[i]?.sourceParaIndex !== verses[i - 1]?.sourceParaIndex &&
-          !isIndexSplittingMantraSpan(i, rawMantras)
+          isCleanProseStart(i)
         ) {
           const d = Math.abs(i - ideal);
           if (d < bestOffset) {
@@ -749,11 +802,11 @@ function buildSyntheticReadingSections(
       }
     }
 
-    // 2. Otherwise snap to the closest index to `ideal` that stays strictly outside any mantra span
+    // 2. Prefer clean prose start (not inside any mantra and not starting with bare `tadyathā`)
     if (chosen < 0) {
       let bestOffset = Number.POSITIVE_INFINITY;
       for (let i = lo; i <= hi; i++) {
-        if (isIndexSplittingMantraSpan(i, rawMantras)) continue;
+        if (!isCleanProseStart(i)) continue;
         const d = Math.abs(i - ideal);
         if (d < bestOffset) {
           bestOffset = d;
@@ -762,9 +815,23 @@ function buildSyntheticReadingSections(
       }
     }
 
-    // 3. If a single massive central dhāraṇī spans the entire narrow `[lo, hi]` window
-    //    (e.g. Sitātapatrā), widen across `[prevStart + minGap, total - minGap]` to snap cleanly
-    //    to the nearest prose boundary right before or after that dhāraṇī without bisecting it.
+    // 3. Fallback: widen across `[prevStart + minGap, total - minGap]` for a clean prose boundary
+    //    (prevents starting a section on `tadyathā` or inside a long litany mantra)
+    if (chosen < 0) {
+      const wideLo = prevStart + minGap;
+      const wideHi = total - minGap;
+      let bestOffset = Number.POSITIVE_INFINITY;
+      for (let i = wideLo; i <= wideHi; i++) {
+        if (!isCleanProseStart(i)) continue;
+        const d = Math.abs(i - ideal);
+        if (d < bestOffset) {
+          bestOffset = d;
+          chosen = i;
+        }
+      }
+    }
+
+    // 4. Last resort: any index outside a split mantra span
     if (chosen < 0) {
       const wideLo = prevStart + minGap;
       const wideHi = total - minGap;
@@ -780,33 +847,50 @@ function buildSyntheticReadingSections(
     }
 
     if (chosen > prevStart + Math.max(8, Math.floor(minGap * 0.7)) && chosen < total - 8) {
-      starts.push(chosen);
+      bodyStarts.push(chosen);
     }
   }
 
-  if (starts.length < 2) return [];
+  const allStarts = prefaceEndBeforeEvam > 0 ? [0, ...bodyStarts] : bodyStarts;
+  if (allStarts.length < 2) return [];
 
-  const isMostlyLatin = !/[\u3400-\u9FFF]/.test(
-    verses
-      .slice(0, 6)
-      .map((v) => getVerseDisplayText(v))
-      .join('')
-  );
-  const leadExcerptLimit = isMostlyLatin ? 24 : 12;
+  const leadExcerptLimit = isMostlyLatin ? 28 : 12;
 
-  const builders: RawChapterBuilder[] = starts.map((startIdx, idx) => {
-    const endIdx = idx + 1 < starts.length ? starts[idx + 1] - 1 : total - 1;
+  const builders: RawChapterBuilder[] = [];
+  if (prefaceEndBeforeEvam > 0) {
+    const prefLead = extractExcerptForRange(verses, 0, prefaceEndBeforeEvam - 1, leadExcerptLimit);
+    builders.push({
+      kind: 'preface',
+      baseKey: 'skt-preface',
+      title: prefLead ? `开经归敬与启请 · ${prefLead}` : '开经归敬与启请',
+      startVerseIdx: 0,
+      juans: [],
+      subAnchors: [],
+    });
+  }
+
+  for (let idx = 0; idx < bodyStarts.length; idx++) {
+    const startIdx = bodyStarts[idx];
+    const endIdx = idx + 1 < bodyStarts.length ? bodyStarts[idx + 1] - 1 : total - 1;
     const leadLine = extractExcerptForRange(verses, startIdx, endIdx, leadExcerptLimit);
-    const title = leadLine ? `第 ${idx + 1} 节 · ${leadLine}` : `第 ${idx + 1} 节`;
-    return {
+    const isEvamOpening =
+      idx === 0 &&
+      prefaceEndBeforeEvam > 0 &&
+      EVAM_MAYA_SECTION_RE.test(getVerseDisplayText(verses[startIdx]));
+    const title = isEvamOpening
+      ? `第 1 节 · 如是我闻（Evaṃ mayā śrutam）`
+      : leadLine
+        ? `第 ${idx + 1} 节 · ${leadLine}`
+        : `第 ${idx + 1} 节`;
+    builders.push({
       kind: 'section',
       baseKey: `sec-${idx + 1}`,
       title,
       startVerseIdx: startIdx,
       juans: [],
       subAnchors: [],
-    };
-  });
+    });
+  }
 
   return finalizeChapters(builders, verses, prefixChars);
 }

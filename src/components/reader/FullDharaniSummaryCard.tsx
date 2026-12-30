@@ -362,9 +362,13 @@ const FullDharaniSummaryBodyInner: React.FC<FullDharaniSummaryBodyProps> = ({
   const canOfferColumn = (state: EntryFieldOriginState): boolean =>
     !(config.hideDerivedReference && state === 'derived-reference');
 
+  const isFullSutraMode = Boolean(
+    summaryTitleOverride || (embeddedMantras && embeddedMantras.length > 0)
+  );
+
   const columnTabs = useMemo(() => {
     const tabs: Array<{ id: SummaryColumnId; label: string }> = [
-      { id: 'combined', label: '全咒汇总' },
+      { id: 'combined', label: isFullSutraMode ? '全经正文' : '全咒汇总' },
     ];
     if (combined.siddhamItems.length > 0 && canOfferColumn(provSummary.byField.siddham)) {
       tabs.push({ id: 'siddham', label: '悉昙' });
@@ -410,6 +414,7 @@ const FullDharaniSummaryBodyInner: React.FC<FullDharaniSummaryBodyProps> = ({
     provSummary.byField,
     config.hideDerivedReference,
     config.showIpa,
+    isFullSutraMode,
   ]);
 
   const resolvedColumn: SummaryColumnId = columnTabs.some((t) => t.id === activeColumn)
@@ -1190,7 +1195,7 @@ const FullDharaniSummaryBodyInner: React.FC<FullDharaniSummaryBodyProps> = ({
     }
     return {
       key: 'all-six',
-      idleLabel: '复制全咒',
+      idleLabel: isFullSutraMode ? '复制全经' : '复制全咒',
       doneLabel: '已复制全文',
       onCopy: handleCopyAllSix,
     };
@@ -1483,7 +1488,7 @@ const FullDharaniSummaryBodyInner: React.FC<FullDharaniSummaryBodyProps> = ({
                   ? fullViewStoneCount > 0
                     ? `全咒汇总（共 ${entry.verses.length} 句 · 原刻悉昙 ${fullViewStoneCount} 字＋林氏法拟构补全）`
                     : `全咒汇总（共 ${entry.verses.length} 句 · 林氏法拟构补全参考）`
-                  : `全咒汇总（共 ${entry.verses.length} 句）`}
+                  : `${isFullSutraMode ? '全经正文' : '全咒汇总'}（共 ${entry.verses.length} 句）`}
           </span>
         </div>
 

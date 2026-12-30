@@ -516,7 +516,7 @@ const SKT_COLOPHON_ORDINAL_RE = sktRe(
 );
 
 const SKT_STRONG_PROSE_RE = sktRe(
-  `${WB_L}(?:evaṃ\\s+mayā\\s+śrutam|evaṃ\\s+me\\s+sutaṃ|ekasmin\\s+samaye|ekasmiṃ\\s+samaye|ekaṃ\\s+samayaṃ|viharati\\s+sma|viharatisma|āmantrayate\\s+sma|etad\\s*avocat|idam\\s*avocat|idam\\s+vocad|bhagavān\\s+āha|atha\\s+khalu|atha\\s+kho|atha\\s+bhagavān|atha\\s+sā|tat\\s+kasya\\s+hetoḥ|tat\\s+kasya\\s+hetor|yaḥ\\s+kaścid|yas\\s+tu\\s+kulaputra|udgṛhṇīṣva|udgṛhṇa\\s+tvaṃ|dhārayiṣyati|vācayiṣyati|likhitvā|pratilabhate|kartavyaḥ|kartavyaṃ|kārayet|prayojayet|vakṣye|samāpt[aoā]m?|parīsamāpta|bhāṣitam\\s*abhyanandan|mantrapadāni|dhāraṇīmantrapadā|imāni\\s+cānena|catvāry\\s+aparājitā|eṣa\\s+hṛdayo|iyaṃ\\s+sā|paṭhitasiddhasya|anena\\s+mantreṇa|tena\\s+kālena|tena\\s+khalu\\s+samayena|tena\\s+khalu\\s+punaḥ\\s+samayena|tatra\\s+khalu|sadevamānuṣāsuragandharva|sarvasattvānāṃ\\s+balābalaṃ|pratiśrutya|anujñātas|manasikartavyā|samanupaśyāmi|ye\\s+dharmā\\s+hetuprabhavā|ete\\s+mantrapadāḥ\\s+siddh|dadasva\\s+me|dadasva\\s+ārya|dadasvārtha|ākāśe\\s+chando|tato\\s+ākāśe|dṛṣṭvā\\s+sarvanīvaraṇa|bhaviṣyasi\\s+tvaṃ|sādhu\\s+sādhu|mahābrāhmaṇa|evam\\s+uktvā|tasyāṃ\\s+velāyām)${WB_R}`
+  `${WB_L}(?:evaṃ\\s+mayā\\s+śrutam|evaṃ\\s+me\\s+sutaṃ|ekasmin\\s+samaye|ekasmiṃ\\s+samaye|ekaṃ\\s+samayaṃ|viharati\\s+sma|viharatisma|āmantrayate\\s+sma|etad\\s*avocat|idam\\s*avocat|idam\\s+vocad|bhagavān\\s+āha|atha\\s+khalu|atha\\s+kho|atha\\s+bhagavān|atha\\s+sā|tat\\s+kasya\\s+hetoḥ|tat\\s+kasya\\s+hetor|yaḥ\\s+kaścid|yas\\s+tu\\s+kulaputra|udgṛhṇīṣva|udgṛhṇa\\s+tvaṃ|dhārayiṣyati|vācayiṣyati|likhitvā|pratilabhate|kartavy[aoā]m?ḥ?|kārayet|prayojayet|prayojayiṣyāmi|pravakṣyāmi|anuvyākhyāsyāmi|vakṣye|samṛdhyatu|śṛṇvantu|apakrāmantu|rakṣāṃ\\s+kurvantu|paritrāyantu|apanayantu|nāśayanti|paripālayanti|anuvicaranti|prativasati|udāharati|praṇamāmy\\s+ahaṃ|parimuktaḥ|anuprāptaḥ|gaccha\\s+tvam|paryavāpnuhi|babhūva|draṣṭavyam|upasaṃkrānt|anatikramaṇīyā|sthāpayitavy[aoā]m?ḥ?|nāma\\s+rākṣasī|nāma\\s+yakṣa|nāma\\s+mahāvṛkṣaḥ|ity\\s+etāḥ|ete\\s+yakṣāḥ|etā\\s+dvādaśa|samāpt[aoā]m?|parīsamāpta|bhāṣitam\\s*abhyanandan|mantrapadāni|dhāraṇīmantrapadā|imāni\\s+cānena|catvāry\\s+aparājitā|eṣa\\s+hṛdayo|iyaṃ\\s+sā|paṭhitasiddhasya|anena\\s+mantreṇa|tena\\s+kālena|tena\\s+khalu\\s+samayena|tena\\s+khalu\\s+punaḥ\\s+samayena|tatra\\s+khalu|sadevamānuṣāsuragandharva|sarvasattvānāṃ\\s+balābalaṃ|pratiśrutya|anujñātas|manasikartavyā|samanupaśyāmi|ye\\s+dharmā\\s+hetuprabhavā|ete\\s+mantrapadāḥ\\s+siddh|dadasva\\s+me|dadasva\\s+ārya|dadasvārtha|ākāśe\\s+chando|tato\\s+ākāśe|dṛṣṭvā\\s+sarvanīvaraṇa|bhaviṣyasi\\s+tvaṃ|sādhu\\s+sādhu|mahābrāhmaṇa|evam\\s+uktvā|tasyāṃ\\s+velāyām|eṣāṃ\\s+namaskṛtvā)${WB_R}`
 );
 
 const SKT_SOFT_PROSE_RE = sktRe(
@@ -552,7 +552,7 @@ const SKT_MANTRA_CLOSING_ANYWHERE_RE = sktRe(
 );
 
 const SKT_MANTRA_REDUPLICATED_RE = sktRe(
-  `${WB_L}(?:cara\\s+cara|ciri\\s+ciri|curu\\s+curu|dhara\\s+dhara|dhiri\\s+dhiri|dhuru\\s+dhuru|hara\\s+hara|hiri\\s+hiri|huru\\s+huru|mara\\s+mara|miri\\s+miri|muru\\s+muru|bhara\\s+bhara|sara\\s+sara|turu\\s+turu|kuru\\s+kuru|muni\\s+muni|mune\\s+mune|cale\\s+cule|giri\\s+giri|hana\\s+hana|daha\\s+daha|paca\\s+paca|bandha\\s+bandha|chinda\\s+chinda|bhinda\\s+bhinda|jaya\\s+jaya|vijaya\\s+vijaya|śame\\s+śame|rakṣa\\s+rakṣa|tiṣṭha\\s+tiṣṭha|vajre\\s+vajre|bhūri\\s+bhūri|bala\\s+bala|kusume\\s+kusume|gandhe\\s+gandhe|sini\\s+sini|paṭa\\s+paṭa|kāla\\s+kāla|kaṭa\\s+kaṭa|maṭa\\s+maṭa|dara\\s+dara|jvala\\s+jvala|dhaka\\s+dhaka|māraya\\s+māraya|pātaya\\s+pātaya)${WB_R}`
+  `${WB_L}(?:cara\\s+cara|ciri\\s+ciri|curu\\s+curu|dhara\\s+dhara|dhiri\\s+dhiri|dhuru\\s+dhuru|hara\\s+hara|hiri\\s+hiri|huru\\s+huru|mara\\s+mara|miri\\s+miri|muru\\s+muru|bhara\\s+bhara|sara\\s+sara|turu\\s+turu|kuru\\s+kuru|muni\\s+muni|mune\\s+mune|cale\\s+cule|giri\\s+giri|hana\\s+hana|daha\\s+daha|paca\\s+paca|bandha\\s+bandha|chinda\\s+chinda|bhinda\\s+bhinda|jaya\\s+jaya|vijaya\\s+vijaya|śame\\s+śame|rakṣa\\s+rakṣa|tiṣṭha\\s+tiṣṭha|vajre\\s+vajre|bhūri\\s+bhūri|bala\\s+bala|kusume\\s+kusume|gandhe\\s+gandhe|sini\\s+sini|paṭa\\s+paṭa|kāla\\s+kāla|kaṭa\\s+kaṭa|maṭa\\s+maṭa|dara\\s+dara|jvala\\s+jvala|dhaka\\s+dhaka|māraya\\s+māraya|pātaya\\s+pātaya|iḍi\\s+viḍi|ili\\s+mili|kili\\s+mili|hili\\s+hili|mili\\s+mili|tili\\s+tili|culu\\s+culu|hulu\\s+hulu|hu\\s+hu|kulu\\s+kulu|suru\\s+suru|sori\\s+sori|siri\\s+siri|khiri\\s+khiri|kāli\\s+karāli)${WB_R}`
 );
 
 const SKT_FRESH_HOMAGE_RE = sktRe(
@@ -752,14 +752,29 @@ function classifySanskritVerse(raw: string): SanskritVerseRole {
     if (/^tadyathāpi\b/i.test(clean)) {
       return 'prose';
     }
+    // Opening homage stanzas containing explicit prose verbs (`praṇamāmy ahaṃ`, `prayojayiṣyāmi`, etc.)
+    // without mantra closings/tadyathā/reduplication are liturgical framing prose, NOT a dhāraṇī body!
+    if (
+      SKT_STRONG_PROSE_RE.test(clean) &&
+      !SKT_MANTRA_CLOSING_ANYWHERE_RE.test(clean) &&
+      !SKT_MANTRA_REDUPLICATED_RE.test(clean) &&
+      !sktRe(`${WB_L}tadyathāḥ?${WB_R}`).test(clean)
+    ) {
+      return 'prose';
+    }
     return 'mantra-start';
   }
   if (SKT_MANTRA_EMBEDDED_START_RE.test(clean)) {
     return 'mantra-inline';
   }
 
-  // 3. Strong prose / framing / colophon verbs
-  if (SKT_STRONG_PROSE_RE.test(clean)) {
+  // 3. Strong prose / framing / colophon verbs (even if an invocation line also mentions `dāsyāmi`,
+  //    keep lines ending in `svāhā` or containing reduplicated mantra syllables as `mantra-body`)
+  if (
+    SKT_STRONG_PROSE_RE.test(clean) &&
+    !SKT_MANTRA_CLOSING_ANYWHERE_RE.test(clean) &&
+    !SKT_MANTRA_REDUPLICATED_RE.test(clean)
+  ) {
     return 'prose';
   }
   if (countWords(clean) >= 5 && SKT_SOFT_PROSE_RE.test(clean) && !SKT_MANTRA_CLOSING_ANYWHERE_RE.test(clean)) {
@@ -903,12 +918,22 @@ function extractSanskritMantraSpans(verses: readonly DharaniVerse[]): RawMantraS
       if (cur) {
         const prevText = getSanskritText(verses[cur.end]);
         const prevEndedCleanly = SKT_MANTRA_CLOSING_RE.test(prevText);
+        const wc = countWords(text);
         // Short 1–4 word vocative lines (e.g. `jayatu jaye`, `jayavati`, `vimale`, `trūṃ`) are
         // internal mantra vocatives, NOT prose — only longer lines (>= 5 words) break after a closing!
-        if (hasProseContext && prevEndedCleanly && countWords(text) >= 5) {
+        if (hasProseContext && prevEndedCleanly && wc >= 5) {
           neutralGap++;
           if (neutralGap > 1) {
             flushCur();
+          }
+        } else if (hasProseContext && !cur.hasTadyatha && !cur.hasClosing && !cur.hasRedup && wc >= 8) {
+          // Guard against unclosed `namo buddhāya...` opening homages
+          // swallowing long stretches of unmarked Sanskrit prose sentences.
+          neutralGap++;
+          if (neutralGap > 2) {
+            flushCur();
+          } else {
+            cur.end = i;
           }
         } else {
           cur.end = i;
@@ -947,6 +972,9 @@ function extractSanskritMantraSpans(verses: readonly DharaniVerse[]): RawMantraS
     let shouldSplit = false;
     if (hasProseContext && prevEndedCleanly && neutralGap > 0) {
       shouldSplit = true;
+    } else if (hasProseContext && hasTadyatha && !cur.hasTadyatha && !cur.hasClosing && neutralGap >= 2) {
+      // Unclosed opening homage followed by neutral prose before an explicit `tadyathā` mantra
+      shouldSplit = true;
     } else if (prevEndedCleanly && curStartsFreshHomage && cur.hasClosing) {
       if (hasProseContext || prevWasCompleteOmMantra) {
         shouldSplit = true;
@@ -984,7 +1012,7 @@ function extractSanskritMantraSpans(verses: readonly DharaniVerse[]): RawMantraS
   // Filter out non-mantra false positives:
   // 1. Opening sūtra salutation at v[0..2] immediately followed by `evaṃ mayā śrutam`
   // 2. Truncated bare incipits like 3-word "oṃ namo bhagavate" with no closing/tadyathā/body
-  // 3. Pure prose `tadyathā` ("for example") without any mantra syllables/closing
+  // 3. Pure prose `tadyathā` ("for example / namely") enumeration without any mantra syllables/closing
   const validSpans = spans.filter((sp) => {
     const spanLen = sp.end - sp.start + 1;
     const firstText = getSanskritText(verses[sp.start]);

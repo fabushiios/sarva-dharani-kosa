@@ -506,7 +506,8 @@ describe('Ultra-long Scripture Untruncated Hydration & Canonical Chapter Navigat
     const pratisaraMantras = collectAllSutraMantras(pratisaraChapters);
     expect(pratisaraMantras.length).toBeGreaterThanOrEqual(4);
 
-    // 3. Full Sanskrit Mahāmāyūrī (921v Takubo edition) uses chapters + 40+ embedded mantras
+    // 3. Full Sanskrit Mahāmāyūrī (921v Takubo edition) splits `序 · 开经归敬与启请` (0..15, with 咒1 strictly 12..15)
+    //    and `第 1 节 · 如是我闻（Evaṃ mayā śrutam）` starting cleanly at verse 16, matching Chinese T19n0982!
     const mahamayuri = gretilEntries.find((e) => e.id === 'canonical-gretil-mahamayuri');
     expect(mahamayuri).toBeDefined();
     expect(mahamayuri!.verses.length).toBeGreaterThanOrEqual(900);
@@ -516,8 +517,16 @@ describe('Ultra-long Scripture Untruncated Hydration & Canonical Chapter Navigat
       sutraTitle: mahamayuri!.titleSanskritIast,
     });
     expect(isMantraDrivenChapterList(mahamayuriChapters)).toBe(false);
-    expect(mahamayuriChapters.length).toBeGreaterThanOrEqual(4);
+    expect(mahamayuriChapters.length).toBeGreaterThanOrEqual(5);
+    expect(mahamayuriChapters[0].kind).toBe('preface');
     expect(mahamayuriChapters[0].startVerseIdx).toBe(0);
+    expect(mahamayuriChapters[0].endVerseIdx).toBe(15);
+    expect(mahamayuriChapters[0].mantras?.length).toBe(1);
+    expect(mahamayuriChapters[0].mantras![0].startVerseIdx).toBe(12);
+    expect(mahamayuriChapters[0].mantras![0].endVerseIdx).toBe(15);
+    expect(mahamayuriChapters[1].startVerseIdx).toBe(16);
+    expect(mahamayuriChapters[1].title).toContain('如是我闻');
+    expect(mahamayuriChapters.every((ch) => !/·\s*tadyathā/i.test(ch.title))).toBe(true);
     expect(mahamayuriChapters[mahamayuriChapters.length - 1].endVerseIdx).toBe(
       mahamayuri!.verses.length - 1
     );
