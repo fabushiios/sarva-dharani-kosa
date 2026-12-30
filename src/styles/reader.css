@@ -2500,3 +2500,93 @@
 }
 
 
+
+/* Progressive GRETIL full-text hydration banner & chapter-sliced flow switcher */
+.reader-progressive-hydration-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+  padding: 0.58rem 0.85rem;
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-elevated);
+  font-family: var(--font-zh-sans);
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+}
+
+.reader-progressive-hydration-banner.is-loading {
+  justify-content: flex-start;
+  border-color: var(--accent-gold-border, rgba(184, 134, 11, 0.35));
+}
+
+.reader-progressive-hydration-banner.is-error {
+  border-color: rgba(196, 60, 46, 0.35);
+  background: rgba(196, 60, 46, 0.06);
+  color: var(--text-primary);
+}
+
+.reader-progressive-retry-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.28rem 0.68rem;
+  border-radius: 999px;
+  border: 1px solid var(--accent-vermilion);
+  background: var(--accent-vermilion-soft, rgba(196, 60, 46, 0.12));
+  color: var(--accent-vermilion);
+  font-family: var(--font-zh-sans);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, transform 0.15s ease;
+}
+
+.reader-progressive-retry-btn:hover {
+  background: var(--accent-vermilion);
+  color: #fff;
+}
+
+.reader-flow-chapter-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.45rem 0.65rem;
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-elevated);
+}
+
+.reader-flow-chapter-nav-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  padding: 0.32rem 0.62rem;
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-card);
+  color: var(--text-primary);
+  font-family: var(--font-zh-sans);
+  font-size: 0.78rem;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.reader-flow-chapter-nav-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.reader-flow-chapter-select {
+  flex: 1;
+  min-width: 0;
+  padding: 0.34rem 0.55rem;
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-card);
+  color: var(--text-primary);
+  font-family: var(--font-zh-sans);
+  font-size: 0.82rem;
+}

@@ -18354,3 +18354,41 @@
 }
 
 
+
+/* Compact GRETIL full-text progressive hydration pill in Theater caption bar */
+.theater-progressive-hydration-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  line-height: 1.35;
+  white-space: nowrap;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.12);
+  color: rgba(255, 255, 255, 0.92);
+}
+
+.theater-progressive-hydration-pill.is-error {
+  border-color: rgba(255, 138, 122, 0.55);
+  background: rgba(196, 60, 46, 0.3);
+  color: #ffe3de;
+  cursor: pointer;
+}
+
+.theater-progressive-hydration-pill.is-error:hover {
+  background: rgba(196, 60, 46, 0.5);
+}
+
+.theater-root[data-theme-mode='light'] .theater-progressive-hydration-pill {
+  border-color: rgba(120, 74, 34, 0.24);
+  background: rgba(184, 134, 11, 0.12);
+  color: #6b4616;
+}
+
+.theater-root[data-theme-mode='light'] .theater-progressive-hydration-pill.is-error {
+  border-color: rgba(180, 48, 36, 0.42);
+  background: rgba(196, 60, 46, 0.12);
+  color: #9e261b;
+}

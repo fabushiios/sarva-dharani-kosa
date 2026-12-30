@@ -16,7 +16,10 @@ import {
   hasEntryCompleteOriginalSanskrit,
   isClassicalChineseOnlyEntry,
 } from '../provenance/fieldProvenance';
-import { getCatalogStubHint } from '../corpus/catalogIndexTypes';
+import {
+  getCatalogStubHint,
+  getEffectiveEntryVerseCount,
+} from '../corpus/catalogIndexTypes';
 import { devanagariToIast, siddhamToIast, stripDiacritics } from '../sanskrit/transliterator';
 import { foldCjkPhonetic, foldCjkVariant, getCjkVariantFoldBmp } from './cjkFold';
 import {
@@ -1074,10 +1077,11 @@ function getIndexedEntryDoc(entry: DharaniEntry): IndexedLiteralDoc {
       verseChunks[i] = getRawVerseTextForIndex(v, chineseOnly, classicalStr, lazyMode);
     }
     rawVerseJoined = verseChunks.join(' ');
-  } else if (stubHint && stubHint.verseCount > 0) {
+  } else if (stubHint && (stubHint.totalVerseCount || stubHint.verseCount > 0)) {
+    const stubVerses = Math.max(stubHint.totalVerseCount ?? 0, stubHint.verseCount);
     contentChars = Math.max(
       countNonWsChars(entry.provenance.rawSnippet || ''),
-      stubHint.verseCount * (stubHint.hasSanskrit ? 96 : 24)
+      stubVerses * (stubHint.hasSanskrit ? 96 : 24)
     );
   }
 
@@ -1088,7 +1092,9 @@ function getIndexedEntryDoc(entry: DharaniEntry): IndexedLiteralDoc {
   const litNotes = rawNotes.trim() ? normalizeIndexedLiteralText(rawNotes) : '';
   const litVerseBlob = rawVerseJoined ? normalizeIndexedLiteralText(rawVerseJoined) : '';
   const hasSubstantiveContent =
-    vLen > 0 || (stubHint ? stubHint.verseCount > 0 : false) || contentChars >= 12;
+    vLen > 0 ||
+    (stubHint ? Math.max(stubHint.totalVerseCount ?? 0, stubHint.verseCount) > 0 : false) ||
+    contentChars >= 12;
 
   const doc: IndexedLiteralDoc = {
     entryId: entry.id,
@@ -4106,8 +4112,7 @@ export function getSearchSuggestions(
         }
       }
       const stubHint = entry.verses.length === 0 ? getCatalogStubHint(entry) : undefined;
-      const effectiveVerseCount =
-        entry.verses.length > 0 ? entry.verses.length : (stubHint?.verseCount ?? 0);
+      const effectiveVerseCount = getEffectiveEntryVerseCount(entry);
       if (!match.noteOnly || match.clusterTier || match.relaxedStemHit) {
         if (doc.contentChars >= 2000) score += 24;
         else if (doc.contentChars >= 800) score += 21;

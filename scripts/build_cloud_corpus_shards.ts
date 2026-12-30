@@ -874,6 +874,9 @@ function main() {
       ...(e.bijaIast ? { bj: e.bijaIast } : {}),
       p: pTuple,
       vc: e.verses.length,
+      ...(prov.gretilTotalClauses && prov.gretilTotalClauses > e.verses.length
+        ? { tc: prov.gretilTotalClauses }
+        : {}),
       ch: hasChantable ? 1 : 0,
       sh: shardTbl.intern(entryShardFileMap.get(e.id) || ''),
       ...(compactSnip ? { sn: compactSnip } : {}),

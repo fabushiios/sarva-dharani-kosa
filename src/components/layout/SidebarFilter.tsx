@@ -44,6 +44,7 @@ import {
   resolveEntryDatabaseId,
   type DatabaseGroupId,
 } from '../../core/databases/databaseCatalog';
+import { getEffectiveEntryVerseCount } from '../../core/corpus/catalogIndexTypes';
 import {
   filterEntriesInDatabaseDirectory,
   normalizeLiteralSearchText,
@@ -608,7 +609,7 @@ const SidebarFilterInner: React.FC<SidebarFilterProps> = ({
   );
 
   const resolvedCurrentEntry = activeEntry;
-  const currentVerseCount = resolvedCurrentEntry?.verses.length ?? 0;
+  const currentVerseCount = getEffectiveEntryVerseCount(resolvedCurrentEntry);
   const activeDbMeta =
     activeDatabaseId === 'all' ? null : getDatabaseMeta(activeDatabaseId);
 

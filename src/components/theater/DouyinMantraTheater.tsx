@@ -48,6 +48,7 @@ import {
   Pause,
   Play,
   Repeat,
+  RotateCcw,
   ScrollText,
   Search,
   Share2,
@@ -222,7 +223,10 @@ import {
   resolveSutraCollectionForEntry,
   type TheaterClickableSmartTag,
 } from '../../core/theater/theaterSmartFacets';
-import { getCatalogStubHint } from '../../core/corpus/catalogIndexTypes';
+import {
+  getCatalogStubHint,
+  getEffectiveEntryVerseCount,
+} from '../../core/corpus/catalogIndexTypes';
 import {
   MantraWheelSvg,
   TheaterBackdropMantraWheel,
@@ -1241,11 +1245,27 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     activeCardKind === 'image-folio' ||
     (stageMediaViewMode === 'folios' && activeCardMeta.hasImageFolios);
 
-  const { stageEntry, stageChapters, isHydratingFullText } = useTheaterHydratedStageEntry(
+  const {
+    stageEntry,
+    stageChapters,
+    isHydratingFullText,
+    progressiveHydrationStatus,
+    expectedTotalVerses,
+    retryProgressiveHydration,
+  } = useTheaterHydratedStageEntry(
     currentEntry,
     activeCardKind,
     viewMode === 'fullscreen' && !isUniversalMediaStageActive
   );
+
+  // Seamlessly extend an already-playing Sanskrit audio queue in-place when progressive GRETIL
+  // full-text hydration finishes (e.g. 60 -> 8,708 clauses) with zero audio stutter or cutoff.
+  useEffect(() => {
+    if (viewMode !== 'fullscreen' || isUniversalMediaStageActive) return;
+    if (stageEntry.verses.length > currentEntry.verses.length) {
+      sanskritAudioEngine.extendActiveVerses(stageEntry.id, stageEntry.verses);
+    }
+  }, [viewMode, isUniversalMediaStageActive, stageEntry.id, stageEntry.verses, currentEntry.verses.length]);
 
   const currentEntryIdRef = useRef<string>(currentEntry.id);
   currentEntryIdRef.current = currentEntry.id;
@@ -1566,14 +1586,14 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     ) {
       return;
     }
-    if (activeCardKind === 'mantra' && currentEntry.verses.length > 0) {
+    if (activeCardKind === 'mantra' && stageEntry.verses.length > 0) {
       pendingAutoplayEntryIdRef.current = null;
       const pending = pendingInitialVerseIdxRef.current;
       const startIdx =
         pending && pending.entryId === currentEntry.id
-          ? Math.max(0, Math.min(currentEntry.verses.length - 1, pending.verseIdx))
+          ? Math.max(0, Math.min(stageEntry.verses.length - 1, pending.verseIdx))
           : 0;
-      void sanskritAudioEngine.playVerses(currentEntry.verses, startIdx, false, {
+      void sanskritAudioEngine.playVerses(stageEntry.verses, startIdx, false, {
         entryId: currentEntry.id,
       });
       return;
@@ -1784,7 +1804,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
               sourceId: bare,
               title: canonDoc.title || currentEntry.titleZh,
               collection: col,
-              dharaniCount: currentEntry.verses.length,
+              dharaniCount: stageEntry.verses.length,
               sourceLang: 'lzh',
               staticProfile: directProfile,
             });
@@ -1859,9 +1879,9 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     exportedWav,
     triggerDownload,
   } = useDharaniAudioExport({
-    entryId: currentEntry.id,
-    dharaniTitle: currentEntry.titleZh,
-    verses: currentEntry.verses,
+    entryId: stageEntry.id,
+    dharaniTitle: stageEntry.titleZh,
+    verses: stageEntry.verses,
     rate: playbackState.rate,
     voice: playbackState.voice,
     mode: playbackState.mode,
@@ -6894,7 +6914,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                                         title={
                                           isCopied
                                             ? `已复制全部${col.label}内容`
-                                            : `复制全部${col.label}内容（全卷 ${currentEntry.verses.length} 句）`
+                                            : `复制全部${col.label}内容（全卷 ${stageEntry.verses.length} 句）`
                                         }
                                         onPointerDown={(e) => e.stopPropagation()}
                                         onClick={(e) => {
@@ -6997,7 +7017,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                                             ? `当前经咒暂无${col.label}内容`
                                             : isCopied
                                               ? `已复制全部${col.label}内容`
-                                              : `复制全部${col.label}内容（全卷 ${currentEntry.verses.length} 句）`
+                                              : `复制全部${col.label}内容（全卷 ${stageEntry.verses.length} 句）`
                                         }
                                         onPointerDown={(e) => e.stopPropagation()}
                                         onClick={(e) => {
@@ -7041,7 +7061,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                                               title={
                                                 isMergedCopied
                                                   ? `已复制全部${mergedRubyCol.label}内容`
-                                                  : `复制全部${mergedRubyCol.label}内容（全卷 ${currentEntry.verses.length} 句）`
+                                                  : `复制全部${mergedRubyCol.label}内容（全卷 ${stageEntry.verses.length} 句）`
                                               }
                                               onPointerDown={(e) => e.stopPropagation()}
                                               onClick={(e) => {
@@ -8080,7 +8100,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                 }}
                 title={
                   hasChapters
-                    ? `展开完整经咒全卷与章节目录（共 ${stageChapters.length} 章 · ${stageEntry.verses.length.toLocaleString()} 句）`
+                    ? `展开完整经咒全卷与章节目录（共 ${stageChapters.length} 章 · ${Math.max(stageEntry.verses.length, expectedTotalVerses).toLocaleString()} 句）`
                     : '展开完整经咒全卷与原典'
                 }
               >
@@ -8088,7 +8108,9 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                   <ScrollText size={21} />
                 </span>
                 <span className="theater-action-label">
-                  {formatCompactVerseCountLabel(stageEntry.verses.length)}
+                  {formatCompactVerseCountLabel(
+                    Math.max(stageEntry.verses.length, expectedTotalVerses)
+                  )}
                 </span>
               </button>
 
@@ -8285,6 +8307,39 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                 >
                   {rateLabel}
                 </button>
+                {(progressiveHydrationStatus === 'loading' ||
+                  progressiveHydrationStatus === 'error') &&
+                  expectedTotalVerses > stageEntry.verses.length &&
+                  (progressiveHydrationStatus === 'loading' ? (
+                    <span
+                      id="theater-gretil-hydration-pill"
+                      className="theater-progressive-hydration-pill is-loading"
+                      role="status"
+                      aria-live="polite"
+                      title={`正在从 GRETIL 梵本库展开全经（当前已预载开卷 ${stageEntry.verses.length} / ${expectedTotalVerses.toLocaleString()} 句）`}
+                    >
+                      <Loader2 size={11} className="spin-icon" aria-hidden="true" />
+                      <span>
+                        展开全本 {stageEntry.verses.length}/{expectedTotalVerses.toLocaleString()} 句…
+                      </span>
+                    </span>
+                  ) : (
+                    <button
+                      id="theater-gretil-hydration-retry"
+                      type="button"
+                      className="theater-progressive-hydration-pill is-error"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        retryProgressiveHydration();
+                      }}
+                      title="GRETIL 原典全本拉取暂未成功，点击重试展开完整经文"
+                    >
+                      <RotateCcw size={11} aria-hidden="true" />
+                      <span>
+                        开卷 {stageEntry.verses.length}/{expectedTotalVerses.toLocaleString()} 句 · 重试全本
+                      </span>
+                    </button>
+                  ))}
               </div>
 
               {/* Douyin-Style Sutra Collection Bar (图2: 合集：XXX | 共 N 集) for same-sutra multi-mantra series */}
@@ -8553,7 +8608,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                       <button
                         type="button"
                         className="theater-pop-chip active"
-                        disabled={isExporting || currentEntry.verses.length === 0}
+                        disabled={isExporting || stageEntry.verses.length === 0}
                         onClick={() => triggerDownload('mp3')}
                       >
                         {isExporting && exportingFormat === 'mp3' ? (
@@ -8571,7 +8626,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                       <button
                         type="button"
                         className="theater-pop-chip"
-                        disabled={isExporting || currentEntry.verses.length === 0}
+                        disabled={isExporting || stageEntry.verses.length === 0}
                         onClick={() => triggerDownload('wav')}
                       >
                         <FileAudio size={12} />
@@ -9981,6 +10036,40 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                       </div>
 
                       <div className="verses-stack theater-drawer-verses-stack">
+                        {(progressiveHydrationStatus === 'loading' ||
+                          progressiveHydrationStatus === 'error') &&
+                          expectedTotalVerses > stageEntry.verses.length && (
+                            <div
+                              className={`reader-progressive-hydration-banner is-${progressiveHydrationStatus}`}
+                              role="status"
+                              aria-live="polite"
+                            >
+                              {progressiveHydrationStatus === 'loading' ? (
+                                <>
+                                  <Loader2 size={14} className="spin-icon" aria-hidden="true" />
+                                  <span>
+                                    正在展开 GRETIL 梵本全经（已载入开卷 {stageEntry.verses.length} /{' '}
+                                    {expectedTotalVerses.toLocaleString()} 句）…
+                                  </span>
+                                </>
+                              ) : (
+                                <>
+                                  <span>
+                                    当前仅载入开卷 {stageEntry.verses.length} /{' '}
+                                    {expectedTotalVerses.toLocaleString()} 句（全本拉取暂未成功）
+                                  </span>
+                                  <button
+                                    type="button"
+                                    className="reader-progressive-retry-btn"
+                                    onClick={retryProgressiveHydration}
+                                  >
+                                    <RotateCcw size={12} aria-hidden="true" />
+                                    <span>重试加载全本</span>
+                                  </button>
+                                </>
+                              )}
+                            </div>
+                          )}
                         <Suspense
                           fallback={
                             <div className="companion-loading-row">
@@ -10369,10 +10458,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                           const isEpPlaying = ep.id === currentEntry.id;
                           const isEpBookmarked = bookmarkedIds.has(ep.id);
                           const epTitleInfo = extractReaderDisplayTitle(ep.titleZh);
-                          const epVerses =
-                            ep.verses.length > 0
-                              ? ep.verses.length
-                              : (getCatalogStubHint(ep)?.verseCount ?? 0);
+                          const epVerses = getEffectiveEntryVerseCount(ep);
                           return (
                             <div
                               key={ep.id}

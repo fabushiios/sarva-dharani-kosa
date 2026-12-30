@@ -1126,7 +1126,8 @@ async function main() {
       .trim();
 
   for (const e of allEntries) {
-    const verseCount = e.verses.length;
+    const inlineVerseCount = e.verses.length;
+    const verseCount = Math.max(inlineVerseCount, e.provenance?.gretilTotalClauses ?? 0);
     totalVerses += verseCount;
     const hasChantable = e.verses.some((v) => Boolean(v.iast && v.iast.trim()));
     const chantable: 0 | 1 = hasChantable ? 1 : 0;
@@ -1139,7 +1140,7 @@ async function main() {
     const summaryZh = (e.meritsAndSummaryZh || '').trim();
 
     const firstVerseLen =
-      verseCount > 0
+      inlineVerseCount > 0
         ? ((e.verses[0]?.iast || '').trim().length + (e.verses[0]?.classicalTranslitZh || '').trim().length)
         : 0;
     const hasClassicalZh = e.verses.some((v) => Boolean(v.classicalTranslitZh && v.classicalTranslitZh.trim()));
@@ -1181,7 +1182,7 @@ async function main() {
       indexable === 0
         ? 0
         : Math.min(
-            verseCount,
+            inlineVerseCount,
             isFlagship
               ? MAX_VERSES_PER_SEO_ENTRY
               : dbId === 'gretil_canonical'

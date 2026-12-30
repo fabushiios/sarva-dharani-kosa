@@ -9,8 +9,9 @@
  * so they render inside the EXACT SAME native Douyin Mantra Theater stage as Sanskrit dhāraṇīs.
  */
 
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { DharaniEntry, DharaniVerse } from '../../types/kosaTypes';
+import { getEntryExpectedTotalVerses } from '../corpus/catalogIndexTypes';
 import { buildTheaterHanClauses } from '../chinese/buddhistG2p';
 import { edgeFetch } from '../network/edgeOriginRouter';
 import {
@@ -430,6 +431,7 @@ const LOCAL_BASELINE_GRETIL_FILES = new Set([
   'bsu012_u.htm',
   'bsu017_u.htm',
   'bsu019_u.htm',
+  'bsu035_u.htm',
   'dhvajkeu.htm',
   'ekmuhr_u.htm',
   'ganphrdu.htm',
@@ -444,26 +446,125 @@ const LOCAL_BASELINE_GRETIL_FILES = new Set([
   'msitvatu.htm',
   'prajnhsu.htm',
   'psarkdhu.htm',
+  'sarvttsu.htm',
   'tarb108u.htm',
   'vadhdhdu.htm',
+  'vajvidhu.htm',
   'vjviddhu.htm',
 ]);
 
+async function fetchValidGretilHtmlCandidate(
+  candidate: string,
+  signal?: AbortSignal,
+  timeoutMs = 15_000
+): Promise<string | null> {
+  try {
+    const resp = await edgeFetch(
+      candidate,
+      signal ? { signal } : undefined,
+      {
+        timeoutMs,
+        rejectHtml: false,
+      }
+    );
+    if (!resp.ok) return null;
+    const text = await resp.text();
+    if (!text || text.trim().length < 80) return null;
+    if (
+      (candidate.startsWith('/source-proxy/') || candidate.startsWith('/data/')) &&
+      isSpaFallbackHtml(text)
+    ) {
+      return null;
+    }
+    return text;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Races two GRETIL HTML fetch candidates with a staggered hedge delay so Mainland China users
+ * get sub-second responses via Cloudflare edge-cached `/source-proxy/` (zero 40s GitHub stalls)
+ * while overseas/static/dev hosts seamlessly promote direct `raw.githubusercontent.com` if the
+ * proxy is unmounted or slow.
+ */
+async function raceHedgedGretilCandidates(
+  primaryUrl: string,
+  secondaryUrl: string,
+  hedgeDelayMs = 900
+): Promise<string> {
+  const ac1 = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const ac2 = typeof AbortController !== 'undefined' ? new AbortController() : null;
+
+  return new Promise<string>((resolve) => {
+    let settled = false;
+    let primaryDone = false;
+    let secondaryStarted = false;
+    let secondaryDone = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+
+    const finish = (html: string) => {
+      if (settled) return;
+      settled = true;
+      if (timer !== null) {
+        clearTimeout(timer);
+        timer = null;
+      }
+      ac1?.abort();
+      ac2?.abort();
+      resolve(html);
+    };
+
+    const startSecondary = () => {
+      if (settled || secondaryStarted) return;
+      secondaryStarted = true;
+      if (timer !== null) {
+        clearTimeout(timer);
+        timer = null;
+      }
+      void fetchValidGretilHtmlCandidate(secondaryUrl, ac2?.signal, 15_000).then((html) => {
+        secondaryDone = true;
+        if (html) {
+          finish(html);
+        } else if (primaryDone) {
+          finish('');
+        }
+      });
+    };
+
+    timer = setTimeout(startSecondary, hedgeDelayMs);
+
+    void fetchValidGretilHtmlCandidate(primaryUrl, ac1?.signal, 15_000).then((html) => {
+      primaryDone = true;
+      if (html) {
+        finish(html);
+      } else if (secondaryStarted) {
+        if (secondaryDone) finish('');
+      } else {
+        startSecondary();
+      }
+    });
+  });
+}
+
 /**
  * Progressively hydrates ultra-long GRETIL Sanskrit entries (`provenance.gretilFullTextHydratable`)
- * from the bundled local baseline (when available) or the authoritative Göttingen GRETIL mirror
- * (with `/source-proxy/` fallback) into the complete, untruncated `DharaniVerse[]` while Frame 0
- * renders & chants the preloaded opening 60 verses seamlessly.
+ * from the bundled local baseline (when available), Cloudflare edge-cached `/source-proxy/`, or
+ * the authoritative Göttingen GRETIL GitHub mirror into the complete, untruncated `DharaniVerse[]`
+ * while Frame 0 renders & chants the preloaded opening 60 verses seamlessly.
  */
 export async function hydrateFullGretilSanskritVerses(
-  entry: DharaniEntry
+  entry: DharaniEntry,
+  options?: { forceRetry?: boolean }
 ): Promise<DharaniVerse[]> {
   const rawUrl = entry.provenance?.gretilRawUrl?.trim();
   if (!rawUrl) return entry.verses;
 
   const cacheKey = `${entry.id}::gretil-full`;
-  const cached = FULL_VERSES_CACHE.get(cacheKey);
-  if (cached && cached.length > entry.verses.length) return cached;
+  if (!options?.forceRetry) {
+    const cached = FULL_VERSES_CACHE.get(cacheKey);
+    if (cached && cached.length > entry.verses.length) return cached;
+  }
 
   const inflight = INFLIGHT_HYDRATIONS.get(cacheKey);
   if (inflight) return inflight;
@@ -476,38 +577,28 @@ export async function hydrateFullGretilSanskritVerses(
           ? `/data/baseline/gretil/${fileBase}`
           : null;
       const mirrorUrl = gretilMirrorUrl(rawUrl);
-      const mirrorMainUrl = mirrorUrl.replace(
-        '/INDOLOGY/GRETIL-mirror/master/',
-        '/INDOLOGY/GRETIL-mirror/main/'
-      );
-      const candidates = Array.from(
-        new Set([
-          ...(localCandidate ? [localCandidate] : []),
-          mirrorUrl,
-          ...(mirrorMainUrl !== mirrorUrl ? [mirrorMainUrl] : []),
-          toProxiedSourceUrl(mirrorUrl),
-          ...(rawUrl !== mirrorUrl ? [toProxiedSourceUrl(rawUrl)] : []),
-        ])
-      );
+      const proxiedMirrorUrl = toProxiedSourceUrl(mirrorUrl);
+      const proxiedRawUrl = rawUrl !== mirrorUrl ? toProxiedSourceUrl(rawUrl) : null;
 
       let html = '';
-      for (const candidate of candidates) {
-        try {
-          const resp = await edgeFetch(candidate, undefined, {
-            timeoutMs: 20_000,
-            rejectHtml: false,
-          });
-          if (!resp.ok) continue;
-          const text = await resp.text();
-          if (!text || text.trim().length < 80) continue;
-          if ((candidate.startsWith('/source-proxy/') || candidate.startsWith('/data/')) && isSpaFallbackHtml(text)) {
-            continue;
-          }
-          html = text;
-          break;
-        } catch {
-          // Try next mirror/proxy candidate
+
+      // 1. Same-origin bundled baseline .htm (instant zero-proxy static hit)
+      if (localCandidate) {
+        html = (await fetchValidGretilHtmlCandidate(localCandidate, undefined, 12_000)) || '';
+      }
+
+      // 2. China-first hedged race: Cloudflare 7-day edge-cached `/source-proxy/` vs direct GitHub mirror
+      if (!html) {
+        if (proxiedMirrorUrl !== mirrorUrl) {
+          html = await raceHedgedGretilCandidates(proxiedMirrorUrl, mirrorUrl, 900);
+        } else {
+          html = (await fetchValidGretilHtmlCandidate(mirrorUrl, undefined, 15_000)) || '';
         }
+      }
+
+      // 3. Final upstream Göttingen GRETIL fallback via `/source-proxy/`
+      if (!html && proxiedRawUrl && proxiedRawUrl !== proxiedMirrorUrl) {
+        html = (await fetchValidGretilHtmlCandidate(proxiedRawUrl, undefined, 15_000)) || '';
       }
 
       if (html) {
@@ -836,6 +927,8 @@ export async function hydrateFullTheaterVerses(
 
 const EMPTY_CHAPTERS: readonly SutraChapter[] = [];
 
+export type ProgressiveHydrationStatus = 'idle' | 'loading' | 'hydrated' | 'error';
+
 /**
  * React hook returning an entry guaranteed to carry crisp single-line `verses` for
  * `han-sutra`, `source-text`, progressive GRETIL Sanskrit, and progressive whole-sutra
@@ -857,6 +950,9 @@ export function useTheaterHydratedStageEntry(
   stageEntry: DharaniEntry;
   stageChapters: readonly SutraChapter[];
   isHydratingFullText: boolean;
+  progressiveHydrationStatus: ProgressiveHydrationStatus;
+  expectedTotalVerses: number;
+  retryProgressiveHydration: () => void;
 } {
   const needsZeroVerseSynthesis = enabled && entry.verses.length === 0 && cardKind !== 'image-folio';
   const needsGretilProgressiveHydration =
@@ -875,6 +971,18 @@ export function useTheaterHydratedStageEntry(
     : needsWholeSutraProgressiveHydration
       ? `${entry.id}::full-sutra`
       : null;
+
+  const [retryState, setRetryState] = useState<{ entryId: string; nonce: number }>({
+    entryId: '',
+    nonce: 0,
+  });
+  const effectiveRetryNonce = retryState.entryId === entry.id ? retryState.nonce : 0;
+  const retryProgressiveHydration = useCallback(() => {
+    setRetryState((prev) => ({
+      entryId: entry.id,
+      nonce: prev.entryId === entry.id ? prev.nonce + 1 : 1,
+    }));
+  }, [entry.id]);
 
   const needsPrepopulatedHanSeg = useMemo(
     () =>
@@ -910,15 +1018,16 @@ export function useTheaterHydratedStageEntry(
     entryId: string;
     verses: DharaniVerse[];
     settled: boolean;
+    retryNonce: number;
   } | null>(() => {
     if (needsZeroVerseSynthesis) {
       const hit = FULL_VERSES_CACHE.get(entry.id);
-      return hit ? { entryId: entry.id, verses: hit, settled: true } : null;
+      return hit ? { entryId: entry.id, verses: hit, settled: true, retryNonce: 0 } : null;
     }
     if (progressiveCacheKey) {
       const hit = FULL_VERSES_CACHE.get(progressiveCacheKey);
       return hit && hit.length > entry.verses.length
-        ? { entryId: entry.id, verses: hit, settled: true }
+        ? { entryId: entry.id, verses: hit, settled: true, retryNonce: 0 }
         : null;
     }
     return null;
@@ -928,14 +1037,24 @@ export function useTheaterHydratedStageEntry(
     if (needsZeroVerseSynthesis) {
       const cached = FULL_VERSES_CACHE.get(entry.id);
       if (cached && cached.length > 0) {
-        setHydratedState({ entryId: entry.id, verses: cached, settled: true });
+        setHydratedState({
+          entryId: entry.id,
+          verses: cached,
+          settled: true,
+          retryNonce: effectiveRetryNonce,
+        });
         return;
       }
 
       let cancelled = false;
       void hydrateFullTheaterVerses(entry, cardKind).then((verses) => {
         if (!cancelled) {
-          setHydratedState({ entryId: entry.id, verses, settled: true });
+          setHydratedState({
+            entryId: entry.id,
+            verses,
+            settled: true,
+            retryNonce: effectiveRetryNonce,
+          });
         }
       });
 
@@ -945,19 +1064,31 @@ export function useTheaterHydratedStageEntry(
     }
 
     if (progressiveCacheKey) {
-      const cached = FULL_VERSES_CACHE.get(progressiveCacheKey);
-      if (cached && cached.length > entry.verses.length) {
-        setHydratedState({ entryId: entry.id, verses: cached, settled: true });
-        return;
+      if (effectiveRetryNonce === 0) {
+        const cached = FULL_VERSES_CACHE.get(progressiveCacheKey);
+        if (cached && cached.length > entry.verses.length) {
+          setHydratedState({
+            entryId: entry.id,
+            verses: cached,
+            settled: true,
+            retryNonce: effectiveRetryNonce,
+          });
+          return;
+        }
       }
 
       let cancelled = false;
       const promise = needsGretilProgressiveHydration
-        ? hydrateFullGretilSanskritVerses(entry)
+        ? hydrateFullGretilSanskritVerses(entry, { forceRetry: effectiveRetryNonce > 0 })
         : hydrateProgressiveFullSutraVerses(entry, cardKind);
       void promise.then((verses) => {
-        if (!cancelled && verses.length > entry.verses.length) {
-          setHydratedState({ entryId: entry.id, verses, settled: true });
+        if (!cancelled) {
+          setHydratedState({
+            entryId: entry.id,
+            verses,
+            settled: true,
+            retryNonce: effectiveRetryNonce,
+          });
         }
       });
 
@@ -973,6 +1104,7 @@ export function useTheaterHydratedStageEntry(
     progressiveCacheKey,
     entry,
     cardKind,
+    effectiveRetryNonce,
   ]);
 
   const cachedNow = needsZeroVerseSynthesis
@@ -1048,9 +1180,150 @@ export function useTheaterHydratedStageEntry(
     cachedNow,
   ]);
 
+  const expectedTotalVerses = Math.max(
+    stageEntry.verses.length,
+    getEntryExpectedTotalVerses(entry)
+  );
+
+  const progressiveHydrationStatus: ProgressiveHydrationStatus = !needsGretilProgressiveHydration
+    ? 'idle'
+    : stageEntry.verses.length > entry.verses.length
+      ? 'hydrated'
+      : hydratedState !== null &&
+          hydratedState.entryId === entry.id &&
+          hydratedState.settled &&
+          hydratedState.retryNonce === effectiveRetryNonce
+        ? 'error'
+        : 'loading';
+
   return {
     stageEntry,
     stageChapters,
     isHydratingFullText: needsZeroVerseSynthesis && !isSettledForEntry,
+    progressiveHydrationStatus,
+    expectedTotalVerses,
+    retryProgressiveHydration,
+  };
+}
+
+/**
+ * Shared GRETIL progressive hydration hook for `藏经阁精读` (`App.tsx` / `DharaniReader` /
+ * `SidebarFilter` / `DharaniShareModal`). Shares `FULL_VERSES_CACHE` with `useTheaterHydratedStageEntry`
+ * so switching between Theater and Scriptorium reuses already-hydrated 8,708-clause scriptures in 0ms.
+ */
+export function useGretilProgressiveHydration(
+  entry: DharaniEntry | null | undefined,
+  enabled: boolean
+): {
+  hydratedEntry: DharaniEntry | null | undefined;
+  hydrationStatus: ProgressiveHydrationStatus;
+  expectedTotalVerses: number;
+  retryHydration: () => void;
+} {
+  const needsGretilHydration = Boolean(
+    enabled &&
+      entry &&
+      entry.verses.length > 0 &&
+      entry.provenance?.gretilFullTextHydratable &&
+      entry.provenance?.gretilRawUrl
+  );
+  const cacheKey = needsGretilHydration && entry ? `${entry.id}::gretil-full` : null;
+  const entryId = entry?.id ?? '';
+
+  const [retryState, setRetryState] = useState<{ entryId: string; nonce: number }>({
+    entryId: '',
+    nonce: 0,
+  });
+  const effectiveRetryNonce = retryState.entryId === entryId ? retryState.nonce : 0;
+  const retryHydration = useCallback(() => {
+    setRetryState((prev) => ({
+      entryId,
+      nonce: prev.entryId === entryId ? prev.nonce + 1 : 1,
+    }));
+  }, [entryId]);
+
+  const [state, setState] = useState<{
+    entryId: string;
+    verses: DharaniVerse[];
+    settled: boolean;
+    retryNonce: number;
+  } | null>(() => {
+    if (!cacheKey || !entry) return null;
+    const hit = FULL_VERSES_CACHE.get(cacheKey);
+    return hit && hit.length > entry.verses.length
+      ? { entryId: entry.id, verses: hit, settled: true, retryNonce: 0 }
+      : null;
+  });
+
+  useEffect(() => {
+    if (!needsGretilHydration || !entry || !cacheKey) return;
+    if (effectiveRetryNonce === 0) {
+      const cached = FULL_VERSES_CACHE.get(cacheKey);
+      if (cached && cached.length > entry.verses.length) {
+        setState({
+          entryId: entry.id,
+          verses: cached,
+          settled: true,
+          retryNonce: effectiveRetryNonce,
+        });
+        return;
+      }
+    }
+
+    let cancelled = false;
+    void hydrateFullGretilSanskritVerses(entry, { forceRetry: effectiveRetryNonce > 0 }).then(
+      (verses) => {
+        if (!cancelled) {
+          setState({
+            entryId: entry.id,
+            verses,
+            settled: true,
+            retryNonce: effectiveRetryNonce,
+          });
+        }
+      }
+    );
+
+    return () => {
+      cancelled = true;
+    };
+  }, [needsGretilHydration, entry, cacheKey, effectiveRetryNonce]);
+
+  const cachedNow = cacheKey ? FULL_VERSES_CACHE.get(cacheKey) ?? null : null;
+
+  const hydratedEntry = useMemo(() => {
+    if (!entry || !needsGretilHydration) return entry;
+    const full =
+      cachedNow && cachedNow.length > entry.verses.length
+        ? cachedNow
+        : state && state.entryId === entry.id && state.verses.length > entry.verses.length
+          ? state.verses
+          : null;
+    if (!full) return entry;
+    return { ...entry, verses: full };
+  }, [entry, needsGretilHydration, cachedNow, state]);
+
+  const expectedTotalVerses = Math.max(
+    hydratedEntry?.verses.length ?? 0,
+    getEntryExpectedTotalVerses(entry)
+  );
+
+  const hydrationStatus: ProgressiveHydrationStatus = !needsGretilHydration
+    ? 'idle'
+    : hydratedEntry && entry && hydratedEntry.verses.length > entry.verses.length
+      ? 'hydrated'
+      : state !== null &&
+          entry &&
+          state.entryId === entry.id &&
+          state.settled &&
+          state.retryNonce === effectiveRetryNonce
+        ? 'error'
+        : 'loading';
+
+  return {
+    hydratedEntry,
+    hydrationStatus,
+    expectedTotalVerses,
+    retryHydration,
   };
 }

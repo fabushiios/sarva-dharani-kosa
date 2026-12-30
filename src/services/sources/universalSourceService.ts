@@ -42,6 +42,7 @@ const LOCAL_BASELINE_GRETIL_FILES = new Set([
   'bsu012_u.htm',
   'bsu017_u.htm',
   'bsu019_u.htm',
+  'bsu035_u.htm',
   'dhvajkeu.htm',
   'ekmuhr_u.htm',
   'ganphrdu.htm',
@@ -56,8 +57,10 @@ const LOCAL_BASELINE_GRETIL_FILES = new Set([
   'msitvatu.htm',
   'prajnhsu.htm',
   'psarkdhu.htm',
+  'sarvttsu.htm',
   'tarb108u.htm',
   'vadhdhdu.htm',
+  'vajvidhu.htm',
   'vjviddhu.htm',
 ]);
 
@@ -106,8 +109,11 @@ async function fetchWithTimeout(url: string, timeoutMs = SOURCE_FETCH_TIMEOUT_MS
   return edgeFetch(url, undefined, { timeoutMs, rejectHtml: false });
 }
 
+// Note: `raw.githubusercontent.com` is intentionally NOT direct-first because Mainland China
+// connections frequently stall for 15s+ before timing out; `/source-proxy/` serves 7-day
+// Cloudflare-edge-cached responses in ~150ms globally and falls back immediately to direct fetch
+// on static hosts/tests where `/source-proxy/` is unmounted.
 const CORS_FRIENDLY_HOSTS = [
-  'raw.githubusercontent.com',
   'dzkimgs.l.u-tokyo.ac.jp',
   'imgsrv.dhii.jp',
   'kokusho.nijl.ac.jp',

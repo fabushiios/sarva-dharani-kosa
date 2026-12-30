@@ -1,8 +1,8 @@
 # 梵音宝典 · Sarva-Dhāraṇī-Kośa — Complete Pan-Buddhist Knowledge & Primary-Source Compendium (`llms-full.txt`)
 
 - **Canonical Site**: https://sarvakosa.com
-- **Generated**: 2026-12-29T15:48:52.562Z
-- **Corpus Scale**: 14,531 Sanskrit/Buddhist dhāraṇīs (8,546 chantable IAST, 166,741 verses) · 5,017 CBETA Tripitaka scriptures across 26 collections · 152,410 verified primary-source merit quotes (MERIT-SPEC v4.0) · 37,055 Sanskrit lexicon stems · 1,023 quadrilingual terms · 30 global manuscript databases · 30 scripture language modes · 48kHz Classical Sanskrit Neural VITS TTS.
+- **Generated**: 2026-12-30T07:45:42.018Z
+- **Corpus Scale**: 14,531 Sanskrit/Buddhist dhāraṇīs (8,546 chantable IAST, 691,973 verses) · 5,017 CBETA Tripitaka scriptures across 26 collections · 152,410 verified primary-source merit quotes (MERIT-SPEC v4.0) · 37,055 Sanskrit lexicon stems · 1,023 quadrilingual terms · 30 global manuscript databases · 30 scripture language modes · 48kHz Classical Sanskrit Neural VITS TTS.
 - **Machine Retrieval**: `https://sarvakosa.com/api/geo/search`, `https://sarvakosa.com/api/geo/entity`, `https://sarvakosa.com/api/geo/cite`, `https://sarvakosa.com/openapi.json`.
 
 ---

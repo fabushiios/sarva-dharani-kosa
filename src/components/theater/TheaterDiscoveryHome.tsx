@@ -21,7 +21,10 @@ import {
   resolveEntryDatabaseId,
   type DatabaseGroupId,
 } from '../../core/databases/databaseCatalog';
-import { getCatalogStubHint } from '../../core/corpus/catalogIndexTypes';
+import {
+  getCatalogStubHint,
+  getEffectiveEntryVerseCount,
+} from '../../core/corpus/catalogIndexTypes';
 import { extractReaderDisplayTitle } from '../../core/reader/readingPresentation';
 import type { SmartFacetKind } from '../../core/catalog/smartDirectoryFacets';
 import {
@@ -298,7 +301,7 @@ function rankDiscoveryEntries(list: DharaniEntry[], classicIds: ReadonlySet<stri
     const e = list[i];
     const isClassic = classicIds.has(e.id) ? 1 : 0;
     const stub = getCatalogStubHint(e);
-    const verses = Math.max(e.verses.length, stub?.verseCount ?? 0);
+    const verses = getEffectiveEntryVerseCount(e);
     const hasContent = verses > 0 ? 1 : 0;
     const isChant = (stub?.hasSanskrit && verses > 0) || e.verses.length > 0 ? 1 : 0;
     const hasRichSnippet =
@@ -599,8 +602,7 @@ const DiscoveryMantraCard: React.FC<{
     return toFallbackProxiedImageUrl(raw) || raw;
   }, [folioPreview?.imageUrl, useProxyFallback]);
 
-  const verseCount =
-    entry.verses.length > 0 ? entry.verses.length : (getCatalogStubHint(entry)?.verseCount ?? 0);
+  const verseCount = getEffectiveEntryVerseCount(entry);
 
   const handleOpen = () => onOpenEntry(entry);
 
@@ -608,6 +610,11 @@ const DiscoveryMantraCard: React.FC<{
     folioPreview?.folioCount ?? 0,
     getCatalogStubHint(entry)?.folioCount ?? 0
   );
+
+  const formattedVerseCountLabel =
+    verseCount >= 10_000
+      ? `${(verseCount / 10_000).toFixed(1).replace(/\.0$/, '')}万句`
+      : `${verseCount} 句`;
 
   const footerRightLabel =
     effectiveVisualKind === 'image-folio'
@@ -619,7 +626,7 @@ const DiscoveryMantraCard: React.FC<{
         : effectiveVisualKind === 'source-text'
           ? cardMeta.shortTagZh
           : verseCount > 0
-            ? `${verseCount} 句`
+            ? formattedVerseCountLabel
             : '经卷';
 
   const footerLeftLabel = isBookmarked

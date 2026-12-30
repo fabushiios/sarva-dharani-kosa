@@ -45,9 +45,9 @@ export type TaishoEntry = TaishoMikkyoFileEntry;
 export const HF_CORPUS_CDN_BASE =
   'https://huggingface.co/bhrum108/sarva-dharani-kosa-tts/resolve/main/corpus';
 
-export const CORPUS_CACHE_BUCKET = 'sarva-dharani-corpus-v30';
+export const CORPUS_CACHE_BUCKET = 'sarva-dharani-corpus-v31';
 const CORPUS_QUERY_VERSION =
-  (CORPUS_CACHE_BUCKET.match(/v(\d+)$/)?.[1] as string | undefined) || '30';
+  (CORPUS_CACHE_BUCKET.match(/v(\d+)$/)?.[1] as string | undefined) || '31';
 const CORPUS_IDB_NAMESPACE = 'corpus:';
 const CORPUS_IDB_PREFIX = `corpus:v${CORPUS_QUERY_VERSION}:`;
 
@@ -858,9 +858,13 @@ function decodeCatalogIndexToEntries(payload: CatalogIndexV1Payload): DharaniEnt
     const existing = existingHydratedById.get(id);
     if (existing && existing.verses.length >= r.vc) {
       hydratedEntryIds.add(id);
-      if (r.im || r.mf || (r.ic && r.ic > 0)) {
+      if (r.tc && r.tc > existing.verses.length && !existing.provenance.gretilTotalClauses) {
+        existing.provenance.gretilTotalClauses = r.tc;
+      }
+      if (r.im || r.mf || (r.ic && r.ic > 0) || (r.tc && r.tc > r.vc)) {
         registerCatalogStubHint(existing, {
           verseCount: Math.max(existing.verses.length, r.vc),
+          totalVerseCount: r.tc && r.tc > r.vc ? r.tc : undefined,
           hasSanskrit: r.ch === 1,
           shardFile: shardFile || undefined,
           coverImageUrl: r.im,
@@ -879,6 +883,7 @@ function decodeCatalogIndexToEntries(payload: CatalogIndexV1Payload): DharaniEnt
     const cbetaId = p[3] || undefined;
     const gretilFile = p[4] || undefined;
     const sn = r.sn || '';
+    const fullTotalClauses = r.tc && r.tc > r.vc ? r.tc : undefined;
 
     // Monomorphic fixed-shape object literal (zero conditional spread hidden-class transitions across 14,522 rows!)
     const stub: DharaniEntry = {
@@ -901,15 +906,18 @@ function decodeCatalogIndexToEntries(payload: CatalogIndexV1Payload): DharaniEnt
         cbetaId,
         gretilFile,
         gretilRawUrl: r.mf || undefined,
+        gretilFullTextHydratable: Boolean(fullTotalClauses && gretilFile) || undefined,
+        gretilTotalClauses: fullTotalClauses,
         editionCitation: databaseBadgeZh || '',
         manuscriptNotesZh: '',
         rawSnippet: sn || undefined,
       },
       verses: existing ? existing.verses : [],
     };
-    if (r.vc > 0 || r.ch === 1 || r.im || r.mf || (r.ic && r.ic > 0)) {
+    if (r.vc > 0 || fullTotalClauses || r.ch === 1 || r.im || r.mf || (r.ic && r.ic > 0)) {
       registerCatalogStubHint(stub, {
         verseCount: r.vc,
+        totalVerseCount: fullTotalClauses,
         hasSanskrit: r.ch === 1,
         shardFile: shardFile || undefined,
         coverImageUrl: r.im,

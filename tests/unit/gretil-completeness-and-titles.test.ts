@@ -1,6 +1,9 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import zlib from 'node:zlib';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { GRETIL_CANONICAL_DHARANIS } from '../../src/data/kosa-corpus/gretil-canon-adapter';
 import { AUTHORITATIVE_GRETIL_RECORDS } from '../../src/data/kosa-generated/gretilAuthRecords';
 import { ALL_GRETIL_MANTRA_RECORDS } from '../../src/data/kosa-generated/gretilAllMantras';
@@ -12,7 +15,22 @@ import {
   stripLatexBracedCommands,
 } from '../../src/core/sources/gretilParser';
 import { buildDirectorySmartFacets } from '../../src/core/catalog/smartDirectoryFacets';
-import { buildGretilSanskritVersesFromClauses } from '../../src/core/theater/theaterEntryHydrator';
+import {
+  getEffectiveEntryVerseCount,
+  registerCatalogStubHint,
+  type CatalogIndexV1Payload,
+} from '../../src/core/corpus/catalogIndexTypes';
+import {
+  buildGretilSanskritVersesFromClauses,
+  hydrateFullGretilSanskritVerses,
+} from '../../src/core/theater/theaterEntryHydrator';
+import {
+  filterAndSortTheaterSearchHits,
+  formatHitDurationPill,
+  getHitVerseCount,
+} from '../../src/core/theater/theaterSearch';
+import type { UnifiedDatabaseSearchHit } from '../../src/core/search/searchEngine';
+import { sanskritAudioEngine } from '../../src/services/audio/sanskritAudioEngine';
 import { SiddhamStringRuby } from '../../src/components/common/SiddhamIastRubyText';
 import { iastToSiddham } from '../../src/core/sanskrit/transliterator';
 import type { DharaniEntry } from '../../src/types/kosaTypes';
@@ -294,5 +312,189 @@ describe('GRETIL Completeness, Accurate Titles, Shared Parser & Ruby Word Groupi
       ''
     );
     expect(strippedWordSpans).toContain('class="siddham-iast-ruby"');
+  });
+
+  it('catalog-index-v1.json.gz preserves vc (inline shard count) while carrying full tc for all 129 ultra-long GRETIL scriptures including Gaṇḍavyūha (bsu016_u.htm = 8,708 clauses)', () => {
+    const gzPath = path.resolve(process.cwd(), 'public/corpus/catalog-index-v1.json.gz');
+    const payload = JSON.parse(
+      zlib.gunzipSync(fs.readFileSync(gzPath)).toString('utf8')
+    ) as CatalogIndexV1Payload;
+
+    const bsu16Row = payload.entries.find((r) => r.i === 'gretil-bsu016-u-htm');
+    expect(bsu16Row).toBeDefined();
+    expect(bsu16Row!.vc).toBe(60);
+    expect(bsu16Row!.tc).toBe(8708);
+
+    const rowsWithTc = payload.entries.filter((r) => typeof r.tc === 'number' && r.tc > r.vc);
+    expect(rowsWithTc.length).toBeGreaterThanOrEqual(125);
+  });
+
+  it('cards, search length filter, and verse sorting report full 8,708 clauses for Gaṇḍavyūha (both hydrated shard & pre-shard stub) instead of 60', () => {
+    const bsu16 = byFile.get('bsu016_u.htm') as DharaniEntry;
+    expect(bsu16).toBeDefined();
+    expect(bsu16.verses.length).toBe(60);
+    expect(bsu16.provenance.gretilTotalClauses).toBe(8708);
+    expect(getEffectiveEntryVerseCount(bsu16)).toBe(8708);
+
+    // Pre-shard catalog stub (`verses: []` with CatalogStubHint.totalVerseCount = 8708)
+    const stubEntry: DharaniEntry = {
+      ...bsu16,
+      provenance: { ...bsu16.provenance, gretilTotalClauses: undefined },
+      verses: [],
+    };
+    registerCatalogStubHint(stubEntry, {
+      verseCount: 60,
+      totalVerseCount: 8708,
+      hasSanskrit: true,
+    });
+    expect(getEffectiveEntryVerseCount(stubEntry)).toBe(8708);
+
+    const shortEntry = byId.get('canonical-gretil-prajnaparamita-hrdaya') as DharaniEntry;
+    const makeHit = (entry: DharaniEntry): UnifiedDatabaseSearchHit => ({
+      key: entry.id,
+      kind: 'entry',
+      dbId: 'gretil_canon',
+      titleZh: entry.titleZh,
+      codeId: entry.taishoNo,
+      score: 100,
+      hitCount: 1,
+      snippets: [],
+      hasCompleteSanskrit: true,
+      entry,
+    });
+
+    const bsu16Hit = makeHit(bsu16);
+    const stubHit = makeHit(stubEntry);
+    const shortHit = makeHit(shortEntry);
+
+    expect(getHitVerseCount(bsu16Hit)).toBe(8708);
+    expect(formatHitDurationPill(bsu16Hit)).toBe('8708 句');
+    expect(formatHitDurationPill(stubHit)).toBe('8708 句');
+
+    // Atharvaveda (>= 10,000 clauses) formats compactly as `1.1万句`
+    const avs = byId.get('gretil-world-avs-u-htm');
+    expect(avs).toBeDefined();
+    expect(formatHitDurationPill(makeHit(avs!))).toBe('1.1万句');
+
+    const grouped = {
+      query: '华严经',
+      totalHits: 2,
+      allHits: [bsu16Hit, shortHit],
+      byDatabase: new Map([['gretil_canon', [bsu16Hit, shortHit]]]),
+      orderedDatabaseIds: ['gretil_canon'],
+      expandedTerms: [],
+    } as unknown as Parameters<typeof filterAndSortTheaterSearchHits>[0]['grouped'];
+
+    // Length filter: 8,708-clause Gaṇḍavyūha belongs to `long` (> 60), NEVER `medium` (11-60)
+    const longHits = filterAndSortTheaterSearchHits({
+      grouped,
+      primaryTab: 'all',
+      selectedDb: 'all',
+      contentFilter: 'all',
+      sortOrder: 'verses',
+      bookmarkedIds: new Set(),
+      lengthFilter: 'long',
+    });
+    expect(longHits.map((h) => h.key)).toContain(bsu16.id);
+
+    const mediumHits = filterAndSortTheaterSearchHits({
+      grouped,
+      primaryTab: 'all',
+      selectedDb: 'all',
+      contentFilter: 'all',
+      sortOrder: 'verses',
+      bookmarkedIds: new Set(),
+      lengthFilter: 'medium',
+    });
+    expect(mediumHits.map((h) => h.key)).not.toContain(bsu16.id);
+  });
+
+  it('hydrateFullGretilSanskritVerses uses China-first /source-proxy/ before direct GitHub (never dead main branch) and falls back cleanly on SPA HTML', async () => {
+    const bsu16 = byFile.get('bsu016_u.htm') as DharaniEntry;
+    const syntheticEntry: DharaniEntry = {
+      ...bsu16,
+      id: 'gretil-bsu016-test-proxy-first',
+      verses: bsu16.verses.slice(0, 2),
+    };
+
+    const requestedUrls: string[] = [];
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      requestedUrls.push(url);
+      if (url.startsWith('/source-proxy/')) {
+        // Simulate static/dev host returning SPA index.html -> must fall back immediately to direct mirror
+        return new Response('<!doctype html><html><body><div id="root">sarva-dharani-kosa</div></body></html>', {
+          status: 200,
+          headers: { 'content-type': 'text/html' },
+        });
+      }
+      return new Response(
+        `<html><head><title>Gandavyuhasutra</title></head><body><hr><hr>
+          <p>${syntheticEntry.verses[0].iast} //</p>
+          <p>${syntheticEntry.verses[1].iast} //</p>
+          <p>evaṃ mayā śrutam //</p>
+          <p>ekasmin samaye bhagavān śrāvastyāṃ viharati sma //</p>
+        </body></html>`,
+        { status: 200, headers: { 'content-type': 'text/plain; charset=utf-8' } }
+      );
+    }) as typeof fetch;
+
+    try {
+      const hydrated = await hydrateFullGretilSanskritVerses(syntheticEntry, { forceRetry: true });
+      expect(hydrated.length).toBeGreaterThanOrEqual(4);
+      // China-first: `/source-proxy/` is attempted FIRST before direct `raw.githubusercontent.com`
+      expect(requestedUrls[0]).toMatch(/^\/source-proxy\/(?:\?url=https%3A%2F%2F|https\/)raw\.githubusercontent\.com/);
+      // Never wastes timeout on nonexistent `/INDOLOGY/GRETIL-mirror/main/` branch
+      expect(requestedUrls.some((u) => u.includes('/INDOLOGY/GRETIL-mirror/main/'))).toBe(false);
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+
+    // All bundled baseline .htm files (including bsu035_u.htm, sarvttsu.htm, vajvidhu.htm) are registered
+    const baselineDir = path.resolve(process.cwd(), 'public/data/baseline/gretil');
+    const diskBaselineFiles = fs
+      .readdirSync(baselineDir)
+      .filter((f) => f.endsWith('.htm'))
+      .sort();
+    const hydratorSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/core/theater/theaterEntryHydrator.ts'),
+      'utf8'
+    );
+    const sourceSvcSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/services/sources/universalSourceService.ts'),
+      'utf8'
+    );
+    for (const f of diskBaselineFiles) {
+      expect(hydratorSrc, `Missing ${f} in theaterEntryHydrator LOCAL_BASELINE_GRETIL_FILES`).toContain(`'${f}'`);
+      expect(sourceSvcSrc, `Missing ${f} in universalSourceService LOCAL_BASELINE_GRETIL_FILES`).toContain(`'${f}'`);
+    }
+  });
+
+  it('wires GRETIL progressive hydration into DharaniReader/App and active audio queue extension + stageEntry export into DouyinMantraTheater', () => {
+    // extendActiveVerses returns false safely when idle or mismatched
+    expect(sanskritAudioEngine.extendActiveVerses('gretil-bsu016-u-htm', [])).toBe(false);
+
+    const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf8');
+    expect(appSrc).toContain('useGretilProgressiveHydration');
+    expect(appSrc).toContain('progressiveHydrationStatus={readerGretilHydrationStatus}');
+    expect(appSrc).toContain('sanskritAudioEngine.extendActiveVerses');
+
+    const readerSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/components/reader/DharaniReader.tsx'),
+      'utf8'
+    );
+    expect(readerSrc).toContain('reader-progressive-hydration-banner');
+    expect(readerSrc).toContain('btn-reader-retry-gretil-hydration');
+    expect(readerSrc).toContain('reader-flow-chapter-select');
+
+    const theaterSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/components/theater/DouyinMantraTheater.tsx'),
+      'utf8'
+    );
+    expect(theaterSrc).toContain('sanskritAudioEngine.extendActiveVerses(stageEntry.id, stageEntry.verses)');
+    expect(theaterSrc).toContain('verses: stageEntry.verses');
+    expect(theaterSrc).toContain('theater-gretil-hydration-retry');
+    expect(theaterSrc).not.toContain('全卷 ${currentEntry.verses.length} 句');
   });
 });

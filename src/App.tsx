@@ -88,6 +88,7 @@ import {
   type TheaterStageState,
   type TheaterSyncSignal,
 } from './components/theater/DouyinMantraTheater';
+import { useGretilProgressiveHydration } from './core/theater/theaterEntryHydrator';
 import type { MeritWikiLink } from './core/links/meritWikiLinkEngine';
 import type { MeritEvidenceQuote } from './services/corpus/meritsService';
 import { AudioPlayerBar } from './components/audio/AudioPlayerBar';
@@ -526,6 +527,21 @@ export const App: React.FC<AppProps> = ({ initialHandoff = null }) => {
       !activeEntry.id.startsWith('canon-scripture-')
   );
 
+  const {
+    hydratedEntry: hydratedReaderEntryRaw,
+    hydrationStatus: readerGretilHydrationStatus,
+    expectedTotalVerses: readerExpectedTotalVerses,
+    retryHydration: retryReaderGretilHydration,
+  } = useGretilProgressiveHydration(activeEntry, !isTheaterModeActive);
+  const readerActiveEntry = hydratedReaderEntryRaw ?? activeEntry;
+
+  useEffect(() => {
+    if (!readerActiveEntry || isTheaterModeActive) return;
+    if (readerActiveEntry.verses.length > (activeEntry?.verses.length ?? 0)) {
+      sanskritAudioEngine.extendActiveVerses(readerActiveEntry.id, readerActiveEntry.verses);
+    }
+  }, [readerActiveEntry, activeEntry?.verses.length, isTheaterModeActive]);
+
   const seoActiveEntry =
     isTheaterModeActive && theaterStageState.viewMode === 'fullscreen' && theaterStageState.entry
       ? theaterStageState.entry
@@ -757,7 +773,7 @@ export const App: React.FC<AppProps> = ({ initialHandoff = null }) => {
       ? compilerLiveEntry
       : activeTab === 'taisho-explorer' && taishoActiveEntry
       ? taishoActiveEntry
-      : activeEntry;
+      : readerActiveEntry;
 
   const currentEntryIdx = useMemo(() => {
     if (!activeEntry) return -1;
@@ -1593,11 +1609,13 @@ export const App: React.FC<AppProps> = ({ initialHandoff = null }) => {
 
   const handleAudioBarPlayAll = useCallback(() => {
     if (!effectiveAudioEntry) return;
-    if (isUnifiedReaderTab && effectiveAudioEntry === activeEntry) {
+    if (isUnifiedReaderTab && effectiveAudioEntry === readerActiveEntry) {
       setReaderNavRequest({ target: 'dharani', nonce: nextNavNonce() });
     }
-    void sanskritAudioEngine.playVerses(effectiveAudioEntry.verses, 0, false);
-  }, [effectiveAudioEntry, isUnifiedReaderTab, activeEntry, nextNavNonce]);
+    void sanskritAudioEngine.playVerses(effectiveAudioEntry.verses, 0, false, {
+      entryId: effectiveAudioEntry.id,
+    });
+  }, [effectiveAudioEntry, isUnifiedReaderTab, readerActiveEntry, nextNavNonce]);
 
   const handleAudioBarSharePoster = useCallback(() => {
     if (!effectiveAudioEntry) return;
@@ -1634,10 +1652,12 @@ export const App: React.FC<AppProps> = ({ initialHandoff = null }) => {
 
   // Explicit play handlers: NEVER jump to 经文 (original tab) — always ensure `'dharani'` tab is active!
   const handlePlayAllActive = useCallback(() => {
-    if (!activeEntry || activeEntry.verses.length === 0) return;
+    if (!readerActiveEntry || readerActiveEntry.verses.length === 0) return;
     setReaderNavRequest({ target: 'dharani', nonce: nextNavNonce() });
-    void sanskritAudioEngine.playVerses(activeEntry.verses, 0, false);
-  }, [activeEntry, nextNavNonce]);
+    void sanskritAudioEngine.playVerses(readerActiveEntry.verses, 0, false, {
+      entryId: readerActiveEntry.id,
+    });
+  }, [readerActiveEntry, nextNavNonce]);
 
   const handleStopPlayback = useCallback(() => {
     sanskritAudioEngine.stop();
@@ -1645,11 +1665,13 @@ export const App: React.FC<AppProps> = ({ initialHandoff = null }) => {
 
   const handlePlaySingleVerseActive = useCallback(
     (verseIdx: number) => {
-      if (!activeEntry || activeEntry.verses.length === 0) return;
+      if (!readerActiveEntry || readerActiveEntry.verses.length === 0) return;
       setReaderNavRequest({ target: 'dharani', nonce: nextNavNonce() });
-      void sanskritAudioEngine.playVerses(activeEntry.verses, verseIdx, true);
+      void sanskritAudioEngine.playVerses(readerActiveEntry.verses, verseIdx, true, {
+        entryId: readerActiveEntry.id,
+      });
     },
-    [activeEntry, nextNavNonce]
+    [readerActiveEntry, nextNavNonce]
   );
 
   const handlePlaySingleSyllable = useCallback((iastSyl: string) => {
@@ -2126,7 +2148,7 @@ export const App: React.FC<AppProps> = ({ initialHandoff = null }) => {
                   activeDatabaseId={activeDatabaseId}
                   onSelectDatabaseId={handleSelectDatabaseId}
                   selectedId={activeEntry.id}
-                  activeEntry={activeEntry}
+                  activeEntry={readerActiveEntry ?? activeEntry}
                   onSelectEntry={handleSelectEntry}
                   onSelectCanonScripture={handleOpenCanonScriptureInReader}
                   onlyBookmarked={onlyBookmarked}
@@ -2147,7 +2169,7 @@ export const App: React.FC<AppProps> = ({ initialHandoff = null }) => {
                 />
 
                 <DharaniReader
-                  entry={activeEntry}
+                  entry={readerActiveEntry ?? activeEntry}
                   allEntries={allEntries}
                   canonCatalog={canonCatalog}
                   scriptConfig={scriptConfig}
@@ -2172,6 +2194,9 @@ export const App: React.FC<AppProps> = ({ initialHandoff = null }) => {
                   companionOpen={companionOpen}
                   onCompanionOpenChange={setCompanionOpen}
                   theme={theme}
+                  progressiveHydrationStatus={readerGretilHydrationStatus}
+                  expectedTotalVerses={readerExpectedTotalVerses}
+                  onRetryProgressiveHydration={retryReaderGretilHydration}
                 />
               </div>
             )
