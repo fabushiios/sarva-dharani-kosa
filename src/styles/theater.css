@@ -7432,6 +7432,171 @@
   font-size: 0.9rem;
 }
 
+/* Streaming Search Progress Bar (0 CLS, slim glowing crimson-gold progress track) */
+.th-search-stream-bar {
+  flex: 0 0 auto;
+  position: relative;
+  width: 100%;
+  height: 2.5px;
+  background: transparent;
+  overflow: hidden;
+  opacity: 0;
+  transition: opacity 0.22s ease;
+  pointer-events: none;
+}
+
+.th-search-stream-bar.is-active {
+  opacity: 1;
+  background: rgba(255, 215, 130, 0.12);
+}
+
+.theater-root[data-theme-mode='light'] .th-search-stream-bar.is-active {
+  background: rgba(166, 43, 43, 0.12);
+}
+
+.th-search-stream-bar-fill {
+  position: relative;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #fe2c55 0%, #f5b942 62%, #ffe39c 100%);
+  transition: width 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  overflow: hidden;
+}
+
+.theater-root[data-theme-mode='light'] .th-search-stream-bar-fill {
+  background: linear-gradient(90deg, #a62b2b 0%, #c85a17 65%, #e3a23c 100%);
+}
+
+.th-search-stream-bar.is-active .th-search-stream-bar-fill::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.45) 50%,
+    transparent 100%
+  );
+  transform: translateX(-100%);
+  animation: thStreamSheen 1.15s ease-in-out infinite;
+}
+
+@keyframes thStreamSheen {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(180%);
+  }
+}
+
+@keyframes thSkelShimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+@keyframes thSearchCardStreamIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.th-search-shell.is-streaming .th-search-card:not(.th-search-skel-card),
+.th-search-shell.is-streaming .th-search-list-card:not(.th-search-skel-card) {
+  animation: thSearchCardStreamIn 0.2s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.th-search-skeleton-wrap {
+  width: 100%;
+}
+
+.th-search-skel-card {
+  pointer-events: none;
+  cursor: default;
+}
+
+.th-search-skel-card .th-search-thumb {
+  border-color: var(--th-border);
+  cursor: default;
+  padding: 0;
+}
+
+.th-skel-shimmer {
+  background: linear-gradient(
+    110deg,
+    rgba(255, 255, 255, 0.045) 20%,
+    rgba(255, 224, 160, 0.11) 48%,
+    rgba(255, 255, 255, 0.045) 76%
+  );
+  background-size: 240% 100%;
+  animation: thSkelShimmer 1.35s linear infinite;
+}
+
+.theater-root[data-theme-mode='light'] .th-skel-shimmer {
+  background: linear-gradient(
+    110deg,
+    rgba(92, 68, 42, 0.075) 20%,
+    rgba(182, 118, 56, 0.15) 48%,
+    rgba(92, 68, 42, 0.075) 76%
+  );
+  background-size: 240% 100%;
+}
+
+.th-skel-line {
+  height: 11px;
+  border-radius: 6px;
+  margin-top: 0.38rem;
+}
+
+.th-skel-line.is-lg {
+  height: 14px;
+  width: 86%;
+  margin-top: 0.18rem;
+}
+
+.th-skel-line.is-md {
+  width: 68%;
+}
+
+.th-skel-line.is-sm {
+  width: 44%;
+  height: 10px;
+}
+
+.th-search-stream-tail {
+  margin: 1.35rem auto 0.5rem;
+  width: fit-content;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  padding: 0.42rem 0.92rem;
+  border-radius: 999px;
+  background: var(--th-btn-bg);
+  border: 1px solid var(--th-border);
+  color: var(--th-ink-sub);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .th-search-stream-bar.is-active .th-search-stream-bar-fill::after,
+  .th-skel-shimmer,
+  .th-search-shell.is-streaming .th-search-card:not(.th-search-skel-card),
+  .th-search-shell.is-streaming .th-search-list-card:not(.th-search-skel-card) {
+    animation: none;
+  }
+}
+
 /* Row 1: Primary Tabs (综合 / 经咒 / 经库 / 大藏经) + [多列 | 单列] & [筛选 ⌄] */
 .th-search-tabs-bar {
   flex: 0 0 auto;

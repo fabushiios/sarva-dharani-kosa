@@ -225,25 +225,73 @@ const TheaterFastShellInner: React.FC<{
   }, []);
 
   if (fullTheaterRequest !== null) {
+    const isSearchHandoff = fullTheaterRequest.viewMode === 'search';
     return (
       <Suspense
         fallback={
-          <div
-            className="theater-root is-view-fullscreen"
-            data-theme-mode={theme}
-            style={{
-              minHeight: '100dvh',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              background: theme === 'dark' ? '#080a10' : '#f8f4eb',
-              color: theme === 'dark' ? '#f2e9d8' : '#2a2118',
-              fontFamily: 'var(--font-zh-sans)',
-              fontSize: '0.92rem',
-            }}
-          >
-            正在进入沉浸式梵音剧场…
-          </div>
+          isSearchHandoff ? (
+            <div
+              className="theater-root is-view-home"
+              data-theme-mode={theme}
+              style={{
+                minHeight: '100dvh',
+                background: theme === 'dark' ? '#080a10' : '#f8f4eb',
+                color: theme === 'dark' ? '#f2e9d8' : '#2a2118',
+                fontFamily: 'var(--font-zh-sans)',
+                padding: '1.25rem 1.5rem',
+              }}
+            >
+              <div
+                style={{
+                  maxWidth: 1120,
+                  margin: '0 auto',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '1rem',
+                }}
+                role="status"
+                aria-live="polite"
+              >
+                <div
+                  style={{
+                    height: 3,
+                    borderRadius: 999,
+                    background: theme === 'dark' ? 'rgba(218,170,84,0.22)' : 'rgba(154,68,24,0.16)',
+                    overflow: 'hidden',
+                  }}
+                >
+                  <div
+                    style={{
+                      width: '38%',
+                      height: '100%',
+                      borderRadius: 999,
+                      background: theme === 'dark' ? '#e3b55a' : '#a83c24',
+                    }}
+                  />
+                </div>
+                <div style={{ fontSize: '0.9rem', opacity: 0.82 }}>
+                  正在流式检索「{fullTheaterRequest.searchQuery || '全库经典'}」…
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div
+              className="theater-root is-view-fullscreen"
+              data-theme-mode={theme}
+              style={{
+                minHeight: '100dvh',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                background: theme === 'dark' ? '#080a10' : '#f8f4eb',
+                color: theme === 'dark' ? '#f2e9d8' : '#2a2118',
+                fontFamily: 'var(--font-zh-sans)',
+                fontSize: '0.92rem',
+              }}
+            >
+              正在进入沉浸式梵音剧场…
+            </div>
+          )
         }
       >
         <LazyTheaterFullRuntime

@@ -42,14 +42,10 @@ import {
 import { getCatalogStubHint } from '../../core/corpus/catalogIndexTypes';
 import { extractReaderDisplayTitle } from '../../core/reader/readingPresentation';
 import {
-  searchAllByDatabase,
   type DatabaseGroupedSearchResult,
   type UnifiedDatabaseSearchHit,
 } from '../../core/search/searchEngine';
-import {
-  searchCanonFullText,
-  type CanonFullTextHit,
-} from '../../services/canon/canonLibraryService';
+import { useStreamingSearch } from '../../core/search/useStreamingSearch';
 import { ensureEntriesHydrated } from '../../services/corpus/cloudCorpusService';
 import {
   loadMeritsCatalogPatch,
@@ -79,7 +75,6 @@ import {
   extractSearchResultSmartFacets,
   getCanonItemClickableSmartTags,
   getEntryClickableSmartTags,
-  resolveSmartTagRecallForQuery,
   type TheaterClickableSmartTag,
 } from '../../core/theater/theaterSmartFacets';
 import { BrandSealIcon } from '../common/BrandSealIcon';
@@ -90,6 +85,7 @@ export interface TheaterSearchResultsViewProps {
   allEntries: DharaniEntry[];
   canonCatalog: CanonCatalogItem[];
   isLoadingCanonCatalog?: boolean;
+  isLoadingCorpusCatalog?: boolean;
   bookmarkedIds: ReadonlySet<string>;
   activeEntryId?: string;
   onToggleBookmark: (entryId: string) => void;
@@ -739,11 +735,56 @@ const DatabaseCarouselShelf: React.FC<{
   }
 );
 
+const TheaterSearchSkeletonGrid: React.FC<{
+  layoutMode: TheaterSearchLayoutMode;
+  statusLabel?: string;
+  count?: number;
+}> = React.memo(({ layoutMode, statusLabel, count }) => {
+  const n = count ?? (layoutMode === 'list' ? 5 : 8);
+  const slots = Array.from({ length: n }, (_, i) => i);
+  if (layoutMode === 'list') {
+    return (
+      <div className="th-search-skeleton-wrap" role="status" aria-live="polite" aria-label={statusLabel || '正在流式加载搜索结果'}>
+        <div className="th-search-list">
+          {slots.map((i) => (
+            <div key={i} className="th-search-list-card th-search-skel-card" aria-hidden="true">
+              <div className="th-search-list-cover th-skel-shimmer" />
+              <div className="th-search-list-body">
+                <div className="th-skel-line is-sm th-skel-shimmer" />
+                <div className="th-skel-line is-lg th-skel-shimmer" />
+                <div className="th-skel-line is-md th-skel-shimmer" />
+                <div className="th-skel-line is-sm th-skel-shimmer" />
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="th-search-skeleton-wrap" role="status" aria-live="polite" aria-label={statusLabel || '正在流式加载搜索结果'}>
+      <div className="th-search-grid">
+        {slots.map((i) => (
+          <div key={i} className="th-search-card th-search-skel-card" aria-hidden="true">
+            <div className="th-search-thumb th-skel-shimmer" />
+            <div className="th-search-card-meta">
+              <div className="th-skel-line is-lg th-skel-shimmer" />
+              <div className="th-skel-line is-md th-skel-shimmer" />
+              <div className="th-skel-line is-sm th-skel-shimmer" />
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+});
+
 const TheaterSearchResultsViewInner: React.FC<TheaterSearchResultsViewProps> = ({
   query,
   allEntries,
   canonCatalog,
   isLoadingCanonCatalog = false,
+  isLoadingCorpusCatalog = false,
   bookmarkedIds,
   activeEntryId,
   onToggleBookmark,
@@ -766,8 +807,6 @@ const TheaterSearchResultsViewInner: React.FC<TheaterSearchResultsViewProps> = (
   const [mediaKindFilter, setMediaKindFilter] = useState<TheaterSearchMediaKindFilter>('all');
   const [filterPanelOpen, setFilterPanelOpen] = useState<boolean>(initialFilterPanelOpen);
   const [visibleCount, setVisibleCount] = useState<number>(GRID_PAGE_SIZE);
-  const [sutraBodyHits, setSutraBodyHits] = useState<CanonFullTextHit[]>([]);
-  const [loadingBodyHits, setLoadingBodyHits] = useState<boolean>(false);
   const [meritsPatch, setMeritsPatch] = useState<Record<string, MeritCatalogPatchItem>>({});
 
   const subChipStripRef = useRef<HTMLDivElement | null>(null);
@@ -827,50 +866,25 @@ const TheaterSearchResultsViewInner: React.FC<TheaterSearchResultsViewProps> = (
     layoutMode,
   ]);
 
-  // Debounced async full-text CBETA body search merged cleanly into `cbeta_canon`
-  useEffect(() => {
-    const q = query.trim();
-    setSutraBodyHits([]);
-    if (q.length < 2 || canonCatalog.length === 0) {
-      setLoadingBodyHits(false);
-      return;
-    }
-    let alive = true;
-    const timer = window.setTimeout(() => {
-      setLoadingBodyHits(true);
-      searchCanonFullText(q, canonCatalog, 120)
-        .then((res) => {
-          if (alive) setSutraBodyHits(res);
-        })
-        .catch(() => {
-          if (alive) setSutraBodyHits([]);
-        })
-        .finally(() => {
-          if (alive) setLoadingBodyHits(false);
-        });
-    }, 120);
-    return () => {
-      alive = false;
-      window.clearTimeout(timer);
-    };
-  }, [query, canonCatalog]);
-
-  // Fast synchronous search across all 30+ databases + loaded CBETA catalog
-  const baseGrouped = useMemo(
-    () => searchAllByDatabase(allEntries, canonCatalog, deferredQuery, 250),
-    [allEntries, canonCatalog, deferredQuery]
-  );
-
-  // Smart-Tag Recall Fusion: clicking ANY `#智能标签` (sutra/family/collection) guarantees 100% recall
-  const smartTagRecall = useMemo(
-    () =>
-      resolveSmartTagRecallForQuery({
-        query: deferredQuery,
-        allEntries,
-        canonCatalog,
-      }),
-    [deferredQuery, allEntries, canonCatalog]
-  );
+  // True frame-budgeted streaming search across all 32 databases + CBETA catalog + CBETA full text + Smart Tags
+  const {
+    baseGrouped,
+    sutraBodyHits,
+    smartTagRecall,
+    isStreamingCore,
+    isStreamingAny,
+    progressPercent,
+    statusLabelZh,
+  } = useStreamingSearch({
+    query: deferredQuery,
+    allEntries,
+    canonCatalog,
+    limitPerDb: 250,
+    enableSmartTagRecall: true,
+    enableCanonBodySearch: true,
+    isLoadingCanonCatalog,
+    isLoadingCorpusCatalog,
+  });
 
   // Merge async CBETA full-text body hits + exact smart-tag recall into unified grouped results
   const mergedResult = useMemo<DatabaseGroupedSearchResult>(() => {
@@ -1062,6 +1076,7 @@ const TheaterSearchResultsViewInner: React.FC<TheaterSearchResultsViewProps> = (
   }, [mergedResult.databaseCounts, mergedResult.totalCount]);
 
   // Smart facet sub-chips extracted from the current search hits (Screenshot 4 row 2!)
+  const isBrowserRuntime = typeof window !== 'undefined';
   const resultSmartFacets = useMemo(
     () =>
       extractSearchResultSmartFacets({
@@ -1069,8 +1084,9 @@ const TheaterSearchResultsViewInner: React.FC<TheaterSearchResultsViewProps> = (
         allEntries,
         canonCatalog,
         maxChips: 8,
+        fastIfCold: isBrowserRuntime,
       }),
-    [mergedResult.allHits, allEntries, canonCatalog]
+    [mergedResult.allHits, allEntries, canonCatalog, isBrowserRuntime]
   );
 
   const activeSmartFacetIds = useMemo(() => {
@@ -1137,7 +1153,7 @@ const TheaterSearchResultsViewInner: React.FC<TheaterSearchResultsViewProps> = (
   const playableFeedRef = useRef<DharaniEntry[]>([]);
   playableFeedRef.current = useMemo(() => extractPlayableFeedFromHits(filteredHits), [filteredHits]);
 
-  // Helper returning clickable smart tags for any hit (WeakMap-cached, zero merit labels!)
+  // Helper returning clickable smart tags for any hit (O(1) single-item lookup on cold browser boot, zero 600ms stall!)
   const getSmartTagsForHit = useCallback(
     (hit: UnifiedDatabaseSearchHit): TheaterClickableSmartTag[] => {
       if (hit.entry) {
@@ -1146,6 +1162,7 @@ const TheaterSearchResultsViewInner: React.FC<TheaterSearchResultsViewProps> = (
           allEntries,
           canonCatalog,
           maxTags: 2,
+          fastIfCold: isBrowserRuntime,
         });
       }
       if (hit.canonItem) {
@@ -1153,11 +1170,12 @@ const TheaterSearchResultsViewInner: React.FC<TheaterSearchResultsViewProps> = (
           item: hit.canonItem,
           canonCatalog,
           maxTags: 2,
+          fastIfCold: isBrowserRuntime,
         });
       }
       return [];
     },
-    [allEntries, canonCatalog]
+    [allEntries, canonCatalog, isBrowserRuntime]
   );
 
   const handleClickSmartTag = useCallback(
@@ -1302,8 +1320,31 @@ const TheaterSearchResultsViewInner: React.FC<TheaterSearchResultsViewProps> = (
     setMediaKindFilter('all');
   };
 
+  const isAwaitingFirstHits =
+    filteredHits.length === 0 &&
+    (isStreamingCore ||
+      isLoadingCorpusCatalog ||
+      (isLoadingCanonCatalog && (primaryTab === 'canon' || mergedResult.totalCount === 0))) &&
+    !(mergedResult.totalCount > 0 && hasNonDefaultFilters);
+
   return (
-    <div id="theater-search-results-view" className="th-search-shell" aria-label="抖音式站内搜索结果">
+    <div
+      id="theater-search-results-view"
+      className={`th-search-shell ${isStreamingAny ? 'is-streaming' : ''}`}
+      data-search-streaming={isStreamingAny ? 'true' : 'false'}
+      aria-label="抖音式站内搜索结果"
+    >
+      {/* Slim Live Streaming Progress Bar (zero layout shift) */}
+      <div
+        className={`th-search-stream-bar ${isStreamingAny ? 'is-active' : ''}`}
+        aria-hidden={!isStreamingAny}
+      >
+        <div
+          className="th-search-stream-bar-fill"
+          style={{ width: `${isStreamingAny ? progressPercent : 100}%` }}
+        />
+      </div>
+
       {/* Row 1: Douyin Primary Tabs (综合 / 经咒 / 经库 / 大藏经) + Right [多列 | 单列] & [筛选 ⌄] Popover Anchor */}
       <div className="th-search-tabs-bar">
         <div className="th-search-primary-tabs" role="tablist" aria-label="搜索结果分类">
@@ -1617,25 +1658,34 @@ const TheaterSearchResultsViewInner: React.FC<TheaterSearchResultsViewProps> = (
       {/* Compact Live Search Status Bar */}
       <div className="th-search-meta-bar">
         <span className="th-search-meta-text">
-          「<strong>{query}</strong>」找到 <strong>{filteredHits.length}</strong> 条相关内容
-          {smartTagRecall.matchedTag
-            ? ` · 智能标签「${smartTagRecall.matchedTag.labelZh}」全库聚合`
-            : mergedResult.totalCount > filteredHits.length &&
-                selectedDb === 'all' &&
-                primaryTab === 'all'
-              ? `（全库共命中约 ${mergedResult.totalCount} 条）`
-              : ''}
-          {mergedResult.mode === 'phonetic'
-            ? ' · 已启用古今异体与近音匹配'
-            : mergedResult.expandedTerms && mergedResult.expandedTerms.length > 0
-              ? ` · 已关联：${mergedResult.expandedTerms.slice(0, 3).join(' / ')}`
-              : ''}
+          {isAwaitingFirstHits ? (
+            <>
+              正在流式检索「<strong>{query}</strong>」…
+            </>
+          ) : (
+            <>
+              「<strong>{query}</strong>」{isStreamingAny ? '已找到' : '找到'}{' '}
+              <strong>{filteredHits.length}</strong> 条相关内容
+              {smartTagRecall.matchedTag
+                ? ` · 智能标签「${smartTagRecall.matchedTag.labelZh}」全库聚合`
+                : mergedResult.totalCount > filteredHits.length &&
+                    selectedDb === 'all' &&
+                    primaryTab === 'all'
+                  ? `（全库共命中约 ${mergedResult.totalCount} 条）`
+                  : ''}
+              {mergedResult.mode === 'phonetic'
+                ? ' · 已启用古今异体与近音匹配'
+                : mergedResult.expandedTerms && mergedResult.expandedTerms.length > 0
+                  ? ` · 已关联：${mergedResult.expandedTerms.slice(0, 3).join(' / ')}`
+                  : ''}
+            </>
+          )}
         </span>
 
-        {(loadingBodyHits || isLoadingCanonCatalog) && (
-          <span className="th-search-loading-pill" role="status">
+        {isStreamingAny && statusLabelZh && (
+          <span className="th-search-loading-pill" role="status" aria-live="polite">
             <Loader2 size={12} className="spin-icon" aria-hidden="true" />
-            <span>{isLoadingCanonCatalog ? '正在加载 CBETA 大藏经目录…' : '正在检索大藏经正文…'}</span>
+            <span>{statusLabelZh}</span>
           </span>
         )}
       </div>
@@ -1644,18 +1694,22 @@ const TheaterSearchResultsViewInner: React.FC<TheaterSearchResultsViewProps> = (
       <div className="th-search-scroll-area">
         {primaryTab === 'databases' ? (
           databaseShelfGroups.length === 0 ? (
-            <div className="th-home-empty">
-              <Database size={30} opacity={0.5} />
-              <h3>暂无匹配的权威经库</h3>
-              <p>可尝试更换关键词或清空筛选条件重新搜索</p>
-              <button
-                type="button"
-                className="btn-scholarly primary is-pill-cta"
-                onClick={onExitSearch}
-              >
-                返回梵音精选首页
-              </button>
-            </div>
+            isAwaitingFirstHits ? (
+              <TheaterSearchSkeletonGrid layoutMode="grid" statusLabel={statusLabelZh} count={8} />
+            ) : (
+              <div className="th-home-empty">
+                <Database size={30} opacity={0.5} />
+                <h3>暂无匹配的权威经库</h3>
+                <p>可尝试更换关键词或清空筛选条件重新搜索</p>
+                <button
+                  type="button"
+                  className="btn-scholarly primary is-pill-cta"
+                  onClick={onExitSearch}
+                >
+                  返回梵音精选首页
+                </button>
+              </div>
+            )
           ) : (
             <div id="theater-search-databases-list" className="th-search-db-shelves">
               {databaseShelfGroups.map((group) => (
@@ -1674,51 +1728,61 @@ const TheaterSearchResultsViewInner: React.FC<TheaterSearchResultsViewProps> = (
                   onClickSmartTag={handleClickSmartTag}
                 />
               ))}
+              {isStreamingCore && (
+                <div className="th-search-stream-tail" role="status">
+                  <Loader2 size={14} className="spin-icon" aria-hidden="true" />
+                  <span>正在继续流式加载其余经库匹配…</span>
+                </div>
+              )}
             </div>
           )
         ) : filteredHits.length === 0 ? (
-          <div className="th-home-empty th-search-empty">
-            <Search size={30} opacity={0.48} />
-            <h3>未找到与「{query}」匹配的经咒或经卷</h3>
-            <p>
-              {hasNonDefaultFilters || primaryTab !== 'all'
-                ? '当前筛选条件较严，可一键重置查看全部匹配结果，或试试下方热门词：'
-                : '支持简体/繁体、古汉音译、梵文 IAST（如 om mani / sitatapatra）及大正藏经号（如 T08n0251）'}
-            </p>
-            <div className="th-search-empty-actions">
-              {(hasNonDefaultFilters || primaryTab !== 'all') && (
+          isAwaitingFirstHits ? (
+            <TheaterSearchSkeletonGrid layoutMode={layoutMode} statusLabel={statusLabelZh} />
+          ) : (
+            <div className="th-home-empty th-search-empty">
+              <Search size={30} opacity={0.48} />
+              <h3>未找到与「{query}」匹配的经咒或经卷</h3>
+              <p>
+                {hasNonDefaultFilters || primaryTab !== 'all'
+                  ? '当前筛选条件较严，可一键重置查看全部匹配结果，或试试下方热门词：'
+                  : '支持简体/繁体、古汉音译、梵文 IAST（如 om mani / sitatapatra）及大正藏经号（如 T08n0251）'}
+              </p>
+              <div className="th-search-empty-actions">
+                {(hasNonDefaultFilters || primaryTab !== 'all') && (
+                  <button
+                    type="button"
+                    className="th-search-primary-cta"
+                    onClick={() => {
+                      setPrimaryTab('all');
+                      resetAllFilters();
+                    }}
+                  >
+                    查看全部匹配结果 ({mergedResult.totalCount})
+                  </button>
+                )}
                 <button
                   type="button"
-                  className="th-search-primary-cta"
-                  onClick={() => {
-                    setPrimaryTab('all');
-                    resetAllFilters();
-                  }}
+                  className="th-search-ghost-btn"
+                  onClick={onExitSearch}
                 >
-                  查看全部匹配结果 ({mergedResult.totalCount})
+                  返回精选首页
                 </button>
-              )}
-              <button
-                type="button"
-                className="th-search-ghost-btn"
-                onClick={onExitSearch}
-              >
-                返回精选首页
-              </button>
+              </div>
+              <div className="th-search-empty-chips">
+                {FALLBACK_HOT_QUERIES.map((kw) => (
+                  <button
+                    key={kw}
+                    type="button"
+                    className="th-subchip-pill"
+                    onClick={() => onQueryChange(kw)}
+                  >
+                    {kw}
+                  </button>
+                ))}
+              </div>
             </div>
-            <div className="th-search-empty-chips">
-              {FALLBACK_HOT_QUERIES.map((kw) => (
-                <button
-                  key={kw}
-                  type="button"
-                  className="th-subchip-pill"
-                  onClick={() => onQueryChange(kw)}
-                >
-                  {kw}
-                </button>
-              ))}
-            </div>
-          </div>
+          )
         ) : (
           <>
             {/* Douyin Hero Flagship Official Database Shelf (5-Card Horizontal Carousel) */}
@@ -1786,6 +1850,14 @@ const TheaterSearchResultsViewInner: React.FC<TheaterSearchResultsViewProps> = (
                     />
                   );
                 })}
+              </div>
+            )}
+
+            {/* Live Streaming Tail Indicator while discovering remaining databases */}
+            {isStreamingCore && (
+              <div className="th-search-stream-tail" role="status" aria-live="polite">
+                <Loader2 size={14} className="spin-icon" aria-hidden="true" />
+                <span>{statusLabelZh || '正在继续流式加载其余经库匹配…'}</span>
               </div>
             )}
 

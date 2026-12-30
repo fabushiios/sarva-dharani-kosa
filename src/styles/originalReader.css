@@ -305,6 +305,147 @@
   padding: 0.35rem 0 2rem;
 }
 
+.cbeta-search-stream-bar {
+  width: 100%;
+  height: 3px;
+  border-radius: 999px;
+  background: rgba(154, 68, 24, 0.14);
+  overflow: hidden;
+}
+
+[data-theme='dark'] .cbeta-search-stream-bar {
+  background: rgba(227, 181, 90, 0.18);
+}
+
+.cbeta-search-stream-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #9a4418 0%, #c86a24 65%, #e3a23c 100%);
+  transition: width 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+[data-theme='dark'] .cbeta-search-stream-bar-fill {
+  background: linear-gradient(90deg, #d97706 0%, #eab308 65%, #fde68a 100%);
+}
+
+.cbeta-stream-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32rem;
+  padding: 0.14rem 0.56rem;
+  border-radius: 999px;
+  background: rgba(154, 68, 24, 0.1);
+  color: var(--accent-vermilion, #9a4418);
+  font-size: 0.76rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+[data-theme='dark'] .cbeta-stream-status-pill {
+  background: rgba(227, 181, 90, 0.15);
+  color: #f3c974;
+}
+
+.cbeta-search-skel-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.cbeta-search-skel-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.52rem;
+  pointer-events: none;
+}
+
+.cbeta-skel-row-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.cbeta-skel-pill {
+  display: inline-block;
+  width: 78px;
+  height: 18px;
+  border-radius: 999px;
+}
+
+.cbeta-skel-code {
+  display: inline-block;
+  width: 92px;
+  height: 14px;
+  border-radius: 6px;
+}
+
+.cbeta-skel-title {
+  width: 62%;
+  height: 18px;
+  border-radius: 6px;
+}
+
+.cbeta-skel-snippet {
+  width: 94%;
+  height: 13px;
+  border-radius: 6px;
+}
+
+.cbeta-skel-snippet.short {
+  width: 74%;
+}
+
+.cbeta-search-skel-card .th-skel-shimmer {
+  background: linear-gradient(
+    110deg,
+    rgba(92, 68, 42, 0.08) 20%,
+    rgba(182, 118, 56, 0.16) 48%,
+    rgba(92, 68, 42, 0.08) 76%
+  );
+  background-size: 240% 100%;
+  animation: cbetaSkelShimmer 1.35s linear infinite;
+}
+
+[data-theme='dark'] .cbeta-search-skel-card .th-skel-shimmer {
+  background: linear-gradient(
+    110deg,
+    rgba(255, 255, 255, 0.05) 20%,
+    rgba(255, 224, 160, 0.12) 48%,
+    rgba(255, 255, 255, 0.05) 76%
+  );
+  background-size: 240% 100%;
+}
+
+@keyframes cbetaSkelShimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.cbeta-search-stream-tail {
+  margin: 0.75rem auto 0.25rem;
+  width: fit-content;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.42rem;
+  padding: 0.36rem 0.85rem;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cbeta-search-skel-card .th-skel-shimmer {
+    animation: none;
+  }
+}
+
 .cbeta-search-tabs-row {
   display: flex;
   align-items: center;

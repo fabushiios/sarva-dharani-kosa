@@ -342,6 +342,13 @@ const TheaterMeritsShowcase = lazy(() =>
     default: m.TheaterMeritsShowcase,
   }))
 );
+let theaterSearchViewPrefetched = false;
+function prefetchTheaterSearchView(): void {
+  if (theaterSearchViewPrefetched || typeof window === 'undefined') return;
+  theaterSearchViewPrefetched = true;
+  void import('./TheaterSearchResultsView').catch(() => {});
+}
+
 const TheaterSearchResultsView = lazy(() =>
   import('./TheaterSearchResultsView').then((m) => ({
     default: m.TheaterSearchResultsView,
@@ -367,18 +374,18 @@ function loadSearchEngineModule(): Promise<SearchEngineMod> {
   return searchEngineModPromise;
 }
 
-type CanonLibraryMod = typeof import('../../services/canon/canonLibraryService');
-let cachedCanonLibraryMod: CanonLibraryMod | null = null;
-let canonLibraryModPromise: Promise<CanonLibraryMod> | null = null;
-function loadCanonLibraryModule(): Promise<CanonLibraryMod> {
-  if (cachedCanonLibraryMod) return Promise.resolve(cachedCanonLibraryMod);
-  if (!canonLibraryModPromise) {
-    canonLibraryModPromise = import('../../services/canon/canonLibraryService').then((m) => {
-      cachedCanonLibraryMod = m;
+type CanonCatalogSearchMod = typeof import('../../services/canon/canonCatalogSearchService');
+let cachedCanonCatalogSearchMod: CanonCatalogSearchMod | null = null;
+let canonCatalogSearchModPromise: Promise<CanonCatalogSearchMod> | null = null;
+function loadCanonCatalogSearchModule(): Promise<CanonCatalogSearchMod> {
+  if (cachedCanonCatalogSearchMod) return Promise.resolve(cachedCanonCatalogSearchMod);
+  if (!canonCatalogSearchModPromise) {
+    canonCatalogSearchModPromise = import('../../services/canon/canonCatalogSearchService').then((m) => {
+      cachedCanonCatalogSearchMod = m;
       return m;
     });
   }
-  return canonLibraryModPromise;
+  return canonCatalogSearchModPromise;
 }
 
 type TheaterDrawerTab = 'scroll' | 'chapters' | 'original' | 'merits' | 'ai' | 'collection' | 'library';
@@ -401,6 +408,7 @@ export interface DouyinMantraTheaterProps {
   activeEntry: DharaniEntry;
   allEntries: DharaniEntry[];
   canonCatalog: CanonCatalogItem[];
+  isLoadingCorpusCatalog?: boolean;
   dbCounts: ReadonlyMap<DatabaseGroupId, number>;
   activeDatabaseId: DatabaseGroupId | 'all';
   onSelectDatabaseId: (dbId: DatabaseGroupId | 'all') => void;
@@ -628,6 +636,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
   activeEntry,
   allEntries,
   canonCatalog,
+  isLoadingCorpusCatalog = false,
   dbCounts,
   activeDatabaseId,
   onSelectDatabaseId,
@@ -1909,7 +1918,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     if (canonCatalog.length > 0 || lazyCanonCatalog.length > 0) return;
     let cancelled = false;
     setLoadingCanonCatalog(true);
-    void loadCanonLibraryModule()
+    void loadCanonCatalogSearchModule()
       .then((mod) => mod.loadCanonCatalog())
       .then((cat) => {
         if (cancelled) return;
@@ -1930,7 +1939,14 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
   useEffect(() => {
     if (!searchEngaged) return;
     let cancelled = false;
-    void loadFullCloudCorpus();
+    // Prefetch TheaterSearchResultsView immediately so pressing Enter has 0ms chunk waterfall
+    prefetchTheaterSearchView();
+    // Yield 650ms before pulling 20+ MiB full-text verse shards so search chunk + CBETA catalog +
+    // CBETA full-text search buckets win full network priority first.
+    const corpusTimer = window.setTimeout(() => {
+      if (!cancelled) void loadFullCloudCorpus();
+    }, 650);
+
     if (!cachedSearchEngineMod) {
       void loadSearchEngineModule().then((mod) => {
         if (cancelled) return;
@@ -1938,12 +1954,21 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
         if (canonCatalogRef.current.length > 0) {
           mod.hydrateCanonCatalogForSearch(canonCatalogRef.current);
         }
+        if (allEntries.length >= 200) {
+          mod.scheduleIdleSearchIndexWarmup(allEntries, 300);
+        }
       });
-    } else if (canonCatalogRef.current.length > 0) {
-      cachedSearchEngineMod.hydrateCanonCatalogForSearch(canonCatalogRef.current);
+    } else {
+      if (canonCatalogRef.current.length > 0) {
+        cachedSearchEngineMod.hydrateCanonCatalogForSearch(canonCatalogRef.current);
+      }
+      if (allEntries.length >= 200) {
+        cachedSearchEngineMod.scheduleIdleSearchIndexWarmup(allEntries, 300);
+      }
     }
     return () => {
       cancelled = true;
+      window.clearTimeout(corpusTimer);
     };
   }, [searchEngaged]);
 
@@ -1954,12 +1979,14 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     }
   }, [effectiveCanonCatalog, searchEngineReady]);
 
-  // Search suggestions (0 KB search engine loaded until user focuses/types in Search!)
+  // Search suggestions (0 KB search engine loaded until user focuses/types in Search;
+  // non-blocking fastColdFallback keeps live typing silky at 60fps even on cold index!)
   const searchSuggestions = useMemo(() => {
     const q = deferredSearch.trim();
     if (!q || !cachedSearchEngineMod) return [];
     return cachedSearchEngineMod.getSearchSuggestions(allEntries, q, 8, 'all', {
       preferDharaniDatabase: true,
+      fastColdFallback: typeof window !== 'undefined',
     });
   }, [allEntries, deferredSearch, searchEngineReady, effectiveCanonCatalog.length]);
 
@@ -6242,9 +6269,52 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
             {viewMode === 'search' ? (
               <Suspense
                 fallback={
-                  <div className="th-search-loading-shell" role="status">
-                    <Loader2 size={20} className="spin-icon" />
-                    <span>正在检索全库 32 大权威佛典与大藏经…</span>
+                  <div
+                    className="th-search-shell is-streaming th-search-suspense-skeleton"
+                    aria-label="正在流式检索全库结果"
+                    aria-busy="true"
+                  >
+                    <div
+                      className="th-search-stream-bar is-active"
+                      role="progressbar"
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      aria-valuenow={26}
+                      aria-label="正在流式检索全库 32 大权威佛典与大藏经"
+                    >
+                      <div className="th-search-stream-bar-fill" style={{ width: '26%' }} />
+                    </div>
+                    <div className="th-search-tabs-bar">
+                      <div className="th-search-primary-tabs">
+                        <span className="th-search-primary-tab active">综合</span>
+                        <span className="th-search-primary-tab">经咒</span>
+                        <span className="th-search-primary-tab">经库</span>
+                        <span className="th-search-primary-tab">大藏经</span>
+                      </div>
+                    </div>
+                    <div className="th-search-meta-bar">
+                      <span className="th-search-meta-text">
+                        正在流式检索「<strong>{activeSearchQuery}</strong>」…
+                      </span>
+                      <span className="th-search-loading-pill" role="status" aria-live="polite">
+                        <Loader2 size={12} className="spin-icon" aria-hidden="true" />
+                        <span>正在汇聚 32 大权威数据库与大藏经…</span>
+                      </span>
+                    </div>
+                    <div className="th-search-scroll-area">
+                      <div className="th-search-grid">
+                        {Array.from({ length: 8 }).map((_, idx) => (
+                          <div key={idx} className="th-search-card th-search-skel-card" aria-hidden="true">
+                            <div className="th-search-thumb th-skel-shimmer" />
+                            <div className="th-search-card-body">
+                              <div className="th-skel-line is-lg th-skel-shimmer" />
+                              <div className="th-skel-line is-md th-skel-shimmer" />
+                              <div className="th-skel-line is-sm th-skel-shimmer" />
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
                   </div>
                 }
               >
@@ -6253,6 +6323,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                   allEntries={allEntries}
                   canonCatalog={effectiveCanonCatalog}
                   isLoadingCanonCatalog={loadingCanonCatalog}
+                  isLoadingCorpusCatalog={isLoadingCorpusCatalog}
                   bookmarkedIds={bookmarkedIds}
                   activeEntryId={currentEntry.id}
                   onToggleBookmark={onToggleBookmark}

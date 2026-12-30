@@ -20,13 +20,9 @@ import {
 } from '../../core/databases/databaseCatalog';
 import {
   normalizeLiteralSearchText,
-  searchAllByDatabase,
   type UnifiedDatabaseSearchHit,
 } from '../../core/search/searchEngine';
-import {
-  searchCanonFullText,
-  type CanonFullTextHit,
-} from '../../services/canon/canonLibraryService';
+import { useStreamingSearch } from '../../core/search/useStreamingSearch';
 import {
   loadMeritsCatalogPatch,
   lookupCatalogMerit,
@@ -37,6 +33,8 @@ export interface CbetaSearchResultsViewProps {
   query: string;
   allEntries: DharaniEntry[];
   canonCatalog: CanonCatalogItem[];
+  isLoadingCanonCatalog?: boolean;
+  isLoadingCorpusCatalog?: boolean;
   onQueryChange: (nextQuery: string) => void;
   onCloseSearchView: () => void;
   onOpenEntry: (
@@ -48,6 +46,22 @@ export interface CbetaSearchResultsViewProps {
 }
 
 const PAGE_SIZE = 30;
+
+const CbetaSearchSkeletonList: React.FC<{ count?: number }> = React.memo(({ count = 5 }) => (
+  <div className="cbeta-results-list cbeta-search-skel-list" aria-busy="true" aria-label="正在流式检索全库结果">
+    {Array.from({ length: count }).map((_, idx) => (
+      <div key={idx} className="cbeta-result-item google-result-card cbeta-search-skel-card">
+        <div className="cbeta-skel-row-meta">
+          <span className="th-skel-shimmer cbeta-skel-pill" />
+          <span className="th-skel-shimmer cbeta-skel-code" />
+        </div>
+        <div className="th-skel-shimmer cbeta-skel-title" />
+        <div className="th-skel-shimmer cbeta-skel-snippet" />
+        <div className="th-skel-shimmer cbeta-skel-snippet short" />
+      </div>
+    ))}
+  </div>
+));
 
 function highlightQueryMatches(
   text: string,
@@ -334,6 +348,8 @@ const CbetaSearchResultsViewInner: React.FC<CbetaSearchResultsViewProps> = ({
   query,
   allEntries,
   canonCatalog,
+  isLoadingCanonCatalog = false,
+  isLoadingCorpusCatalog = false,
   onQueryChange,
   onCloseSearchView,
   onOpenEntry,
@@ -345,8 +361,6 @@ const CbetaSearchResultsViewInner: React.FC<CbetaSearchResultsViewProps> = ({
   const [sortOrder, setSortOrder] = useState<'relevance' | 'id'>('relevance');
   const [visibleLimit, setVisibleLimit] = useState<number>(PAGE_SIZE);
   const [showSynonyms, setShowSynonyms] = useState<boolean>(true);
-  const [sutraBodyHits, setSutraBodyHits] = useState<CanonFullTextHit[]>([]);
-  const [loadingBodyHits, setLoadingBodyHits] = useState<boolean>(false);
   const [meritsPatch, setMeritsPatch] = useState<Record<string, MeritCatalogPatchItem>>({});
 
   useEffect(() => {
@@ -368,42 +382,25 @@ const CbetaSearchResultsViewInner: React.FC<CbetaSearchResultsViewProps> = ({
     setShowSynonyms(true);
   }, [query]);
 
-  // Debounced async full-text CBETA body search (merges seamlessly into `cbeta_canon` DB bucket!)
-  useEffect(() => {
-    const q = query.trim();
-    // Always clear previous query's async body hits immediately so stale results never bleed across queries
-    setSutraBodyHits([]);
-    if (q.length < 2 || canonCatalog.length === 0) {
-      setLoadingBodyHits(false);
-      return;
-    }
-    let alive = true;
-    const timer = window.setTimeout(() => {
-      setLoadingBodyHits(true);
-      searchCanonFullText(q, canonCatalog, 120)
-        .then((res) => {
-          if (alive) setSutraBodyHits(res);
-        })
-        .catch(() => {
-          if (alive) setSutraBodyHits([]);
-        })
-        .finally(() => {
-          if (alive) setLoadingBodyHits(false);
-        });
-    }, 120);
-    return () => {
-      alive = false;
-      window.clearTimeout(timer);
-    };
-  }, [query, canonCatalog]);
+  // Progressive frame-budgeted streaming search across all 32 databases + CBETA catalog + CBETA full-text body
+  const {
+    baseGrouped,
+    sutraBodyHits,
+    isStreamingAny,
+    progressPercent,
+    statusLabelZh,
+  } = useStreamingSearch({
+    query: deferredQuery,
+    allEntries,
+    canonCatalog,
+    limitPerDb: 250,
+    enableSmartTagRecall: false,
+    enableCanonBodySearch: true,
+    isLoadingCanonCatalog,
+    isLoadingCorpusCatalog,
+  });
 
-  // Synchronous ultra-fast search across all loaded databases
-  const baseGrouped = useMemo(
-    () => searchAllByDatabase(allEntries, canonCatalog, deferredQuery, 250),
-    [allEntries, canonCatalog, deferredQuery]
-  );
-
-  // Merge async CBETA full-text body hits cleanly into the `cbeta_canon` database bucket
+  // Merge streaming CBETA full-text body hits cleanly into the `cbeta_canon` database bucket
   const mergedResult = useMemo(() => {
     if (sutraBodyHits.length === 0) return baseGrouped;
 
@@ -415,7 +412,6 @@ const CbetaSearchResultsViewInner: React.FC<CbetaSearchResultsViewProps> = ({
     const seenCanonIds = new Set<string>();
     const cbetaMerged: UnifiedDatabaseSearchHit[] = [];
 
-    // Body hits with rich context snippets first, merged with title hits
     const titleHitMap = new Map<string, UnifiedDatabaseSearchHit>();
     for (const h of existingCbeta) {
       if (h.canonItem) titleHitMap.set(h.canonItem.id, h);
@@ -528,6 +524,23 @@ const CbetaSearchResultsViewInner: React.FC<CbetaSearchResultsViewProps> = ({
 
   return (
     <div className="cbeta-search-page google-search-page" aria-label="全库按数据库分组搜索结果">
+      {/* Top sleek streaming progress line */}
+      {isStreamingAny && (
+        <div
+          className="cbeta-search-stream-bar"
+          role="progressbar"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={progressPercent}
+          aria-label={statusLabelZh}
+        >
+          <div
+            className="cbeta-search-stream-bar-fill"
+            style={{ width: `${Math.max(10, progressPercent)}%` }}
+          />
+        </div>
+      )}
+
       {/* Top Google-Style Database Tabs Bar */}
       <div className="cbeta-search-tabs-row">
         <div className="cbeta-search-tabs" role="tablist" aria-label="按数据库切换搜索结果">
@@ -651,7 +664,7 @@ const CbetaSearchResultsViewInner: React.FC<CbetaSearchResultsViewProps> = ({
 
             {mergedResult.databaseCounts.length === 0 ? (
               <div style={{ padding: '0.75rem', fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-                暂无匹配数据库
+                {isStreamingAny ? '正在流式检索数据库…' : '暂无匹配数据库'}
               </div>
             ) : (
               mergedResult.databaseCounts.map((db) => (
@@ -705,10 +718,10 @@ const CbetaSearchResultsViewInner: React.FC<CbetaSearchResultsViewProps> = ({
                     ? `（已自动关联原典经名：${mergedResult.expandedTerms.slice(0, 4).join(' · ')}）`
                     : ''}
               </span>
-              {loadingBodyHits && (
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem', fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+              {isStreamingAny && (
+                <span className="cbeta-stream-status-pill" role="status" aria-live="polite">
                   <Loader2 size={13} className="spin-icon" />
-                  <span>正在检索藏经正文…</span>
+                  <span>{statusLabelZh}</span>
                 </span>
               )}
             </div>
@@ -725,22 +738,26 @@ const CbetaSearchResultsViewInner: React.FC<CbetaSearchResultsViewProps> = ({
           </div>
 
           {displayedHits.length === 0 ? (
-            <div className="cbeta-empty-box">
-              <div>
-                未在当前数据库中找到包含「<strong>{query}</strong>」的内容。
-              </div>
-              {selectedDbTab !== 'all' && mergedResult.totalCount > 0 && (
+            isStreamingAny && (selectedDbTab === 'all' || selectedDbTab === 'cbeta_canon') ? (
+              <CbetaSearchSkeletonList count={5} />
+            ) : (
+              <div className="cbeta-empty-box">
                 <div>
-                  <button
-                    type="button"
-                    className="btn-scholarly"
-                    onClick={() => setSelectedDbTab('all')}
-                  >
-                    查看全部数据库结果 ({mergedResult.totalCount})
-                  </button>
+                  未在当前数据库中找到包含「<strong>{query}</strong>」的内容。
                 </div>
-              )}
-            </div>
+                {selectedDbTab !== 'all' && mergedResult.totalCount > 0 && (
+                  <div>
+                    <button
+                      type="button"
+                      className="btn-scholarly"
+                      onClick={() => setSelectedDbTab('all')}
+                    >
+                      查看全部数据库结果 ({mergedResult.totalCount})
+                    </button>
+                  </div>
+                )}
+              </div>
+            )
           ) : (
             <div className="cbeta-results-list">
               {displayedHits.map((hit) => {
@@ -761,6 +778,13 @@ const CbetaSearchResultsViewInner: React.FC<CbetaSearchResultsViewProps> = ({
                   />
                 );
               })}
+
+              {isStreamingAny && (
+                <div className="cbeta-search-stream-tail" role="status" aria-live="polite">
+                  <Loader2 size={14} className="spin-icon" />
+                  <span>{statusLabelZh}</span>
+                </div>
+              )}
 
               {activeHits.length > visibleLimit && (
                 <div style={{ paddingTop: '0.85rem', display: 'flex', justifyContent: 'center' }}>

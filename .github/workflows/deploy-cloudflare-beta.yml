@@ -84,6 +84,7 @@ jobs:
             tests/unit/sidebar-navigation.test.ts \
             tests/unit/default-landing-and-badge-layout.test.ts \
             tests/unit/canonical-search-recall.test.ts \
+            tests/unit/streaming-search.test.ts \
             tests/unit/smart-directory-facets.test.ts \
             tests/unit/canon-library.test.ts \
             tests/unit/seo-geo-architecture.test.ts \

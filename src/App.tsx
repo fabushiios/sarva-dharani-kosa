@@ -422,17 +422,23 @@ export const App: React.FC<AppProps> = ({ initialHandoff = null }) => {
     return unsub;
   }, []);
 
-  // Stream full-text cloud shards on demand when user opens Search, AI Q&A, or Canon/Taishō browsers
+  // Stream full-text cloud shards on demand when user opens Search, AI Q&A, or Canon/Taishō browsers.
+  // In Search mode, yield 650ms so search UI chunks, CBETA catalog & full-text buckets get network priority first.
   useEffect(() => {
-    if (
-      searchResultsViewOpen ||
-      searchQuery.trim().length > 0 ||
+    const isHeavyTab =
       activeTab === 'buddhist-ai' ||
       activeTab === 'canon-library' ||
-      activeTab === 'taisho-explorer'
-    ) {
+      activeTab === 'taisho-explorer';
+    const isSearchActive = searchResultsViewOpen || searchQuery.trim().length > 0;
+    if (!isHeavyTab && !isSearchActive) return;
+    if (isHeavyTab) {
       void loadFullCloudCorpus();
+      return;
     }
+    const timer = window.setTimeout(() => {
+      void loadFullCloudCorpus();
+    }, 650);
+    return () => window.clearTimeout(timer);
   }, [searchResultsViewOpen, searchQuery, activeTab]);
 
   useEffect(() => {
@@ -452,13 +458,13 @@ export const App: React.FC<AppProps> = ({ initialHandoff = null }) => {
     }
   }, [mobileCatalogOpen]);
 
-  // All non-dynamic corpus entries + O(1) entry index & shared per-DB counts (computed ONCE per hydration!)
-  const { allEntries, entryByIdMap, dbCounts } = useMemo(() => {
+  // All non-dynamic corpus entries + O(1) entry index (decoupled from canonCatalog.length so
+  // loading CBETA catalog never invalidates WeakMap search/facet caches on `allEntries`!)
+  const { allEntries, entryByIdMap, baseDbCounts } = useMemo(() => {
     const map = new Map<string, DharaniEntry>();
     const combined: DharaniEntry[] = [];
     const counts = new Map<DatabaseGroupId, number>();
     for (const db of DATABASE_CATALOG_LIST) counts.set(db.id, 0);
-    counts.set('cbeta_canon', canonCatalog.length);
 
     if (customSharedEntry) {
       map.set(customSharedEntry.id, customSharedEntry);
@@ -479,8 +485,15 @@ export const App: React.FC<AppProps> = ({ initialHandoff = null }) => {
         }
       }
     }
-    return { allEntries: combined, entryByIdMap: map, dbCounts: counts };
-  }, [cloudCorpusEntries, customSharedEntry, canonCatalog.length]);
+    return { allEntries: combined, entryByIdMap: map, baseDbCounts: counts };
+  }, [cloudCorpusEntries, customSharedEntry]);
+
+  const dbCounts = useMemo(() => {
+    if (canonCatalog.length === 0) return baseDbCounts;
+    const next = new Map(baseDbCounts);
+    next.set('cbeta_canon', canonCatalog.length);
+    return next;
+  }, [baseDbCounts, canonCatalog.length]);
 
   const canonByIdMap = useMemo(() => {
     const map = new Map<string, { item: CanonCatalogItem; idx: number }>();
@@ -1822,6 +1835,7 @@ export const App: React.FC<AppProps> = ({ initialHandoff = null }) => {
             activeEntry={activeEntry}
             allEntries={allEntries}
             canonCatalog={canonCatalog}
+            isLoadingCorpusCatalog={!corpusHydrated && allEntries.length < 200}
             dbCounts={dbCounts}
             activeDatabaseId={activeDatabaseId}
             onSelectDatabaseId={handleSelectDatabaseId}
@@ -2007,11 +2021,33 @@ export const App: React.FC<AppProps> = ({ initialHandoff = null }) => {
 
           {/* Google-Style Full Search Results Workspace Grouped by Database */}
           {isUnifiedReaderTab && searchResultsViewOpen && searchQuery.trim() ? (
-            <Suspense fallback={<div style={{ padding: '2rem', textAlign: 'center' }}>正在加载全库分类搜索结果…</div>}>
+            <Suspense
+              fallback={
+                <div className="cbeta-search-page google-search-page" aria-busy="true">
+                  <div className="cbeta-search-stream-bar" role="progressbar" aria-valuenow={28} aria-valuemin={0} aria-valuemax={100}>
+                    <div className="cbeta-search-stream-bar-fill" style={{ width: '28%' }} />
+                  </div>
+                  <div className="cbeta-results-list cbeta-search-skel-list" style={{ padding: '1rem' }}>
+                    {Array.from({ length: 4 }).map((_, i) => (
+                      <div key={i} className="cbeta-result-item google-result-card cbeta-search-skel-card">
+                        <div className="cbeta-skel-row-meta">
+                          <span className="th-skel-shimmer cbeta-skel-pill" />
+                          <span className="th-skel-shimmer cbeta-skel-code" />
+                        </div>
+                        <div className="th-skel-shimmer cbeta-skel-title" />
+                        <div className="th-skel-shimmer cbeta-skel-snippet" />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              }
+            >
               <CbetaSearchResultsView
                 query={searchQuery}
                 allEntries={allEntries}
                 canonCatalog={canonCatalog}
+                isLoadingCanonCatalog={!canonCatalogSettled}
+                isLoadingCorpusCatalog={!corpusHydrated && allEntries.length < 200}
                 onQueryChange={setSearchQuery}
                 onCloseSearchView={handleCloseSearchResults}
                 onOpenEntry={handleOpenSearchResultEntry}
