@@ -46,7 +46,9 @@ export interface UnifiedLayerHierarchy {
   topLayer: 'iast' | null;
   /** Compact small annotation layers displayed directly beneath each primary glyph in order */
   bottomLayers: TheaterAlignedLayerId[];
-  /** True when `meaning` is enabled alongside at least one script layer and should display on hover */
+  /** True when `meaning` is enabled alongside at least one script layer and renders directly beneath each word */
+  meaningBelow: boolean;
+  /** Legacy compatibility alias: true when meaning is active alongside script layers (also shown in hover callout) */
   meaningOnHover: boolean;
   /** True when `meaning` is the ONLY active layer and must render directly as stage content */
   meaningAsPrimary: boolean;
@@ -72,11 +74,27 @@ export interface UnifiedGlyphAtom {
   meaningRange?: { firstSylIndex: number; lastSylIndex: number };
 }
 
+export interface UnifiedWordMeaningGroup {
+  key: string;
+  atoms: Array<{ atom: UnifiedGlyphAtom; atomIdx: number }>;
+  needsWordGapBefore: boolean;
+  firstSylIndex: number;
+  lastSylIndex: number;
+  wordIast: string;
+  meaningShort: string;
+  meaningFull: string;
+}
+
+export interface UnifiedWordMeaningGroupingResult {
+  groups: UnifiedWordMeaningGroup[];
+  lineFallbackMeaning?: string;
+}
+
 export interface UnifiedGlyphLineModel {
   hierarchy: UnifiedLayerHierarchy;
   atoms: UnifiedGlyphAtom[];
   hasSyllableAlignment: boolean;
-  /** Whole-line Chinese meaning fallback for hover tooltip when per-word gloss is absent */
+  /** Whole-line Chinese meaning fallback when per-word gloss is absent */
   fallbackLineMeaning?: string;
 }
 
@@ -111,9 +129,154 @@ function normalizeLookupWord(raw: string): string {
 }
 
 /**
+ * Condenses a Chinese word gloss for crisp inline display beneath stage glyphs while
+ * preserving the full gloss for tooltips and scholarly callouts.
+ */
+export function formatCompactStageMeaningZh(raw: string): string {
+  const full = (raw || '').replace(/\s+/g, ' ').trim();
+  if (!full) return '';
+
+  let cleaned = full;
+  const explicitWrap = cleaned.match(/^[a-zA-Zāīūṛṝḷḹṅñṭḍṇśṣṃṁḥ'\-]+\s*[（(]([^()（）]+)[）)]$/);
+  if (explicitWrap && explicitWrap[1]) {
+    cleaned = explicitWrap[1].trim();
+  }
+  cleaned = cleaned.replace(/^悉昙字门总持[：:]\s*/, '');
+  const withoutParens = cleaned.replace(/[（(][^()（）]*[）)]/g, '').trim();
+  if (withoutParens.length >= 1) {
+    cleaned = withoutParens;
+  }
+  cleaned = cleaned.replace(/^[，,、；;：:·•\s]+|[！!。，,、；;：:·•\s]+$/g, '').trim();
+  if (!cleaned) {
+    cleaned = full.replace(/[！!。]+$/g, '').trim();
+  }
+  if (cleaned.length > 8) {
+    const parts = cleaned
+      .split(/[、，,；;·•/]/)
+      .map((p) => p.trim())
+      .filter(Boolean);
+    if (parts.length > 1) {
+      let acc = parts[0];
+      if (acc.length <= 3 && parts[1] && acc.length + parts[1].length <= 8) {
+        acc = `${acc}·${parts[1]}`;
+      }
+      cleaned = acc;
+    }
+  }
+  if (cleaned.length > 11) {
+    cleaned = `${cleaned.slice(0, 10)}…`;
+  }
+  return cleaned;
+}
+
+/**
+ * Groups unified per-syllable stage atoms into word-level clusters with their
+ * aligned concise Chinese meaning (`meaningShort`) directly underneath each word.
+ * Falls back cleanly to a single centered line meaning when only whole-line prose exists.
+ */
+export function groupUnifiedAtomsByWordMeaning(
+  atoms: readonly UnifiedGlyphAtom[],
+  fallbackLineMeaning?: string
+): UnifiedWordMeaningGroupingResult {
+  if (atoms.length === 0) {
+    return { groups: [], lineFallbackMeaning: fallbackLineMeaning?.trim() || undefined };
+  }
+
+  const rawGroups: Array<{
+    atoms: Array<{ atom: UnifiedGlyphAtom; atomIdx: number }>;
+    wordIndex: number;
+    meaningRangeKey: string;
+    meaningFull: string;
+    wordIast: string;
+    firstSylIndex: number;
+    lastSylIndex: number;
+    needsWordGapBefore: boolean;
+  }> = [];
+
+  for (let i = 0; i < atoms.length; i++) {
+    const atom = atoms[i];
+    const gloss = (atom.meaningGloss || '').trim();
+    const rangeKey = atom.meaningRange
+      ? `${atom.meaningRange.firstSylIndex}-${atom.meaningRange.lastSylIndex}`
+      : '';
+    const prev = rawGroups[rawGroups.length - 1];
+    const sameWord = Boolean(prev && prev.wordIndex === atom.wordIndex);
+    const sameExplicitRange = Boolean(
+      prev &&
+        rangeKey &&
+        prev.meaningRangeKey === rangeKey &&
+        gloss &&
+        prev.meaningFull === gloss
+    );
+
+    if (prev && (sameWord || sameExplicitRange)) {
+      prev.atoms.push({ atom, atomIdx: i });
+      prev.lastSylIndex = Math.max(prev.lastSylIndex, atom.lastSylIndex);
+      if (!prev.meaningFull && gloss) prev.meaningFull = gloss;
+      if (!prev.wordIast && atom.meaningWordIast) prev.wordIast = atom.meaningWordIast;
+      else if (sameWord && !atom.meaningWordIast && atom.iastToSpeak) {
+        prev.wordIast += atom.iastToSpeak;
+      }
+    } else {
+      rawGroups.push({
+        atoms: [{ atom, atomIdx: i }],
+        wordIndex: atom.wordIndex,
+        meaningRangeKey: rangeKey,
+        meaningFull: gloss,
+        wordIast: atom.meaningWordIast || atom.iastToSpeak || '',
+        firstSylIndex: atom.firstSylIndex,
+        lastSylIndex: atom.lastSylIndex,
+        needsWordGapBefore: atom.needsWordGapBefore,
+      });
+    }
+  }
+
+  // Merge adjacent groups that share identical gloss strings (e.g. multi-word clause fallback)
+  const merged: typeof rawGroups = [];
+  for (const g of rawGroups) {
+    const prev = merged[merged.length - 1];
+    if (prev && g.meaningFull && prev.meaningFull === g.meaningFull && g.meaningFull.length > 6) {
+      prev.atoms.push(...g.atoms);
+      prev.lastSylIndex = Math.max(prev.lastSylIndex, g.lastSylIndex);
+      prev.wordIast = [prev.wordIast, g.wordIast].filter(Boolean).join(' ');
+    } else {
+      merged.push(g);
+    }
+  }
+
+  const trimmedFallback = (fallbackLineMeaning || '').trim();
+  // If the entire multi-word line collapsed to a single fallback prose gloss, show it cleanly as a line meaning
+  if (
+    merged.length === 1 &&
+    rawGroups.length >= 2 &&
+    trimmedFallback &&
+    merged[0].meaningFull === trimmedFallback
+  ) {
+    return { groups: [], lineFallbackMeaning: trimmedFallback };
+  }
+
+  const groups: UnifiedWordMeaningGroup[] = merged.map((g, gIdx) => ({
+    key: `uwg-${gIdx}-${g.firstSylIndex}-${g.lastSylIndex}`,
+    atoms: g.atoms,
+    needsWordGapBefore: gIdx > 0 ? g.needsWordGapBefore || true : false,
+    firstSylIndex: g.firstSylIndex,
+    lastSylIndex: g.lastSylIndex,
+    wordIast: g.wordIast,
+    meaningShort: g.meaningFull ? formatCompactStageMeaningZh(g.meaningFull) : '',
+    meaningFull: g.meaningFull,
+  }));
+
+  if (!groups.some((g) => Boolean(g.meaningShort))) {
+    return { groups: [], lineFallbackMeaning: trimmedFallback || undefined };
+  }
+
+  return { groups };
+}
+
+/**
  * Resolves the unified visual hierarchy (Primary center glyph, Top IAST ruby,
- * Bottom small aligned sub-annotations, and Hover-meaning flag) from any set
- * of active layer IDs.
+ * Bottom small aligned sub-annotations, and Inline Below-Word Meaning flag) from
+ * any set of active layer IDs.
  */
 export function resolveUnifiedLayerHierarchy(
   activeLayers: readonly TheaterScriptLayerId[],
@@ -131,14 +294,16 @@ export function resolveUnifiedLayerHierarchy(
 
   const meaningEnabled = activeSet.has('meaning');
   const meaningAsPrimary = primaryLayer === 'meaning';
-  const meaningOnHover =
+  const meaningBelow =
     meaningEnabled && !meaningAsPrimary && (hasMeaningContent || activeSet.has('meaning'));
+  const meaningOnHover = meaningBelow;
 
   if (!primaryLayer || meaningAsPrimary) {
     return {
       primaryLayer,
       topLayer: null,
       bottomLayers: [],
+      meaningBelow: false,
       meaningOnHover: false,
       meaningAsPrimary,
     };
@@ -158,6 +323,7 @@ export function resolveUnifiedLayerHierarchy(
     primaryLayer,
     topLayer,
     bottomLayers,
+    meaningBelow,
     meaningOnHover,
     meaningAsPrimary: false,
   };

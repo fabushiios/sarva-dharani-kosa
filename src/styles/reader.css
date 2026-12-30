@@ -2036,12 +2036,12 @@
   margin: 0;
 }
 
-/* Place IAST <rt> directly BELOW Siddhaṃ inside .has-under-stack */
+/* Place IAST <rt> directly ABOVE Siddhaṃ inside .has-under-stack while all other layers stack below */
 .script-content-siddham.has-under-stack .siddham-iast-ruby {
   display: flex;
-  flex-direction: column;
+  flex-direction: column-reverse;
   align-items: center;
-  ruby-position: under;
+  ruby-position: over;
   margin: 0;
   padding: 0;
   line-height: 1;
@@ -2059,8 +2059,8 @@
 .script-content-siddham.has-under-stack .siddham-ruby-base {
   display: block;
   font-family: var(--font-siddham);
-  line-height: 1.14;
-  padding-top: 0.02em;
+  line-height: 1.18;
+  padding-top: 0.04em;
   padding-bottom: 0;
   margin-bottom: -0.15em;
 }
@@ -2073,7 +2073,8 @@
   line-height: 1.12;
   letter-spacing: 0.01em;
   padding: 0 0.08em;
-  margin-top: 0.02em;
+  margin-top: 0;
+  margin-bottom: 0.02em;
   white-space: nowrap;
   text-align: center;
   color: var(--text-secondary);
@@ -2092,10 +2093,13 @@
 }
 
 .script-content-siddham.has-under-stack[data-siddham-upper-tier='tall'] .siddham-ruby-base,
-.script-content-siddham.has-under-stack [data-siddham-upper-tier='tall'] .siddham-ruby-base,
+.script-content-siddham.has-under-stack [data-siddham-upper-tier='tall'] .siddham-ruby-base {
+  padding-top: 0.14em;
+}
+
 .script-content-siddham.has-under-stack[data-siddham-upper-tier='stacked'] .siddham-ruby-base,
 .script-content-siddham.has-under-stack [data-siddham-upper-tier='stacked'] .siddham-ruby-base {
-  padding-top: 0.02em;
+  padding-top: 0.22em;
 }
 
 .script-content-siddham.has-phonetic-sub .siddham-phonetic-sub,

@@ -227,7 +227,7 @@ export const SiddhamStringRuby: React.FC<SiddhamStringRubyProps> = React.memo(
     if (segments.length === 0) {
       return <>{text}</>;
     }
-    const resolvedTier = stackLayersBelow ? 'normal' : (upperTier ?? classifySiddhamUpperTier(text));
+    const resolvedTier = enabled ? (upperTier ?? classifySiddhamUpperTier(text)) : 'normal';
     const rubyClass = className ? `siddham-iast-ruby ${className}` : 'siddham-iast-ruby';
 
     const content: React.ReactNode[] = [];

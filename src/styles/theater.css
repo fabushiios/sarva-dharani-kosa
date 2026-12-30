@@ -14108,6 +14108,167 @@
   opacity: 0.82;
 }
 
+/* Always-Visible Per-Word & Line Meaning Directly Beneath Stage Glyphs (Focal + Ghost) */
+.theater-interlinear-flow.is-unified-glyph-flow.has-word-meaning-groups {
+  align-items: flex-start;
+  row-gap: 0.65rem;
+}
+
+.theater-unified-word-group {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  flex: 0 0 auto;
+  min-width: 0;
+}
+
+.theater-unified-word-group.has-word-gap-before {
+  margin-left: var(--uni-word-gap);
+}
+
+.theater-unified-word-atoms {
+  display: inline-flex;
+  align-items: flex-end;
+  justify-content: center;
+  column-gap: var(--uni-atom-gap);
+  flex-wrap: nowrap;
+}
+
+.theater-unified-word-meaning {
+  display: inline-block;
+  margin-top: 0.28rem;
+  padding: 0.1rem 0.44rem;
+  border-radius: 999px;
+  font-family: var(--font-zh-sans);
+  font-size: clamp(0.72rem, 1.02vw, 0.9rem);
+  font-weight: 500;
+  line-height: 1.24;
+  letter-spacing: 0.01em;
+  text-align: center;
+  white-space: nowrap;
+  color: rgba(242, 206, 128, 0.92);
+  background: rgba(228, 186, 100, 0.12);
+  border: 1px solid rgba(228, 186, 100, 0.22);
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease, transform 0.14s ease;
+}
+
+.theater-root[data-theme-mode='light'] .theater-unified-word-meaning {
+  color: #8c5a12;
+  background: rgba(180, 126, 36, 0.09);
+  border-color: rgba(164, 114, 34, 0.2);
+}
+
+.theater-unified-word-meaning.is-hover-sync,
+.theater-unified-word-meaning:hover {
+  background: rgba(228, 186, 100, 0.22);
+  border-color: rgba(228, 186, 100, 0.45);
+  color: #ffe8ad;
+}
+
+.theater-root[data-theme-mode='light'] .theater-unified-word-meaning.is-hover-sync,
+.theater-root[data-theme-mode='light'] .theater-unified-word-meaning:hover {
+  background: rgba(184, 41, 37, 0.1);
+  border-color: rgba(184, 41, 37, 0.32);
+  color: #a1271e;
+}
+
+.theater-unified-word-meaning.is-spoken {
+  background: rgba(228, 186, 100, 0.26);
+  border-color: rgba(246, 209, 120, 0.58);
+  color: #fff3cf;
+  font-weight: 600;
+}
+
+.theater-root[data-theme-mode='light'] .theater-unified-word-meaning.is-spoken {
+  background: rgba(184, 41, 37, 0.12);
+  border-color: rgba(184, 41, 37, 0.38);
+  color: #9e2119;
+  font-weight: 600;
+}
+
+.theater-unified-line-meaning {
+  margin-top: 0.45rem;
+  padding: 0.22rem 0.72rem;
+  border-radius: 999px;
+  font-family: var(--font-zh-sans);
+  font-size: clamp(0.76rem, 1.05vw, 0.92rem);
+  font-weight: 500;
+  line-height: 1.38;
+  text-align: center;
+  max-width: min(640px, 90%);
+  color: rgba(242, 206, 128, 0.92);
+  background: rgba(228, 186, 100, 0.11);
+  border: 1px solid rgba(228, 186, 100, 0.2);
+}
+
+.theater-root[data-theme-mode='light'] .theater-unified-line-meaning {
+  color: #845410;
+  background: rgba(180, 126, 36, 0.08);
+  border-color: rgba(164, 114, 34, 0.18);
+}
+
+.theater-ghost-unified-flow.has-word-meaning-groups {
+  align-items: flex-start;
+}
+
+.theater-ghost-word-group {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  flex: 0 0 auto;
+}
+
+.theater-ghost-word-group.has-word-gap-before {
+  margin-left: var(--uni-word-gap);
+}
+
+.theater-ghost-word-atoms {
+  display: inline-flex;
+  align-items: flex-end;
+  justify-content: center;
+  column-gap: var(--uni-atom-gap);
+  flex-wrap: nowrap;
+}
+
+.theater-ghost-word-meaning {
+  display: inline-block;
+  margin-top: 0.18rem;
+  padding: 0.06rem 0.34rem;
+  border-radius: 999px;
+  font-family: var(--font-zh-sans);
+  font-size: clamp(0.66rem, 0.9vw, 0.8rem);
+  font-weight: 500;
+  line-height: 1.2;
+  white-space: nowrap;
+  color: rgba(235, 205, 140, 0.78);
+  background: rgba(228, 186, 100, 0.08);
+}
+
+.theater-root[data-theme-mode='light'] .theater-ghost-word-meaning {
+  color: rgba(124, 80, 18, 0.78);
+  background: rgba(180, 126, 36, 0.07);
+}
+
+.theater-ghost-line-meaning {
+  display: block;
+  margin-top: 0.22rem;
+  font-family: var(--font-zh-sans);
+  font-size: clamp(0.68rem, 0.92vw, 0.82rem);
+  line-height: 1.3;
+  color: rgba(235, 205, 140, 0.76);
+  max-width: min(560px, 88%);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.theater-root[data-theme-mode='light'] .theater-ghost-line-meaning {
+  color: rgba(124, 80, 18, 0.76);
+}
+
 /* Hover Meaning Tooltip inside Syllable Callout & Non-IAST Hover Popover */
 .theater-syl-callout[data-meaning-hover='true'] {
   display: inline-flex;

@@ -21,6 +21,7 @@ import {
 } from '../../core/theater/theaterInterlinear';
 import {
   buildUnifiedGlyphLineModel,
+  groupUnifiedAtomsByWordMeaning,
   isAlreadyParenthesized,
   resolvePlanAksharaPhoneticMap,
   shouldParenthesizePhoneticSub,
@@ -192,14 +193,12 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
   const resolvedHanActiveCharIndex =
     hanActiveCharIndex !== undefined ? hanActiveCharIndex : liveHanCharIndex;
   const [hoveredTarget, setHoveredTarget] = useState<TheaterHoverRange | null>(null);
-  const [plainPhraseHovered, setPlainPhraseHovered] = useState<boolean>(false);
   const lastPointerDownRef = useRef<{ x: number; y: number; type: string } | null>(null);
   const parallelGridRef = useRef<HTMLDivElement | null>(null);
   const stackedFlowRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     setHoveredTarget(null);
-    setPlainPhraseHovered(false);
   }, [verse.id, segment?.key]);
 
   const hasLiveSpotlight =
@@ -2508,6 +2507,7 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
     showIastRubyOnSiddham,
     unifiedModel.atoms.length,
     unifiedModel.hierarchy.bottomLayers.join(','),
+    unifiedModel.hierarchy.meaningBelow,
   ]);
 
   const hasRainbowVisual = hasAlignedSyllables || Boolean(hanClassicalTokens);
@@ -2607,7 +2607,7 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
     ? stackLayers.filter((l) => l !== 'meaning')
     : stackLayers;
 
-  const renderUnifiedAtom = (atom: UnifiedGlyphAtom, aIdx: number) => {
+  const renderUnifiedAtom = (atom: UnifiedGlyphAtom, aIdx: number, suppressWordGap = false) => {
     const primaryLayer = unifiedHierarchy.primaryLayer as TheaterAlignedLayerId;
     const topIsIast = unifiedHierarchy.topLayer === 'iast';
     const rbIdx = resolveRainbowColorIndex(atom.firstSylIndex);
@@ -2620,7 +2620,7 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
       hasLiveSpotlight && activeSylIndex !== null && atom.lastSylIndex < activeSylIndex;
     const isLinked = isSylRangeHovered(atom.firstSylIndex, atom.lastSylIndex);
     const isMeaningWordLinked = Boolean(
-      unifiedHierarchy.meaningOnHover &&
+      unifiedHierarchy.meaningBelow &&
         hoveredMeaningInfo?.range &&
         atom.firstSylIndex <= hoveredMeaningInfo.range.lastSylIndex &&
         atom.lastSylIndex >= hoveredMeaningInfo.range.firstSylIndex
@@ -2644,7 +2644,7 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
       'theater-il-col',
       isColActive ? 'is-col-active' : '',
       'is-unified-atom',
-      atom.needsWordGapBefore ? 'has-word-gap-before' : '',
+      !suppressWordGap && atom.needsWordGapBefore ? 'has-word-gap-before' : '',
       atom.hyphenBefore ? 'is-tight-before' : '',
       atom.hyphenAfter ? 'is-tight-after' : '',
       isMeaningWordLinked && !isLinked ? 'is-meaning-word-linked' : '',
@@ -2888,14 +2888,23 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
     nonIastStackLayers[0] === 'classical';
   const isUnifiedVisualStage = useUnifiedAtoms || useUnifiedHan;
 
+  const unifiedMeaningGrouping =
+    useUnifiedAtoms && unifiedHierarchy.meaningBelow
+      ? groupUnifiedAtomsByWordMeaning(unifiedModel.atoms, unifiedModel.fallbackLineMeaning)
+      : null;
+  const hasUnifiedWordMeaningGroups = Boolean(
+    unifiedMeaningGrouping && unifiedMeaningGrouping.groups.length > 0
+  );
+
   return (
     <div
-      className={`theater-verse-focal ${isSingleLinePhrase ? 'is-single-line-phrase' : ''} ${hasRainbowVisual ? 'is-rainbow-correspondence' : ''} ${hasKaraokeVisual ? 'is-live-karaoke' : ''} ${isChantingFollow ? 'is-chanting-follow' : ''} is-interlinear-focal ${isUnifiedVisualStage ? 'is-unified-stacked-focal' : ''} ${useUnifiedHan ? 'is-han-unified-focal' : ''} is-density-${plan.density}`}
+      className={`theater-verse-focal ${isSingleLinePhrase ? 'is-single-line-phrase' : ''} ${hasRainbowVisual ? 'is-rainbow-correspondence' : ''} ${hasKaraokeVisual ? 'is-live-karaoke' : ''} ${isChantingFollow ? 'is-chanting-follow' : ''} is-interlinear-focal ${isUnifiedVisualStage ? 'is-unified-stacked-focal' : ''} ${useUnifiedHan ? 'is-han-unified-focal' : ''} ${unifiedHierarchy.meaningBelow ? 'has-inline-meaning-below' : ''} is-density-${plan.density}`}
       data-verse-id={verse.id}
       data-layout-mode="stacked"
       data-unified-mode={isUnifiedVisualStage ? 'true' : undefined}
       data-han-unified={useUnifiedHan ? 'true' : undefined}
       data-unified-primary={useUnifiedHan ? 'classical' : (unifiedHierarchy.primaryLayer ?? undefined)}
+      data-inline-meaning-below={unifiedHierarchy.meaningBelow ? 'true' : undefined}
       data-meaning-on-hover={unifiedHierarchy.meaningOnHover ? 'true' : undefined}
       data-density={plan.density}
       data-active-layers={plan.activeAllLayers.join(',')}
@@ -2914,28 +2923,70 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
       data-segment-idx={segment ? segment.segmentIdx : undefined}
       data-segment-count={segment ? segment.segmentCount : undefined}
       onPointerDown={handleFocalPointerDown}
-      onPointerLeave={(e) => {
-        handleFocalPointerLeave(e);
-        if (e.pointerType !== 'touch') setPlainPhraseHovered(false);
-      }}
+      onPointerLeave={handleFocalPointerLeave}
     >
-      <div
-        className="theater-focal-interlinear-body"
-        onPointerEnter={(e) => {
-          if (!useUnifiedAtoms && unifiedHierarchy.meaningOnHover && e.pointerType !== 'touch') {
-            setPlainPhraseHovered(true);
-          }
-        }}
-      >
+      <div className="theater-focal-interlinear-body">
         {useUnifiedAtoms ? (
-          <div
-            ref={stackedFlowRef}
-            className={`theater-interlinear-flow is-unified-glyph-flow is-stack-${Math.min(6, stackLayers.length)} is-unified-subs-${unifiedHierarchy.bottomLayers.length} ${unifiedMultiWrap ? 'is-multiwrap-line' : ''}`}
-            data-stack-depth={stackLayers.length}
-            data-unified-bottom={unifiedHierarchy.bottomLayers.join(',')}
-          >
-            {unifiedModel.atoms.map((atom, aIdx) => renderUnifiedAtom(atom, aIdx))}
-          </div>
+          <>
+            <div
+              ref={stackedFlowRef}
+              className={`theater-interlinear-flow is-unified-glyph-flow is-stack-${Math.min(6, stackLayers.length)} is-unified-subs-${unifiedHierarchy.bottomLayers.length} ${hasUnifiedWordMeaningGroups ? 'has-word-meaning-groups' : ''} ${unifiedMultiWrap ? 'is-multiwrap-line' : ''}`}
+              data-stack-depth={stackLayers.length}
+              data-unified-bottom={unifiedHierarchy.bottomLayers.join(',')}
+            >
+              {hasUnifiedWordMeaningGroups
+                ? unifiedMeaningGrouping!.groups.map((grp) => {
+                    const isGroupSpoken =
+                      hasLiveSpotlight &&
+                      activeSylIndex !== null &&
+                      activeSylIndex >= grp.firstSylIndex &&
+                      activeSylIndex <= grp.lastSylIndex;
+                    const isGroupLinked = isSylRangeHovered(grp.firstSylIndex, grp.lastSylIndex);
+                    const grpTokKey = `${verse.id}-${grp.key}-meaning`;
+                    return (
+                      <div
+                        key={grp.key}
+                        className={`theater-unified-word-group ${grp.needsWordGapBefore ? 'has-word-gap-before' : ''}`}
+                      >
+                        <div className="theater-unified-word-atoms">
+                          {grp.atoms.map(({ atom, atomIdx }, localIdx) =>
+                            renderUnifiedAtom(atom, atomIdx, localIdx === 0)
+                          )}
+                        </div>
+                        {grp.meaningShort && (
+                          <span
+                            role={hasLiveSpotlight ? 'button' : undefined}
+                            tabIndex={hasLiveSpotlight ? -1 : undefined}
+                            className={`theater-unified-word-meaning ${isGroupSpoken ? 'is-spoken' : ''} ${isGroupLinked ? 'is-hover-sync' : ''}`}
+                            data-layer="meaning"
+                            data-inline-meaning="true"
+                            title={grp.meaningFull || undefined}
+                            {...bindHoverTarget(
+                              grp.firstSylIndex,
+                              grp.lastSylIndex,
+                              'meaning',
+                              grpTokKey
+                            )}
+                            onClick={(e) => handleTokenAudition(e, grp.wordIast)}
+                          >
+                            {grp.meaningShort}
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })
+                : unifiedModel.atoms.map((atom, aIdx) => renderUnifiedAtom(atom, aIdx))}
+            </div>
+            {!hasUnifiedWordMeaningGroups && unifiedMeaningGrouping?.lineFallbackMeaning && (
+              <div
+                className="theater-unified-line-meaning"
+                data-layer="meaning"
+                data-inline-meaning="true"
+              >
+                {unifiedMeaningGrouping.lineFallbackMeaning}
+              </div>
+            )}
+          </>
         ) : useUnifiedHan ? (
           <div
             ref={stackedFlowRef}
@@ -3002,20 +3053,16 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
           )
         )}
 
-        {/* Non-IAST hover-only meaning popover when showMeaningZh is enabled alongside a script layer */}
-        {!useUnifiedAtoms &&
-          unifiedHierarchy.meaningOnHover &&
-          plainPhraseHovered &&
-          display.meaningZh && (
-            <div
-              className="theater-meaning-hover-popover"
-              data-meaning-hover="true"
-              role="status"
-            >
-              <span className="theater-callout-meaning-tag">释义</span>
-              <span className="theater-callout-meaning-text">{display.meaningZh}</span>
-            </div>
-          )}
+        {/* Always-visible line meaning beneath non-unified script stage when showMeaningZh is ON */}
+        {!useUnifiedAtoms && unifiedHierarchy.meaningBelow && display.meaningZh && (
+          <div
+            className="theater-unified-line-meaning"
+            data-layer="meaning"
+            data-inline-meaning="true"
+          >
+            {display.meaningZh}
+          </div>
+        )}
 
         {!anyAvailableLayerOn && (
           <div className="theater-focal-all-off-hint">

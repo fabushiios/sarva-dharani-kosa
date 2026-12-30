@@ -192,6 +192,7 @@ import {
 import {
   buildUnifiedGlyphLineModel,
   isAlreadyParenthesized,
+  groupUnifiedAtomsByWordMeaning,
   shouldParenthesizePhoneticSub,
 } from '../../core/theater/unifiedGlyphBlocks';
 import {
@@ -7251,143 +7252,204 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                                     : `点击跳至第 ${seg.verseIdx + 1} 句`
                                 }
                               >
-                                {useUnifiedGhost && ghostPrimary && ghostPrimary !== 'meaning' ? (
-                                  <div
-                                    className={`theater-ghost-unified-flow is-unified-subs-${ghostBottomLayers.length}`}
-                                    data-unified-primary={ghostPrimary}
-                                  >
-                                    {ghostModel.atoms.map((atom) => {
-                                      const primaryText = atom.textByLayer[ghostPrimary] || '';
-                                      const topIast = ghostTopIsIast
-                                        ? atom.textByLayer.iast || atom.iastToSpeak
-                                        : '';
-                                      return (
+                                {useUnifiedGhost && ghostPrimary && ghostPrimary !== 'meaning' ? (() => {
+                                  const ghostMeaningGrouping = ghostModel.hierarchy.meaningBelow
+                                    ? groupUnifiedAtomsByWordMeaning(
+                                        ghostModel.atoms,
+                                        ghostModel.fallbackLineMeaning
+                                      )
+                                    : null;
+                                  const hasGhostWordGroups = Boolean(
+                                    ghostMeaningGrouping && ghostMeaningGrouping.groups.length > 0
+                                  );
+                                  const renderGhostAtomEl = (
+                                    atom: (typeof ghostModel.atoms)[number],
+                                    suppressWordGap = false
+                                  ) => {
+                                    const primaryText = atom.textByLayer[ghostPrimary] || '';
+                                    const topIast = ghostTopIsIast
+                                      ? atom.textByLayer.iast || atom.iastToSpeak
+                                      : '';
+                                    return (
+                                      <span
+                                        key={atom.key}
+                                        className={`theater-ghost-unified-atom ${!suppressWordGap && atom.needsWordGapBefore ? 'has-word-gap-before' : ''}`}
+                                      >
                                         <span
-                                          key={atom.key}
-                                          className={`theater-ghost-unified-atom ${atom.needsWordGapBefore ? 'has-word-gap-before' : ''}`}
+                                          className={`theater-ghost-unified-main is-layer-${ghostPrimary} ${ghostPrimary === 'siddham' ? `siddham-glyph theater-ghost-siddham${ghostTopIsIast ? ' has-iast-ruby' : ''}` : ''}`}
+                                          data-layer={ghostPrimary}
                                         >
-                                          <span
-                                            className={`theater-ghost-unified-main is-layer-${ghostPrimary} ${ghostPrimary === 'siddham' ? `siddham-glyph theater-ghost-siddham${ghostTopIsIast ? ' has-iast-ruby' : ''}` : ''}`}
-                                            data-layer={ghostPrimary}
-                                          >
-                                            {ghostPrimary !== 'siddham' && ghostTopIsIast && topIast && (
-                                              <span className="theater-ghost-top-iast">{topIast}</span>
-                                            )}
-                                            {ghostPrimary === 'siddham' ? (
-                                              primaryText ? (
-                                                atom.lastSylIndex > atom.firstSylIndex ? (
-                                                  <SiddhamStringRuby
-                                                    text={primaryText}
-                                                    enabled={ghostTopIsIast}
-                                                    className="is-ghost-ruby"
-                                                  />
-                                                ) : (
-                                                  <SiddhamAksharaRuby
-                                                    glyph={primaryText}
-                                                    fallbackIast={topIast || atom.iastToSpeak}
-                                                    enabled={ghostTopIsIast}
-                                                    className="is-ghost-ruby"
-                                                  />
-                                                )
+                                          {ghostPrimary !== 'siddham' && ghostTopIsIast && topIast && (
+                                            <span className="theater-ghost-top-iast">{topIast}</span>
+                                          )}
+                                          {ghostPrimary === 'siddham' ? (
+                                            primaryText ? (
+                                              atom.lastSylIndex > atom.firstSylIndex ? (
+                                                <SiddhamStringRuby
+                                                  text={primaryText}
+                                                  enabled={ghostTopIsIast}
+                                                  className="is-ghost-ruby"
+                                                />
                                               ) : (
-                                                '\u00A0'
+                                                <SiddhamAksharaRuby
+                                                  glyph={primaryText}
+                                                  fallbackIast={topIast || atom.iastToSpeak}
+                                                  enabled={ghostTopIsIast}
+                                                  className="is-ghost-ruby"
+                                                />
                                               )
-                                            ) : ghostPrimary === 'phonetic' ? (
-                                              primaryText ? <PhoneticText text={primaryText} /> : '\u00A0'
                                             ) : (
-                                              primaryText || '\u00A0'
-                                            )}
-                                          </span>
-                                          {ghostBottomLayers.length > 0 && (() => {
-                                            const presentGhostSubs = ghostBottomLayers.filter((subLayer) =>
-                                              Boolean((atom.textByLayer[subLayer] || '').trim())
-                                            );
-                                            const ghostSubsToRender =
-                                              presentGhostSubs.length > 0
-                                                ? presentGhostSubs
-                                                : [ghostBottomLayers[0]];
-                                            const wrapGhostPhoneticInParens = shouldParenthesizePhoneticSub({
-                                              primaryLayer: ghostPrimary,
-                                              bottomLayers: ghostBottomLayers,
-                                            });
-                                            return (
-                                              <span
-                                                className={`theater-ghost-sub-row is-sub-count-${ghostSubsToRender.length}`}
-                                                data-unified-sub-row="true"
-                                              >
-                                                {ghostSubsToRender.map((subLayer, subIdx) => {
-                                                  const subText = atom.textByLayer[subLayer] || '';
-                                                  const showPhoneticParens =
-                                                    subLayer === 'phonetic' &&
-                                                    wrapGhostPhoneticInParens &&
-                                                    Boolean(subText.trim()) &&
-                                                    !isAlreadyParenthesized(subText);
-                                                  const showDotSep = subIdx > 0 && !showPhoneticParens;
-                                                  return (
-                                                    <React.Fragment key={subLayer}>
-                                                      {showDotSep && (
-                                                        <span
-                                                          className="theater-unified-sub-sep"
-                                                          aria-hidden="true"
-                                                        >
-                                                          ·
-                                                        </span>
-                                                      )}
+                                              '\u00A0'
+                                            )
+                                          ) : ghostPrimary === 'phonetic' ? (
+                                            primaryText ? <PhoneticText text={primaryText} /> : '\u00A0'
+                                          ) : (
+                                            primaryText || '\u00A0'
+                                          )}
+                                        </span>
+                                        {ghostBottomLayers.length > 0 && (() => {
+                                          const presentGhostSubs = ghostBottomLayers.filter((subLayer) =>
+                                            Boolean((atom.textByLayer[subLayer] || '').trim())
+                                          );
+                                          const ghostSubsToRender =
+                                            presentGhostSubs.length > 0
+                                              ? presentGhostSubs
+                                              : [ghostBottomLayers[0]];
+                                          const wrapGhostPhoneticInParens = shouldParenthesizePhoneticSub({
+                                            primaryLayer: ghostPrimary,
+                                            bottomLayers: ghostBottomLayers,
+                                          });
+                                          return (
+                                            <span
+                                              className={`theater-ghost-sub-row is-sub-count-${ghostSubsToRender.length}`}
+                                              data-unified-sub-row="true"
+                                            >
+                                              {ghostSubsToRender.map((subLayer, subIdx) => {
+                                                const subText = atom.textByLayer[subLayer] || '';
+                                                const showPhoneticParens =
+                                                  subLayer === 'phonetic' &&
+                                                  wrapGhostPhoneticInParens &&
+                                                  Boolean(subText.trim()) &&
+                                                  !isAlreadyParenthesized(subText);
+                                                const showDotSep = subIdx > 0 && !showPhoneticParens;
+                                                return (
+                                                  <React.Fragment key={subLayer}>
+                                                    {showDotSep && (
                                                       <span
-                                                        className={`theater-ghost-unified-sub is-ghost-${subLayer} ${showPhoneticParens ? 'has-phonetic-parens' : ''}`}
-                                                        data-layer={subLayer}
-                                                        data-phonetic-parens={showPhoneticParens ? 'true' : undefined}
+                                                        className="theater-unified-sub-sep"
+                                                        aria-hidden="true"
                                                       >
-                                                        {subText ? (
-                                                          subLayer === 'phonetic' ? (
-                                                            showPhoneticParens ? (
-                                                              <>
-                                                                <span
-                                                                  className="theater-unified-sub-paren is-open"
-                                                                  aria-hidden="true"
-                                                                >
-                                                                  (
-                                                                </span>
-                                                                <PhoneticText text={subText} />
-                                                                <span
-                                                                  className="theater-unified-sub-paren is-close"
-                                                                  aria-hidden="true"
-                                                                >
-                                                                  )
-                                                                </span>
-                                                              </>
-                                                            ) : (
+                                                        ·
+                                                      </span>
+                                                    )}
+                                                    <span
+                                                      className={`theater-ghost-unified-sub is-ghost-${subLayer} ${showPhoneticParens ? 'has-phonetic-parens' : ''}`}
+                                                      data-layer={subLayer}
+                                                      data-phonetic-parens={showPhoneticParens ? 'true' : undefined}
+                                                    >
+                                                      {subText ? (
+                                                        subLayer === 'phonetic' ? (
+                                                          showPhoneticParens ? (
+                                                            <>
+                                                              <span
+                                                                className="theater-unified-sub-paren is-open"
+                                                                aria-hidden="true"
+                                                              >
+                                                                (
+                                                              </span>
                                                               <PhoneticText text={subText} />
-                                                            )
+                                                              <span
+                                                                className="theater-unified-sub-paren is-close"
+                                                                aria-hidden="true"
+                                                              >
+                                                                )
+                                                              </span>
+                                                            </>
                                                           ) : (
-                                                            subText
+                                                            <PhoneticText text={subText} />
                                                           )
                                                         ) : (
-                                                          '\u00A0'
-                                                        )}
-                                                      </span>
-                                                    </React.Fragment>
-                                                  );
-                                                })}
+                                                          subText
+                                                        )
+                                                      ) : (
+                                                        '\u00A0'
+                                                      )}
+                                                    </span>
+                                                  </React.Fragment>
+                                                );
+                                              })}
+                                            </span>
+                                          );
+                                        })()}
+                                      </span>
+                                    );
+                                  };
+
+                                  return (
+                                    <>
+                                      <div
+                                        className={`theater-ghost-unified-flow is-unified-subs-${ghostBottomLayers.length} ${hasGhostWordGroups ? 'has-word-meaning-groups' : ''}`}
+                                        data-unified-primary={ghostPrimary}
+                                      >
+                                        {hasGhostWordGroups
+                                          ? ghostMeaningGrouping!.groups.map((grp) => (
+                                              <span
+                                                key={grp.key}
+                                                className={`theater-ghost-word-group ${grp.needsWordGapBefore ? 'has-word-gap-before' : ''}`}
+                                              >
+                                                <span className="theater-ghost-word-atoms">
+                                                  {grp.atoms.map(({ atom }, localIdx) =>
+                                                    renderGhostAtomEl(atom, localIdx === 0)
+                                                  )}
+                                                </span>
+                                                {grp.meaningShort && (
+                                                  <span
+                                                    className="theater-ghost-word-meaning"
+                                                    data-layer="meaning"
+                                                    data-inline-meaning="true"
+                                                  >
+                                                    {grp.meaningShort}
+                                                  </span>
+                                                )}
                                               </span>
-                                            );
-                                          })()}
-                                        </span>
-                                      );
-                                    })}
-                                  </div>
-                                ) : useUnifiedHanGhost ? (
-                                  <div
-                                    className="theater-ghost-unified-flow is-han-unified-ghost-flow"
-                                    data-unified-primary="classical"
-                                  >
-                                    <span
-                                      className="theater-ghost-unified-main is-layer-classical is-han-unified-main"
-                                      data-layer="classical"
+                                            ))
+                                          : ghostModel.atoms.map((atom) => renderGhostAtomEl(atom))}
+                                      </div>
+                                      {!hasGhostWordGroups &&
+                                        ghostMeaningGrouping?.lineFallbackMeaning && (
+                                          <span
+                                            className="theater-ghost-line-meaning"
+                                            data-layer="meaning"
+                                            data-inline-meaning="true"
+                                          >
+                                            {ghostMeaningGrouping.lineFallbackMeaning}
+                                          </span>
+                                        )}
+                                    </>
+                                  );
+                                })() : useUnifiedHanGhost ? (
+                                  <>
+                                    <div
+                                      className="theater-ghost-unified-flow is-han-unified-ghost-flow"
+                                      data-unified-primary="classical"
                                     >
-                                      {fallbackGhostLines[0].text}
-                                    </span>
-                                  </div>
+                                      <span
+                                        className="theater-ghost-unified-main is-layer-classical is-han-unified-main"
+                                        data-layer="classical"
+                                      >
+                                        {fallbackGhostLines[0].text}
+                                      </span>
+                                    </div>
+                                    {ghostModel.hierarchy.meaningBelow && seg.display.meaningZh && (
+                                      <span
+                                        className="theater-ghost-line-meaning"
+                                        data-layer="meaning"
+                                        data-inline-meaning="true"
+                                      >
+                                        {seg.display.meaningZh}
+                                      </span>
+                                    )}
+                                  </>
                                 ) : (
                                   fallbackGhostLines.map((line) =>
                                     line.layerId === 'siddham' ? (
