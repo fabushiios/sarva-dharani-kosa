@@ -5,6 +5,7 @@ import {
   findMantraIndexForVerse,
   findSubSectionIndexForVerse,
   isMantraDrivenChapterList,
+  stripRedundantChapterOrdinalPrefix,
   type SutraChapter,
   type SutraChapterMantra,
 } from '../../core/theater/sutraChapters';
@@ -411,7 +412,9 @@ export const TheaterChaptersPanel: React.FC<TheaterChaptersPanelProps> = ({
                         </span>
                       )}
                     </div>
-                    <div className="theater-chapter-card-title">{ch.title}</div>
+                    <div className="theater-chapter-card-title">
+                      {stripRedundantChapterOrdinalPrefix(ch.title, ch.ordinalLabel)}
+                    </div>
                     {ch.excerpt && !isExcerptRedundantWithTitle(ch.title, ch.excerpt) && (
                       <div className="theater-chapter-card-excerpt">{ch.excerpt}</div>
                     )}

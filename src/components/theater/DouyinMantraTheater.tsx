@@ -205,6 +205,7 @@ import {
   findSubSectionIndexForVerse,
   formatCompactVerseCountLabel,
   isMantraDrivenChapterList,
+  stripRedundantChapterOrdinalPrefix,
   type SutraChapter,
   type SutraChapterMantra,
 } from '../../core/theater/sutraChapters';
@@ -3474,7 +3475,11 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
         startIdx = scrollChapter.startVerseIdx;
         endIdx = scrollChapter.endVerseIdx;
         const juanSuffix = scrollChapter.juanRangeLabel ? ` · ${scrollChapter.juanRangeLabel}` : '';
-        summaryTitleOverride = `${scrollChapter.ordinalLabel} · ${scrollChapter.title}${juanSuffix}（第 ${startIdx + 1}–${endIdx + 1} 句 · 共 ${scrollChapter.verseCount} 句）`;
+        const cleanChapterTitle = stripRedundantChapterOrdinalPrefix(
+          scrollChapter.title,
+          scrollChapter.ordinalLabel
+        );
+        summaryTitleOverride = `${scrollChapter.ordinalLabel} · ${cleanChapterTitle}${juanSuffix}（第 ${startIdx + 1}–${endIdx + 1} 句 · 共 ${scrollChapter.verseCount} 句）`;
       }
     }
 
@@ -9551,7 +9556,9 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                   </div>
                 </div>
 
-                <div className={`theater-drawer-body ${drawerTab === 'chapters' ? 'is-chapters-tab' : ''}`}>
+                <div
+                  className={`theater-drawer-body ${drawerTab === 'chapters' ? 'is-chapters-tab' : ''} ${drawerTab === 'scroll' ? 'is-scroll-tab' : ''}`.trim()}
+                >
                   {drawerTab === 'chapters' && hasChapters && (
                     <TheaterChaptersPanel
                       chapters={stageChapters}
@@ -9616,7 +9623,10 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                                 {scrollChapter.ordinalLabel}
                               </span>
                               <span className="theater-scroll-chapter-title">
-                                {scrollChapter.title}
+                                {stripRedundantChapterOrdinalPrefix(
+                                  scrollChapter.title,
+                                  scrollChapter.ordinalLabel
+                                )}
                               </span>
                               <span className="theater-scroll-chapter-idx">
                                 {resolvedScrollChapterIdx + 1}/{stageChapters.length}
@@ -9712,13 +9722,32 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                                     key={m.id}
                                     type="button"
                                     className={`theater-scroll-mantra-pill ${isActiveM ? 'is-active' : ''}`}
-                                    onClick={() =>
+                                    onClick={() => {
                                       handleSelectSutraMantra(
                                         resolvedScrollChapterIdx,
                                         m.startVerseIdx,
                                         m
-                                      )
-                                    }
+                                      );
+                                      if (typeof window !== 'undefined') {
+                                        window.requestAnimationFrame(() => {
+                                          const shell = document.getElementById(
+                                            'theater-scroll-scriptorium-shell'
+                                          );
+                                          if (!shell) return;
+                                          const target =
+                                            shell.querySelector<HTMLElement>(
+                                              `[data-inline-mantra-id="${m.id}"]`
+                                            ) ||
+                                            shell.querySelector<HTMLElement>(
+                                              `[data-play-verse-idx="${m.startVerseIdx}"]`
+                                            );
+                                          target?.scrollIntoView({
+                                            behavior: 'smooth',
+                                            block: 'start',
+                                          });
+                                        });
+                                      }
+                                    }}
                                     title={`直达 ${m.ordinalLabel} · ${m.title}（${mRange}）`}
                                   >
                                     <span className="theater-scroll-mantra-ord">

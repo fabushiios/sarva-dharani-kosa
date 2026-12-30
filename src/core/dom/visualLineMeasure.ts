@@ -238,6 +238,10 @@ export function collectContentTextRects(contentEl: HTMLElement): RawRectBox[] {
     const text = node.nodeValue;
     if (text && text.length > 0 && hasNonWhitespaceChar(text)) {
       const parentEl = node.parentElement;
+      if (parentEl?.closest?.('.summary-inline-mantra-badge')) {
+        node = walker.nextNode();
+        continue;
+      }
       const rubyCell = parentEl?.closest?.('.siddham-ruby-cell') ?? null;
       if (rubyCell) {
         if (!seenRubyCells.has(rubyCell)) {

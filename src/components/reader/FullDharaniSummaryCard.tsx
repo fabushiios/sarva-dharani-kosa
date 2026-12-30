@@ -562,7 +562,7 @@ const FullDharaniSummaryBodyInner: React.FC<FullDharaniSummaryBodyProps> = ({
     </>
   );
 
-  const renderInlineMantraBadge = (globalVerseIdx: number) => {
+  const renderInlineMantraBadge = (globalVerseIdx: number, isFirstItem = false) => {
     const mantraStart = mantraStartByGlobalIdx.get(globalVerseIdx);
     if (!mantraStart) return null;
     const labelText =
@@ -571,11 +571,19 @@ const FullDharaniSummaryBodyInner: React.FC<FullDharaniSummaryBodyProps> = ({
         : mantraStart.ordinalLabel;
     return (
       <span
-        className="summary-inline-mantra-badge"
+        role={onPlayVerse ? 'button' : undefined}
+        tabIndex={onPlayVerse ? 0 : undefined}
+        className={`summary-inline-mantra-badge${isFirstItem ? ' is-leading' : ''}`}
         data-inline-mantra-id={mantraStart.id}
-        title={`${mantraStart.ordinalLabel} · ${mantraStart.title}`}
+        data-play-verse-idx={onPlayVerse ? globalVerseIdx : undefined}
+        title={
+          onPlayVerse
+            ? `${mantraStart.ordinalLabel} · ${mantraStart.title}（点击从本咒起诵）`
+            : `${mantraStart.ordinalLabel} · ${mantraStart.title}`
+        }
       >
-        ✦ {labelText}
+        <span className="summary-inline-mantra-pill">✦ {labelText}</span>
+        <span className="summary-inline-mantra-rule" aria-hidden="true" />
       </span>
     );
   };
@@ -592,7 +600,7 @@ const FullDharaniSummaryBodyInner: React.FC<FullDharaniSummaryBodyProps> = ({
       const isInMantra = mantraGlobalSet.has(item.verseArrayIdx);
       return (
         <React.Fragment key={item.verseId}>
-          {renderInlineMantraBadge(item.verseArrayIdx)}
+          {renderInlineMantraBadge(item.verseArrayIdx, listPos === 0)}
           <span
             role={onPlayVerse ? 'button' : undefined}
             tabIndex={onPlayVerse ? 0 : undefined}
@@ -1002,7 +1010,7 @@ const FullDharaniSummaryBodyInner: React.FC<FullDharaniSummaryBodyProps> = ({
       const isInMantra = mantraGlobalSet.has(idx);
       return (
         <React.Fragment key={`${v.id}-${field}`}>
-          {renderInlineMantraBadge(idx)}
+          {renderInlineMantraBadge(idx, listPos === 0)}
           <span
             role={onPlayVerse ? 'button' : undefined}
             tabIndex={onPlayVerse ? 0 : undefined}
@@ -1206,6 +1214,46 @@ const FullDharaniSummaryBodyInner: React.FC<FullDharaniSummaryBodyProps> = ({
     resolvedColumn === 'combined' &&
     Boolean(scriptLayerControls && scriptLayerControls.length > 0 && onToggleScriptLayer);
 
+  const visibleScriptRowCount =
+    resolvedColumn === 'combined'
+      ? [
+          showCombinedSiddham,
+          showCombinedStandalonePhonetic,
+          showCombinedDevanagari,
+          showCombinedStandaloneIast,
+          showCombinedClassical,
+          showCombinedIpa,
+          showCombinedMeaningZh,
+          showCombinedMeaningEn,
+        ].filter(Boolean).length
+      : resolvedColumn === 'meaning'
+        ? [
+            combined.meaningZhItems.length > 0 && canOfferColumn(provSummary.byField.meaningZh),
+            combined.meaningEnItems.length > 0 && canOfferColumn(provSummary.byField.meaningEn),
+          ].filter(Boolean).length
+        : 1;
+  const isSingleVisibleRow = visibleScriptRowCount === 1;
+
+  const metaHeadingText = summaryTitleOverride
+    ? summaryTitleOverride
+    : showParallelColumnTabs
+      ? resolvedColumn !== 'combined'
+        ? `共 ${entry.verses.length} 句`
+        : isFangshanReconstructed
+          ? fullViewStoneCount > 0
+            ? `共 ${entry.verses.length} 句 · 原刻悉昙 ${fullViewStoneCount} 字＋林氏法拟构补全`
+            : `共 ${entry.verses.length} 句 · 林氏法拟构补全参考`
+          : `共 ${entry.verses.length} 句`
+      : isFangshanReconstructed
+        ? fullViewStoneCount > 0
+          ? `全咒汇总（共 ${entry.verses.length} 句 · 原刻悉昙 ${fullViewStoneCount} 字＋林氏法拟构补全）`
+          : `全咒汇总（共 ${entry.verses.length} 句 · 林氏法拟构补全参考）`
+        : `${isFullSutraMode ? '全经正文' : '全咒汇总'}（共 ${entry.verses.length} 句）`;
+
+  const metaHeadingSuffixMatch = metaHeadingText.match(/^(.+?)(（[^（）]+）)$/);
+  const metaHeadingPrimary = metaHeadingSuffixMatch ? metaHeadingSuffixMatch[1] : metaHeadingText;
+  const metaHeadingSuffix = metaHeadingSuffixMatch ? metaHeadingSuffixMatch[2] : '';
+
   const renderSiddhamRow = (opts: { pureOnly: boolean }) => {
     const useIastRuby = !opts.pureOnly && showCombinedIastRuby;
     const usePhoneticSub = !opts.pureOnly && showCombinedPhoneticSub;
@@ -1216,8 +1264,8 @@ const FullDharaniSummaryBodyInner: React.FC<FullDharaniSummaryBodyProps> = ({
         : 1.85
       : usePhoneticSub
         ? useIastRuby
-          ? 2.96
-          : 2.38
+          ? 3.08
+          : 2.46
         : baseIastLineHeight;
 
     return (
@@ -1436,6 +1484,7 @@ const FullDharaniSummaryBodyInner: React.FC<FullDharaniSummaryBodyProps> = ({
       id="full-dharani-combined-summary"
       className={`verse-card is-summary-col-${resolvedColumn}`}
       data-summary-column={resolvedColumn}
+      data-single-row={isSingleVisibleRow ? 'true' : undefined}
       style={{ border: '1px solid var(--border-subtle)', background: 'var(--bg-surface)' }}
       aria-label="全咒多体汇总"
       onClick={onPlayVerse ? handleDelegatedVerseClick : undefined}
@@ -1467,35 +1516,28 @@ const FullDharaniSummaryBodyInner: React.FC<FullDharaniSummaryBodyProps> = ({
         </div>
       )}
 
-      <div className="verse-card-header summary-meta-header" style={{ flexWrap: 'wrap', gap: '0.5rem' }}>
-        <div
-          className="verse-index-badge"
-          style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}
-        >
+      <div className="verse-card-header summary-meta-header">
+        <div className="verse-index-badge">
           {!showParallelColumnTabs && <Layers size={15} color="var(--accent-vermilion)" />}
-          <span style={{ fontSize: '0.9rem', fontWeight: 700, color: 'var(--text-primary)' }}>
-            {summaryTitleOverride
-              ? summaryTitleOverride
-              : showParallelColumnTabs
-                ? resolvedColumn !== 'combined'
-                  ? `共 ${entry.verses.length} 句`
-                  : isFangshanReconstructed
-                    ? fullViewStoneCount > 0
-                      ? `共 ${entry.verses.length} 句 · 原刻悉昙 ${fullViewStoneCount} 字＋林氏法拟构补全`
-                      : `共 ${entry.verses.length} 句 · 林氏法拟构补全参考`
-                    : `共 ${entry.verses.length} 句`
-                : isFangshanReconstructed
-                  ? fullViewStoneCount > 0
-                    ? `全咒汇总（共 ${entry.verses.length} 句 · 原刻悉昙 ${fullViewStoneCount} 字＋林氏法拟构补全）`
-                    : `全咒汇总（共 ${entry.verses.length} 句 · 林氏法拟构补全参考）`
-                  : `${isFullSutraMode ? '全经正文' : '全咒汇总'}（共 ${entry.verses.length} 句）`}
+          <span
+            className="summary-meta-title-text"
+            title={metaHeadingText}
+            style={{ fontSize: '0.9rem', fontWeight: 700, color: 'var(--text-primary)' }}
+          >
+            {metaHeadingPrimary}
           </span>
+          {metaHeadingSuffix && (
+            <span
+              className="summary-meta-count-text"
+              title={metaHeadingText}
+              style={{ fontSize: '0.84rem', fontWeight: 600, color: 'var(--text-muted)' }}
+            >
+              {metaHeadingSuffix}
+            </span>
+          )}
         </div>
 
-        <div
-          className="summary-card-actions"
-          style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}
-        >
+        <div className="summary-card-actions">
           {isFangshanReconstructed && onToggleHideDerivedReference && (
             <button
               id="summary-toggle-fangshan-mode-btn"

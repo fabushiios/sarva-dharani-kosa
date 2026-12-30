@@ -16,6 +16,7 @@ import {
   findSubSectionIndexForVerse,
   formatCompactVerseCountLabel,
   isMantraDrivenChapterList,
+  stripRedundantChapterOrdinalPrefix,
 } from '../../src/core/theater/sutraChapters';
 import { parseCbetaXml } from '../../src/services/cbeta/cbetaLiveService';
 import { gretilMirrorUrl } from '../../src/core/sources/citationCheck';
@@ -848,5 +849,83 @@ describe('Ultra-long Scripture Untruncated Hydration & Canonical Chapter Navigat
     };
     expect(shouldProgressivelyHydrateFullSutra(mockPaliParitta, 'sanskrit')).toBe(true);
   });
+
+  it('deduplicates chapter ordinal prefixes, renders clickable block inline-mantra dividers, and protects 3-tier Siddhaṃ rows from underline/hover strike-through', () => {
+    expect(stripRedundantChapterOrdinalPrefix('第 1 节 · 如是我闻（Evaṃ mayā śrutam）', '第1节')).toBe(
+      '如是我闻（Evaṃ mayā śrutam）'
+    );
+    expect(stripRedundantChapterOrdinalPrefix('第2节 · oṃ namo bhagavatyai', '第2节')).toBe(
+      'oṃ namo bhagavatyai'
+    );
+    expect(stripRedundantChapterOrdinalPrefix('开经归敬与启请 · oṃ namo', '序')).toBe(
+      '开经归敬与启请 · oṃ namo'
+    );
+
+    const gretilEntries = JSON.parse(
+      fs.readFileSync(path.resolve(process.cwd(), 'public/corpus/shard-gretil.json'), 'utf8')
+    ) as DharaniEntry[];
+    const mahamayuri = gretilEntries.find((e) => e.id === 'canonical-gretil-mahamayuri');
+    expect(mahamayuri).toBeDefined();
+    if (!mahamayuri) return;
+
+    const chapters = extractSutraChapters(mahamayuri.verses, {
+      sutraTitle: mahamayuri.titleZh,
+      isFullSutra: true,
+    });
+    expect(chapters.length).toBeGreaterThanOrEqual(2);
+    for (const ch of chapters) {
+      // shortTitle must never repeat its own ordinal label or leave a trailing comma before '…'
+      expect(ch.shortTitle.startsWith(ch.ordinalLabel)).toBe(false);
+      expect(ch.shortTitle).not.toMatch(/[,，、;；:：]\s*…$/);
+    }
+
+    const firstMantraChapter = chapters.find((ch) => (ch.mantras?.length ?? 0) > 0);
+    expect(firstMantraChapter).toBeDefined();
+    if (!firstMantraChapter) return;
+    const sampleMantra = firstMantraChapter.mantras![0];
+    const sliceVerses = mahamayuri.verses.slice(
+      firstMantraChapter.startVerseIdx,
+      Math.min(firstMantraChapter.endVerseIdx + 1, sampleMantra.startVerseIdx + 3)
+    );
+
+    const html = renderToStaticMarkup(
+      React.createElement(FullDharaniSummaryCard, {
+        entry: { ...mahamayuri, verses: sliceVerses },
+        config: {
+          ...DEFAULT_SCRIPTS,
+          showClassicalZh: false,
+        },
+        activeVerseIndex: null,
+        verseArrayIndexOffset: firstMantraChapter.startVerseIdx,
+        summaryTitleOverride: `${firstMantraChapter.ordinalLabel} · ${stripRedundantChapterOrdinalPrefix(firstMantraChapter.title, firstMantraChapter.ordinalLabel)}（第 ${firstMantraChapter.startVerseIdx + 1}–${firstMantraChapter.endVerseIdx + 1} 句 · 共 ${firstMantraChapter.verseCount} 句）`,
+        embeddedMantras: [sampleMantra],
+        onPlayVerse: () => {},
+      })
+    );
+
+    // Block-level clickable inline-mantra divider + split non-truncating verse count suffix + single-row marker
+    expect(html).toContain('summary-inline-mantra-badge');
+    expect(html).toContain('summary-inline-mantra-pill');
+    expect(html).toContain('summary-inline-mantra-rule');
+    expect(html).toContain(`data-play-verse-idx="${sampleMantra.startVerseIdx}"`);
+    expect(html).toContain('summary-meta-title-text');
+    expect(html).toContain('summary-meta-count-text');
+    expect(html).toContain('data-single-row="true"');
+
+    // CSS guardrails: 3-tier Siddhaṃ ruby rows override inline mantra & rainbow hover box-shadow
+    const readerCss = fs.readFileSync(path.resolve(process.cwd(), 'src/styles/reader.css'), 'utf8');
+    expect(readerCss).toContain(
+      '.rainbow-guide-host.has-rainbow-lines.script-content-siddham.has-phonetic-sub .summary-verse-text.is-playable:hover:not(.active-spoken)'
+    );
+    expect(readerCss).toContain(
+      '.script-content-siddham.has-phonetic-sub .summary-verse-text.is-playable:focus'
+    );
+    const theaterCss = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/styles/theater.css'),
+      'utf8'
+    );
+    expect(theaterCss).toContain('.theater-drawer-body.is-scroll-tab');
+  });
 });
+
 

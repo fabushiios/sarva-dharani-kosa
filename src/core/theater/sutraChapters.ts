@@ -460,10 +460,35 @@ function computePrefixCharCounts(verses: readonly DharaniVerse[]): Int32Array {
   return prefix;
 }
 
+/**
+ * Strips a redundant leading `第 N 节 ·` / `第 N 章 ·` prefix when the caller
+ * already renders `ordinalLabel` beside the title (prevents `第1节 第 1 节 · ...`).
+ */
+export function stripRedundantChapterOrdinalPrefix(
+  title: string,
+  ordinalLabel: string
+): string {
+  const trimmedTitle = (title || '').trim();
+  const trimmedOrd = (ordinalLabel || '').trim();
+  if (!trimmedTitle || !trimmedOrd) return trimmedTitle;
+  const normalizedOrd = trimmedOrd.replace(/\s+/g, '');
+  const m = trimmedTitle.match(/^(第\s*\d+\s*[节章卷品分])\s*(?:[·•:：\-—]\s*)?(.*)$/);
+  if (m && m[1].replace(/\s+/g, '') === normalizedOrd) {
+    const rest = (m[2] || '').trim();
+    return rest || trimmedTitle;
+  }
+  return trimmedTitle;
+}
+
 function formatShortTitle(title: string, maxChars = 14): string {
-  const chars = Array.from(title.trim());
-  if (chars.length <= maxChars) return title.trim();
-  return `${chars.slice(0, maxChars - 1).join('')}…`;
+  const cleaned = title.trim();
+  const chars = Array.from(cleaned);
+  if (chars.length <= maxChars) return cleaned;
+  const sliced = chars
+    .slice(0, maxChars - 1)
+    .join('')
+    .replace(/[\s,，、·•;；:：\-—]+$/u, '');
+  return `${sliced || chars.slice(0, maxChars - 1).join('')}…`;
 }
 
 function formatJuanRange(juans: string[]): string | undefined {
@@ -626,7 +651,10 @@ function finalizeChapters(
       index: idx,
       ordinalLabel,
       title: item.title,
-      shortTitle: formatShortTitle(item.title, 16),
+      shortTitle: formatShortTitle(
+        stripRedundantChapterOrdinalPrefix(item.title, ordinalLabel),
+        16
+      ),
       juanRangeLabel: formatJuanRange(item.juans),
       kind: item.kind,
       startVerseIdx,

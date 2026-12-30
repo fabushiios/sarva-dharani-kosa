@@ -956,6 +956,7 @@
 }
 
 /* 6b. 持诵境 (Chant Mode): Pure Serene Xuan-Paper Scroll */
+.reader-unified-window[data-reading-mode='chant'] #full-dharani-combined-summary[data-single-row='true'] .script-label,
 .reader-unified-window[data-reading-mode='chant'] .prov-origin-badge,
 .reader-unified-window[data-reading-mode='chant'] .fangshan-dual-legend,
 .reader-unified-window[data-reading-mode='chant'] #summary-open-interlinear-btn,
