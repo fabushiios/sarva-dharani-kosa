@@ -21,6 +21,8 @@
  *     pronounces `般若` as `bō rě`, `南无` as `nā mó`, `迦叶` as `jiā shè`, etc.
  */
 
+import { lookupCbetaRareHanNorm } from './cbetaRareHanNormalizer';
+
 export type HanGlossKind = 'verse-num' | 'conjunct' | 'elongate' | 'phonetic' | 'editorial';
 
 export interface BuddhistG2pOptions {
@@ -2504,7 +2506,13 @@ export function analyzeBuddhistChineseG2p(
         }
       } else {
         const nfc = ch.normalize('NFC');
-        const unihanPy = unihanMap?.get(ch) || (nfc !== ch ? unihanMap?.get(nfc) : '') || '';
+        let unihanPy = unihanMap?.get(ch) || (nfc !== ch ? unihanMap?.get(nfc) : '') || '';
+        if (!unihanPy) {
+          const normCh = lookupCbetaRareHanNorm(ch);
+          if (normCh) {
+            unihanPy = BUDDHIST_SINGLE_CHAR_DEFAULTS[normCh]?.pinyin || unihanMap?.get(normCh) || '';
+          }
+        }
         pinyins[i] = unihanPy;
       }
     }
@@ -2660,7 +2668,14 @@ export function analyzeBuddhistChineseG2p(
       if (isOverrideArr[idx] && py && SAFE_HOMOPHONE_CHAR[py]) {
         homophoneParts.push(SAFE_HOMOPHONE_CHAR[py]);
       } else {
-        homophoneParts.push(ch);
+        const normCh = lookupCbetaRareHanNorm(ch);
+        if (normCh) {
+          homophoneParts.push(normCh);
+        } else if ((ch.codePointAt(0) || 0) > 0xffff && py && SAFE_HOMOPHONE_CHAR[py]) {
+          homophoneParts.push(SAFE_HOMOPHONE_CHAR[py]);
+        } else {
+          homophoneParts.push(ch);
+        }
       }
     } else {
       hanRunSinceSep = 0;

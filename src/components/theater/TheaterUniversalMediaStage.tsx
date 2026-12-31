@@ -80,7 +80,7 @@ import { useHanPlaybackCoarseMeta } from '../audio/useHanPlaybackSelector';
 import { sanskritAudioEngine } from '../../services/audio/sanskritAudioEngine';
 import { HanRubyParagraphText, type HanRubyMode } from '../reader/HanSutraRecitationBar';
 
-const HAN_CHAR_RE = /[\u3400-\u9FFF\uF900-\uFAFF]/;
+const HAN_CHAR_RE = /[\u3400-\u9FFF\uF900-\uFAFF\u{20000}-\u{323AF}]/u;
 const SLIDESHOW_INTERVAL_MS = 4500;
 const AUTO_READ_INTERVAL_MS = 4200;
 const MAX_VISIBLE_SEGMENTS = 16;

@@ -1,4 +1,4 @@
-SarvaRareHan-Ext.woff2 & SarvaRareHan-BMP.woff2 are subsetted from Jigmo (字雲),
+SarvaRareHan-*-v2.woff2 (BMP, ExtA, ExtB1–B3, ExtCDE, ExtF, ExtGH) are subsetted from Jigmo (字雲, 2025-09-12),
 released under CC0 1.0 Universal (Public Domain) by Kamichi Koichi.
 
 Creative Commons Legal Code

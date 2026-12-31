@@ -21,6 +21,7 @@ import {
   type FilterCatalogOptions,
   type SearchCanonFullTextOptions,
 } from './canonCatalogSearchService';
+import { normalizeCbetaRareHanText } from '../../core/chinese/cbetaRareHanNormalizer';
 
 export {
   CANON_CDN_BASE,
@@ -52,6 +53,31 @@ function setBoundedCanonTextCache(id: string, p: Promise<CanonTextFile>): void {
       break;
     }
   }
+}
+
+function normalizeCanonTextFile(doc: CanonTextFile): CanonTextFile {
+  const normTitle = normalizeCbetaRareHanText(doc.title);
+  const normByline = normalizeCbetaRareHanText(doc.byline);
+  let parasChanged = false;
+  const normParagraphs = doc.paragraphs.map((pair): [string, string] => {
+    const [kind, text] = pair;
+    if (kind === 'd' || typeof text !== 'string') return pair;
+    const next = normalizeCbetaRareHanText(text);
+    if (next !== text) {
+      parasChanged = true;
+      return [kind, next];
+    }
+    return pair;
+  });
+  if (normTitle === doc.title && normByline === doc.byline && !parasChanged) {
+    return doc;
+  }
+  return {
+    ...doc,
+    title: normTitle,
+    byline: normByline,
+    paragraphs: parasChanged ? normParagraphs : doc.paragraphs,
+  };
 }
 
 export function loadCanonText(
@@ -87,7 +113,8 @@ export function loadCanonText(
           })),
         } satisfies CanonTextFile;
       })
-      .then((t) => {
+      .then((rawDoc) => {
+        const t = normalizeCanonTextFile(rawDoc);
         registerLoadedCanonTextForSearch(item.id, t);
         return t;
       });

@@ -37,7 +37,7 @@ import {
   type HanSyllableToken,
 } from '../../core/chinese/buddhistG2p';
 
-const HAN_CHAR_LOCAL_RE = /[\u3400-\u9FFF\uF900-\uFAFF]/;
+const HAN_CHAR_LOCAL_RE = /[\u3400-\u9FFF\uF900-\uFAFF\u{20000}-\u{323AF}]/u;
 const RARE_HAN_CHAR_RE = /[\u3400-\u4DBF\u{20000}-\u{323AF}]/u;
 
 const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;

@@ -10,6 +10,7 @@
  */
 
 import { iastToSiddham } from '../../core/sanskrit/transliterator';
+import { normalizeCbetaRareHanText } from '../../core/chinese/cbetaRareHanNormalizer';
 
 export interface LiveParsedDharaniBlock {
   index: number;
@@ -388,10 +389,10 @@ export function parseCbetaXml(id: string, vol: string, xml: string, rawXmlUrl: s
   const authorMatch = xml.match(
     /<author\b[^>]*>([\s\S]*?)<\/author>|<byline\b[^>]*>([\s\S]*?)<\/byline>/
   );
-  const resolvedTitle = titleMatch ? cleanHeaderMeta(titleMatch[1]) : '';
+  const resolvedTitle = titleMatch ? normalizeCbetaRareHanText(cleanHeaderMeta(titleMatch[1])) : '';
   const titleZh = resolvedTitle || id;
   const resolvedTranslator = authorMatch
-    ? cleanHeaderMeta(authorMatch[1] || authorMatch[2] || '')
+    ? normalizeCbetaRareHanText(cleanHeaderMeta(authorMatch[1] || authorMatch[2] || ''))
     : '';
   const translator = resolvedTranslator || '失译 / 阙名';
 
@@ -608,13 +609,14 @@ export function extractFullParagraphs(
         : 'text';
     const ttMeta = extractParagraphTtMetadata(rawLine, resolveChars, sdCharIastMap);
     const strippedSidd = rawLine.replace(/<cb:t[^>]*xml:lang="sa-Sidd"[^>]*>[\s\S]*?<\/cb:t>/g, '');
-    const clean = resolveChars(strippedSidd)
+    const cleanRaw = resolveChars(strippedSidd)
       .replace(/<[^>]+>/g, '')
       .replace(/[\u0001\u0003]/g, '')
       .replace(/\(\s*\)/g, '')
       .replace(/\s+/g, ' ')
       .replace(/(?<=\p{Script=Han})\s+(?=\p{Script=Han})/gu, '')
       .trim();
+    const clean = kind === 'dharani' ? cleanRaw : normalizeCbetaRareHanText(cleanRaw);
     if (!clean) continue;
     out.push(ttMeta ? { kind, text: clean, ...ttMeta } : { kind, text: clean });
   }
