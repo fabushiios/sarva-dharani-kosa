@@ -212,6 +212,13 @@ import {
   type SutraChapter,
   type SutraChapterMantra,
 } from '../../core/theater/sutraChapters';
+import {
+  consolidateFeedEntriesToFullSutras,
+  isConsolidatedSutraMantraFragment,
+  locateMantraVerseIndexInSutra,
+  resolveConsolidatedParentSutra,
+  type SutraMantraJumpTarget,
+} from '../../core/theater/sutraMantraConsolidation';
 import { PhoneticText } from '../common/PhoneticText';
 import { SiddhamAksharaRuby, SiddhamStringRuby } from '../common/SiddhamIastRubyText';
 import {
@@ -844,15 +851,35 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
   const [fullscreenFeedIds, setFullscreenFeedIds] = useState<string[] | null>(
     initialFeedIds && initialFeedIds.length > 0 ? initialFeedIds : null
   );
-  const [transientFullscreenEntry, setTransientFullscreenEntry] = useState<DharaniEntry | null>(null);
-  const [feedAnchorId, setFeedAnchorId] = useState<string>(() => activeEntry.id);
+  const initialConsolidatedResolution = useMemo(
+    () =>
+      initialViewMode === 'fullscreen'
+        ? resolveConsolidatedParentSutra(activeEntry, canonCatalog)
+        : null,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    []
+  );
+  const [transientFullscreenEntry, setTransientFullscreenEntry] = useState<DharaniEntry | null>(
+    () => initialConsolidatedResolution?.parentEntry ?? null
+  );
+  const [feedAnchorId, setFeedAnchorId] = useState<string>(
+    () => initialConsolidatedResolution?.parentEntry.id ?? activeEntry.id
+  );
   const [visitHistory, setVisitHistory] = useState<string[]>([]);
   const [focusPosition, setFocusPosition] = useState<EntryScopedFocusState>(() => ({
-    entryId: activeEntry.id,
+    entryId: initialConsolidatedResolution?.parentEntry.id ?? activeEntry.id,
     verseIdx: initialFocusVerseIdx,
     segmentIdx: 0,
   }));
   const pendingInitialVerseIdxRef = useRef<PendingInitialVerseTarget | null>(null);
+  const pendingMantraJumpRef = useRef<SutraMantraJumpTarget | null>(
+    initialConsolidatedResolution?.jumpTarget ?? null
+  );
+  const lastRedirectedFragmentIdRef = useRef<string | null>(
+    initialConsolidatedResolution ? activeEntry.id : null
+  );
+  const [mantraJumpNotice, setMantraJumpNotice] = useState<string | null>(null);
+  const mantraJumpNoticeTimerRef = useRef<number | null>(null);
   const [drawerTab, setDrawerTab] = useState<TheaterDrawerTab | null>(initialDrawerTab);
   const [acousticOpen, setAcousticOpen] = useState<boolean>(false);
   const [mobileLayerSheetOpen, setMobileLayerSheetOpen] = useState<boolean>(false);
@@ -1063,6 +1090,14 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     [effectiveCanonCatalog]
   );
 
+  const canonEntriesByIdMap = useMemo(() => {
+    const m = new Map<string, DharaniEntry>();
+    for (let i = 0; i < canonTheaterEntries.length; i++) {
+      m.set(canonTheaterEntries[i].id, canonTheaterEntries[i]);
+    }
+    return m;
+  }, [canonTheaterEntries]);
+
   // O(1) entry lookup map rebuilt ONLY when `allEntries` or `canonTheaterEntries` changes
   const allEntriesByIdMap = useMemo(() => {
     const m = new Map<string, DharaniEntry>();
@@ -1107,6 +1142,9 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       return rawChannelPlaylist;
     }
     if (channel === 'database' && activeDatabaseId === 'cbeta_canon') {
+      return rawChannelPlaylist;
+    }
+    if (isConsolidatedSutraMantraFragment(activeEntry)) {
       return rawChannelPlaylist;
     }
     return [activeEntry, ...rawChannelPlaylist];
@@ -1211,7 +1249,14 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       setActiveSearchQuery(syncSignal.searchQuery);
     }
     if (nextMode === 'fullscreen') {
-      if (syncSignal.entry && syncSignal.entry.id.startsWith('canon-scripture-')) {
+      const consolidated = syncSignal.entry
+        ? resolveConsolidatedParentSutra(syncSignal.entry, effectiveCanonCatalog, canonEntriesByIdMap)
+        : null;
+      if (consolidated) {
+        lastRedirectedFragmentIdRef.current = syncSignal.entry!.id;
+        pendingMantraJumpRef.current = consolidated.jumpTarget;
+        setTransientFullscreenEntry(consolidated.parentEntry);
+      } else if (syncSignal.entry && syncSignal.entry.id.startsWith('canon-scripture-')) {
         setTransientFullscreenEntry(syncSignal.entry);
       } else {
         setTransientFullscreenEntry(null);
@@ -1226,7 +1271,46 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       setReturnBrowseMode('home');
       setViewMode('home');
     }
-  }, [syncSignal]);
+  }, [syncSignal, effectiveCanonCatalog, canonEntriesByIdMap]);
+
+  // If a direct URL deep link (e.g. `?dharani=db2-taisho-T14n0451_001`) hydrates `activeEntry`
+  // onto a consolidated mantra fragment after frame 0, redirect seamlessly to its parent full
+  // CBETA sutra (`canon-scripture-T14n0451`) and seek the playback progress bar to that mantra.
+  useEffect(() => {
+    if (viewMode !== 'fullscreen') return;
+    if (!isConsolidatedSutraMantraFragment(activeEntry)) {
+      if (lastRedirectedFragmentIdRef.current !== null && !transientFullscreenEntry) {
+        lastRedirectedFragmentIdRef.current = null;
+      }
+      return;
+    }
+    // Enrich pending jump snippets if the fragment finished shard hydration before canon finished
+    if (
+      pendingMantraJumpRef.current &&
+      pendingMantraJumpRef.current.sourceMantraEntryId === activeEntry.id &&
+      pendingMantraJumpRef.current.snippetTexts.length === 0 &&
+      activeEntry.verses.length > 0
+    ) {
+      const enriched = resolveConsolidatedParentSutra(
+        activeEntry,
+        effectiveCanonCatalog,
+        canonEntriesByIdMap
+      );
+      if (enriched) {
+        pendingMantraJumpRef.current = enriched.jumpTarget;
+      }
+    }
+    if (lastRedirectedFragmentIdRef.current === activeEntry.id) return;
+    const resolved = resolveConsolidatedParentSutra(
+      activeEntry,
+      effectiveCanonCatalog,
+      canonEntriesByIdMap
+    );
+    if (!resolved) return;
+    lastRedirectedFragmentIdRef.current = activeEntry.id;
+    pendingMantraJumpRef.current = resolved.jumpTarget;
+    setTransientFullscreenEntry(resolved.parentEntry);
+  }, [viewMode, activeEntry, effectiveCanonCatalog, canonEntriesByIdMap, transientFullscreenEntry]);
 
   useEffect(() => {
     if (!onStageStateChange) return;
@@ -1454,21 +1538,78 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
   const pendingAutoplayEntryIdRef = useRef<string | null>(null);
   const prevResetEntryIdRef = useRef<string>(currentEntry.id);
 
+  const showMantraJumpNotice = useCallback((message: string) => {
+    if (mantraJumpNoticeTimerRef.current !== null) {
+      window.clearTimeout(mantraJumpNoticeTimerRef.current);
+      mantraJumpNoticeTimerRef.current = null;
+    }
+    setMantraJumpNotice(message);
+    if (typeof window !== 'undefined') {
+      mantraJumpNoticeTimerRef.current = window.setTimeout(() => {
+        mantraJumpNoticeTimerRef.current = null;
+        setMantraJumpNotice(null);
+      }, 3600);
+    }
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (mantraJumpNoticeTimerRef.current !== null) {
+        window.clearTimeout(mantraJumpNoticeTimerRef.current);
+      }
+    };
+  }, []);
+
+  const resolvePendingMantraJumpNow = useCallback((): number | null => {
+    const pendingJump = pendingMantraJumpRef.current;
+    if (
+      !pendingJump ||
+      pendingJump.parentEntryId !== stageEntry.id ||
+      isHydratingFullText ||
+      stageEntry.verses.length === 0
+    ) {
+      return null;
+    }
+    pendingMantraJumpRef.current = null;
+    const located = locateMantraVerseIndexInSutra(stageEntry.verses, stageChapters, pendingJump);
+    const clamped = Math.max(0, Math.min(stageEntry.verses.length - 1, located.verseIdx));
+    pendingInitialVerseIdxRef.current = { entryId: stageEntry.id, verseIdx: clamped };
+    setFocusPosition({ entryId: stageEntry.id, verseIdx: clamped, segmentIdx: 0 });
+    const label =
+      located.matchedMantra?.ordinalLabel
+        ? `${located.matchedMantra.ordinalLabel} · ${located.matchedMantra.shortTitle}`
+        : pendingJump.mantraLabelZh;
+    showMantraJumpNotice(
+      `已定位至全经 · ${label}（第 ${clamped + 1}/${stageEntry.verses.length} 句）`
+    );
+    return clamped;
+  }, [stageEntry.id, stageEntry.verses, stageChapters, isHydratingFullText, showMantraJumpNotice]);
+
+  // Once the parent full sutra finishes hydrating, immediately move the playback progress bar,
+  // chapter rail, stage verse, and 「全卷」 scroll directly to the searched mantra's exact position.
+  useEffect(() => {
+    if (viewMode !== 'fullscreen') return;
+    resolvePendingMantraJumpNow();
+  }, [viewMode, resolvePendingMantraJumpNow]);
+
   // Reset verse focus, media mode & MV drag state when switching to a different card
   useEffect(() => {
     const entryChanged = prevResetEntryIdRef.current !== currentEntry.id;
     prevResetEntryIdRef.current = currentEntry.id;
     const pending = pendingInitialVerseIdxRef.current;
+    const hasPendingJumpForCurrent =
+      pendingMantraJumpRef.current !== null &&
+      pendingMantraJumpRef.current.parentEntryId === currentEntry.id;
     if (pending && pending.entryId === currentEntry.id) {
       const clamped =
         stageEntry.verses.length > 0
           ? Math.max(0, Math.min(stageEntry.verses.length - 1, pending.verseIdx))
           : Math.max(0, pending.verseIdx);
       setFocusPosition({ entryId: currentEntry.id, verseIdx: clamped, segmentIdx: 0 });
-      if (stageEntry.verses.length > 0) {
+      if (stageEntry.verses.length > 0 && !isHydratingFullText) {
         pendingInitialVerseIdxRef.current = null;
       }
-    } else if (entryChanged) {
+    } else if (entryChanged && !hasPendingJumpForCurrent) {
       setFocusPosition((prev) =>
         prev.entryId === currentEntry.id && prev.verseIdx === 0 && prev.segmentIdx === 0
           ? prev
@@ -1488,7 +1629,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     setRailHoveredSlotIdx(null);
     setScrubberHoveredSlotIdx(null);
     setIsScrubberDragging(false);
-  }, [currentEntry.id, stageEntry.verses.length]);
+  }, [currentEntry.id, stageEntry.verses.length, isHydratingFullText]);
 
   // Clamp focusVerseIdx ONLY when hydrated verses arrive shorter than the SAME entry's current
   // index (never clamp a stale previous-entry index onto a newly switched shorter mantra!).
@@ -1597,11 +1738,16 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     }
     if (activeCardKind === 'mantra' && stageEntry.verses.length > 0) {
       pendingAutoplayEntryIdRef.current = null;
+      const jumpedIdx = resolvePendingMantraJumpNow();
       const pending = pendingInitialVerseIdxRef.current;
       const startIdx =
-        pending && pending.entryId === currentEntry.id
-          ? Math.max(0, Math.min(stageEntry.verses.length - 1, pending.verseIdx))
-          : 0;
+        jumpedIdx !== null
+          ? jumpedIdx
+          : pending && pending.entryId === currentEntry.id
+            ? Math.max(0, Math.min(stageEntry.verses.length - 1, pending.verseIdx))
+            : focusPosition.entryId === currentEntry.id
+              ? Math.max(0, Math.min(stageEntry.verses.length - 1, focusPosition.verseIdx))
+              : 0;
       void sanskritAudioEngine.playVerses(stageEntry.verses, startIdx, false, {
         entryId: currentEntry.id,
       });
@@ -1609,11 +1755,16 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     }
     if (isHanAudioCard && !isHydratingFullText && stageEntry.verses.length > 0) {
       pendingAutoplayEntryIdRef.current = null;
+      const jumpedIdx = resolvePendingMantraJumpNow();
       const pending = pendingInitialVerseIdxRef.current;
       const startIdx =
-        pending && pending.entryId === currentEntry.id
-          ? Math.max(0, Math.min(stageEntry.verses.length - 1, pending.verseIdx))
-          : 0;
+        jumpedIdx !== null
+          ? jumpedIdx
+          : pending && pending.entryId === currentEntry.id
+            ? Math.max(0, Math.min(stageEntry.verses.length - 1, pending.verseIdx))
+            : focusPosition.entryId === currentEntry.id
+              ? Math.max(0, Math.min(stageEntry.verses.length - 1, focusPosition.verseIdx))
+              : 0;
       manualStopRef.current = false;
       void hanSutraAudioEngine.playClauses({
         scriptureId: stageEntry.id,
@@ -1645,6 +1796,9 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     hanAudioClauses,
     hanPlaybackState.loopParagraph,
     autoAdvance,
+    resolvePendingMantraJumpNow,
+    focusPosition.entryId,
+    focusPosition.verseIdx,
   ]);
 
   // Follow live Sanskrit playback verse index cleanly (strictly scoped to current entryId)
@@ -2104,12 +2258,35 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
 
   const transitionToEntry = useCallback(
     (
-      target: DharaniEntry,
+      rawTarget: DharaniEntry,
       direction: 'up' | 'down',
       recordHistory: boolean,
-      options?: { autoplayMode?: TheaterEntryAutoplayMode }
+      options?: {
+        autoplayMode?: TheaterEntryAutoplayMode;
+        jumpTarget?: SutraMantraJumpTarget | null;
+      }
     ) => {
-      if (!target || target.id === currentEntry.id) return;
+      if (!rawTarget) return;
+      const consolidated = resolveConsolidatedParentSutra(
+        rawTarget,
+        effectiveCanonCatalog,
+        canonEntriesByIdMap
+      );
+      const target = consolidated ? consolidated.parentEntry : rawTarget;
+      const effectiveJump = options?.jumpTarget ?? consolidated?.jumpTarget ?? null;
+
+      // Same parent full sutra with a specific mantra jump target (e.g. picking 第 3 呪 from search
+      // while already inside T14n0451): jump the playback progress bar directly to that mantra!
+      if (target.id === currentEntry.id) {
+        if (effectiveJump) {
+          pendingMantraJumpRef.current = effectiveJump;
+          const locatedIdx = resolvePendingMantraJumpNow();
+          if (locatedIdx !== null && (effectiveIsPlaying || options?.autoplayMode === 'force')) {
+            startChantingFromVerse(stageEntry, locatedIdx);
+          }
+        }
+        return;
+      }
       const shouldAutoplay = shouldAutoplayAfterEntryTransition({
         autoplayMode: chantingMode ? 'none' : (options?.autoplayMode ?? 'preserve'),
         audioUnlocked: audioUnlockedRef.current,
@@ -2118,6 +2295,9 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
         isLoadingPlayback: effectiveIsLoadingAudio,
         hasPendingAutoplayForEntry: pendingAutoplayEntryIdRef.current === currentEntry.id,
       });
+      if (consolidated) {
+        lastRedirectedFragmentIdRef.current = rawTarget.id;
+      }
       setTransientFullscreenEntry(target.id.startsWith('canon-scripture-') ? target : null);
       if (recordHistory) {
         setVisitHistory((prev) => {
@@ -2130,6 +2310,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       wasPlayingRef.current = false;
       stopPlaybackManually();
       pendingInitialVerseIdxRef.current = null;
+      pendingMantraJumpRef.current = effectiveJump;
       pendingSegmentTargetRef.current = null;
       setFocusPosition({ entryId: target.id, verseIdx: 0, segmentIdx: 0 });
       if (!target.id.startsWith('canon-scripture-')) {
@@ -2143,7 +2324,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       if (targetKind === 'mantra') {
         sanskritAudioEngine.unlockFromUserGesture();
         manualStopRef.current = false;
-        if (target.verses.length > 0) {
+        if (target.verses.length > 0 && !effectiveJump) {
           pendingAutoplayEntryIdRef.current = null;
           void sanskritAudioEngine.playVerses(target.verses, 0, false, {
             entryId: target.id,
@@ -2169,6 +2350,11 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       effectiveIsLoadingAudio,
       stopPlaybackManually,
       onSelectEntry,
+      effectiveCanonCatalog,
+      canonEntriesByIdMap,
+      resolvePendingMantraJumpNow,
+      startChantingFromVerse,
+      stageEntry,
     ]
   );
 
@@ -2205,13 +2391,39 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
   goPrevRef.current = goPrev;
 
   const handleOpenCardFullscreen = useCallback(
-    (entry: DharaniEntry, categoryFeed: DharaniEntry[], initialVerseIdx?: number) => {
+    (
+      rawEntry: DharaniEntry,
+      categoryFeed: DharaniEntry[],
+      initialVerseIdx?: number,
+      jumpTarget?: SutraMantraJumpTarget | null
+    ) => {
       if (viewMode === 'search' || viewMode === 'home') {
         setReturnBrowseMode(viewMode);
       }
+      // Consolidate extracted multi-mantra sutra fragments (e.g. DB2 `db2-taisho-T14n0451_001`)
+      // onto their complete parent sutra (`canon-scripture-T14n0451`) and seek the playback
+      // progress bar straight to that mantra's position inside the full sutra.
+      const consolidated = resolveConsolidatedParentSutra(
+        rawEntry,
+        effectiveCanonCatalog,
+        canonEntriesByIdMap
+      );
+      const entry = consolidated ? consolidated.parentEntry : rawEntry;
+      const effectiveJump = jumpTarget ?? consolidated?.jumpTarget ?? null;
+      if (consolidated) {
+        lastRedirectedFragmentIdRef.current = rawEntry.id;
+      }
+      const consolidatedFeed =
+        categoryFeed.length > 0
+          ? consolidateFeedEntriesToFullSutras(
+              categoryFeed,
+              effectiveCanonCatalog,
+              canonEntriesByIdMap
+            )
+          : [];
       const isTransientCanon = entry.id.startsWith('canon-scripture-');
       setTransientFullscreenEntry(isTransientCanon ? entry : null);
-      setFullscreenFeedIds(categoryFeed.length > 0 ? categoryFeed.map((e) => e.id) : null);
+      setFullscreenFeedIds(consolidatedFeed.length > 0 ? consolidatedFeed.map((e) => e.id) : null);
       setCanonModalItem(null);
       setDrawerTab(null);
       setAcousticOpen(false);
@@ -2229,9 +2441,43 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       if (!isTransientCanon) {
         onSelectEntry(entry.id);
       }
+
+      // If opening a mantra jump inside the ALREADY hydrated parent full sutra, locate immediately
+      let resolvedImmediateIdx: number | null = null;
+      if (
+        effectiveJump &&
+        effectiveJump.parentEntryId === entry.id &&
+        entry.id === stageEntry.id &&
+        !isHydratingFullText &&
+        stageEntry.verses.length > 0
+      ) {
+        const located = locateMantraVerseIndexInSutra(
+          stageEntry.verses,
+          stageChapters,
+          effectiveJump
+        );
+        resolvedImmediateIdx = Math.max(
+          0,
+          Math.min(stageEntry.verses.length - 1, located.verseIdx)
+        );
+        pendingMantraJumpRef.current = null;
+        const label = located.matchedMantra?.ordinalLabel
+          ? `${located.matchedMantra.ordinalLabel} · ${located.matchedMantra.shortTitle}`
+          : effectiveJump.mantraLabelZh;
+        showMantraJumpNotice(
+          `已定位至全经 · ${label}（第 ${resolvedImmediateIdx + 1}/${stageEntry.verses.length} 句）`
+        );
+      } else {
+        pendingMantraJumpRef.current = effectiveJump;
+      }
+
       const safeVerseIdx =
-        typeof initialVerseIdx === 'number' && initialVerseIdx >= 0 ? initialVerseIdx : 0;
-      if (safeVerseIdx > 0) {
+        resolvedImmediateIdx !== null
+          ? resolvedImmediateIdx
+          : typeof initialVerseIdx === 'number' && initialVerseIdx >= 0
+            ? initialVerseIdx
+            : 0;
+      if (safeVerseIdx > 0 || resolvedImmediateIdx !== null) {
         pendingInitialVerseIdxRef.current = { entryId: entry.id, verseIdx: safeVerseIdx };
         setFocusPosition({
           entryId: entry.id,
@@ -2239,6 +2485,12 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
             entry.verses.length > 0 ? Math.min(entry.verses.length - 1, safeVerseIdx) : safeVerseIdx,
           segmentIdx: 0,
         });
+        if (effectiveJump && resolvedImmediateIdx === null && effectiveJump.directVerseIdx !== undefined) {
+          pendingMantraJumpRef.current = null;
+          showMantraJumpNotice(
+            `已定位至全经 · ${effectiveJump.mantraLabelZh}（第 ${safeVerseIdx + 1} 句）`
+          );
+        }
       } else {
         pendingInitialVerseIdxRef.current = null;
         setFocusPosition({ entryId: entry.id, verseIdx: 0, segmentIdx: 0 });
@@ -2266,7 +2518,18 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
         void ensureEntryHydrated(entry.id);
       }
     },
-    [viewMode, onStopPlayback, onSelectEntry]
+    [
+      viewMode,
+      onStopPlayback,
+      onSelectEntry,
+      effectiveCanonCatalog,
+      canonEntriesByIdMap,
+      stageEntry.id,
+      stageEntry.verses,
+      stageChapters,
+      isHydratingFullText,
+      showMantraJumpNotice,
+    ]
   );
 
   const disposeChantingSession = useCallback(() => {
@@ -5360,14 +5623,14 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
   }, []);
 
   const handleOpenCanonScriptureInTheater = useCallback(
-    (item: CanonCatalogItem) => {
+    (item: CanonCatalogItem, jumpTarget?: SutraMantraJumpTarget | null) => {
       setSearchOpen(false);
       setDesktopSearchFocused(false);
       const cardEntry = buildLightweightCanonCardEntry(item);
       const feed = canonTheaterEntries.some((e) => e.id === cardEntry.id)
         ? canonTheaterEntries
         : [cardEntry, ...canonTheaterEntries];
-      handleOpenCardFullscreen(cardEntry, feed);
+      handleOpenCardFullscreen(cardEntry, feed, undefined, jumpTarget ?? null);
     },
     [canonTheaterEntries, handleOpenCardFullscreen]
   );
@@ -6829,6 +7092,19 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                   <span>
                     已复制全部「{copiedLayerNotice.label}」内容（共 {copiedLayerNotice.verseCount} 句）
                   </span>
+                </div>
+              )}
+
+              {/* Subtle Floating Whole-Sutra Mantra Jump Confirmation */}
+              {!copiedLayerNotice && mantraJumpNotice && (
+                <div
+                  id="theater-mantra-jump-toast"
+                  className="theater-layer-copy-toast"
+                  role="status"
+                  aria-live="polite"
+                >
+                  <Sparkles size={13} aria-hidden="true" />
+                  <span>{mantraJumpNotice}</span>
                 </div>
               )}
 

@@ -253,7 +253,14 @@ export function resolveTheaterCategorySmartFacets(params: {
   if (category === 'cbeta_canon') {
     facets = getCanonSmartFacets(canonCatalog, cbetaCollection);
   } else if (isDatabaseCategoryId(category)) {
-    facets = getDbScopedSmartFacets(allEntries, category).facets;
+    if (category === 'db2_taisho_ext' && categoryEntries.length > 0) {
+      facets = buildDirectorySmartFacets({
+        entries: categoryEntries,
+        activeDatabaseId: category,
+      });
+    } else {
+      facets = getDbScopedSmartFacets(allEntries, category).facets;
+    }
   } else {
     // Media kind tabs (kind_han_sutra / kind_image_folio / kind_source_text)
     const nonCanon = categoryEntries.filter((e) => !e.id.startsWith('canon-scripture-'));

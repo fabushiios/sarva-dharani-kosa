@@ -77,6 +77,16 @@ import {
   getEntryClickableSmartTags,
   type TheaterClickableSmartTag,
 } from '../../core/theater/theaterSmartFacets';
+import {
+  buildCanonBodySearchJumpTarget,
+  extractEmbeddedMantraMatchesForEntry,
+  isConsolidatedSutraMantraFragment,
+  type SutraMantraJumpTarget,
+} from '../../core/theater/sutraMantraConsolidation';
+import {
+  isStrictClassicalChineseOnlyEntry,
+  isStrictClassicalChineseOnlyStub,
+} from '../../core/provenance/chantabilityCheck';
 import { BrandSealIcon } from '../common/BrandSealIcon';
 import { MantraWheelSvg } from './MantraWheelSvg';
 
@@ -93,9 +103,13 @@ export interface TheaterSearchResultsViewProps {
   onOpenEntryFullscreen: (
     entry: DharaniEntry,
     playlist: DharaniEntry[],
-    initialVerseIdx?: number
+    initialVerseIdx?: number,
+    jumpTarget?: SutraMantraJumpTarget | null
   ) => void;
-  onOpenCanonScripture: (item: CanonCatalogItem) => void;
+  onOpenCanonScripture: (
+    item: CanonCatalogItem,
+    jumpTarget?: SutraMantraJumpTarget | null
+  ) => void;
   onExitSearch: () => void;
   /** Optional initial layout override for SSR/unit tests */
   initialLayoutMode?: TheaterSearchLayoutMode;
@@ -265,7 +279,11 @@ const TheaterSearchPortraitCard: React.FC<{
           {/* Top-left DB badge + Top-right hit locator badge */}
           <div className="th-search-thumb-top">
             <span className="th-card-badge">{dbMeta.shortLabelZh}</span>
-            {hit.matchedVerseIndex !== undefined ? (
+            {hit.key.startsWith('sutra-mantra-') && hit.matchedVerseIndex !== undefined ? (
+              <span className="th-search-match-pill">全经定位 · 第 {hit.matchedVerseIndex + 1} 句</span>
+            ) : isConsolidatedSutraMantraFragment(hit.entry) ? (
+              <span className="th-search-match-pill">全经咒语定位</span>
+            ) : hit.matchedVerseIndex !== undefined ? (
               <span className="th-search-match-pill">第 {hit.matchedVerseIndex + 1} 句</span>
             ) : hit.hitCount > 1 ? (
               <span className="th-search-match-pill">命中 {hit.hitCount} 处</span>
@@ -468,9 +486,15 @@ const TheaterSearchSingleRowCard: React.FC<{
             </button>
             <span className="th-search-list-code">{hit.codeId}</span>
             {hit.bylineText && <span className="th-search-list-byline">· {hit.bylineText}</span>}
-            {hit.hitCount > 1 && (
+            {hit.key.startsWith('sutra-mantra-') && hit.matchedVerseIndex !== undefined ? (
+              <span className="th-search-match-pill is-inline">
+                全经定位 · 第 {hit.matchedVerseIndex + 1} 句
+              </span>
+            ) : isConsolidatedSutraMantraFragment(hit.entry) ? (
+              <span className="th-search-match-pill is-inline">全经咒语定位</span>
+            ) : hit.hitCount > 1 ? (
               <span className="th-search-match-pill is-inline">命中 {hit.hitCount} 处</span>
-            )}
+            ) : null}
           </div>
 
           <h3 className="th-search-list-title">
@@ -886,12 +910,65 @@ const TheaterSearchResultsViewInner: React.FC<TheaterSearchResultsViewProps> = (
     isLoadingCorpusCatalog,
   });
 
-  // Merge async CBETA full-text body hits + exact smart-tag recall into unified grouped results
+  // Merge async CBETA full-text body hits, exact smart-tag recall, and embedded chapter mantras
+  // inside matched multi-mantra full sutras into unified grouped results
   const mergedResult = useMemo<DatabaseGroupedSearchResult>(() => {
     const hasTagRecall =
       Boolean(smartTagRecall.matchedTag) &&
       (smartTagRecall.entries.length > 0 || smartTagRecall.canonItems.length > 0);
-    if (sutraBodyHits.length === 0 && !hasTagRecall) return baseGrouped;
+    const trimmedQ = deferredQuery.trim();
+
+    // Check whether any top matched multi-mantra full sutra contains specific matching embedded mantras
+    const embeddedMantraAdditions: Array<{ dbId: DatabaseGroupId; hit: UnifiedDatabaseSearchHit }> = [];
+    if (trimmedQ.length >= 2) {
+      const scannedSutraIds = new Set<string>();
+      for (let i = 0; i < Math.min(baseGrouped.allHits.length, 24); i++) {
+        const h = baseGrouped.allHits[i];
+        const entry = h.entry;
+        if (
+          !entry ||
+          entry.verses.length < 24 ||
+          scannedSutraIds.has(entry.id) ||
+          isConsolidatedSutraMantraFragment(entry)
+        ) {
+          continue;
+        }
+        scannedSutraIds.add(entry.id);
+        const matches = extractEmbeddedMantraMatchesForEntry(entry, trimmedQ, 4);
+        if (matches.length === 0) continue;
+        const shortSutraTitle = extractReaderDisplayTitle(entry.titleZh).shortTitle;
+        const dbMeta = getDatabaseMeta(h.dbId);
+        for (let mIdx = 0; mIdx < matches.length; mIdx++) {
+          const match = matches[mIdx];
+          const m = match.mantra;
+          const locLabel = match.chapterOrdinal
+            ? `${match.chapterOrdinal}${match.chapterTitle ? ` · ${match.chapterTitle}` : ''}`
+            : `第 ${m.startVerseIdx + 1} 句`;
+          embeddedMantraAdditions.push({
+            dbId: h.dbId,
+            hit: {
+              key: `sutra-mantra-${entry.id}-${m.id}`,
+              dbId: h.dbId,
+              dbLabelZh: dbMeta.labelZh,
+              codeId: h.codeId,
+              titleText: `${shortSutraTitle} · ${m.ordinalLabel}（${m.shortTitle}）`,
+              bylineText: `${locLabel} · 点击直达全经咒语进度`,
+              snippets: [match.snippet].filter(Boolean),
+              hitCount: 1,
+              score: Math.max(h.score - 2, match.score),
+              kind: 'entry',
+              entry,
+              matchedVerseIndex: m.startVerseIdx,
+              hasCompleteSanskrit: h.hasCompleteSanskrit,
+            },
+          });
+        }
+      }
+    }
+
+    if (sutraBodyHits.length === 0 && !hasTagRecall && embeddedMantraAdditions.length === 0) {
+      return baseGrouped;
+    }
 
     const byDatabase = new Map<DatabaseGroupId, UnifiedDatabaseSearchHit[]>();
     for (const [k, v] of baseGrouped.byDatabase.entries()) {
@@ -921,9 +998,12 @@ const TheaterSearchResultsViewInner: React.FC<TheaterSearchResultsViewProps> = (
         const dbId = resolveEntryDatabaseId(entry);
         const dbMeta = getDatabaseMeta(dbId);
         const stubHint = getCatalogStubHint(entry);
+        const strictChinese =
+          isStrictClassicalChineseOnlyEntry(entry) || isStrictClassicalChineseOnlyStub(entry);
         const hasSkt =
-          Boolean(stubHint?.hasSanskrit) ||
-          entry.verses.some((v) => Boolean(v.iast && v.iast.trim().length > 0));
+          !strictChinese &&
+          (Boolean(stubHint?.hasSanskrit) ||
+            entry.verses.some((v) => Boolean(v.iast && v.iast.trim().length > 0)));
         const hit: UnifiedDatabaseSearchHit = {
           key: `entry-${entry.id}`,
           dbId,
@@ -1030,6 +1110,26 @@ const TheaterSearchResultsViewInner: React.FC<TheaterSearchResultsViewProps> = (
       );
     }
 
+    // 3) Merge searchable embedded mantra jump hits from matched multi-mantra full sutras
+    if (embeddedMantraAdditions.length > 0) {
+      const seenKeys = new Set<string>();
+      for (const list of byDatabase.values()) {
+        for (let i = 0; i < list.length; i++) seenKeys.add(list[i].key);
+      }
+      for (let i = 0; i < embeddedMantraAdditions.length; i++) {
+        const { dbId, hit } = embeddedMantraAdditions[i];
+        if (seenKeys.has(hit.key)) continue;
+        seenKeys.add(hit.key);
+        let list = byDatabase.get(dbId);
+        if (!list) {
+          list = [];
+          byDatabase.set(dbId, list);
+        }
+        list.push(hit);
+        baseCountByDb.set(dbId, Math.max(baseCountByDb.get(dbId) ?? 0, list.length));
+      }
+    }
+
     const databaseCounts: DatabaseGroupedSearchResult['databaseCounts'] = [];
     const allHits: UnifiedDatabaseSearchHit[] = [];
     for (const dbMeta of DATABASE_CATALOG_LIST) {
@@ -1057,7 +1157,7 @@ const TheaterSearchResultsViewInner: React.FC<TheaterSearchResultsViewProps> = (
       expandedTerms: baseGrouped.expandedTerms,
       highlightTerms: baseGrouped.highlightTerms,
     };
-  }, [baseGrouped, sutraBodyHits, smartTagRecall]);
+  }, [baseGrouped, sutraBodyHits, smartTagRecall, deferredQuery]);
 
   const tabCounts = useMemo(() => {
     let mantras = 0;
@@ -1267,19 +1367,35 @@ const TheaterSearchResultsViewInner: React.FC<TheaterSearchResultsViewProps> = (
   const handleOpenHit = useCallback(
     (hit: UnifiedDatabaseSearchHit) => {
       if (hit.kind === 'canon-scripture' && hit.canonItem) {
-        onOpenCanonScripture(hit.canonItem);
+        const bodyJump = buildCanonBodySearchJumpTarget({
+          canonItem: hit.canonItem,
+          query,
+          snippets: hit.snippets,
+        });
+        onOpenCanonScripture(hit.canonItem, bodyJump);
         return;
       }
       if (hit.entry) {
         const feed = playableFeedRef.current;
+        const embeddedJump: SutraMantraJumpTarget | null =
+          hit.key.startsWith('sutra-mantra-') && typeof hit.matchedVerseIndex === 'number'
+            ? {
+                parentEntryId: hit.entry.id,
+                mantraLabelZh: getHitCleanShortTitle(hit),
+                snippetTexts: hit.snippets,
+                directVerseIdx: hit.matchedVerseIndex,
+                preferMantraOnly: true,
+              }
+            : null;
         onOpenEntryFullscreen(
           hit.entry,
           feed.length > 0 ? feed : [hit.entry],
-          hit.matchedVerseIndex
+          hit.matchedVerseIndex,
+          embeddedJump
         );
       }
     },
-    [onOpenCanonScripture, onOpenEntryFullscreen]
+    [onOpenCanonScripture, onOpenEntryFullscreen, query]
   );
 
   const handlePlayGroup = useCallback(

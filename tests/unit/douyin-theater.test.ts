@@ -624,8 +624,10 @@ describe('Douyin Immersive Mantra Theater', () => {
       bookmarkedIds: new Set(),
       pinnedEntry: FIRST_SCREEN_CORPUS[0],
     });
-    expect(beforeFeed.some((e) => e.id === db2Stub.id)).toBe(true);
-    expect(afterFeed.some((e) => e.id === db2Hydrated.id)).toBe(true);
+    expect(beforeFeed.some((e) => e.id === 'canon-scripture-T21n1336')).toBe(true);
+    expect(afterFeed.some((e) => e.id === 'canon-scripture-T21n1336')).toBe(true);
+    expect(beforeFeed.some((e) => e.id === db2Stub.id)).toBe(false);
+    expect(afterFeed.some((e) => e.id === db2Hydrated.id)).toBe(false);
     expect(afterFeed.map((e) => e.id)).toEqual(beforeFeed.map((e) => e.id));
 
     // 3. DB13 Vairocana (3-syllable short mantra '𑖀 𑖤𑖾 𑖭𑖾') enlarges font boldly (>=30px)

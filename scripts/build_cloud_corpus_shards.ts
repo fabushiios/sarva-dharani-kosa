@@ -33,6 +33,7 @@ import type {
   CatalogIndexV1Payload,
   CompactCatalogEntryRow,
 } from '../src/core/corpus/catalogIndexTypes';
+import { isStrictClassicalChineseOnlyEntry } from '../src/core/provenance/chantabilityCheck';
 
 const ROOT_DIR = process.cwd();
 const OUT_CORPUS_DIR = path.join(ROOT_DIR, 'public', 'corpus');
@@ -836,12 +837,18 @@ function main() {
 
   const catalogRows: CompactCatalogEntryRow[] = orderedAllEntries.map((e) => {
     const prov = e.provenance;
-    const hasChantable = e.verses.some((v) => Boolean(v.iast && v.iast.trim()));
-    const rawSnip =
-      (e.verses[0]?.iast && e.verses[0].iast.trim()) ||
-      (e.meritsAndSummaryZh && e.meritsAndSummaryZh.trim()) ||
-      (prov.rawSnippet && prov.rawSnippet.trim()) ||
-      '';
+    const strictChineseOnly = isStrictClassicalChineseOnlyEntry(e);
+    const hasChantable =
+      !strictChineseOnly && e.verses.some((v) => Boolean(v.iast && v.iast.trim()));
+    const rawSnip = strictChineseOnly
+      ? (prov.rawSnippet && prov.rawSnippet.trim()) ||
+        (e.verses[0]?.classicalTranslitZh && e.verses[0].classicalTranslitZh.trim()) ||
+        (e.meritsAndSummaryZh && e.meritsAndSummaryZh.trim()) ||
+        ''
+      : (e.verses[0]?.iast && e.verses[0].iast.trim()) ||
+        (e.meritsAndSummaryZh && e.meritsAndSummaryZh.trim()) ||
+        (prov.rawSnippet && prov.rawSnippet.trim()) ||
+        '';
     const compactSnip = rawSnip ? Array.from(rawSnip).slice(0, 96).join('') : '';
     const pTuple: CompactCatalogEntryRow['p'] = [
       stTbl.intern(prov.sourceType),

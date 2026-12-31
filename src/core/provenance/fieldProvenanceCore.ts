@@ -267,18 +267,18 @@ export function isClassicalChineseOnlyEntry(entry: DharaniEntry): boolean {
  * Strictly FALSE for Chinese CBETA sutras (`canon-scripture-*`) and unannotated non-Fangshan Chinese texts.
  */
 export function isFangshanReconstructedChantableEntry(entry: DharaniEntry): boolean {
-  if (entry.verses.length === 0) return false;
+  if (!entry || !entry.verses || entry.verses.length === 0) return false;
   if (entry.id.startsWith('canon-scripture-')) return false;
   if (hasEntryCompleteOriginalSanskrit(entry)) return false;
   if (
-    entry.provenance.cbetaId === 'F28n1072' ||
+    entry.provenance?.cbetaId === 'F28n1072' ||
     entry.id.includes('F28n1072') ||
     entry.id.includes('pF28p0245a0401')
   ) {
     return false;
   }
   return (
-    entry.provenance.databaseId === 'db1_fangshan' &&
+    entry.provenance?.databaseId === 'db1_fangshan' &&
     entry.id.startsWith('db1-fangshan-') &&
     entry.verses.every((v) => Boolean(v.iast && v.iast.trim().length > 0))
   );
@@ -292,6 +292,23 @@ export function isFangshanReconstructedChantableVerse(verse: DharaniVerse): bool
 
 export function canChantDharaniEntry(entry: DharaniEntry): boolean {
   return hasEntryCompleteOriginalSanskrit(entry) || isFangshanReconstructedChantableEntry(entry);
+}
+
+export function isStrictClassicalChineseOnlyVerse(verse: DharaniVerse): boolean {
+  return isClassicalChineseOnlyVerse(verse) && !isFangshanReconstructedChantableVerse(verse);
+}
+
+export function isStrictClassicalChineseOnlyEntry(entry: DharaniEntry): boolean {
+  return isClassicalChineseOnlyEntry(entry) && !isFangshanReconstructedChantableEntry(entry);
+}
+
+export function isStrictClassicalChineseOnlyStub(entry: DharaniEntry): boolean {
+  if (entry.verses.length > 0) return false;
+  if (entry.id === 'db2-taisho-T10n0293_arapacana_42') return false;
+  if (entry.id.startsWith('db2-taisho-')) return true;
+  if (entry.id.includes('F28n1072') || entry.id.includes('pF28p0245a0401')) return true;
+  if (entry.id.startsWith('cat5-db13-') || entry.id.startsWith('db11-dunhuang-')) return true;
+  return false;
 }
 
 export interface EntryScriptLayerPresence {
@@ -337,16 +354,7 @@ export function resolveEntryScriptLayerPresence(
       break;
     }
 
-    const iastTrimmed = (v.iast || '').trim();
-    if (!presence.iast && iastTrimmed.length > 0) {
-      presence.iast = true;
-    }
-
-    if (!presence.meaning) {
-      if ((v.meaningZh || '').trim().length > 0 || (includeLexiconMeaningFallback && iastTrimmed.length > 0)) {
-        presence.meaning = true;
-      }
-    }
+    const strictChineseOnly = isStrictClassicalChineseOnlyVerse(v);
 
     if (!presence.classical) {
       const rawClassicalOrigin = resolveVerseFieldOrigin(v, 'classicalTranslitZh');
@@ -359,6 +367,38 @@ export function resolveEntryScriptLayerPresence(
         hasConcreteClassical
       ) {
         presence.classical = true;
+      }
+    }
+
+    if (strictChineseOnly) {
+      // Strict provenance (Option B): when the original witness carries ONLY Classical Chinese
+      // without original Sanskrit/Siddhaṃ, never surface derived Siddhaṃ/IAST/Devanāgarī/phonetics.
+      // Preserve authentic carved mixed Siddhaṃ ONLY when explicitly present (`siddhamOriginal`).
+      if (!presence.siddham) {
+        const rawSiddhamOrigin = resolveVerseFieldOrigin(v, 'siddham');
+        if (
+          (rawSiddhamOrigin === 'db-original' || rawSiddhamOrigin === 'mixed') &&
+          Boolean(v.siddhamOriginal?.trim())
+        ) {
+          presence.siddham = true;
+        }
+      }
+      if (!presence.meaning && resolveVerseFieldOrigin(v, 'meaningZh') === 'db-original') {
+        if ((v.meaningZh || '').trim().length > 0) {
+          presence.meaning = true;
+        }
+      }
+      continue;
+    }
+
+    const iastTrimmed = (v.iast || '').trim();
+    if (!presence.iast && iastTrimmed.length > 0) {
+      presence.iast = true;
+    }
+
+    if (!presence.meaning) {
+      if ((v.meaningZh || '').trim().length > 0 || (includeLexiconMeaningFallback && iastTrimmed.length > 0)) {
+        presence.meaning = true;
       }
     }
 

@@ -16,7 +16,11 @@ import {
   resolveEntryDatabaseId,
   type DatabaseGroupId,
 } from '../databases/databaseCatalog';
-import { canChantDharaniEntry } from '../provenance/chantabilityCheck';
+import {
+  canChantDharaniEntry,
+  isStrictClassicalChineseOnlyEntry,
+  isStrictClassicalChineseOnlyStub,
+} from '../provenance/chantabilityCheck';
 import { getCatalogStubHint } from '../corpus/catalogIndexTypes';
 
 export type TheaterCardKind = 'mantra' | 'han-sutra' | 'image-folio' | 'source-text';
@@ -220,6 +224,12 @@ export function hasAssociatedImageFolios(entry: DharaniEntry): boolean {
 export function isChantableMantraCard(entry: DharaniEntry): boolean {
   const dbId = resolveEntryDatabaseId(entry);
   if (dbId === 'db25_koryo_tripitaka') return false;
+  // Strict provenance (Option B): entries whose original witness is Classical Chinese
+  // without complete original Sanskrit/Siddhaṃ (not authorized Fangshan stone reconstructions)
+  // are Classical Chinese scriptures/dhāraṇīs (`han-sutra`), never derived Sanskrit mantra cards.
+  if (isStrictClassicalChineseOnlyEntry(entry) || isStrictClassicalChineseOnlyStub(entry)) {
+    return false;
+  }
   if (entry.verses.length > 0) {
     if (canChantDharaniEntry(entry)) return true;
     for (let i = 0; i < Math.min(entry.verses.length, 6); i++) {
@@ -229,7 +239,6 @@ export function isChantableMantraCard(entry: DharaniEntry): boolean {
         (v.iast && v.iast.trim()) ||
         (v.siddhamOriginal && v.siddhamOriginal.trim()) ||
         (v.devanagariOriginal && v.devanagariOriginal.trim()) ||
-        (v.classicalTranslitZh && v.classicalTranslitZh.trim()) ||
         (v.diplomaticOriginal && v.diplomaticOriginal.trim())
       ) {
         return true;
@@ -257,6 +266,13 @@ export function resolveTheaterCardKind(entry: DharaniEntry): TheaterCardKind {
     return 'han-sutra';
   }
   if (dbId === 'db25_koryo_tripitaka') {
+    return 'han-sutra';
+  }
+
+  // 1b. Strict Classical-Chinese-only entries (DB2 Taishō ancient dhāraṇīs, F28n1072 preface,
+  //     Kanripo / Dunhuang Classical Chinese texts) render as native Classical Chinese cards
+  //     so derived Siddhaṃ/IAST never leaks onto their playback stage.
+  if (isStrictClassicalChineseOnlyEntry(entry) || isStrictClassicalChineseOnlyStub(entry)) {
     return 'han-sutra';
   }
 
@@ -368,29 +384,37 @@ export function resolveTheaterCardMeta(entry: DharaniEntry): TheaterCardKindMeta
  */
 export function extractCardOriginalExcerpt(entry: DharaniEntry, maxChars = 110): string {
   const candidates: string[] = [];
+  const strictChinese =
+    isStrictClassicalChineseOnlyEntry(entry) || isStrictClassicalChineseOnlyStub(entry);
 
   if (entry.verses.length > 0) {
     const joined = entry.verses
       .slice(0, 4)
-      .map(
-        (v) =>
-          v.classicalTranslitZh?.trim() ||
-          v.diplomaticOriginal?.trim() ||
-          v.iast?.trim() ||
-          v.meaningZh?.trim() ||
-          ''
+      .map((v) =>
+        strictChinese
+          ? v.classicalTranslitZh?.trim() || ''
+          : v.classicalTranslitZh?.trim() ||
+            v.diplomaticOriginal?.trim() ||
+            v.iast?.trim() ||
+            v.meaningZh?.trim() ||
+            ''
       )
       .filter(Boolean)
       .join(' ');
     if (joined) candidates.push(joined);
   }
-  if (entry.provenance?.rawSnippet?.trim()) {
-    candidates.push(entry.provenance.rawSnippet.trim());
+  const rawSnip = entry.provenance?.rawSnippet?.trim() || '';
+  if (rawSnip && (!strictChinese || HAN_CHAR_RE.test(rawSnip))) {
+    candidates.push(rawSnip);
   }
   if (entry.meritsAndSummaryZh?.trim()) {
     candidates.push(entry.meritsAndSummaryZh.trim());
   }
-  if (entry.titleSanskritIast?.trim() && entry.titleSanskritIast !== entry.taishoNo) {
+  if (
+    !strictChinese &&
+    entry.titleSanskritIast?.trim() &&
+    entry.titleSanskritIast !== entry.taishoNo
+  ) {
     candidates.push(entry.titleSanskritIast.trim());
   }
 

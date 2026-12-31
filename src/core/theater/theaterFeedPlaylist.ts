@@ -18,6 +18,7 @@ import {
   CBETA_THEATER_STARTER_ITEMS,
   buildLightweightCanonCardEntry,
 } from './theaterCardKind';
+import { resolveConsolidatedParentSutra } from './sutraMantraConsolidation';
 
 export type TheaterFeedChannel = 'recommend' | 'database' | 'bookmarks';
 
@@ -91,10 +92,23 @@ export function buildTheaterFeedPlaylist(params: {
   const out: DharaniEntry[] = [];
   const seen = new Set<string>();
 
+  const canonEntries = buildCanonTheaterEntries(canonCatalog);
+  const canonById = new Map<string, DharaniEntry>();
+  for (let i = 0; i < canonEntries.length; i++) {
+    canonById.set(canonEntries[i].id, canonEntries[i]);
+  }
+
+  const normalizeEntry = (e: DharaniEntry | undefined | null): DharaniEntry | null => {
+    if (!e) return null;
+    const resolved = resolveConsolidatedParentSutra(e, canonCatalog, canonById);
+    return resolved ? resolved.parentEntry : e;
+  };
+
   const pushUnique = (e: DharaniEntry | undefined | null) => {
-    if (!e || seen.has(e.id)) return;
-    seen.add(e.id);
-    out.push(e);
+    const target = normalizeEntry(e);
+    if (!target || seen.has(target.id)) return;
+    seen.add(target.id);
+    out.push(target);
   };
 
   const estimatedVerseCount = (e: DharaniEntry) => {
@@ -110,8 +124,6 @@ export function buildTheaterFeedPlaylist(params: {
         e.verses.length > 0
     );
   };
-
-  const canonEntries = buildCanonTheaterEntries(canonCatalog);
 
   if (channel === 'bookmarks') {
     for (const e of allEntries) {
@@ -148,12 +160,16 @@ export function buildTheaterFeedPlaylist(params: {
         pushUnique(canonEntries[i]);
       }
     }
-    if (pinnedEntry && !seen.has(pinnedEntry.id)) {
+    if (pinnedEntry) {
+      const normalizedPinned = normalizeEntry(pinnedEntry);
       if (
-        activeDatabaseId === 'all' ||
-        resolveEntryDatabaseId(pinnedEntry) === activeDatabaseId
+        normalizedPinned &&
+        !seen.has(normalizedPinned.id) &&
+        (activeDatabaseId === 'all' ||
+          resolveEntryDatabaseId(pinnedEntry) === activeDatabaseId)
       ) {
-        out.unshift(pinnedEntry);
+        seen.add(normalizedPinned.id);
+        out.unshift(normalizedPinned);
       }
     }
     return out;
@@ -168,6 +184,7 @@ export function buildTheaterFeedPlaylist(params: {
   }
 
   const buckets = new Map<DatabaseGroupId, DharaniEntry[]>();
+  const bucketSeen = new Map<DatabaseGroupId, Set<string>>();
   const preferredOrder: DatabaseGroupId[] = [
     ...(activeDatabaseId !== 'all' ? [activeDatabaseId] : []),
     ...ALL_32_DATABASE_IDS,
@@ -184,15 +201,24 @@ export function buildTheaterFeedPlaylist(params: {
   }
 
   for (const e of allEntries) {
-    if (seen.has(e.id) || !isPlayable(e)) continue;
+    if (!isPlayable(e)) continue;
     const db = resolveEntryDatabaseId(e);
+    const normalized = normalizeEntry(e);
+    if (!normalized || seen.has(normalized.id)) continue;
+    let bSeen = bucketSeen.get(db);
+    if (!bSeen) {
+      bSeen = new Set<string>();
+      bucketSeen.set(db, bSeen);
+    }
+    if (bSeen.has(normalized.id)) continue;
     let list = buckets.get(db);
     if (!list) {
       list = [];
       buckets.set(db, list);
     }
     if (list.length < 48) {
-      list.push(e);
+      bSeen.add(normalized.id);
+      list.push(normalized);
     }
   }
 

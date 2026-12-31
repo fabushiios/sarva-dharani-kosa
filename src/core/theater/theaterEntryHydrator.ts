@@ -26,6 +26,10 @@ import {
   parseGretilHtmlDocument,
 } from '../sources/gretilParser';
 import {
+  isStrictClassicalChineseOnlyEntry,
+  isStrictClassicalChineseOnlyVerse,
+} from '../provenance/chantabilityCheck';
+import {
   CBETA_STARTER_SNIPPETS,
   extractCardOriginalExcerpt,
   type TheaterCardKind,
@@ -85,16 +89,25 @@ export function needsExistingHanVersesSegmentation(
   if (!entry.verses || entry.verses.length === 0) return false;
   if (cardKind === 'image-folio') return false;
 
+  const strictChineseEntry = isStrictClassicalChineseOnlyEntry(entry);
   let hasLongOrCompoundHan = false;
   for (let i = 0; i < entry.verses.length; i++) {
     const v = entry.verses[i];
     if (!v) continue;
-    // Never disturb aligned Sanskrit / Siddhaṃ / Devanāgarī / diplomatic multi-layer verses
-    if (
-      (v.iast && v.iast.trim()) ||
+    // Never disturb aligned authentic Sanskrit / Siddhaṃ / Devanāgarī / diplomatic multi-layer verses
+    if (!strictChineseEntry) {
+      if (
+        (v.iast && v.iast.trim()) ||
+        (v.siddhamOriginal && v.siddhamOriginal.trim()) ||
+        (v.devanagariOriginal && v.devanagariOriginal.trim()) ||
+        (v.modernPhoneticZh && v.modernPhoneticZh.trim()) ||
+        (v.diplomaticOriginal && v.diplomaticOriginal.trim())
+      ) {
+        return false;
+      }
+    } else if (
       (v.siddhamOriginal && v.siddhamOriginal.trim()) ||
       (v.devanagariOriginal && v.devanagariOriginal.trim()) ||
-      (v.modernPhoneticZh && v.modernPhoneticZh.trim()) ||
       (v.diplomaticOriginal && v.diplomaticOriginal.trim())
     ) {
       return false;
@@ -132,11 +145,15 @@ export function segmentPrepopulatedHanVerses(entry: DharaniEntry): DharaniVerse[
     const orig = entry.verses[vIdx];
     const rawZh = (orig?.classicalTranslitZh || '').trim();
     if (!rawZh) continue;
+    const stripDerived = isStrictClassicalChineseOnlyVerse(orig);
+    const sanitizedBase: DharaniVerse = stripDerived
+      ? { ...orig, iast: '', modernPhoneticZh: '', meaningZh: '', meaningEn: '', words: [] }
+      : orig;
     const baseKind: 'head' | 'text' | 'dharani' = orig.hanClauseKind ?? 'dharani';
     const clauses = buildTheaterHanClauses([{ index: vIdx, text: rawZh, kind: baseKind }]);
     if (clauses.length === 0) {
       if (!/^[\s\p{P}⋯⋮─═~～|`^°○●◎■□◆◇★☆※▲△▼▽\u200B-\u200D\uFEFF]+$/u.test(rawZh)) {
-        out.push({ ...orig, index: out.length + 1, sourceParaIndex: orig.sourceParaIndex ?? vIdx });
+        out.push({ ...sanitizedBase, index: out.length + 1, sourceParaIndex: orig.sourceParaIndex ?? vIdx });
       }
       continue;
     }
@@ -145,7 +162,7 @@ export function segmentPrepopulatedHanVerses(entry: DharaniEntry): DharaniVerse[
       const clauseKind = inferSegmentedHanClauseKind(clause.text, baseKind);
       const nextIndex = out.length + 1;
       out.push({
-        ...orig,
+        ...sanitizedBase,
         id: `${orig.id || `${entry.id}-v${vIdx + 1}`}-c${cIdx + 1}`,
         index: nextIndex,
         classicalTranslitZh: clause.text,
