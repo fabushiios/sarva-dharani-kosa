@@ -564,7 +564,13 @@ class SanskritAudioEngine {
         this.healthProbed = true;
         if (isNeuralEngineMode(this.state.mode)) {
           schedulePassiveBootInit(() => {
-            if (this.state.isPlaying || isBrowserOnnxReady(this.state.voice)) return;
+            if (
+              !isNeuralEngineMode(this.state.mode) ||
+              this.state.isPlaying ||
+              isBrowserOnnxReady(this.state.voice)
+            ) {
+              return;
+            }
             void this.maybeWarmupBrowserOnnx(this.state.voice).then((ok) => {
               if (ok && this.pendingPrewarmVerses.length > 0 && !this.state.isPlaying) {
                 this.triggerPrewarmQueue(this.pendingPrewarmVerses, 3);
@@ -732,12 +738,12 @@ class SanskritAudioEngine {
     rate: 1.0,
     loopVerse: false,
     autoScroll: true,
-    mode: 'programmatic-sanskrit-48k',
+    mode: 'neural-vits-48k',
     voice: 'male',
     omDroneActive: false,
     backendOnline: true,
     spriteCount: 612,
-    activeModel: 'Programmatic Śikṣā HNM 48kHz (零下载)',
+    activeModel: 'bhrum108/sarva-dharani-kosa-tts:onnx_mobile/sa.onnx',
     onnxStatus: 'idle',
     onnxProgress: {
       voice: 'male',
@@ -1509,12 +1515,12 @@ class SanskritAudioEngine {
   private formatActiveProgrammaticLabel(mode: AudioEngineMode): string {
     const voiceTag = this.state.voice === 'female' ? '女声' : '男声';
     if (mode === 'programmatic-sanskrit-vedic') {
-      return `Native VITS-iSTFTNet v6 48kHz (${voiceTag} · 原生${SA_FUNDAMENTAL_HZ}Hz梵呗定调)`;
+      return `Matcha-NSF-BigVGAN v5 48kHz (${voiceTag} · 原生${SA_FUNDAMENTAL_HZ}Hz梵呗定调)`;
     }
     if (mode === 'programmatic-sanskrit-hall') {
-      return `Native VITS-iSTFTNet v6 48kHz (${voiceTag} · ${SA_FUNDAMENTAL_HZ}Hz殿堂共鸣)`;
+      return `Matcha-NSF-BigVGAN v5 48kHz (${voiceTag} · ${SA_FUNDAMENTAL_HZ}Hz殿堂共鸣)`;
     }
-    return `Native VITS-iSTFTNet v6 48kHz (${voiceTag} · 纯正无损梵音)`;
+    return `Matcha-NSF-BigVGAN v5 48kHz (${voiceTag} · 零下载纯正梵音)`;
   }
 
   private getArticulationCacheSig(): string {
@@ -1567,7 +1573,7 @@ class SanskritAudioEngine {
     this.state.mode = mode;
     if (isProgrammaticEngineMode(mode)) {
       this.state.activeModel = this.formatActiveProgrammaticLabel(mode);
-      warmupProgrammaticSanskritWorker(this.state.voice);
+      warmupProgrammaticSanskritWorker();
       if (this.pendingPrewarmVerses.length > 0 && typeof window !== 'undefined') {
         try {
           const ctx = this.audioCtx;
@@ -1620,7 +1626,7 @@ class SanskritAudioEngine {
       if (changed) {
         cancelQueuedProgrammaticPrefetches();
       }
-      warmupProgrammaticSanskritWorker(voice);
+      warmupProgrammaticSanskritWorker();
     } else if (isNeuralEngineMode(this.state.mode)) {
       const baseModel =
         voice === 'female'

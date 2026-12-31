@@ -668,15 +668,15 @@ export const HanSutraRecitationBar: React.FC<HanSutraRecitationBarProps> = React
               value={playback.mode}
               onChange={(e) => hanSutraAudioEngine.setMode(e.target.value as HanSutraAudioMode)}
             >
-              <option value="programmatic-han-48k">⚡ 程序古汉正音 · 48kHz 播音级</option>
-              <option value="programmatic-han-solemn">⚡ 程序庄严讽诵 · 沉稳持诵</option>
-              <option value="programmatic-han-hall">⚡ 程序殿堂共鸣 · 石窟立体声场</option>
-              <option value="instant-corrected-speech">极速审音语音（免下载）</option>
+              <option value="programmatic-han-48k">模型古汉播音 · 48kHz (Matcha-Vocos)</option>
+              <option value="programmatic-han-solemn">模型庄严讽诵 · 沉稳持诵</option>
+              <option value="programmatic-han-hall">模型殿堂共鸣 · 石窟立体声场</option>
+              <option value="instant-corrected-speech">⚡ 程序审音朗读（零下载秒开）</option>
             </select>
 
             <select
               className="han-recite-select"
-              aria-label="程序汉字诵读风格"
+              aria-label="古汉模型诵读风格"
               value={playback.articulationPreset}
               onChange={(e) =>
                 hanSutraAudioEngine.setArticulationPreset(
@@ -774,8 +774,8 @@ export const HanSutraRecitationBar: React.FC<HanSutraRecitationBarProps> = React
               <Loader2 size={12} className="spin" aria-hidden="true" />
               <span>
                 {mp.status === 'compiling'
-                  ? '正在启动 48kHz 程序古汉正音引擎（Matcha-Vocos）…'
-                  : `首次缓存 48kHz 程序古汉播音模型 ${mp.percent}%${
+                  ? '正在启动 48kHz 古汉播音模型（Matcha-Vocos）…'
+                  : `首次缓存 48kHz 古汉播音模型 ${mp.percent}%${
                       mp.totalBytes > 0 ? ` (${loadedMB}/${totalMB} MB)` : ''
                     } · 缓存后永久离线秒开`}
               </span>
@@ -785,7 +785,7 @@ export const HanSutraRecitationBar: React.FC<HanSutraRecitationBarProps> = React
                 onClick={() => hanSutraAudioEngine.setMode('instant-corrected-speech')}
               >
                 <Zap size={11} aria-hidden="true" />
-                <span>先用极速审音试听</span>
+                <span>先用程序审音试听</span>
               </button>
             </div>
             <div className="han-recite-progress-track" aria-hidden="true">
@@ -808,7 +808,7 @@ export const HanSutraRecitationBar: React.FC<HanSutraRecitationBarProps> = React
                 onClick={() => hanSutraAudioEngine.setMode('instant-corrected-speech')}
               >
                 <Zap size={11} aria-hidden="true" />
-                <span>切换极速审音语音</span>
+                <span>切换程序审音（零下载）</span>
               </button>
             )}
           </div>
@@ -824,7 +824,12 @@ export const HanSutraRecitationBar: React.FC<HanSutraRecitationBarProps> = React
               </span>
               {playback.modelProgress.status === 'ready' && isNeuralMode && (
                 <span className="han-recite-engine-badge">
-                  Matcha-Vocos 48kHz · WASM
+                  Matcha-Vocos 48kHz 模型
+                </span>
+              )}
+              {!isNeuralMode && (
+                <span className="han-recite-engine-badge">
+                  ⚡ 程序审音 · 零下载
                 </span>
               )}
               {playback.activeG2p.highlights.length > 0 && (

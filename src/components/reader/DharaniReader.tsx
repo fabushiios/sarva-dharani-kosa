@@ -1605,12 +1605,12 @@ const DharaniReaderInner: React.FC<DharaniReaderProps> = ({
                     <div className="reader-more-chips">
                       {(
                         [
-                          { id: 'programmatic-sanskrit-48k', label: '⚡ 程序标准梵音', isNeural: false },
-                          { id: 'programmatic-sanskrit-vedic', label: '⚡ 程序·定调梵呗', isNeural: false },
-                          { id: 'programmatic-sanskrit-hall', label: '⚡ 程序·殿堂共鸣', isNeural: false },
                           { id: 'neural-vits-48k', label: '48kHz 神经VITS', isNeural: true },
                           { id: 'neural-resonance-hall', label: '神经·殿堂共鸣', isNeural: true },
                           { id: 'neural-vedic-chant', label: '神经·定调梵呗', isNeural: true },
+                          { id: 'programmatic-sanskrit-48k', label: '⚡ 程序标准梵音', isNeural: false },
+                          { id: 'programmatic-sanskrit-vedic', label: '⚡ 程序·定调梵呗', isNeural: false },
+                          { id: 'programmatic-sanskrit-hall', label: '⚡ 程序·殿堂共鸣', isNeural: false },
                           { id: 'studio-vocal-chant', label: '纯共振峰合成', isNeural: false },
                           { id: 'mandarin-phonetic-guide', label: '普通话谐音领读', isNeural: false },
                         ] as Array<{ id: AudioEngineMode; label: string; isNeural: boolean }>

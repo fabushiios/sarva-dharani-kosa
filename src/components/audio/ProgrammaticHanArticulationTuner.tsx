@@ -131,7 +131,7 @@ export const ProgrammaticHanArticulationTuner: React.FC<ProgrammaticHanArticulat
       >
         <span style={{ fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}>
           <SlidersHorizontal size={12} />
-          <span>程序汉字正音调校（Matcha-Vocos 播音女声）</span>
+          <span>古汉播音模型调校（Matcha-Vocos 播音女声）</span>
         </span>
         <button
           type="button"

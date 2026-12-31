@@ -50,7 +50,7 @@ export const DEFAULT_IDLE_PLAYBACK_STATE: PlaybackState = {
   rate: 1.0,
   loopVerse: false,
   autoScroll: true,
-  mode: 'programmatic-sanskrit-48k',
+  mode: 'neural-vits-48k',
   voice: 'male',
   omDroneActive: false,
   backendOnline: true,

@@ -41,6 +41,7 @@ import {
 } from '../../src/services/audio/programmaticHanTts';
 import {
   hanSutraAudioEngine,
+  isHanModelMode,
   isProgrammaticHanMode,
 } from '../../src/services/audio/hanSutraAudioEngine';
 import {
@@ -282,10 +283,16 @@ describe('Programmatic Chinese Matcha-Vocos 48kHz Engine', () => {
     60000
   );
 
-  it('migrates legacy Piper/Kokoro modes to programmatic-han-* and supports live articulation tuning', () => {
+  it('migrates legacy Piper/Kokoro modes to Matcha-Vocos model modes and separates zero-download programmatic speech', () => {
+    expect(isHanModelMode('programmatic-han-48k')).toBe(true);
+    expect(isHanModelMode('programmatic-han-solemn')).toBe(true);
+    expect(isHanModelMode('programmatic-han-hall')).toBe(true);
+    expect(isHanModelMode('instant-corrected-speech')).toBe(false);
+
     hanSutraAudioEngine.setMode('neural-vits-48k');
     expect(hanSutraAudioEngine.getState().mode).toBe('programmatic-han-48k');
     expect(isProgrammaticHanMode(hanSutraAudioEngine.getState().mode)).toBe(true);
+    expect(isHanModelMode(hanSutraAudioEngine.getState().mode)).toBe(true);
 
     hanSutraAudioEngine.setMode('neural-kokoro-hall');
     expect(hanSutraAudioEngine.getState().mode).toBe('programmatic-han-hall');

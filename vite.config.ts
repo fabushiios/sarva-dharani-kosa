@@ -1590,14 +1590,12 @@ export default defineConfig({
           if (normId.includes('/src/core/chanting/phonetic/programmaticAcousticWeights')) {
             return 'chanting-acoustic-weights';
           }
-          if (
-            normId.includes('/src/services/audio/nativeVitsEngine') ||
-            normId.includes('/src/services/audio/vitsSimdWasm')
-          ) {
-            return 'sanskrit-vits-native';
+          if (normId.includes('/src/services/audio/programmaticSanskritWeights')) {
+            return 'sanskrit-tts-weights';
           }
           if (
             normId.includes('/src/services/audio/nativeHanMatchaEngine') ||
+            normId.includes('/src/services/audio/vitsSimdWasm') ||
             normId.includes('/src/core/chinese/hanMatchaVocab')
           ) {
             return 'han-matcha-native';

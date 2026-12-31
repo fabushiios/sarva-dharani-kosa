@@ -7219,8 +7219,8 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                               loadingText={
                                 isHanAudioCard
                                   ? hanPlaybackState.modelProgress.status === 'downloading'
-                                    ? `正在缓存 48kHz 程序古汉播音模型 ${hanPlaybackState.modelProgress.percent}%…`
-                                    : '正在合成 48kHz 程序古汉正音…'
+                                    ? `正在缓存 48kHz 古汉播音模型 ${hanPlaybackState.modelProgress.percent}%…`
+                                    : '正在合成 48kHz 古汉播音…'
                                   : undefined
                               }
                               idleText={
@@ -7546,8 +7546,8 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                               loadingText={
                                 isHanAudioCard
                                   ? hanPlaybackState.modelProgress.status === 'downloading'
-                                    ? `正在缓存程序古汉播音 ${hanPlaybackState.modelProgress.percent}%…`
-                                    : '正在合成 48kHz 程序古汉正音…'
+                                    ? `正在缓存古汉播音模型 ${hanPlaybackState.modelProgress.percent}%…`
+                                    : '正在合成 48kHz 古汉播音…'
                                   : undefined
                               }
                               idleText={
@@ -8776,7 +8776,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                 {isHanAudioCard ? (
                   <>
                     <div className="theater-popover-section">
-                      <div className="theater-popover-label">⚡ 48kHz 程序古汉正音 · Matcha-Vocos 播音级</div>
+                      <div className="theater-popover-label">48kHz 古汉播音模型 · Matcha-Vocos 播音级</div>
                       <div className="theater-popover-chips">
                         <button
                           type="button"
@@ -8799,10 +8799,10 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                               hanSutraAudioEngine.setMode(e.target.value as HanSutraAudioMode)
                             }
                           >
-                            <option value="programmatic-han-48k">⚡ 程序古汉正音 · 48kHz 播音级</option>
-                            <option value="programmatic-han-solemn">⚡ 程序庄严讽诵 · 沉稳持诵</option>
-                            <option value="programmatic-han-hall">⚡ 程序殿堂共鸣 · 石窟立体声场</option>
-                            <option value="instant-corrected-speech">零等待 · 佛经审音语音</option>
+                            <option value="programmatic-han-48k">模型古汉播音 · 48kHz (Matcha-Vocos)</option>
+                            <option value="programmatic-han-solemn">模型庄严讽诵 · 沉稳持诵</option>
+                            <option value="programmatic-han-hall">模型殿堂共鸣 · 石窟立体声场</option>
+                            <option value="instant-corrected-speech">⚡ 程序审音朗读 · 零下载秒开</option>
                           </select>
                         </label>
                         <label className="theater-pop-select-row">
@@ -8924,12 +8924,12 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                               sanskritAudioEngine.setMode(e.target.value as AudioEngineMode)
                             }
                           >
+                            <option value="neural-vits-48k">模型原声 · 48kHz 神经梵音</option>
+                            <option value="neural-resonance-hall">模型殿堂 · 立体声场</option>
+                            <option value="neural-vedic-chant">模型梵呗 · 沉稳持诵</option>
                             <option value="programmatic-sanskrit-48k">⚡ 程序标准梵音 · 48kHz 零下载</option>
                             <option value="programmatic-sanskrit-vedic">⚡ 程序定调梵呗 · 原生 136.1Hz</option>
                             <option value="programmatic-sanskrit-hall">⚡ 程序殿堂共鸣 · 立体声场</option>
-                            <option value="neural-vits-48k">清净原声 · 48kHz 神经梵音</option>
-                            <option value="neural-resonance-hall">殿堂共鸣 · 立体声场</option>
-                            <option value="neural-vedic-chant">定调梵呗 · 沉稳持诵</option>
                             <option value="studio-vocal-chant">共振峰电子合成</option>
                             <option value="mandarin-phonetic-guide">普通话谐音领诵</option>
                           </select>
@@ -9847,7 +9847,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                     }}
                     title={
                       isHanAudioCard
-                        ? '48kHz 程序古汉正音调校（Matcha-Vocos 播音级）、佛经审音注音与 WAV 导出'
+                        ? '48kHz 古汉播音模型（Matcha-Vocos）/ 零下载程序审音、佛经注音与 WAV 导出'
                         : '48kHz 梵音声学风格、语速与 MP3/WAV 导出'
                     }
                     aria-label="打开声学与音频导出设置"

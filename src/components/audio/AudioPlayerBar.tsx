@@ -642,6 +642,19 @@ const AudioPlayerBarInner: React.FC<AudioPlayerBarProps> = ({
                 value={playbackState.mode}
                 onChange={(e) => onChangeMode(e.target.value as AudioEngineMode)}
               >
+                <option value="neural-vits-48k">
+                  {isLocalEngineReady ? '🟢 48kHz 神经VITS (sa.onnx)' : '模型原声 · 48kHz 神经梵音'}
+                </option>
+                <option value="neural-resonance-hall">
+                  {isLocalEngineReady
+                    ? '🟢 48kHz 神经共振 · 殿堂共鸣 (136.1Hz)'
+                    : '模型 · 殿堂共鸣 · 立体声场 (136.1Hz)'}
+                </option>
+                <option value="neural-vedic-chant">
+                  {isLocalEngineReady
+                    ? '🟢 48kHz 神经共振 · 定调梵呗 (136.1Hz)'
+                    : '模型 · 定调梵呗 · 沉稳持诵 (136.1Hz)'}
+                </option>
                 <option value="programmatic-sanskrit-48k">
                   ⚡ 程序标准梵音 · 48kHz 零下载
                 </option>
@@ -650,19 +663,6 @@ const AudioPlayerBarInner: React.FC<AudioPlayerBarProps> = ({
                 </option>
                 <option value="programmatic-sanskrit-hall">
                   ⚡ 程序殿堂共鸣 · 立体声场 (136.1Hz)
-                </option>
-                <option value="neural-vits-48k">
-                  {isLocalEngineReady ? '🟢 48kHz 神经VITS (sa.onnx)' : '清净原声 · 48kHz 神经梵音'}
-                </option>
-                <option value="neural-resonance-hall">
-                  {isLocalEngineReady
-                    ? '🟢 48kHz 神经共振 · 殿堂共鸣 (136.1Hz)'
-                    : '殿堂共鸣 · 立体声场 (136.1Hz)'}
-                </option>
-                <option value="neural-vedic-chant">
-                  {isLocalEngineReady
-                    ? '🟢 48kHz 神经共振 · 定调梵呗 (136.1Hz)'
-                    : '定调梵呗 · 沉稳持诵 (136.1Hz)'}
                 </option>
                 <option value="studio-vocal-chant">共振峰电子合成</option>
                 <option value="mandarin-phonetic-guide">普通话谐音慢速领诵</option>

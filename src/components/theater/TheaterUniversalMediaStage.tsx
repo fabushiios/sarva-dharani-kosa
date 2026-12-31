@@ -1211,15 +1211,15 @@ export const TheaterUniversalMediaStage: React.FC<TheaterUniversalMediaStageProp
                     value={hanPlayback.mode}
                     onChange={(e) => hanSutraAudioEngine.setMode(e.target.value as HanSutraAudioMode)}
                   >
-                    <option value="programmatic-han-48k">⚡ 程序古汉正音 · 48kHz</option>
-                    <option value="programmatic-han-solemn">⚡ 程序庄严讽诵</option>
-                    <option value="programmatic-han-hall">⚡ 程序殿堂共鸣</option>
-                    <option value="instant-corrected-speech">极速审音(免下载)</option>
+                    <option value="programmatic-han-48k">模型古汉播音 · 48kHz</option>
+                    <option value="programmatic-han-solemn">模型庄严讽诵</option>
+                    <option value="programmatic-han-hall">模型殿堂共鸣</option>
+                    <option value="instant-corrected-speech">⚡ 程序审音(零下载)</option>
                   </select>
 
                   <select
                     className="th-univ-select"
-                    aria-label="程序汉字诵读风格"
+                    aria-label="古汉模型诵读风格"
                     value={hanPlayback.articulationPreset}
                     onChange={(e) =>
                       hanSutraAudioEngine.setArticulationPreset(
@@ -1321,8 +1321,8 @@ export const TheaterUniversalMediaStage: React.FC<TheaterUniversalMediaStageProp
                   <Loader2 size={12} className="spin-icon" aria-hidden="true" />
                   <span>
                     {mp.status === 'compiling'
-                      ? '正在启动 48kHz 程序古汉正音引擎（Matcha-Vocos）…'
-                      : `首次缓存 48kHz 程序古汉播音模型 ${mp.percent}%${
+                      ? '正在启动 48kHz 古汉播音模型（Matcha-Vocos）…'
+                      : `首次缓存 48kHz 古汉播音模型 ${mp.percent}%${
                           mp.totalBytes > 0 ? ` (${loadedMB}/${totalMB} MB)` : ''
                         } · 缓存后永久离线秒开`}
                   </span>
@@ -1332,7 +1332,7 @@ export const TheaterUniversalMediaStage: React.FC<TheaterUniversalMediaStageProp
                     onClick={() => hanSutraAudioEngine.setMode('instant-corrected-speech')}
                   >
                     <Zap size={11} aria-hidden="true" />
-                    <span>先用极速审音</span>
+                    <span>先用程序审音</span>
                   </button>
                 </div>
                 <div className="th-univ-progress-track">
@@ -1526,7 +1526,7 @@ export const TheaterUniversalMediaStage: React.FC<TheaterUniversalMediaStageProp
                       className="th-univ-instant-btn"
                       onClick={() => hanSutraAudioEngine.setMode('instant-corrected-speech')}
                     >
-                      切换极速审音
+                      切换程序审音
                     </button>
                   )}
                 </div>

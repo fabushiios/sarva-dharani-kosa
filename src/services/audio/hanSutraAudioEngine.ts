@@ -1,13 +1,13 @@
 /**
  * src/services/audio/hanSutraAudioEngine.ts
  *
- * Full-Featured Classical Chinese Buddhist Sutra Programmatic Recitation Orchestrator.
- * Powered by the zero-ORT Native Matcha-OT-CFM + Vocos-16kHz WASM SIMD128 Engine
+ * Full-Featured Classical Chinese Buddhist Sutra Recitation Orchestrator.
+ * Powered by the zero-ORT Native Matcha-OT-CFM + Vocos-16kHz WASM SIMD128 Model Engine
  * (`programmaticHanTts.ts` + `nativeHanMatchaEngine.ts` + `programmaticHanWorker.ts`):
- *  - Primary: `programmatic-han-48k` (`⚡ 程序古汉正音 · 48kHz 播音级`, Matcha-Vocos studio female)
- *  - Solemn Chant: `programmatic-han-solemn` (`⚡ 程序庄严讽诵 · 沉稳持诵`)
- *  - Hall Resonance: `programmatic-han-hall` (`⚡ 程序殿堂共鸣 · 石窟立体声场`)
- *  - Zero-Wait Fallback: `instant-corrected-speech` (`零等待 · 佛经审音语音`)
+ *  - Primary Model (default): `programmatic-han-48k` (`模型古汉播音 · 48kHz (Matcha-Vocos)`, studio female)
+ *  - Solemn Model: `programmatic-han-solemn` (`模型庄严讽诵 · 沉稳持诵`)
+ *  - Hall Model: `programmatic-han-hall` (`模型殿堂共鸣 · 石窟立体声场`)
+ *  - Zero-Download Programmatic Speech: `instant-corrected-speech` (`⚡ 程序审音朗读（零下载秒开）`)
  *
  * Features:
  *  - Dedicated off-thread Web Worker with priority queue (high-priority active clause, low-priority lookahead)
@@ -155,7 +155,7 @@ function safeSavePref(key: string, value: unknown): void {
   }
 }
 
-export function isProgrammaticHanMode(mode: HanSutraAudioMode | string): boolean {
+export function isHanModelMode(mode: HanSutraAudioMode | string): boolean {
   return (
     mode === 'programmatic-han-48k' ||
     mode === 'programmatic-han-solemn' ||
@@ -166,6 +166,9 @@ export function isProgrammaticHanMode(mode: HanSutraAudioMode | string): boolean
     mode === 'neural-kokoro-hall'
   );
 }
+
+/** @deprecated Use `isHanModelMode` — retained for backward compatibility with existing callers & tests. */
+export const isProgrammaticHanMode = isHanModelMode;
 
 function normalizeMode(m: unknown): CanonicalHanSutraAudioMode {
   if (m === 'programmatic-han-hall' || m === 'neural-vits-hall' || m === 'neural-kokoro-hall') {
@@ -1221,7 +1224,7 @@ class HanSutraAudioEngine {
           this.patchState({
             isLoadingClause: false,
             isPlaying: false,
-            error: '轻触屏幕开启程序古汉正音',
+            error: '轻触屏幕开启古汉播音模型',
           });
           return;
         }
@@ -1303,7 +1306,7 @@ class HanSutraAudioEngine {
         isLoadingClause: false,
         isPlaying: false,
         activeCharIndex: null,
-        error: `程序古汉正音引擎加载受阻（${msg}）。可切换「系统即时语音」朗读，或重试加载。`,
+        error: `古汉播音模型加载受阻（${msg}）。可切换「⚡ 程序审音朗读（零下载）」，或重试加载。`,
       });
     }
   }
@@ -1332,7 +1335,7 @@ class HanSutraAudioEngine {
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
       this.patchState({
         isPlaying: false,
-        error: '当前浏览器不支持系统语音合成，请使用 48kHz 程序古汉正音引擎。',
+        error: '当前浏览器不支持系统语音合成，请使用 48kHz 古汉播音模型。',
       });
       return;
     }
@@ -1411,7 +1414,7 @@ class HanSutraAudioEngine {
       if (ev.error === 'interrupted' || ev.error === 'canceled') return;
       this.patchState({
         isPlaying: false,
-        error: '系统语音播放中断，建议切换至 48kHz 程序古汉正音引擎。',
+        error: '系统语音播放中断，建议切换至 48kHz 古汉播音模型。',
       });
     };
 
@@ -1520,7 +1523,7 @@ class HanSutraAudioEngine {
     const safeTitle = (this.state.scriptureTitle || '汉文佛经')
       .replace(/[\\/:*?"<>|\s]+/g, '_')
       .slice(0, 32);
-    const filename = `${safeTitle}_第${targetPara + 1}段_48kHz程序古汉正音.wav`;
+    const filename = `${safeTitle}_第${targetPara + 1}段_48kHz古汉播音模型.wav`;
     const blob = new Blob([wavBytes.buffer as ArrayBuffer], { type: 'audio/wav' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -1599,7 +1602,7 @@ class HanSutraAudioEngine {
       .replace(/[\\/:*?"<>|\s]+/g, '_')
       .slice(0, 32);
     const suffix = params.label ? `_${params.label}` : '';
-    const filename = `${safeTitle}${suffix}_48kHz程序古汉正音.wav`;
+    const filename = `${safeTitle}${suffix}_48kHz古汉播音模型.wav`;
     const blob = new Blob([wavBytes.buffer as ArrayBuffer], { type: 'audio/wav' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');

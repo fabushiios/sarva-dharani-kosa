@@ -1135,15 +1135,6 @@ const CustomDharaniCompilerInner: React.FC<CustomDharaniCompilerProps> = ({
                       : '本地 48kHz 梵音神经模型加载中（加载前由 API 瞬时响应）'
                   }
                 >
-                  <option value="programmatic-sanskrit-48k">
-                    ⚡ 程序标准梵音 · 48kHz 零下载 (可微调)
-                  </option>
-                  <option value="programmatic-sanskrit-vedic">
-                    ⚡ 程序定调梵呗 · 原生 136.1Hz 零下载
-                  </option>
-                  <option value="programmatic-sanskrit-hall">
-                    ⚡ 程序殿堂共鸣 · 136.1Hz 零下载
-                  </option>
                   <option value="neural-vits-48k">
                     {playbackState.onnxStatus === 'ready' ? '🟢 ' : ''}48kHz 神经VITS (sa.onnx)
                   </option>
@@ -1152,6 +1143,15 @@ const CustomDharaniCompilerInner: React.FC<CustomDharaniCompilerProps> = ({
                   </option>
                   <option value="neural-vedic-chant">
                     {playbackState.onnxStatus === 'ready' ? '🟢 ' : ''}48kHz 神经共振 · 定调梵呗 (136.1Hz)
+                  </option>
+                  <option value="programmatic-sanskrit-48k">
+                    ⚡ 程序标准梵音 · 48kHz 零下载 (可微调)
+                  </option>
+                  <option value="programmatic-sanskrit-vedic">
+                    ⚡ 程序定调梵呗 · 原生 136.1Hz 零下载
+                  </option>
+                  <option value="programmatic-sanskrit-hall">
+                    ⚡ 程序殿堂共鸣 · 136.1Hz 零下载
                   </option>
                   <option value="studio-vocal-chant">136.1Hz 纯共振峰电子合成</option>
                   <option value="mandarin-phonetic-guide">普通话谐音慢速领诵</option>
