@@ -534,7 +534,8 @@ async function runDeferredSpeakerWork(): Promise<void> {
     pendingEnrollSpans = [];
     return;
   }
-  if (frontend.hasPendingHop() || flushRequested) {
+  const recoveringFromLowGain = speakerVerifier.isEnrolled && speakerVerifier.latestGain < 0.7;
+  if ((!recoveringFromLowGain && frontend.hasPendingHop()) || flushRequested) {
     void pump();
     return;
   }
@@ -567,7 +568,7 @@ async function runDeferredSpeakerWork(): Promise<void> {
       speakerVerifier.isEnrolled &&
       !pumping &&
       frontend &&
-      !frontend.hasPendingHop() &&
+      (!frontend.hasPendingHop() || recoveringFromLowGain) &&
       !flushRequested
     ) {
       const now = performance.now();
@@ -592,7 +593,11 @@ async function runDeferredSpeakerWork(): Promise<void> {
 
 async function pump(): Promise<void> {
   if (pumping || !frontend) return;
-  cancelSpeakerWorkTimer();
+  const recoveringFromLowGain =
+    speakerVerifier !== null && speakerVerifier.isEnrolled && speakerVerifier.latestGain < 0.7;
+  if (!recoveringFromLowGain) {
+    cancelSpeakerWorkTimer();
+  }
   pumping = true;
   let hadError = false;
   const genAtStart = currentSessionGen;
@@ -683,7 +688,12 @@ ctx.onmessage = (ev: MessageEvent) => {
       break;
     case 'pcm':
       if (frontend && msg.samples && (msg.gen === undefined || msg.gen === currentSessionGen)) {
-        cancelSpeakerWorkTimer();
+        // When CAM++ gain is currently suppressed (< 0.7), do not cancel the pending
+        // re-verification timer on every 32 ms PCM packet; otherwise continuous mic audio
+        // starves verifyUpToFrame() and leaves the recognizer muted until a manual reset.
+        if (!speakerVerifier || !speakerVerifier.isEnrolled || speakerVerifier.latestGain >= 0.7) {
+          cancelSpeakerWorkTimer();
+        }
         if (vad) {
           try {
             vad.pushPcm(msg.samples);

@@ -1968,6 +1968,239 @@ describe('Root Cause 12: Zero-Repeat Line Entry, Fast-Chanting SPRT Catch-Up, An
   });
 });
 
+describe('Root Cause 13: Long-Sentence Retry/Partial-Restart, Mandarin r/ao/Affricate Coverage & Dictation Defense (Avatamsaka L1873)', () => {
+  const hanLine = (chars: string): LexiconSyllableInput[] =>
+    Array.from(chars).map((ch) => ({
+      iastRaw: '',
+      modernRaw: '',
+      modernCoreChars: [],
+      modernSubChars: [],
+      classicalChars: [ch],
+    }));
+
+  const L1873 = hanLine('與世界海塵數菩薩眷屬圍遶');
+  const L1874 = hanLine('來向佛所充滿十方一切虛空');
+
+  const makeRow = (tok: string | null, prob = 0.88): Float32Array => {
+    const r = new Float32Array(ZIPA_VOCAB_SIZE);
+    if (!tok) {
+      r.fill(Math.log(0.02 / (ZIPA_VOCAB_SIZE - 1)));
+      r[0] = Math.log(0.98);
+    } else {
+      r.fill(Math.log((1 - prob) / (ZIPA_VOCAB_SIZE - 1)));
+      r[tokenId(tok)] = Math.log(prob);
+    }
+    return r;
+  };
+
+  const makeMix = (pairs: [string, number][]): Float32Array => {
+    const r = new Float32Array(ZIPA_VOCAB_SIZE);
+    let used = 0;
+    for (const [, p] of pairs) used += p;
+    r.fill(Math.log(Math.max(1e-6, 1 - used) / Math.max(1, ZIPA_VOCAB_SIZE - pairs.length)));
+    for (const [t, p] of pairs) r[t === '<blk>' ? 0 : tokenId(t)] = Math.log(p);
+    return r;
+  };
+
+  const sylRows = (toks: string[], rep = 3, gap = 2): Float32Array[] => [
+    ...toks.flatMap((t) => Array.from({ length: rep }, () => makeRow(t))),
+    ...Array.from({ length: gap }, () => makeRow(null)),
+  ];
+  const silRows = (n: number): Float32Array[] => Array.from({ length: n }, () => makeRow(null));
+
+  const PREFIX_11: string[][] = [
+    ['j', 'y'],
+    ['ʂ', 'ɨ'],
+    ['t', 'ɕ', 'i', 'ɛ'],
+    ['x', 'a', 'ɪ'],
+    ['ʈ', 'ʂ', 'ə', 'n'],
+    ['ʂ', 'u'],
+    ['p', 'u'],
+    ['s', 'a'],
+    ['t', 'ɕ', 'y', 'ɛ', 'n'],
+    ['ʂ', 'u'],
+    ['w', 'e', 'ɪ'],
+  ];
+
+  const feedRows = (
+    s: PhoneticChantSession,
+    rows: Float32Array[],
+    startF: number,
+    spVal = 0.92,
+    rmsVal = 0.12
+  ): number => {
+    const data = new Float32Array(rows.length * ZIPA_VOCAB_SIZE);
+    rows.forEach((r, i) => data.set(r, i * ZIPA_VOCAB_SIZE));
+    const sp = new Float32Array(rows.length).fill(spVal);
+    const rms = new Float32Array(rows.length).fill(rmsVal);
+    for (let i = 0; i < rows.length; i += 4) {
+      const n = Math.min(4, rows.length - i);
+      s.ingest({
+        startFrame: startF + i,
+        numFrames: n,
+        tokenLogProbs: data.subarray(i * ZIPA_VOCAB_SIZE, (i + n) * ZIPA_VOCAB_SIZE),
+        commitBefore: startF + i + n,
+        inferenceMs: 2,
+        audioEndFrame: startF + i + n,
+        speechProbs: sp.subarray(i, i + n),
+        frameRms: rms.subarray(i, i + n),
+      });
+    }
+    return startF + rows.length;
+  };
+
+  it('completes 12-char 與世界海塵數菩薩眷屬圍遶 across Mandarin r- allophones ([z]/[j]/weak coarticulated ɻ), soft -14 dB line-end, and fast reduced 眷 [ɕwa]', () => {
+    const raoCases: Array<{ name: string; rows: Float32Array[]; rms: number }> = [
+      { name: 'standard [ʐ ɑ ʊ]', rows: sylRows(['ʐ', 'ɑ', 'ʊ']), rms: 0.12 },
+      { name: 'ZIPA voiced-alveolar [z ɑ ʊ]', rows: sylRows(['z', 'ɑ', 'ʊ']), rms: 0.12 },
+      {
+        name: 'coarticulated weak ɻ(0.08)+ɑ(0.80)',
+        rows: [
+          makeMix([['ɻ', 0.08], ['ɑ', 0.80], ['<blk>', 0.05]]),
+          makeMix([['ɻ', 0.08], ['ɑ', 0.80], ['<blk>', 0.05]]),
+          makeRow('ɑ'),
+          makeRow('ɑ'),
+          makeRow('ʊ'),
+          makeRow('ʊ'),
+          ...silRows(2),
+        ],
+        rms: 0.12,
+      },
+      { name: 'post-i glide lenition [j ɑ ʊ]', rows: sylRows(['j', 'ɑ', 'ʊ']), rms: 0.12 },
+      { name: 'soft -14 dB end-of-breath (rms=0.024)', rows: sylRows(['ʐ', 'ɑ', 'ʊ']), rms: 0.024 },
+      { name: 'fast reduced [ʐ ɑ]', rows: sylRows(['ʐ', 'ɑ']), rms: 0.12 },
+    ];
+
+    for (const tc of raoCases) {
+      let line0Done = false;
+      const s = new PhoneticChantSession(
+        [L1873, L1874],
+        getMandarinPinyinsForChar,
+        { onLineCompleted: (ev) => { if (ev.lineIdx === 0) line0Done = true; } },
+        { standard: 'auto', practiceMode: 'flow', visibleSources: { iast: false, phonetic: false, classical: true } }
+      );
+      let f = feedRows(s, [...PREFIX_11.flatMap((t) => sylRows(t, 2, 2)), ...silRows(10)], 0, 0.92, 0.12);
+      expect(s.getDiagnostics().confirmedGlobal, `${tc.name} prefix`).toBe(11);
+      f = feedRows(s, tc.rows, f, 0.92, tc.rms);
+      feedRows(s, silRows(12), f, 0.03, 0.002);
+      expect(s.getDiagnostics().confirmedGlobal, `${tc.name} post`).toBe(12);
+      expect(line0Done, `${tc.name} completed`).toBe(true);
+      s.finish();
+    }
+
+    // Fresh full-line read with fast fricative-only 眷=[ɕ w a] (verifies no perPyCap truncation) + lenited 遶=[j ɑ ʊ]
+    let fullDone = false;
+    const sFull = new PhoneticChantSession(
+      [L1873, L1874],
+      getMandarinPinyinsForChar,
+      { onLineCompleted: (ev) => { if (ev.lineIdx === 0) fullDone = true; } },
+      { standard: 'auto', practiceMode: 'flow', visibleSources: { iast: false, phonetic: false, classical: true } }
+    );
+    const fullToks = [...PREFIX_11.slice(0, 8), ['ɕ', 'w', 'a'], ['ʂ', 'u'], ['w', 'e', 'ɪ'], ['j', 'ɑ', 'ʊ']];
+    const endF = feedRows(sFull, fullToks.flatMap((t) => sylRows(t, 2, 2)), 0, 0.92, 0.12);
+    feedRows(sFull, silRows(12), endF, 0.03, 0.002);
+    expect(sFull.getDiagnostics().confirmedGlobal).toBe(12);
+    expect(fullDone).toBe(true);
+    sFull.finish();
+  });
+
+  it('recovers without deadlocking from stranded ahead-paths, partial-phrase retries (眷屬圍遶 / 菩薩眷屬圍遶), full-line retries after chatter breaker, and 840 ms pause', () => {
+    // 1. Stranded ahead-path (conf=11, best=12) -> immediate 200ms retry of 遶 completes 12/12
+    {
+      let done0 = false;
+      const s = new PhoneticChantSession(
+        [L1873, L1874],
+        getMandarinPinyinsForChar,
+        { onLineCompleted: (ev) => { if (ev.lineIdx === 0) done0 = true; } },
+        { standard: 'auto', practiceMode: 'flow', visibleSources: { iast: false, phonetic: false, classical: true } }
+      );
+      let f = feedRows(s, [...PREFIX_11.flatMap((t) => sylRows(t, 2, 2)), ...silRows(10)], 0, 0.92, 0.12);
+      const badRao = [makeRow('p'), makeRow('p'), makeRow('ɑ'), makeRow('ɑ'), makeRow('ʊ'), makeRow('ʊ'), ...silRows(10)];
+      f = feedRows(s, badRao, f, 0.92, 0.12);
+      expect(s.getDiagnostics().confirmedGlobal).toBe(11);
+      f = feedRows(s, sylRows(['ʐ', 'ɑ', 'ʊ']), f, 0.92, 0.12);
+      feedRows(s, silRows(12), f, 0.03, 0.002);
+      expect(s.getDiagnostics().confirmedGlobal).toBe(12);
+      expect(done0).toBe(true);
+      s.finish();
+    }
+
+    // 2. Partial-phrase retries (眷屬圍遶, 菩薩眷屬圍遶) & full-line retry AFTER chatter breaker trips
+    const retryCases: Array<{ name: string; phrase: string[][] }> = [
+      { name: 'partial 眷屬圍遶', phrase: [['t', 'ɕ', 'y', 'ɛ', 'n'], ['ʂ', 'u'], ['w', 'e', 'ɪ'], ['ʐ', 'ɑ', 'ʊ']] },
+      { name: 'partial 菩薩眷屬圍遶', phrase: [['p', 'u'], ['s', 'a'], ['t', 'ɕ', 'y', 'ɛ', 'n'], ['ʂ', 'u'], ['w', 'e', 'ɪ'], ['ʐ', 'ɑ', 'ʊ']] },
+      { name: 'full-line 與世界海塵數菩薩眷屬圍遶', phrase: [...PREFIX_11, ['ʐ', 'ɑ', 'ʊ']] },
+    ];
+    for (const rc of retryCases) {
+      let done0 = false;
+      const s = new PhoneticChantSession(
+        [L1873, L1874],
+        getMandarinPinyinsForChar,
+        { onLineCompleted: (ev) => { if (ev.lineIdx === 0) done0 = true; } },
+        { standard: 'auto', practiceMode: 'flow', visibleSources: { iast: false, phonetic: false, classical: true } }
+      );
+      let f = feedRows(s, [...PREFIX_11.flatMap((t) => sylRows(t, 2, 2)), ...silRows(10)], 0, 0.92, 0.12);
+      const chat = ['p', 'u', 'k', 'ɔ', 't', 'ɕ', 'i', 'ʂ', 'ɨ', 'w', 'u', 'n', 'ɤ', 'ŋ'];
+      const chatRows = Array.from({ length: 4 }, () => chat.flatMap((t) => [makeRow(t), makeRow(t)])).flat();
+      f = feedRows(s, chatRows, f, 0.92, 0.12);
+      expect(s.getDiagnostics().chatterBreakerActive, `${rc.name} breaker armed`).toBe(true);
+      f = feedRows(s, rc.phrase.flatMap((t) => sylRows(t, 2, 2)), f, 0.92, 0.12);
+      feedRows(s, silRows(12), f, 0.03, 0.002);
+      expect(s.getDiagnostics().confirmedGlobal, `${rc.name} completed`).toBe(12);
+      expect(s.getDiagnostics().chatterBreakerActive, `${rc.name} breaker disarmed`).toBe(false);
+      expect(done0, `${rc.name} line done`).toBe(true);
+      s.finish();
+    }
+
+    // 3. Max-cap chatter breaker (160) disarms completely after an 840 ms clean pause -> single 遶 completes
+    {
+      let done0 = false;
+      const s = new PhoneticChantSession(
+        [L1873, L1874],
+        getMandarinPinyinsForChar,
+        { onLineCompleted: (ev) => { if (ev.lineIdx === 0) done0 = true; } },
+        { standard: 'auto', practiceMode: 'flow', visibleSources: { iast: false, phonetic: false, classical: true } }
+      );
+      let f = feedRows(s, [...PREFIX_11.flatMap((t) => sylRows(t, 2, 2)), ...silRows(10)], 0, 0.92, 0.12);
+      const chat = ['k', 'ɔ', 'm', 'i', 'n', 'ɤ', 't', 'u', 'f', 'a', 'ŋ'];
+      const chatRows = Array.from({ length: 10 }, () => chat.flatMap((t) => [makeRow(t), makeRow(t)])).flat();
+      f = feedRows(s, chatRows, f, 0.92, 0.12);
+      expect(s.getDiagnostics().chatterFrames).toBe(160);
+      f = feedRows(s, silRows(42), f, 0.03, 0.002);
+      expect(s.getDiagnostics().chatterBreakerActive).toBe(false);
+      f = feedRows(s, sylRows(['ʐ', 'ɑ', 'ʊ']), f, 0.92, 0.12);
+      feedRows(s, silRows(12), f, 0.03, 0.002);
+      expect(s.getDiagnostics().confirmedGlobal).toBe(12);
+      expect(done0).toBe(true);
+      s.finish();
+    }
+  });
+
+  it('blocks unrelated Chinese voice dictation (这里的模型念诵出现了...) from false-completing 遶 at 11/12 and trips chatter breaker', () => {
+    let done0 = false;
+    const s = new PhoneticChantSession(
+      [L1873, L1874],
+      getMandarinPinyinsForChar,
+      { onLineCompleted: (ev) => { if (ev.lineIdx === 0) done0 = true; } },
+      { standard: 'auto', practiceMode: 'flow', visibleSources: { iast: false, phonetic: false, classical: true } }
+    );
+    let f = feedRows(s, [...PREFIX_11.flatMap((t) => sylRows(t, 2, 2)), ...silRows(10)], 0, 0.92, 0.12);
+    expect(s.getDiagnostics().confirmedGlobal).toBe(11);
+    const dictation: string[][] = [
+      ['ʈ', 'ʂ', 'ə'], ['l', 'i'], ['t', 'ə'], ['m', 'o'], ['ɕ', 'i', 'ŋ'],
+      ['n', 'i', 'ɛ', 'n'], ['s', 'u', 'ŋ'], ['ʈ', 'ʂ', 'u'], ['ɕ', 'i', 'ɛ', 'n'], ['l', 'ə'],
+      ['t', 'u', 'o'], ['t', 's', 'ɨ'], ['ʈ', 'ʂ', 'u', 'ŋ'], ['f', 'u'],
+    ];
+    f = feedRows(s, dictation.flatMap((t) => sylRows(t, 3, 1)), f, 0.92, 0.12);
+    expect(s.getDiagnostics().chatterBreakerActive).toBe(true);
+    feedRows(s, silRows(12), f, 0.03, 0.002);
+    expect(s.getDiagnostics().confirmedGlobal).toBe(11);
+    expect(done0).toBe(false);
+    s.finish();
+  });
+});
+
+
 
 
 

@@ -266,6 +266,7 @@ function buildSoftNeighbors(mode: SoftConfusionMode): SoftNeighbor[][] {
   link(TrackPhone.O, TrackPhone.U, 1.05, true);
   link(TrackPhone.U, TrackPhone.W, 0.25, true);
   link(TrackPhone.Y, TrackPhone.U, 0.85, true);
+  link(TrackPhone.Y, TrackPhone.W, 0.85, true);
 
   // Stop voicing pairs (Mandarin unaspirated b/d/g often surface as voiceless p/t/k in IPA)
   link(TrackPhone.P, TrackPhone.B, 0.28);
@@ -297,6 +298,7 @@ function buildSoftNeighbors(mode: SoftConfusionMode): SoftNeighbor[][] {
   link(TrackPhone.SH, TrackPhone.SSH, 0.28);
   link(TrackPhone.SH, TrackPhone.ZH, 0.55);
   link(TrackPhone.SSH, TrackPhone.ZH, 0.55);
+  link(TrackPhone.ZH, TrackPhone.Z, 0.55); // Mandarin r [ʐ] frequently transcribed as voiced alveolar [z]
   link(TrackPhone.S, TrackPhone.SH, 0.55);
   link(TrackPhone.S, TrackPhone.SSH, 0.55);
 
@@ -313,6 +315,7 @@ function buildSoftNeighbors(mode: SoftConfusionMode): SoftNeighbor[][] {
   link(TrackPhone.R, TrackPhone.L, 0.50);
   link(TrackPhone.L, TrackPhone.N, 0.62);
   link(TrackPhone.R, TrackPhone.ZH, 0.50); // Mandarin r [ʐ] <-> [ɻ/r]
+  directed(TrackPhone.R, TrackPhone.Z, 0.65); // 1-hop only: [z] supports R without opening R <- S
   link(TrackPhone.V, TrackPhone.W, 0.22);
   link(TrackPhone.V, TrackPhone.U, 0.45);
   link(TrackPhone.V, TrackPhone.F, 2.20);

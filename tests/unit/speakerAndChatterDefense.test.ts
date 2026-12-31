@@ -289,5 +289,36 @@ describe('Solution 1: Near-Field RMS Gate, Chatter Circuit Breaker & Column Prun
     expect(sv.latestGain).toBeCloseTo(1.0, 4);
     expect(runnerCalls).toBe(callsBeforeHum);
   });
+
+  it('fails open to 1.0 when an unrefreshed CAM++ rejection gain goes stale (> 1.5 s / 75 frames) so recognizer can never permanently lock out', async () => {
+    const targetEmb = new Float32Array(192);
+    targetEmb[0] = 10;
+    const bgEmb = new Float32Array(192);
+    bgEmb[2] = 10;
+
+    let activeEmb = targetEmb;
+    const sv = new SpeakerVerifier(async () => activeEmb.slice());
+
+    sv.pushPcm(new Float32Array(Math.round(1.2 * CAMPPLUS_SAMPLE_RATE)).fill(0.05));
+    expect(await sv.enrollFromFrameRange(0, 60)).toBe(true);
+
+    // Imposter drops gain to ~0.08 stamped up to frame 110
+    activeEmb = bgEmb;
+    sv.pushPcm(new Float32Array(Math.round(1.0 * CAMPPLUS_SAMPLE_RATE)).fill(0.04));
+    await sv.verifyUpToFrame(110);
+    expect(sv.latestGain).toBeLessThanOrEqual(0.10);
+
+    // Within TTL (<= 75 frames past frame 110, e.g. frames 140..159), rejection still holds
+    const freshGains = sv.sampleSpeakerGains(140, 20)!;
+    expect(freshGains[0]).toBeLessThanOrEqual(0.10);
+    expect(freshGains[19]).toBeLessThanOrEqual(0.10);
+
+    // Past TTL (> 75 frames past frame 110, i.e. frame >= 186), unrefreshed low gain fails open to 1.0
+    const staleGains = sv.sampleSpeakerGains(180, 15)!;
+    expect(staleGains[5]).toBeLessThanOrEqual(0.10); // frame 185 (age = 75)
+    expect(staleGains[6]).toBeCloseTo(1.0, 5); // frame 186 (age = 76 > 75)
+    expect(staleGains[14]).toBeCloseTo(1.0, 5); // frame 194
+  });
 });
+
 

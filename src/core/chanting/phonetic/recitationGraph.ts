@@ -422,9 +422,9 @@ export function garbageEmission(
 }
 
 export interface DynamicRestartArc {
-  /** Destination junction blank state (JB_{curLineStart}) */
+  /** Destination junction blank state (e.g. JB_{curLineStart}, JB_{mid}, or JB_{displayedCompleted}) */
   toState: number;
-  /** Source junction blank state (JB_{displayedCompleted}); JG is fromJB + 1 */
+  /** Source junction blank state (JB_{src}); JG is fromJB + 1 */
   fromJB: number;
   /** Transition penalty in nats */
   cost: number;
@@ -434,7 +434,8 @@ export interface DynamicRestartArc {
  * One Viterbi frame step restricted to states [sLo, sHi). States outside the range are treated
  * as -inf. Returns the max alpha (for normalization). Optionally records backpointers, applies
  * dynamic per-source reading-style entry biases (`styleBiases`: `[iast, phonetic, classical]`),
- * and optionally injects a single-anchor dynamic line-restart arc from the active cursor.
+ * and optionally injects dynamic retry/restart arcs (line-start restart, long-line mid-phrase
+ * partial restart, and stranded-ahead retry back to the active cursor).
  */
 export function viterbiStep(
   g: RecitationGraph,
@@ -449,17 +450,30 @@ export function viterbiStep(
   backOffset = 0,
   midGarbage = garbage,
   styleBiases?: Float32Array,
-  restartArc?: DynamicRestartArc
+  restartArc?: DynamicRestartArc | readonly DynamicRestartArc[]
 ): number {
   let frameMax = NEG_INF;
-  const { label, syl, numSyllables, inStart, inFrom, inCost, blankScale, loopCost, sourceMask } = g;
+  const { label, kind, syl, numSyllables, inStart, inFrom, inCost, blankScale, loopCost, sourceMask } = g;
   const b0 = styleBiases ? styleBiases[0] : 0;
   const b1 = styleBiases ? styleBiases[1] : 0;
   const b2 = styleBiases ? styleBiases[2] : 0;
   const hasBias = styleBiases !== undefined && (b0 > 0 || b1 > 0 || b2 > 0);
-  const restartTo = restartArc ? restartArc.toState : -1;
-  const restartFromJB = restartArc ? restartArc.fromJB : -1;
-  const restartCost = restartArc ? restartArc.cost : 0;
+  const restartList: readonly DynamicRestartArc[] | null = !restartArc
+    ? null
+    : Array.isArray(restartArc)
+      ? restartArc.length > 0
+        ? restartArc
+        : null
+      : [restartArc as DynamicRestartArc];
+  let minRestartTo = 2147483647;
+  let maxRestartTo = -1;
+  if (restartList) {
+    for (let i = 0; i < restartList.length; i++) {
+      const t = restartList[i].toState;
+      if (t < minRestartTo) minRestartTo = t;
+      if (t > maxRestartTo) maxRestartTo = t;
+    }
+  }
 
   for (let s = sLo; s < sHi; s++) {
     let best = prev[s] - loopCost[s];
@@ -486,16 +500,22 @@ export function viterbiStep(
         arg = from;
       }
     }
-    if (s === restartTo && restartFromJB >= sLo && restartFromJB + 1 < sHi) {
-      const vJB = prev[restartFromJB] - restartCost;
-      if (vJB > best) {
-        best = vJB;
-        arg = restartFromJB;
-      }
-      const vJG = prev[restartFromJB + 1] - restartCost;
-      if (vJG > best) {
-        best = vJG;
-        arg = restartFromJB + 1;
+    if (restartList && kind[s] === STATE_KIND_JB && s >= minRestartTo && s <= maxRestartTo) {
+      for (let i = 0; i < restartList.length; i++) {
+        const arc = restartList[i];
+        if (arc.toState !== s) continue;
+        const fromJB = arc.fromJB;
+        if (fromJB < sLo || fromJB + 1 >= sHi) continue;
+        const vJB = prev[fromJB] - arc.cost;
+        if (vJB > best) {
+          best = vJB;
+          arg = fromJB;
+        }
+        const vJG = prev[fromJB + 1] - arc.cost;
+        if (vJG > best) {
+          best = vJG;
+          arg = fromJB + 1;
+        }
       }
     }
     if (best <= NEG_INF / 2) {

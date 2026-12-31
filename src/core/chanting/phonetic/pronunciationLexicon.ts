@@ -88,12 +88,12 @@ export const DEFAULT_LEXICON_OPTIONS: LexiconOptions = {
   costScale: 1,
   maxPinyinAlts: 3,
   pinyinRankCost: 0.45,
-  maxVariants: 18,
+  maxVariants: 36,
   allowNonInitialZeroOnsetNasalDrop: false,
   allowMultiSylMedialNasalDrop: false,
 };
 
-const MAX_VARIANTS_PER_SOURCE = 22;
+const MAX_VARIANTS_PER_SOURCE = 36;
 
 // ---------------------------------------------------------------------------------------------
 // Slot expansion helpers
@@ -609,7 +609,11 @@ function mandarinInitialSlot(ini: string): Slot | null {
     case 'sh':
       return one([[ph(PhoneClass.S, 'sh', 'ʂʃs')], 0], [[ph(PhoneClass.S, 'sh', 's')], 0.3]);
     case 'r':
-      return one([[ph(PhoneClass.S, 'r', 'ʐʒ')], 0], [[ph(PhoneClass.L, 'r', 'ɻɹrl')], 0]);
+      return one(
+        [[ph(PhoneClass.S, 'r', 'ʐʒz')], 0],
+        [[ph(PhoneClass.L, 'r', 'ɻɹrl')], 0],
+        [[ph(PhoneClass.I, 'r', 'jʝ')], 0.72]
+      );
     case 'z':
       return affricate('z', 't', 's', true);
     case 'c':
@@ -622,6 +626,7 @@ function mandarinInitialSlot(ini: string): Slot | null {
 }
 
 const V_A = (l: string) => ph(A, l, 'aɑɐ');
+const V_AA = (l: string) => ph(A, l, 'ɑa', { track: TrackPhone.AA });
 const V_E_SCHWA = (l: string) => ph(E, l, 'ɤəɛe'); // TrackPhone.SCHWA (e, en, eng, er)
 const V_E_FRONT = (l: string) => ph(E, l, 'eɛəɤ'); // TrackPhone.E (ei, ie, ue, uei, ian)
 const V_I = (l: string) => ph(I, l, 'ijɪy');
@@ -700,7 +705,9 @@ function mandarinFinalSlots(
         ? [one([[V_U('u')], 0], [[G_W('u'), V_U('u')], 0.05], [[V_O('u')], 1.1])]
         : [one([[V_U('u')], 0], [[V_O('u')], 1.1])];
     case 'v':
-      return [one([[V_Y('ü')], 0], [[V_U('ü')], 1.0])];
+      return zeroOnset
+        ? [one([[V_Y('ü')], 0], [[G_Y('ü'), V_Y('ü')], 0.1], [[V_U('ü')], 1.0])]
+        : [one([[V_Y('ü')], 0], [[V_U('ü')], 1.0])];
     case 'er':
       return [
         one(
@@ -711,7 +718,14 @@ function mandarinFinalSlots(
         ),
       ];
     case 'ai':
-      return [one([[V_A('ai'), V_I('ai')], 0], [[ph(E, 'ai', 'ɛe')], 0.8])];
+      return [
+        one(
+          [[V_A('ai'), V_I('ai')], 0],
+          [[V_E_FRONT('ai'), V_I('ai')], 0.45],
+          [[V_A('ai')], 0.65],
+          [[ph(E, 'ai', 'ɛe')], 0.85]
+        ),
+      ];
     case 'ei':
       return [
         one(
@@ -725,8 +739,9 @@ function mandarinFinalSlots(
         one(
           [[V_A('ao'), V_U('ao')], 0],
           [[V_A('ao'), V_O('ao')], 0],
-          [[V_A('ao')], 0.55],
-          [[V_O('ao')], 0.8]
+          [[V_O('ao'), V_U('ao')], 0.45],
+          [[V_AA('ao')], 0.90],
+          [[V_O('ao')], 0.95]
         ),
       ];
     case 'ou':
@@ -771,8 +786,9 @@ function mandarinFinalSlots(
         one(
           [[V_A('ao'), V_U('ao')], 0],
           [[V_A('ao'), V_O('ao')], 0],
-          [[V_A('ao')], 0.55],
-          [[V_O('ao')], 0.8]
+          [[V_O('ao'), V_U('ao')], 0.45],
+          [[V_AA('ao')], 0.90],
+          [[V_O('ao')], 0.95]
         ),
       ];
     case 'iu':
@@ -1003,12 +1019,20 @@ function compileCharSequence(
           rank === 0
         );
         if (!s) return;
-        const perPyCap = rank === 0 && coreItems.length === 1 ? 14 : 6;
-        for (const v of expandSlots(s, perPyCap).slice(0, perPyCap)) {
+        const perPyCap = rank === 0 && coreItems.length === 1 ? 36 : 8;
+        const seenTrackSigs = new Set<string>();
+        let pushedForPy = 0;
+        for (const v of expandSlots(s, perPyCap)) {
+          const merged = mergeAdjacentSameTrack(v.phones);
+          const sig = merged.map((p) => p.track).join(',');
+          if (seenTrackSigs.has(sig)) continue;
+          seenTrackSigs.add(sig);
           alts.push({
-            seq: mergeAdjacentSameTrack(v.phones),
+            seq: merged,
             cost: v.cost * opts.costScale + opts.pinyinRankCost * rank,
           });
+          pushedForPy += 1;
+          if (pushedForPy >= perPyCap) break;
         }
         // Fast-chanting 2-char onset-cluster reduction (e.g. `克哩` -> `kli`, `訖哩` -> `qli`, `斯洛` -> `slo`)
         if (isFirstOfMultiCore && rank === 0) {
@@ -1204,7 +1228,7 @@ export interface TrackGraphVariant {
  */
 export function collectTrackVariants(
   pron: SyllablePronunciation,
-  maxVariants = 24
+  maxVariants = 36
 ): TrackGraphVariant[] {
   const all: PronVariant[] = pron.variantsBySource
     ? [

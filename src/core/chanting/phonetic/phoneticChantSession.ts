@@ -393,7 +393,7 @@ export class PhoneticChantSession {
         (bySrc?.classical.length ? 4 : 0);
       const isSingleSourceSyl = srcMask === 0 || (srcMask & (srcMask - 1)) === 0;
       if (multiColumn) {
-        const trackVars = collectTrackVariants(p, 24);
+        const trackVars = collectTrackVariants(p, 36);
         return {
           variants:
             trackVars.length > 0

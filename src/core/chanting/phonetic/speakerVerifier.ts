@@ -577,6 +577,13 @@ export class SpeakerVerifier {
   }
 
   /**
+   * Maximum age (in 20 ms frames = 1.5 s) before an unrefreshed low speaker gain (< 1.0)
+   * fails open to 1.0. Prevents a single transient CAM++ dip from permanently blinding the
+   * recognizer if deferred speaker verification is delayed or starved by continuous PCM packets.
+   */
+  private static readonly MAX_STALE_GAIN_FRAMES = 75;
+
+  /**
    * Returns per-frame speaker gains in [rejectGain, 1.0] for `[startFrame, startFrame + numFrames)`.
    * Returns `undefined` when disabled or not yet enrolled (cold-start 100% pass-through).
    */
@@ -586,7 +593,17 @@ export class SpeakerVerifier {
     for (let i = 0; i < numFrames; i++) {
       const f = startFrame + i;
       const slot = f & RING_MASK;
-      out[i] = this.tagRing[slot] === f ? this.gainRing[slot] : this.lastGain;
+      if (this.tagRing[slot] === f) {
+        out[i] = this.gainRing[slot];
+      } else if (
+        this.lastGain < 1.0 &&
+        this.lastVerifiedFrame >= 0 &&
+        f - this.lastVerifiedFrame > SpeakerVerifier.MAX_STALE_GAIN_FRAMES
+      ) {
+        out[i] = 1.0;
+      } else {
+        out[i] = this.lastGain;
+      }
     }
     return out;
   }
