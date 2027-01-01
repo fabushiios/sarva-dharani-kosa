@@ -24,7 +24,11 @@ import {
   formatHitDurationPill,
 } from '../../src/core/theater/theaterSearch';
 import { locateMantraVerseIndexInSutra } from '../../src/core/theater/sutraMantraConsolidation';
-import { extractSutraChapters } from '../../src/core/theater/sutraChapters';
+import {
+  collectAllSutraMantras,
+  extractSutraChapters,
+} from '../../src/core/theater/sutraChapters';
+import { extractRawMantraSpans } from '../../src/core/theater/sutraChapterMantras';
 import type { TaishoMikkyoFileEntry } from '../../src/data/kosa-generated/taishoMikkyoIndex';
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../..');
@@ -32,7 +36,7 @@ const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../.
 function makeVerse(
   idx: number,
   text: string,
-  kind: 'prose' | 'dharani' | 'heading' = 'prose'
+  kind: 'text' | 'dharani' | 'head' = 'text'
 ): DharaniVerse {
   return {
     id: `t19n0961-v${idx}`,
@@ -193,22 +197,46 @@ describe('Taishō Mikkyō Embedded Mantra Search & Full-Sutra Deep-Jump', () => 
 
   it('deep-jumps straight to the exact mantra verse inside the parent full sutra (both with sampleDharani and intro-only block >= 4)', () => {
     const verses: DharaniVerse[] = [
-      makeVerse(0, '如意寶珠轉輪祕密現身成佛金輪呪王經', 'heading'),
-      makeVerse(1, '如是我聞，一時佛住金剛寶殿，為大眾宣說甚深密法。', 'prose'),
-      makeVerse(2, '爾時佛世尊說根本陀羅尼曰：', 'prose'),
-      makeVerse(3, '娜謨曷羅怛那多羅夜耶南無阿利耶波盧吉帝濕波囉耶', 'dharani'),
-      makeVerse(4, '菩提薩跢波耶摩訶薩跢波耶莎訶', 'dharani'),
-      makeVerse(5, '爾時大眾聞已歡喜，復請世尊宣說成佛真言。', 'prose'),
-      makeVerse(6, '佛入一切佛發心覺悟法界平等性者修行菩提大涅槃常住金剛三昧，說有情決定成佛真言曰：', 'prose'),
-      makeVerse(7, '唵阿鑁覽坎佉摩尼鉢頭迷吽', 'dharani'),
-      makeVerse(8, '說是真言已，一切大地六種震動。', 'prose'),
-      makeVerse(9, '復說第三神秘金輪印，亦名金輪王一字馱都明，即說呪曰：', 'prose'),
-      makeVerse(10, '唵振多摩尼馱都吽娑婆訶', 'dharani'),
-      makeVerse(11, '爾時一切大眾信受奉行。', 'prose'),
+      makeVerse(0, '如意寶珠轉輪祕密現身成佛金輪呪王經', 'head'),
+      makeVerse(1, '如是我聞，一時佛住金剛寶殿，為大眾宣說甚深密法。', 'text'),
+      makeVerse(2, '與大菩薩摩訶薩眾俱，皆得無礙辯才三昧。', 'text'),
+      makeVerse(3, '爾時祕密手菩薩從座而起，偏袒右肩，右膝著地。', 'text'),
+      makeVerse(4, '合掌恭敬白佛言：世尊，願為未來一切有情演說密法。', 'text'),
+      makeVerse(5, '爾時佛世尊說根本陀羅尼曰：', 'text'),
+      makeVerse(6, '娜謨曷羅怛那多羅夜耶南無阿利耶波盧吉帝濕波囉耶', 'dharani'),
+      makeVerse(7, '菩提薩跢波耶摩訶薩跢波耶莎訶', 'dharani'),
+      makeVerse(8, '爾時大眾聞已歡喜，復請世尊宣說成佛真言。', 'text'),
+      makeVerse(9, '若有善男子善女人，受持讀誦此如意寶珠金輪呪王。', 'text'),
+      makeVerse(10, '一切重罪悉皆消滅，現身證得無上菩提。', 'text'),
+      makeVerse(11, '諸佛如來常加護念，一切魔障不能為害。', 'text'),
+      makeVerse(12, '佛入一切佛發心覺悟法界平等性者修行菩提大涅槃常住金剛三昧，說有情決定成佛真言曰：', 'text'),
+      makeVerse(13, '唵阿鑁覽坎佉摩尼鉢頭迷吽', 'dharani'),
+      makeVerse(14, '說是真言已，一切大地六種震動。', 'text'),
+      makeVerse(15, '天雨寶華繽紛而下，十方諸佛同聲讚歎。', 'text'),
+      makeVerse(16, '復有金剛密印，能成辦一切世間出世間悉地。', 'text'),
+      makeVerse(17, '復說第三神秘金輪印，亦名金輪王一字馱都明，即說呪曰：', 'text'),
+      makeVerse(18, '唵振多摩尼馱都吽娑婆訶', 'dharani'),
+      makeVerse(19, '爾時世尊說此經已，祕密手菩薩及諸大眾聞佛所說。', 'text'),
+      makeVerse(20, '一切天龍八部、人非人等，皆大歡喜，禮佛而退。', 'text'),
+      makeVerse(21, '若有受持讀誦書寫流通此經者，現世得無量福德。', 'text'),
+      makeVerse(22, '臨命終時，諸佛現前授手接引，往生安樂淨土。', 'text'),
+      makeVerse(23, '速證阿耨多羅三藐三菩提，永不退轉。', 'text'),
+      makeVerse(24, '皆大歡喜，信受奉行。', 'text'),
+      makeVerse(25, '如意寶珠轉輪祕密現身成佛金輪呪王經終。', 'text'),
     ];
     const chapters = extractSutraChapters(verses, {
       sutraTitle: '如意寶珠轉輪祕密現身成佛金輪呪王經',
     });
+
+    // Verify chapter mantra title preserves leading 「有」 in 「有情決定成佛真言」 (not truncated to 「情決定成佛真言」)
+    const rawMantraTitles = extractRawMantraSpans(verses).map((m) => m.title);
+    expect(rawMantraTitles.length).toBeGreaterThanOrEqual(3);
+    expect(rawMantraTitles.some((t) => t.includes('有情決定成佛真言'))).toBe(true);
+    expect(rawMantraTitles.some((t) => t === '情決定成佛真言')).toBe(false);
+
+    const flattenedTitles = collectAllSutraMantras(chapters).map((m) => m.title);
+    expect(flattenedTitles.some((t) => t.includes('有情決定成佛真言'))).toBe(true);
+    expect(flattenedTitles.some((t) => t === '情決定成佛真言')).toBe(false);
 
     // Case 1: With sampleDharani incipit (T19n0961 block 2)
     const locWithIncipit = locateMantraVerseIndexInSutra(verses, chapters, {
@@ -222,7 +250,7 @@ describe('Taishō Mikkyō Embedded Mantra Search & Full-Sutra Deep-Jump', () => 
       ],
       preferMantraOnly: true,
     });
-    expect(locWithIncipit.verseIdx).toBe(7);
+    expect(locWithIncipit.verseIdx).toBe(13);
 
     // Case 2: Intro-only snippet (simulating block index >= 3 where sampleDharanis is absent)
     const locIntroOnly = locateMantraVerseIndexInSutra(verses, chapters, {
@@ -235,6 +263,15 @@ describe('Taishō Mikkyō Embedded Mantra Search & Full-Sutra Deep-Jump', () => 
       ],
       preferMantraOnly: true,
     });
-    expect(locIntroOnly.verseIdx).toBe(10);
+    expect(locIntroOnly.verseIdx).toBe(18);
+  });
+
+  it('guards against focus-reset clearing pendingInitialVerseIdxRef before han-sutra autoplay starts at the jumped mantra', () => {
+    const theaterSrc = fs.readFileSync(
+      path.join(ROOT, 'src/components/theater/DouyinMantraTheater.tsx'),
+      'utf8'
+    );
+    expect(theaterSrc).toContain('pendingAutoplayEntryIdRef.current !== currentEntry.id');
+    expect(theaterSrc).toContain('startClauseIndex: startIdx');
   });
 });

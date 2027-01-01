@@ -1606,7 +1606,11 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
           ? Math.max(0, Math.min(stageEntry.verses.length - 1, pending.verseIdx))
           : Math.max(0, pending.verseIdx);
       setFocusPosition({ entryId: currentEntry.id, verseIdx: clamped, segmentIdx: 0 });
-      if (stageEntry.verses.length > 0 && !isHydratingFullText) {
+      if (
+        stageEntry.verses.length > 0 &&
+        !isHydratingFullText &&
+        pendingAutoplayEntryIdRef.current !== currentEntry.id
+      ) {
         pendingInitialVerseIdxRef.current = null;
       }
     } else if (entryChanged && !hasPendingJumpForCurrent) {
@@ -1748,6 +1752,10 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
             : focusPosition.entryId === currentEntry.id
               ? Math.max(0, Math.min(stageEntry.verses.length - 1, focusPosition.verseIdx))
               : 0;
+      if (pending && pending.entryId === currentEntry.id) {
+        pendingInitialVerseIdxRef.current = null;
+      }
+      setFocusPosition({ entryId: currentEntry.id, verseIdx: startIdx, segmentIdx: 0 });
       void sanskritAudioEngine.playVerses(stageEntry.verses, startIdx, false, {
         entryId: currentEntry.id,
       });
@@ -1765,6 +1773,10 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
             : focusPosition.entryId === currentEntry.id
               ? Math.max(0, Math.min(stageEntry.verses.length - 1, focusPosition.verseIdx))
               : 0;
+      if (pending && pending.entryId === currentEntry.id) {
+        pendingInitialVerseIdxRef.current = null;
+      }
+      setFocusPosition({ entryId: currentEntry.id, verseIdx: startIdx, segmentIdx: 0 });
       manualStopRef.current = false;
       void hanSutraAudioEngine.playClauses({
         scriptureId: stageEntry.id,
