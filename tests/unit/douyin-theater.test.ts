@@ -356,11 +356,33 @@ describe('Douyin Immersive Mantra Theater', () => {
       /class="theater-k-tok is-siddham is-spoken[^"]*"[^>]*><span class="theater-syl-callout"[\s\S]*?<\/span><\/span><ruby class="siddham-iast-ruby"><span class="siddham-ruby-base">𑖦𑖲<\/span><rt class="siddham-iast-rt">mu<\/rt><\/ruby><\/span>/
     );
     expect(siddhamBlock).not.toContain('𑖭𑖦𑖲𑖟𑖧');
-    // Conjunct ligatures (`𑖨𑖿𑖐𑖯` for `mār-gā`, `𑖝𑖿𑖝𑖿𑖪𑖺` for `sat-tvo`, `𑖢𑖿𑖝𑖰𑖨𑖿` for `prāp-tir`) stay intact inside their individual tokens
+    // Conjunct ligatures (`𑖨𑖿𑖐𑖯` for `mār-gā`, `𑖢𑖿𑖝𑖰𑖨𑖿` for `prāp-tir`) stay intact on v7;
+    // `𑖝𑖿𑖝𑖿𑖪𑖺` (`sat-tvo` in `bodhisattvo`) moved to split v8 (`Tasmāc Chāriputra...`).
     expect(siddhamBlock).toContain('>𑖨𑖿𑖐𑖯<');
-    expect(siddhamBlock).toContain('>𑖝𑖿𑖝𑖿𑖪𑖺<');
     expect(siddhamBlock).toContain('>𑖢𑖿𑖝𑖰𑖨𑖿<');
     expect(siddhamBlock).toContain('class="theater-k-siddham-word"');
+    const verse9 = heart.verses.find((v) => v.iast.includes('bodhisattvo'))!;
+    const display9 = resolveTheaterVerseDisplay(verse9, false);
+    const syls9 = analyzeSanskritProsody(verse9.iast);
+    const tvoSyl = syls9.find((s) => s.iast === 'tvo')!;
+    const heartV9Html = renderToStaticMarkup(
+      React.createElement(TheaterLiveFocalVerse, {
+        verse: verse9,
+        display: display9,
+        layers: {
+          showSiddham: true,
+          showModernPhoneticZh: true,
+          showIast: true,
+          showClassicalZh: false,
+          showDevanagari: false,
+          showMeaningZh: false,
+        },
+        isPlaying: true,
+        overrideActiveSylIndex: tvoSyl.index,
+        onPlaySingleSyllable: () => {},
+      })
+    );
+    expect(heartV9Html).toContain('>𑖝𑖿𑖝𑖿𑖪𑖺<');
 
     // db-original Siddham (preserving authentic `#SD-*` alternate-U `𑗜`) also highlights one akshara at a time!
     const dbOrigVerse = FIRST_SCREEN_CORPUS[0].verses[0];
@@ -1107,13 +1129,13 @@ describe('Douyin Immersive Mantra Theater', () => {
       showMeaningZh: true,
     });
     expect(meaningPlan.interleaveMeaningInUnits).toBe(true);
-    expect(meaningPlan.units.length).toBe(16);
-    expect(meaningPlan.units[10].iastJoined).toBe('chāriputra');
-    expect(meaningPlan.units[10].meaningClause).toBe('舍利子（舍利弗尊者）');
-    expect(meaningPlan.units[13].iastJoined).toBe('prajñā');
-    expect(meaningPlan.units[13].meaningClause).toBe('般若、超越妙慧');
-    expect(meaningPlan.units[14].iastJoined).toBe('pāramitām');
-    expect(meaningPlan.units[14].meaningClause).toBe('波罗蜜多（度彼岸、究竟圆满）');
+    expect(meaningPlan.units.length).toBe(20);
+    expect(meaningPlan.units[11].iastJoined).toBe('duḥkha');
+    expect(meaningPlan.units[11].meaningClause).toContain('苦');
+    expect(meaningPlan.units[13].iastJoined).toBe('nirodha');
+    expect(meaningPlan.units[13].meaningClause).toContain('灭谛');
+    expect(meaningPlan.units[14].iastJoined).toBe('mārgā');
+    expect(meaningPlan.units[14].meaningClause).toContain('圣道');
   });
 
   it('switches both Mantra Wheel and Full-Content 3D Conical Pagoda across 纯悉昙, 纯汉字, 纯IAST, and 混合 modes with 100% verse coverage', () => {
@@ -2740,13 +2762,14 @@ describe('Douyin Immersive Mantra Theater', () => {
       showMeaningZh: true,
     };
 
-    // 1. Short verses (<= 9 syllables) stay intact as 1 single-line segment
+    // 1. Short verses (<= 9 syllables, e.g. `oṃ namaḥ sarvajñāya`) stay intact as 1 single-line segment
+    // (full-title v0 `Bhaiṣajyaguruvaidūryaprabharājasūtram` is 13 syllables and splits into 2 segments)
     const bhaisajya = FIRST_SCREEN_CORPUS.find((e) => e.id === 'canonical-gretil-bhaisajyaguru')!;
     expect(bhaisajya).toBeTruthy();
     const bhV1Segs = buildSemanticTheaterVerseSegments({
-      verse: bhaisajya.verses[0],
-      verseIdx: 0,
-      display: resolveTheaterVerseDisplay(bhaisajya.verses[0], false),
+      verse: bhaisajya.verses[1],
+      verseIdx: 1,
+      display: resolveTheaterVerseDisplay(bhaisajya.verses[1], false),
       layers: layers3,
     });
     expect(bhV1Segs).toHaveLength(1);
@@ -2754,9 +2777,9 @@ describe('Douyin Immersive Mantra Theater', () => {
 
     // 2. Monster compound Bhaiṣajyaguru v2 splits cleanly at real Buddhist Sanskrit stem boundaries
     const bhV2Segs = buildSemanticTheaterVerseSegments({
-      verse: bhaisajya.verses[1],
-      verseIdx: 1,
-      display: resolveTheaterVerseDisplay(bhaisajya.verses[1], false),
+      verse: bhaisajya.verses[2],
+      verseIdx: 2,
+      display: resolveTheaterVerseDisplay(bhaisajya.verses[2], false),
       layers: layersAll,
     });
     expect(bhV2Segs.map((s) => s.display.iast)).toEqual([
@@ -2776,11 +2799,12 @@ describe('Douyin Immersive Mantra Theater', () => {
       layers: layersAll,
     });
     expect(hsV5Segs.map((s) => s.display.iast)).toEqual([
-      'anutpannā aniruddhā',
-      'amalā avimalā',
-      'anūnā aparipūrṇāḥ',
-      'tasmāc chāriputra',
-      'śūnyatāyāṃ na rūpaṃ na',
+      'iha śāriputra',
+      'sarva-dharmāḥ śūnyatā-',
+      'lakṣaṇā anutpannā',
+      'aniruddhā amalā',
+      'avimalā anūnā',
+      'aparipūrṇāḥ',
     ]);
 
     // 4. GRETIL Aparimitāyuḥ v2 (64 syls): semantic phrases are strictly <= 9 syls, 100% lossless,

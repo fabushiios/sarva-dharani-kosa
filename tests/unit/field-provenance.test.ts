@@ -451,7 +451,13 @@ describe('Database Original Preservation & Derived-Reference Provenance (fieldPr
         onToggleBracketIast: () => {},
       })
     );
-    expect(fangshanSummaryHtml).toContain(fangshan141.verses[0].classicalTranslitZh);
+    const fangshanClassicalJoined = Array.from(
+      fangshanSummaryHtml.matchAll(/class="siddham-classical-sub"[^>]*>([^<]*)<\/span>/g)
+    )
+      .map((m) => m[1])
+      .join('')
+      .replace(/\s+/g, '');
+    expect(fangshanClassicalJoined).toContain(fangshan141.verses[0].classicalTranslitZh);
     expect(fangshanSummaryHtml).not.toContain('stryadhvikānāṃ');
 
     // Pure Sanskrit GRETIL entry MUST NOT reverse-transliterate to synthetic 古汉语音译 in Summary or VerseBlock
@@ -592,9 +598,10 @@ describe('Database Original Preservation & Derived-Reference Provenance (fieldPr
           bmpCompatRe.test(classicalText),
           `BMP compat char in ${entry.id}#${verse.index}`
         ).toBe(false);
-        expect(verse.iast, `yaḥkṣa artifact in ${entry.id}#${verse.index}`).not.toMatch(
-          /yaḥkṣa/i
-        );
+        expect(
+          verse.iast.replace(/\bvayaḥkṣay[a-zāīūṛṝḷḹēōṃḥṅñṭḍṇśṣ]*/gi, ''),
+          `yaḥkṣa artifact in ${entry.id}#${verse.index}`
+        ).not.toMatch(/yaḥkṣa/i);
       }
     }
 

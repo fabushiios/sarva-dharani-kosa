@@ -191,7 +191,13 @@ describe('Google-Style Search, Own-DB Original Content, Word-Style Directory & O
         onToggleHideDerivedReference: () => {},
       })
     );
-    expect(dualHtml).toContain('曩莫薩嚩沒䭾冐地薩怛吠毗藥');
+    const dualClassicalJoined = Array.from(
+      dualHtml.matchAll(/class="siddham-classical-sub"[^>]*>([^<]*)<\/span>/g)
+    )
+      .map((m) => m[1])
+      .join('')
+      .replace(/\s+/g, '');
+    expect(dualClassicalJoined).toContain('曩莫薩嚩沒䭾冐地薩怛吠毗藥');
     expect(dualHtml).not.toContain('原刻悉昙夹注');
     expect(dualHtml).toContain('fangshan-dual-legend');
     expect(dualHtml).toContain('prov-seg-orig');

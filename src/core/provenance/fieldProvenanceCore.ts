@@ -286,8 +286,9 @@ export function isFangshanReconstructedChantableEntry(entry: DharaniEntry): bool
 
 export function isFangshanReconstructedChantableVerse(verse: DharaniVerse): boolean {
   if (hasVerseCompleteOriginalSanskrit(verse)) return false;
-  if (verse.id.includes('F28n1072') || verse.id.includes('pF28p0245a0401')) return false;
-  return verse.id.startsWith('db1-fangshan-') && Boolean(verse.iast && verse.iast.trim().length > 0);
+  const id = verse.id || '';
+  if (id.includes('F28n1072') || id.includes('pF28p0245a0401')) return false;
+  return id.startsWith('db1-fangshan-') && Boolean(verse.iast && verse.iast.trim().length > 0);
 }
 
 export function canChantDharaniEntry(entry: DharaniEntry): boolean {
