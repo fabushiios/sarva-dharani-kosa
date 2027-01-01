@@ -72,7 +72,13 @@ describe('CBETA 部類、陀羅尼梵文/梵音嚴格區分與純古文零反推
         onToggleBracketIast: () => {},
       })
     );
-    expect(summaryHtml).toContain('曩莫三滿多沒䭾南');
+    const classicalJoined = Array.from(
+      summaryHtml.matchAll(/class="siddham-classical-sub"[^>]*>([^<]*)<\/span>/g)
+    )
+      .map((m) => m[1])
+      .join('')
+      .replace(/\s+/g, '');
+    expect(classicalJoined).toContain('曩莫三滿多沒䭾南');
     expect(summaryHtml).toContain('體');
     expect(summaryHtml).not.toContain('pṛthavye');
     expect(summaryHtml).not.toContain('昔日他维耶');

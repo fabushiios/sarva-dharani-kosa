@@ -980,7 +980,7 @@ export const ALL_GRETIL_MANTRA_RECORDS: GretilExpandedMantraRecord[] = [
       "ahorātravratakathāṃ vakṣye gurūpadeśataḥ",
       "kukkuṭārāmam āsīnam upaguptaṃ yatīśvaram",
       "kṛtāñjalipuṭo 'śokaḥ prārthayad evam ādarāt",
-      "A different verse in BCDE as follows: athāśoko mahīpāla upaguptaṃ yatiṃ ca tam",
+      "athāśoko mahīpāla upaguptaṃ yatiṃ ca tam",
       "kṛtāñjalipuṭo natvā prārthayad evam ādarāt",
       "bhadanta śrotum icchāmi caityavratavidhiṃ punaḥ",
       "ahorātravratasyāpi vidhiṃ puṇyāni sadguro",

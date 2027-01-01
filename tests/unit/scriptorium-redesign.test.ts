@@ -125,7 +125,7 @@ describe('Digital Scriptorium UI Redesign', () => {
     expect(html).toContain('id="audio-bar-settings-toggle-btn"');
     expect(html).toContain('id="audio-bar-download-mp3-btn"');
     expect(html).toContain('id="audio-bar-download-wav-btn"');
-    expect(html).toContain('清净原声 · 48kHz 神经梵音');
+    expect(html).toContain('模型原声 · 48kHz 神经梵音');
     expect(html).not.toContain('sa.onnx');
     expect(html).not.toContain('HF 云端');
   });
