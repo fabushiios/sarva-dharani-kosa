@@ -848,7 +848,8 @@ export const App: React.FC<AppProps> = ({ initialHandoff = null }) => {
     (
       canonItem: CanonCatalogItem,
       preserveWikiHistory = false,
-      navOverride?: Omit<ReaderNavigationRequest, 'nonce'>
+      navOverride?: Omit<ReaderNavigationRequest, 'nonce'>,
+      embeddedMantra?: { mantraOrdinal?: number } | null
     ) => {
       sanskritAudioEngine.stop();
       setQrListenBanner(null);
@@ -877,7 +878,7 @@ export const App: React.FC<AppProps> = ({ initialHandoff = null }) => {
       );
 
       // Hydrate authentic Chinese dharani blocks from the CBETA file itself (zero external Sanskrit grafting!)
-      if (canonItem.dharani > 0) {
+      if (canonItem.dharani > 0 || embeddedMantra?.mantraOrdinal) {
         loadCanonText(canonItem)
           .then((canonText) => {
             const hydratedEntry = buildReaderEntryFromCanonItem(canonItem, canonText);
@@ -886,6 +887,19 @@ export const App: React.FC<AppProps> = ({ initialHandoff = null }) => {
               next.set(hydratedEntry.id, hydratedEntry);
               return next;
             });
+            if (embeddedMantra?.mantraOrdinal && hydratedEntry.verses.length > 0) {
+              const blockPrefix = `canon-${canonItem.id}-b${embeddedMantra.mantraOrdinal}-`;
+              const targetIdx = hydratedEntry.verses.findIndex((v) =>
+                Boolean(v.id && v.id.startsWith(blockPrefix))
+              );
+              if (targetIdx >= 0) {
+                setReaderNavRequest({
+                  target: 'verse',
+                  verseArrayIndex: targetIdx,
+                  nonce: nextNavNonce(),
+                });
+              }
+            }
           })
           .catch(() => {});
       }
@@ -1444,20 +1458,24 @@ export const App: React.FC<AppProps> = ({ initialHandoff = null }) => {
     setWikiLinkHistory([]);
 
     if (item.kind === 'canon-scripture' && item.canonItem) {
-      handleOpenCanonScriptureInReader(item.canonItem);
+      handleOpenCanonScriptureInReader(item.canonItem, false, undefined, item.embeddedMantra);
       return;
     }
 
-    if (item.kind === 'taisho-scripture' && item.taishoScriptureId) {
+    if (item.kind === 'taisho-scripture' && (item.taishoScriptureId || item.canonItem)) {
       sanskritAudioEngine.stop();
-      const matchedCanon = canonByIdMap.get(item.taishoScriptureId)?.item;
+      const matchedCanon =
+        (item.taishoScriptureId ? canonByIdMap.get(item.taishoScriptureId)?.item : undefined) ||
+        item.canonItem;
       if (matchedCanon) {
-        handleOpenCanonScriptureInReader(matchedCanon);
+        handleOpenCanonScriptureInReader(matchedCanon, false, undefined, item.embeddedMantra);
         return;
       }
-      setSelectedTaishoScriptureId(item.taishoScriptureId);
-      setActiveTab('taisho-explorer');
-      scrollReaderToTop('smooth');
+      if (item.taishoScriptureId) {
+        setSelectedTaishoScriptureId(item.taishoScriptureId);
+        setActiveTab('taisho-explorer');
+        scrollReaderToTop('smooth');
+      }
       return;
     }
 
@@ -2051,7 +2069,9 @@ export const App: React.FC<AppProps> = ({ initialHandoff = null }) => {
                 onQueryChange={setSearchQuery}
                 onCloseSearchView={handleCloseSearchResults}
                 onOpenEntry={handleOpenSearchResultEntry}
-                onOpenCanonItem={handleOpenCanonScriptureInReader}
+                onOpenCanonItem={(item, embeddedMantra) =>
+                  handleOpenCanonScriptureInReader(item, false, undefined, embeddedMantra)
+                }
                 onAskAi={handleHeaderAskAi}
               />
             </Suspense>

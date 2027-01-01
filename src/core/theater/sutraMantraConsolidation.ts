@@ -21,6 +21,7 @@ import type { DharaniEntry, DharaniVerse } from '../../types/kosaTypes';
 import type { CanonCatalogItem } from '../canon/canonLibraryTypes';
 import { hasEntryCompleteOriginalSanskrit } from '../provenance/chantabilityCheck';
 import { extractReaderDisplayTitle } from '../reader/readingPresentation';
+import { foldCjkVariant } from '../search/cjkFold';
 import { normalizeRareCharsForOsFilename } from '../share/filenameSanitizer';
 import { buildLightweightCanonCardEntry } from './theaterCardKind';
 import {
@@ -435,8 +436,9 @@ export function normalizeMantraMatchKey(text: string): string {
   const withoutNotes = text.replace(/[（(][^）()]{1,16}[）)]/g, '');
   const normalizedRare = normalizeRareCharsForOsFilename(withoutNotes, { normalizeExtA: true });
   if (HAN_CHAR_RE.test(normalizedRare)) {
+    const folded = foldCjkVariant(normalizedRare);
     let out = '';
-    for (const ch of normalizedRare) {
+    for (const ch of folded) {
       if (!HAN_CHAR_RE.test(ch)) continue;
       out += BUDDHIST_CHAR_FOLD[ch] ?? ch;
     }
@@ -522,28 +524,45 @@ export function locateMantraVerseIndexInSutra(
         joinedRaw += getVerseSearchableText(verses[vIdx]);
       }
       const candNorm = normalizeMantraMatchKey(joinedRaw);
-      if (!candNorm) continue;
+      const titleNorm = normalizeMantraMatchKey(m.title || '');
+      if (!candNorm && !titleNorm) continue;
 
       let score = 0;
-      if (prefix12.length >= 6 && candNorm.startsWith(prefix12)) {
-        score += 130;
-      } else if (prefix6.length >= 4 && candNorm.startsWith(prefix6)) {
-        score += 95;
-      } else if (prefix12.length >= 6 && candNorm.includes(prefix12)) {
-        score += 85;
-      } else if (prefix6.length >= 4 && candNorm.includes(prefix6)) {
-        score += 55;
-      }
+      if (candNorm) {
+        if (prefix12.length >= 6 && candNorm.startsWith(prefix12)) {
+          score += 130;
+        } else if (prefix6.length >= 4 && candNorm.startsWith(prefix6)) {
+          score += 95;
+        } else if (prefix12.length >= 6 && candNorm.includes(prefix12)) {
+          score += 85;
+        } else if (prefix6.length >= 4 && candNorm.includes(prefix6)) {
+          score += 55;
+        }
 
-      for (let c = 0; c < clauseNeedles.length; c++) {
-        if (candNorm.includes(clauseNeedles[c])) {
-          score += Math.min(30, 12 + clauseNeedles[c].length * 2);
+        for (let c = 0; c < clauseNeedles.length; c++) {
+          if (candNorm.includes(clauseNeedles[c])) {
+            score += Math.min(30, 12 + clauseNeedles[c].length * 2);
+          }
+        }
+
+        if (primaryBigrams.size > 0) {
+          const overlap = computeBigramContainment(primaryBigrams, candNorm);
+          score += overlap * 80;
         }
       }
 
-      if (primaryBigrams.size > 0) {
-        const overlap = computeBigramContainment(primaryBigrams, candNorm);
-        score += overlap * 80;
+      // Also match against the extracted mantra title (critical for Taishō Mikkyō blockTitles when block index >= 3)
+      if (titleNorm && !/^(?:第\d+[段首]?[咒真言陀罗尼]|真言|神咒|陀罗尼|大明|心咒)$/.test(titleNorm)) {
+        for (let sIdx = 0; sIdx < normSnippets.length; sIdx++) {
+          const sn = normSnippets[sIdx];
+          if (sn.length < 3) continue;
+          if (titleNorm === sn) {
+            score = Math.max(score, 128);
+          } else if (titleNorm.length >= 4 && sn.length >= 4 && (titleNorm.includes(sn) || sn.includes(titleNorm))) {
+            const matchLen = Math.min(titleNorm.length, sn.length);
+            score = Math.max(score, Math.min(118, 72 + matchLen * 4));
+          }
+        }
       }
 
       // Gentle ordinal tie-breaker when multiple mantras share similar opening invocations (e.g. `怛姪他`)
@@ -567,8 +586,8 @@ export function locateMantraVerseIndexInSutra(
     }
   }
 
-  // Pass 2: Sliding-window scan across all verses (handles short chapterless sutras like Heart Sutra
-  // AND full-text body search snippet jumps)
+  // Pass 2: Sliding-window scan across all verses (handles short chapterless sutras like Heart Sutra,
+  // Taishō intro sentences right before a mantra block, AND full-text body search snippet jumps)
   if (primaryNeedle.length >= 2) {
     const normVerses = verses.map((v) => normalizeMantraMatchKey(getVerseSearchableText(v)));
     let bestScore = 0;
@@ -590,6 +609,8 @@ export function locateMantraVerseIndexInSutra(
         score += 125;
       } else if (prefix6.length >= 4 && winNorm.startsWith(prefix6)) {
         score += 90;
+      } else if (primaryNeedle.length >= 4 && normVerses[i].includes(primaryNeedle)) {
+        score += 95;
       } else if (prefix12.length >= 6 && normVerses[i].includes(prefix12)) {
         score += 80;
       } else if (prefix6.length >= 4 && normVerses[i].includes(prefix6)) {
@@ -603,10 +624,21 @@ export function locateMantraVerseIndexInSutra(
         }
       }
 
-      if (score === 0 && primaryBigrams.size > 0) {
-        const overlap = computeBigramContainment(primaryBigrams, winNorm);
-        if (overlap >= 0.45) {
-          score += overlap * 65;
+      for (let c = 0; c < clauseNeedles.length; c++) {
+        if (normVerses[i].includes(clauseNeedles[c])) {
+          score = Math.max(score, 68 + Math.min(20, clauseNeedles[c].length * 2));
+        }
+      }
+
+      if (score === 0 && primaryBigrams.size > 0 && normVerses[i].length >= 2) {
+        // Require verse[i] itself to participate in the match so an earlier dharani verse cannot
+        // steal credit for a match that only starts 2-4 verses later in `winNorm`!
+        const selfOverlap = computeBigramContainment(primaryBigrams, normVerses[i]);
+        if (selfOverlap > 0) {
+          const overlap = computeBigramContainment(primaryBigrams, winNorm);
+          if (overlap >= 0.45) {
+            score += overlap * 65;
+          }
         }
       }
 
@@ -625,8 +657,37 @@ export function locateMantraVerseIndexInSutra(
       const enclosing = allMantras.find(
         (m) => bestIdx >= m.startVerseIdx && bestIdx <= m.endVerseIdx
       );
+      if (preferMantra && enclosing) {
+        return {
+          verseIdx: enclosing.startVerseIdx,
+          matchedMantra: enclosing,
+          method: 'verse-text',
+        };
+      }
+      // If we matched the intro line right before a mantra (e.g. "说有情决定成佛真言曰："),
+      // snap straight to that immediately following mantra's start verse!
+      if (preferMantra && verses[bestIdx].hanClauseKind !== 'dharani') {
+        const immediatelyFollowing = allMantras.find(
+          (m) => m.startVerseIdx > bestIdx && m.startVerseIdx <= bestIdx + 3
+        );
+        if (immediatelyFollowing) {
+          return {
+            verseIdx: immediatelyFollowing.startVerseIdx,
+            matchedMantra: immediatelyFollowing,
+            method: 'verse-text',
+          };
+        }
+        for (let k = bestIdx + 1; k <= Math.min(verses.length - 1, bestIdx + 3); k++) {
+          if (verses[k].hanClauseKind === 'dharani') {
+            return {
+              verseIdx: k,
+              method: 'verse-text',
+            };
+          }
+        }
+      }
       return {
-        verseIdx: preferMantra && enclosing ? enclosing.startVerseIdx : bestIdx,
+        verseIdx: bestIdx,
         matchedMantra: enclosing,
         method: 'verse-text',
       };

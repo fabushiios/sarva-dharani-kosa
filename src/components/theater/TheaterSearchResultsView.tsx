@@ -1069,35 +1069,58 @@ const TheaterSearchResultsViewInner: React.FC<TheaterSearchResultsViewProps> = (
       const cbetaMerged: UnifiedDatabaseSearchHit[] = [];
 
       const titleHitMap = new Map<string, UnifiedDatabaseSearchHit>();
+      const embeddedByCanonId = new Map<string, UnifiedDatabaseSearchHit[]>();
       for (const h of existingCbeta) {
-        if (h.canonItem) titleHitMap.set(h.canonItem.id, h);
+        if (!h.canonItem) continue;
+        if (h.embeddedMantra) {
+          const arr = embeddedByCanonId.get(h.canonItem.id);
+          if (arr) arr.push(h);
+          else embeddedByCanonId.set(h.canonItem.id, [h]);
+        } else if (!titleHitMap.has(h.canonItem.id)) {
+          titleHitMap.set(h.canonItem.id, h);
+        }
       }
 
       const cbetaMeta = getDatabaseMeta('cbeta_canon');
       let newlyAddedCbetaBodyHits = 0;
       for (const bh of sutraBodyHits) {
+        const existingEmbedded = embeddedByCanonId.get(bh.item.id);
+        if (existingEmbedded && existingEmbedded.length > 0) {
+          // Keep richer embedded mantra direct-jump cards intact instead of downgrading to a generic body card
+          if (!seenCanonIds.has(bh.item.id)) {
+            seenCanonIds.add(bh.item.id);
+            for (const eh of existingEmbedded) cbetaMerged.push(eh);
+          }
+          continue;
+        }
         seenCanonIds.add(bh.item.id);
         const prevTitleHit = titleHitMap.get(bh.item.id);
         if (!prevTitleHit) newlyAddedCbetaBodyHits += 1;
         cbetaMerged.push({
-          key: `canon-${bh.item.id}`,
+          key: bh.embeddedMantra
+            ? `canon-mantra-${bh.item.id}-m${bh.embeddedMantra.mantraOrdinal}`
+            : `canon-${bh.item.id}`,
           dbId: 'cbeta_canon',
           dbLabelZh: cbetaMeta.labelZh,
           codeId: bh.item.id,
-          titleText: `《${bh.item.title}》`,
-          bylineText: `${bh.item.byline || 'CBETA 藏经原典'} · 全文 ${(bh.item.chars || 0).toLocaleString()} 字`,
+          titleText: bh.embeddedMantra
+            ? `${bh.embeddedMantra.mantraLabelZh}（《${bh.item.title}》）`
+            : `《${bh.item.title}》`,
+          bylineText: bh.embeddedMantra
+            ? `${bh.item.byline || 'CBETA 藏经原典'} · 第 ${bh.embeddedMantra.mantraOrdinal} 咒 · 点击直达全经咒语位置`
+            : `${bh.item.byline || 'CBETA 藏经原典'} · 全文 ${(bh.item.chars || 0).toLocaleString()} 字`,
           snippets: [bh.snippet],
           hitCount: bh.hitCount ?? 1,
           score: prevTitleHit ? prevTitleHit.score + 20 : bh.isLiteral ? 62 : 36,
           kind: 'canon-scripture',
           canonItem: bh.item,
+          ...(bh.embeddedMantra ? { embeddedMantra: bh.embeddedMantra } : {}),
           hasCompleteSanskrit: false,
         });
       }
 
       for (const h of existingCbeta) {
         if (h.canonItem && !seenCanonIds.has(h.canonItem.id)) {
-          seenCanonIds.add(h.canonItem.id);
           cbetaMerged.push(h);
         }
       }
@@ -1167,13 +1190,17 @@ const TheaterSearchResultsViewInner: React.FC<TheaterSearchResultsViewProps> = (
       if (d.dbId === 'cbeta_canon') canon += d.count;
       else mantras += d.count;
     }
+    const cbetaHits = mergedResult.byDatabase.get('cbeta_canon') || [];
+    for (let i = 0; i < cbetaHits.length; i++) {
+      if (cbetaHits[i].embeddedMantra) mantras += 1;
+    }
     return {
       all: mergedResult.totalCount,
       mantras,
       databases: mergedResult.databaseCounts.length,
       canon,
     };
-  }, [mergedResult.databaseCounts, mergedResult.totalCount]);
+  }, [mergedResult.byDatabase, mergedResult.databaseCounts, mergedResult.totalCount]);
 
   // Smart facet sub-chips extracted from the current search hits (Screenshot 4 row 2!)
   const isBrowserRuntime = typeof window !== 'undefined';
@@ -1367,12 +1394,20 @@ const TheaterSearchResultsViewInner: React.FC<TheaterSearchResultsViewProps> = (
   const handleOpenHit = useCallback(
     (hit: UnifiedDatabaseSearchHit) => {
       if (hit.kind === 'canon-scripture' && hit.canonItem) {
-        const bodyJump = buildCanonBodySearchJumpTarget({
-          canonItem: hit.canonItem,
-          query,
-          snippets: hit.snippets,
-        });
-        onOpenCanonScripture(hit.canonItem, bodyJump);
+        const jumpTarget: SutraMantraJumpTarget | null = hit.embeddedMantra
+          ? {
+              parentEntryId: `canon-scripture-${hit.canonItem.id}`,
+              mantraOrdinal: hit.embeddedMantra.mantraOrdinal,
+              mantraLabelZh: hit.embeddedMantra.mantraLabelZh,
+              snippetTexts: hit.embeddedMantra.snippetTexts,
+              preferMantraOnly: true,
+            }
+          : buildCanonBodySearchJumpTarget({
+              canonItem: hit.canonItem,
+              query,
+              snippets: hit.snippets,
+            });
+        onOpenCanonScripture(hit.canonItem, jumpTarget);
         return;
       }
       if (hit.entry) {

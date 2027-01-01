@@ -41,7 +41,10 @@ export interface CbetaSearchResultsViewProps {
     entry: DharaniEntry,
     opts?: { openOriginalTab?: boolean; verseArrayIndex?: number }
   ) => void;
-  onOpenCanonItem: (item: CanonCatalogItem) => void;
+  onOpenCanonItem: (
+    item: CanonCatalogItem,
+    embeddedMantra?: UnifiedDatabaseSearchHit['embeddedMantra']
+  ) => void;
   onAskAi: (query: string) => void;
 }
 
@@ -413,35 +416,57 @@ const CbetaSearchResultsViewInner: React.FC<CbetaSearchResultsViewProps> = ({
     const cbetaMerged: UnifiedDatabaseSearchHit[] = [];
 
     const titleHitMap = new Map<string, UnifiedDatabaseSearchHit>();
+    const embeddedByCanonId = new Map<string, UnifiedDatabaseSearchHit[]>();
     for (const h of existingCbeta) {
-      if (h.canonItem) titleHitMap.set(h.canonItem.id, h);
+      if (!h.canonItem) continue;
+      if (h.embeddedMantra) {
+        const arr = embeddedByCanonId.get(h.canonItem.id);
+        if (arr) arr.push(h);
+        else embeddedByCanonId.set(h.canonItem.id, [h]);
+      } else if (!titleHitMap.has(h.canonItem.id)) {
+        titleHitMap.set(h.canonItem.id, h);
+      }
     }
 
     const cbetaMeta = getDatabaseMeta('cbeta_canon');
     let newlyAddedCbetaBodyHits = 0;
     for (const bh of sutraBodyHits) {
+      const existingEmbedded = embeddedByCanonId.get(bh.item.id);
+      if (existingEmbedded && existingEmbedded.length > 0) {
+        if (!seenCanonIds.has(bh.item.id)) {
+          seenCanonIds.add(bh.item.id);
+          for (const eh of existingEmbedded) cbetaMerged.push(eh);
+        }
+        continue;
+      }
       seenCanonIds.add(bh.item.id);
       const prevTitleHit = titleHitMap.get(bh.item.id);
       if (!prevTitleHit) newlyAddedCbetaBodyHits += 1;
       cbetaMerged.push({
-        key: `canon-${bh.item.id}`,
+        key: bh.embeddedMantra
+          ? `canon-mantra-${bh.item.id}-m${bh.embeddedMantra.mantraOrdinal}`
+          : `canon-${bh.item.id}`,
         dbId: 'cbeta_canon',
         dbLabelZh: cbetaMeta.labelZh,
         codeId: bh.item.id,
-        titleText: `《${bh.item.title}》`,
-        bylineText: `${bh.item.byline || 'CBETA 藏经原典'} · 全文 ${(bh.item.chars || 0).toLocaleString()} 字`,
+        titleText: bh.embeddedMantra
+          ? `${bh.embeddedMantra.mantraLabelZh}（《${bh.item.title}》）`
+          : `《${bh.item.title}》`,
+        bylineText: bh.embeddedMantra
+          ? `${bh.item.byline || 'CBETA 藏经原典'} · 第 ${bh.embeddedMantra.mantraOrdinal} 咒 · 点击直达全经咒语位置`
+          : `${bh.item.byline || 'CBETA 藏经原典'} · 全文 ${(bh.item.chars || 0).toLocaleString()} 字`,
         snippets: [bh.snippet],
         hitCount: bh.hitCount ?? 1,
         score: prevTitleHit ? prevTitleHit.score + 20 : bh.isLiteral ? 62 : 36,
         kind: 'canon-scripture',
         canonItem: bh.item,
+        ...(bh.embeddedMantra ? { embeddedMantra: bh.embeddedMantra } : {}),
         hasCompleteSanskrit: false,
       });
     }
 
     for (const h of existingCbeta) {
       if (h.canonItem && !seenCanonIds.has(h.canonItem.id)) {
-        seenCanonIds.add(h.canonItem.id);
         cbetaMerged.push(h);
       }
     }
@@ -504,7 +529,7 @@ const CbetaSearchResultsViewInner: React.FC<CbetaSearchResultsViewProps> = ({
   const openHit = useCallback(
     (hit: UnifiedDatabaseSearchHit) => {
       if (hit.kind === 'canon-scripture' && hit.canonItem) {
-        onOpenCanonItem(hit.canonItem);
+        onOpenCanonItem(hit.canonItem, hit.embeddedMantra);
         return;
       }
       if (hit.entry) {

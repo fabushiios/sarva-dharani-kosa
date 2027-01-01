@@ -15,6 +15,8 @@ import {
   normalizeLiteralSearchText,
   normalizeSearchText,
   relaxedCjkQueries,
+  searchTaishoIndexCanonMatches,
+  type EmbeddedCanonMantraMeta,
 } from '../../core/search/searchEngine';
 import {
   lookupCanonicalClustersForQuery,
@@ -63,6 +65,8 @@ export interface CanonFullTextHit {
   hitCount?: number;
   /** True when the query literally appeared in the scripture text/title/sample, false for phonetic bucket fallback */
   isLiteral?: boolean;
+  /** Exact embedded mantra location when matched via Taishō Mikkyō blockTitles / sampleDharanis */
+  embeddedMantra?: EmbeddedCanonMantraMeta;
 }
 
 export interface SearchCanonFullTextOptions {
@@ -450,6 +454,27 @@ export function filterCatalog(
       }
     }
 
+    // Also check Taishō Mikkyō embedded mantra blockTitles / sampleDharanis (614 sutras, 14,480 mantras)
+    const taishoMatches = searchTaishoIndexCanonMatches(trimmed, basePool, 60);
+    if (taishoMatches.length > 0) {
+      const baseById = new Map<string, CanonCatalogItem>();
+      for (let i = 0; i < basePool.length; i++) baseById.set(basePool[i].id, basePool[i]);
+      const seen = new Set(litMatched.map((c) => c.id));
+      const extraFromTaisho: CanonCatalogItem[] = [];
+      for (let i = 0; i < taishoMatches.length; i++) {
+        const tm = taishoMatches[i];
+        if (!tm.isLiteral || seen.has(tm.id)) continue;
+        const matchedItem = baseById.get(tm.id);
+        if (matchedItem) {
+          seen.add(tm.id);
+          extraFromTaisho.push(matchedItem);
+        }
+      }
+      if (extraFromTaisho.length > 0) {
+        return [...litMatched, ...extraFromTaisho];
+      }
+    }
+
     if (litMatched.length > 0) return litMatched;
 
     // Short CJK literal prefix relaxation before phonetic fallback (avoids homophone false positives)
@@ -691,6 +716,29 @@ export async function searchCanonFullText(
       }
     } catch {
       // optional bucket shard
+    }
+  }
+
+  // Augment with Taishō Mikkyō embedded mantra blockTitles / sampleDharanis (recovers long sutras
+  // whose mantras appear past the 2,400-char bucket prefix, e.g. T19n0961 有情决定成佛真言)
+  if (!signal?.aborted && hits.length < limit) {
+    const taishoMatches = searchTaishoIndexCanonMatches(trimmed, catalog, Math.min(40, limit));
+    for (let i = 0; i < taishoMatches.length; i++) {
+      if (hits.length >= limit) break;
+      const tm = taishoMatches[i];
+      if (!tm.isLiteral || seen.has(tm.id)) continue;
+      const catItem = catalogById.get(tm.id) || tm.canonItem;
+      const buleiId = resolveCanonItemBulei(catItem);
+      if (buleiSet && buleiSet.size > 0 && !buleiSet.has(buleiId)) continue;
+      seen.add(tm.id);
+      hits.push({
+        item: catItem,
+        buleiId,
+        snippet: tm.snippet,
+        hitCount: 1,
+        isLiteral: true,
+        ...(tm.embeddedMantra ? { embeddedMantra: tm.embeddedMantra } : {}),
+      });
     }
   }
 

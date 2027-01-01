@@ -105,6 +105,7 @@ jobs:
             tests/unit/chantingSotaUpgrade.test.ts \
             tests/unit/sutra-chapters-and-untruncated-scroll.test.ts \
             tests/unit/sutra-mantra-consolidation.test.ts \
+            tests/unit/taisho-embedded-mantra-search.test.ts \
             tests/unit/akshara-phonetic-alignment.test.ts \
             tests/unit/gretil-completeness-and-titles.test.ts \
             tests/unit/cbeta-rare-han-rendering-and-g2p.test.ts

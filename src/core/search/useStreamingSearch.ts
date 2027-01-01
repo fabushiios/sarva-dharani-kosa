@@ -21,8 +21,11 @@ import type { DharaniEntry } from '../../types/kosaTypes';
 import type { CanonCatalogItem } from '../canon/canonLibraryTypes';
 import { DATABASE_CATALOG_LIST } from '../databases/databaseCatalog';
 import {
+  getTaishoSearchIndexVersion,
+  hasLoadedTaishoSearchIndex,
   searchAllByDatabase,
   streamSearchAllByDatabase,
+  subscribeTaishoSearchIndex,
   type DatabaseGroupedSearchResult,
   type StreamingSearchProgress,
 } from './searchEngine';
@@ -266,8 +269,44 @@ export function useStreamingSearch(params: UseStreamingSearchParams): UseStreami
   }));
 
   const lastQueryRef = useRef<string>(trimmedQuery);
+  const [taishoIndexVersion, setTaishoIndexVersion] = useState<number>(() =>
+    getTaishoSearchIndexVersion()
+  );
+  const [isLoadingTaishoIndex, setIsLoadingTaishoIndex] = useState<boolean>(false);
 
-  // 1. Core streaming search across all 32 databases + CBETA catalog
+  // Subscribe to Taishō Mikkyō index hydration so cold deep-link searches (e.g. /?search=有情决定成佛真言)
+  // automatically refresh with embedded-mantra hits as soon as `shard-taisho-index.json.gz` lands!
+  useEffect(() => {
+    if (!isBrowser) return;
+    setTaishoIndexVersion(getTaishoSearchIndexVersion());
+    return subscribeTaishoSearchIndex(() => {
+      setTaishoIndexVersion(getTaishoSearchIndexVersion());
+      setIsLoadingTaishoIndex(false);
+    });
+  }, [isBrowser]);
+
+  useEffect(() => {
+    if (!isBrowser || trimmedQuery.length < 2 || hasLoadedTaishoSearchIndex()) {
+      setIsLoadingTaishoIndex(false);
+      return;
+    }
+    let alive = true;
+    setIsLoadingTaishoIndex(true);
+    void import('../../services/corpus/cloudCorpusService')
+      .then((m) => m.loadTaishoIndexShard())
+      .catch(() => [])
+      .finally(() => {
+        if (alive) {
+          setIsLoadingTaishoIndex(false);
+          setTaishoIndexVersion(getTaishoSearchIndexVersion());
+        }
+      });
+    return () => {
+      alive = false;
+    };
+  }, [isBrowser, trimmedQuery, taishoIndexVersion]);
+
+  // 1. Core streaming search across all 32 databases + CBETA catalog + Taishō Mikkyō embedded mantras
   useEffect(() => {
     if (!isBrowser) return;
 
@@ -339,7 +378,7 @@ export function useStreamingSearch(params: UseStreamingSearchParams): UseStreami
     return () => {
       controller.abort();
     };
-  }, [isBrowser, trimmedQuery, allEntries, canonCatalog, limitPerDb]);
+  }, [isBrowser, trimmedQuery, allEntries, canonCatalog, limitPerDb, taishoIndexVersion]);
 
   // 2. Parallel 0ms CBETA full-text body search with streaming `onPartialHits`
   useEffect(() => {
@@ -452,7 +491,8 @@ export function useStreamingSearch(params: UseStreamingSearchParams): UseStreami
   const effectiveSmartTag =
     smartTagState.queryKey === trimmedQuery ? smartTagState.recall : EMPTY_SMART_TAG;
   const isStreamingCore =
-    Boolean(trimmedQuery) && (streamState.queryKey !== trimmedQuery || streamState.isStreamingCore);
+    Boolean(trimmedQuery) &&
+    (streamState.queryKey !== trimmedQuery || streamState.isStreamingCore || isLoadingTaishoIndex);
   const isLoadingBodyHits = bodyState.queryKey === trimmedQuery && bodyState.loading;
   const isLoadingSmartTags =
     enableSmartTagRecall && smartTagState.queryKey === trimmedQuery && smartTagState.loading;

@@ -28,7 +28,10 @@ import {
 import type { ActiveWorkspaceTab, DharaniEntry } from '../../types/kosaTypes';
 import {
   getSearchSuggestions,
+  getTaishoSearchIndexVersion,
+  hasLoadedTaishoSearchIndex,
   normalizeLiteralSearchText,
+  subscribeTaishoSearchIndex,
   type SearchSuggestionItem,
 } from '../../core/search/searchEngine';
 import { lookupCanonicalClustersForQuery } from '../../core/search/canonicalConcordance';
@@ -327,16 +330,42 @@ const HeaderInner: React.FC<HeaderProps> = ({
   }, [draftQuery]);
 
   const deferredQuery = useDeferredValue(debouncedQuery);
+  const [taishoIndexVersion, setTaishoIndexVersion] = useState<number>(() =>
+    getTaishoSearchIndexVersion()
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    setTaishoIndexVersion(getTaishoSearchIndexVersion());
+    return subscribeTaishoSearchIndex(() => {
+      setTaishoIndexVersion(getTaishoSearchIndexVersion());
+    });
+  }, []);
+
+  useEffect(() => {
+    if (
+      typeof window === 'undefined' ||
+      !dropdownOpen ||
+      deferredQuery.trim().length < 2 ||
+      hasLoadedTaishoSearchIndex()
+    ) {
+      return;
+    }
+    void import('../../services/corpus/cloudCorpusService')
+      .then((m) => m.loadTaishoIndexShard())
+      .catch(() => []);
+  }, [dropdownOpen, deferredQuery]);
 
   const suggestions = useMemo(() => {
     void canonCatalogCount; // re-evaluate once async CBETA canon catalog finishes hydrating
+    void taishoIndexVersion; // re-evaluate once Taishō Mikkyō embedded-mantra index finishes hydrating
     return dropdownOpen && deferredQuery.trim()
       ? getSearchSuggestions(allEntries, deferredQuery, 8, 'all', {
           preferDharaniDatabase: true,
           fastColdFallback: typeof window !== 'undefined',
         })
       : [];
-  }, [allEntries, canonCatalogCount, deferredQuery, dropdownOpen]);
+  }, [allEntries, canonCatalogCount, taishoIndexVersion, deferredQuery, dropdownOpen]);
 
   useEffect(() => {
     setHighlightIndex(-1);

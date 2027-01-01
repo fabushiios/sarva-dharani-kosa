@@ -66,6 +66,9 @@ export function formatCompactCharCount(chars: number): string {
 
 export function formatHitDurationPill(hit: UnifiedDatabaseSearchHit): string {
   if (hit.kind === 'canon-scripture' && hit.canonItem) {
+    if (hit.embeddedMantra) {
+      return `第 ${hit.embeddedMantra.mantraOrdinal} 咒`;
+    }
     return formatCompactCharCount(hit.canonItem.chars);
   }
   const verses = getHitVerseCount(hit);
@@ -257,7 +260,7 @@ export function filterAndSortTheaterSearchHits(
   }
 
   const filtered = base.filter((hit) => {
-    if (primaryTab === 'mantras' && hit.kind !== 'entry') return false;
+    if (primaryTab === 'mantras' && hit.kind !== 'entry' && !hit.embeddedMantra) return false;
     if (primaryTab === 'canon' && hit.kind !== 'canon-scripture') return false;
     if (contentFilter === 'sanskrit' && !hit.hasCompleteSanskrit) return false;
     if (contentFilter === 'playable' && !isHitPlayableMantra(hit)) return false;

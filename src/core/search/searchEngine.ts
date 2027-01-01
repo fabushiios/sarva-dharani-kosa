@@ -74,11 +74,23 @@ export interface SearchFilterOptions {
   sourceFilter: 'all' | 'global-12db' | 'cbeta-siddham' | 'gretil-sanskrit';
 }
 
+export interface EmbeddedCanonMantraMeta {
+  /** 1-based dharani block ordinal inside the parent CBETA scripture */
+  mantraOrdinal: number;
+  /** Clean display label for the matched embedded mantra (e.g. "有情决定成佛真言") */
+  mantraLabelZh: string;
+  /** Authentic mantra incipit and/or intro sentence snippets for exact verse location */
+  snippetTexts: string[];
+  /** Total dharani blocks in the parent scripture when known */
+  totalMantras?: number;
+}
+
 export interface SearchSuggestionItem {
   kind: 'canon-entry' | 'canon-scripture' | 'taisho-scripture' | 'global-12db-hit';
   entry?: DharaniEntry;
   canonItem?: CanonCatalogItem;
   taishoScriptureId?: string;
+  embeddedMantra?: EmbeddedCanonMantraMeta;
   targetTab?: ActiveWorkspaceTab;
   dbId?: DatabaseGroupId;
   dbLabelZh?: string;
@@ -104,6 +116,7 @@ export interface UnifiedDatabaseSearchHit {
   kind: 'entry' | 'canon-scripture';
   entry?: DharaniEntry;
   canonItem?: CanonCatalogItem;
+  embeddedMantra?: EmbeddedCanonMantraMeta;
   matchedVerseIndex?: number;
   hasCompleteSanskrit: boolean;
 }
@@ -891,6 +904,8 @@ type TaishoSearchItem = TaishoMikkyoFileEntry & {
 
 let globalSearchEpoch = 1;
 let loadedTaishoIndex: TaishoSearchItem[] = [];
+let taishoSearchIndexVersion = 0;
+const taishoSearchIndexListeners = new Set<() => void>();
 let taishoLitGramIndex: InvertedGramIndex | null = null;
 let taishoPhonGramIndex: InvertedGramIndex | null = null;
 
@@ -900,6 +915,21 @@ let spec12PhonGramIndex: InvertedGramIndex | null = null;
 
 let loadedCanonCatalogRaw: CanonCatalogItem[] = [];
 let loadedCanonCatalogIndex: IndexedCanonItem[] = [];
+
+export function hasLoadedTaishoSearchIndex(): boolean {
+  return loadedTaishoIndex.length > 0;
+}
+
+export function getTaishoSearchIndexVersion(): number {
+  return taishoSearchIndexVersion;
+}
+
+export function subscribeTaishoSearchIndex(listener: () => void): () => void {
+  taishoSearchIndexListeners.add(listener);
+  return () => {
+    taishoSearchIndexListeners.delete(listener);
+  };
+}
 
 export function hydrateCloudSearchIndex(payload: CloudSearchIndexPayload): void {
   if (Array.isArray(payload.specialized12DbRecords)) {
@@ -916,6 +946,14 @@ export function hydrateTaishoSearchIndex(items: TaishoSearchItem[]): void {
     taishoLitGramIndex = null;
     taishoPhonGramIndex = null;
     globalSearchEpoch++;
+    taishoSearchIndexVersion++;
+    for (const listener of taishoSearchIndexListeners) {
+      try {
+        listener();
+      } catch {
+        // ignore listener failure
+      }
+    }
   }
 }
 
@@ -2536,6 +2574,503 @@ function matchTaishoAgainstPlan(
   return false;
 }
 
+const GENERIC_TAISHO_MANTRA_NAMES = new Set<string>([
+  '真言', '陀罗尼', '陀羅尼', '神咒', '神呪', '大明', '咒', '呪', '大咒', '大呪',
+  '密言', '心咒', '心呪', '真语', '真实言', '明', '心', '此真言', '是真言',
+  '此咒', '此呪', '大陀罗尼', '大陀羅尼', '密语', '密語', '真言呪', '真言咒',
+  '大神咒', '大神呪', '陀罗尼咒', '陀罗尼呪', '陀羅尼呪', '陀羅尼咒',
+  '说真言', '即说真言', '复说真言', '而说真言', '当诵此真言', '诵此真言',
+]);
+
+const GENERIC_TAISHO_QUERY_RE = /^(?:真言|陀罗尼|咒|呪|神咒|大明|密言|心咒|明妃)$/;
+
+/**
+ * Extracts a concise, authentic mantra name from a CBETA Taishō Mikkyō `blockTitle` intro
+ * sentence (e.g. `...说有情决定成佛真言曰：` -> `有情决定成佛真言`), or falls back to
+ * `第 N 段真言` when the sutra uses a generic intro like `即说呪曰：`.
+ */
+export function extractCleanTaishoMantraName(
+  rawBlockTitle: string,
+  ordinal1Based: number
+): { name: string; isNamed: boolean } {
+  const fallback = { name: `第 ${ordinal1Based} 段真言`, isNamed: false };
+  const compact = (rawBlockTitle || '').replace(/\s+/g, '').trim();
+  if (!compact) return fallback;
+
+  const s = compact.replace(/(?:曰|言|云|者)?[：:「『"'“”]*$/, '');
+  if (!s) return fallback;
+
+  // 1. Quoted mantra title at end (e.g. 即说如是「广大圆满无碍大悲心大陀罗尼神妙章句陀罗尼」)
+  const quoted = s.match(
+    /[「『《]([^」』》]{2,32}(?:真言|陀罗尼|陀羅尼|神咒|神呪|大明|明妃|心咒|心呪|根本咒|根本呪|密言|密语|密語|咒|呪|明))[」』》]$/
+  );
+  if (quoted?.[1] && !GENERIC_TAISHO_MANTRA_NAMES.has(quoted[1])) {
+    return { name: quoted[1], isNamed: true };
+  }
+
+  // 2. Verb + mantra title at end (e.g. 说有情决定成佛真言 / 说此大力大护明妃 / 即说驮都根本陀罗尼)
+  const afterVerb = s.match(
+    /(?:即说此|即说|复说|重说|演说|乃说|宣说|便说|遂说|亦说|复诵|即诵|当诵|说此|说|诵此|诵|名曰|名为|名|所谓)[「『《]?(?:此|彼|是)?([^，。！？；：、」「『』《》]{2,26}(?:陀罗尼|陀羅尼|真言|神咒|神呪|大明|明妃|密言|密语|密語|心咒|心呪|咒王|呪王|大咒|大呪|咒|呪|明))$/
+  );
+  if (afterVerb?.[1]) {
+    const cand = afterVerb[1].replace(/^(?:此|彼|是|其|之|复|又|次|亦|即|乃|当|应|善|为)/, '');
+    if (Array.from(cand).length >= 3 && !GENERIC_TAISHO_MANTRA_NAMES.has(cand)) {
+      return { name: cand, isNamed: true };
+    }
+  }
+
+  // 3. Direct clause-final mantra name (e.g. 」涂香真言曰： / 」得大势真言曰：)
+  const clauseFinal = s.match(
+    /(?:^|[，。！？；：、」「『』《》])([^，。！？；：、」「『』《》]{2,24}(?:真言|陀罗尼|陀羅尼|神咒|神呪|大明|明妃|心咒|心呪|密言|咒王|呪王|呪|咒))$/
+  );
+  if (clauseFinal?.[1]) {
+    const cand = clauseFinal[1].replace(
+      /^(?:次|又|复|亦|即|乃|便|遂|则|而|当|应|并|以|用|为|说|诵|持|念|此|彼|是|其|之|此名|亦名|名为|名曰|名|所谓)+/,
+      ''
+    );
+    if (Array.from(cand).length >= 3 && !GENERIC_TAISHO_MANTRA_NAMES.has(cand)) {
+      return { name: cand, isNamed: true };
+    }
+  }
+
+  // 4. Named mantra/dharani near end of intro (e.g. 亦有大陀罗尼名金轮王一字驮都明。」即说呪曰：)
+  const tail = s.length > 48 ? s.slice(-48) : s;
+  const named = tail.match(
+    /(?:亦名|名为|名曰|名)([^，。！？；：、」「『』《》]{2,24}(?:陀罗尼|陀羅尼|真言|神咒|神呪|大明|明妃|明|咒|呪))/
+  );
+  if (named?.[1] && !GENERIC_TAISHO_MANTRA_NAMES.has(named[1])) {
+    return { name: named[1], isNamed: true };
+  }
+
+  return fallback;
+}
+
+interface MatchedTaishoBlock {
+  blockIdx: number;
+  ordinal: number;
+  mantraName: string;
+  isNamed: boolean;
+  rawBlockTitle: string;
+  sampleDharani: string;
+  score: number;
+  displaySnippet: string;
+  snippetTexts: string[];
+}
+
+function cleanTaishoSampleForJump(raw: string): string {
+  return (raw || '')
+    .replace(/^[「『"'\s]+|[」』"'\s]+$/g, '')
+    .replace(/\[[一二三四五六七八九十百千万〇\d]+\]/g, '')
+    .replace(/\s+/g, '')
+    .trim();
+}
+
+function buildTaishoCanonItem(
+  ts: TaishoSearchItem,
+  canonByIdMap?: ReadonlyMap<string, CanonCatalogItem>
+): CanonCatalogItem {
+  const existing = canonByIdMap?.get(ts.id);
+  if (existing) return existing;
+  for (let i = 0; i < loadedCanonCatalogRaw.length; i++) {
+    if (loadedCanonCatalogRaw[i].id === ts.id) return loadedCanonCatalogRaw[i];
+  }
+  const col = (ts.id.match(/^[A-Z]+/) || ['T'])[0];
+  return {
+    id: ts.id,
+    collection: col,
+    vol: ts.vol,
+    title: ts.titleTrad || ts.titleZh,
+    byline: ts.translator || 'CBETA 大正藏密教部',
+    chars: Math.max(0, Math.round((ts.sizeBytes || 0) / 5)),
+    dharani: Math.max(1, ts.dharaniBlockCount || ts.blockTitles?.length || 1),
+  };
+}
+
+function findMatchedTaishoMantraBlocks(
+  ts: TaishoSearchItem,
+  plan: ResolvedQueryPlan
+): MatchedTaishoBlock[] {
+  const titles = ts.blockTitles || [];
+  const samples = ts.sampleDharanis || [];
+  const count = Math.max(titles.length, samples.length);
+  if (count === 0) return [];
+
+  const isGenericQuery =
+    plan.mode === 'literal' &&
+    plan.tokens.length <= 1 &&
+    (Array.from(plan.q).length <= 2 || GENERIC_TAISHO_QUERY_RE.test(plan.q));
+
+  const out: MatchedTaishoBlock[] = [];
+  for (let i = 0; i < count; i++) {
+    const rawBlockTitle = (titles[i] || '').trim();
+    const rawSample = (samples[i] || '').trim();
+    if (!rawBlockTitle && !rawSample) continue;
+
+    const litTitlePart = rawBlockTitle ? normalizeIndexedLiteralText(rawBlockTitle) : '';
+    const litSamplePart = rawSample ? normalizeIndexedLiteralText(rawSample) : '';
+    const litCombined = litTitlePart && litSamplePart
+      ? `${litTitlePart} ${litSamplePart}`
+      : litTitlePart || litSamplePart;
+
+    let matchKind: 'direct' | 'stem' | 'phonetic' | null = null;
+    let titleHit = false;
+    let sampleHit = false;
+
+    if (plan.mode === 'phonetic') {
+      const phonCombined = foldCjkPhonetic(litCombined);
+      if (matchesHay(phonCombined, plan.q, plan.tokens)) {
+        matchKind = 'phonetic';
+        if (litTitlePart && matchesHay(foldCjkPhonetic(litTitlePart), plan.q, plan.tokens)) {
+          titleHit = true;
+        }
+        if (litSamplePart && matchesHay(foldCjkPhonetic(litSamplePart), plan.q, plan.tokens)) {
+          sampleHit = true;
+        }
+      }
+    } else {
+      if (matchesHay(litCombined, plan.q, plan.tokens, plan.tokenAlts)) {
+        matchKind = 'direct';
+        if (litTitlePart && matchesHay(litTitlePart, plan.q, plan.tokens, plan.tokenAlts)) {
+          titleHit = true;
+        }
+        if (litSamplePart && matchesHay(litSamplePart, plan.q, plan.tokens, plan.tokenAlts)) {
+          sampleHit = true;
+        }
+      } else if (plan.relaxedLitStem && litCombined.includes(plan.relaxedLitStem)) {
+        matchKind = 'stem';
+        if (litTitlePart.includes(plan.relaxedLitStem)) titleHit = true;
+        if (litSamplePart.includes(plan.relaxedLitStem)) sampleHit = true;
+      }
+    }
+
+    if (!matchKind) continue;
+
+    const ordinal = i + 1;
+    const extracted = extractCleanTaishoMantraName(rawBlockTitle, ordinal);
+    const normExtracted = extracted.isNamed ? normalizeIndexedLiteralText(extracted.name) : '';
+
+    let score = 50;
+    if (isGenericQuery) {
+      score = 54;
+    } else if (matchKind === 'direct') {
+      if (normExtracted && normExtracted === plan.q) {
+        score = 158;
+      } else if (normExtracted && matchesHay(normExtracted, plan.q, plan.tokens, plan.tokenAlts)) {
+        score = 132;
+      } else if (titleHit) {
+        score = 114;
+      } else if (sampleHit) {
+        score = 108;
+      } else {
+        score = 98;
+      }
+    } else if (matchKind === 'stem') {
+      if (normExtracted && plan.relaxedLitStem && normExtracted.includes(plan.relaxedLitStem)) {
+        score = 122;
+      } else if (titleHit) {
+        score = 102;
+      } else {
+        score = 92;
+      }
+    } else {
+      score = titleHit ? 56 : 48;
+    }
+
+    const cleanedSample = cleanTaishoSampleForJump(rawSample);
+    const snippetTexts: string[] = [];
+    if (cleanedSample.length >= 4) snippetTexts.push(cleanedSample);
+    if (extracted.isNamed) snippetTexts.push(extracted.name);
+    if (rawBlockTitle.length >= 4) snippetTexts.push(rawBlockTitle);
+
+    const displayTitlePart = rawBlockTitle.length > 84 ? `…${rawBlockTitle.slice(-82)}` : rawBlockTitle;
+    const displaySamplePart = rawSample ? sliceCp(rawSample.replace(/\s+/g, ''), 56) : '';
+    const displaySnippet =
+      displayTitlePart && displaySamplePart
+        ? `${displayTitlePart} ${displaySamplePart}`
+        : displayTitlePart || displaySamplePart;
+
+    out.push({
+      blockIdx: i,
+      ordinal,
+      mantraName: extracted.name,
+      isNamed: extracted.isNamed,
+      rawBlockTitle,
+      sampleDharani: rawSample,
+      score,
+      displaySnippet,
+      snippetTexts,
+    });
+  }
+
+  out.sort((a, b) => b.score - a.score || a.blockIdx - b.blockIdx);
+  return out;
+}
+
+interface TaishoPendingHitSinkItem {
+  dbId: DatabaseGroupId;
+  score: number;
+  codeId: string;
+  materialize: () => UnifiedDatabaseSearchHit;
+}
+
+/**
+ * Collects matched Taishō Mikkyō embedded-mantra hits from `loadedTaishoIndex` (614 sutras,
+ * 14,480 `blockTitles` + `sampleDharanis`) so searching any mantra name or incipit hidden inside
+ * a sutra (e.g. `有情决定成佛真言` in `T19n0961`) surfaces directly in unified search results and
+ * deep-jumps to that exact mantra's position inside the complete sutra.
+ */
+function collectTaishoIndexPendingHits(params: {
+  plan: ResolvedQueryPlan;
+  rawLower: string;
+  canonByIdMap?: ReadonlyMap<string, CanonCatalogItem>;
+  matchedCanonIdsLower: ReadonlySet<string>;
+  cbetaLabelZh: string;
+  pushPending: (item: TaishoPendingHitSinkItem) => void;
+}): number {
+  const { plan, rawLower, canonByIdMap, matchedCanonIdsLower, cbetaLabelZh, pushPending } = params;
+  if (loadedTaishoIndex.length === 0 || !plan.q) return 0;
+
+  let tsCand: PostingList | null = null;
+  if (plan.mode === 'phonetic') {
+    const tsPhonIdx = getTaishoPhonGramIndex();
+    tsCand = tsPhonIdx ? tsPhonIdx.queryTokens(plan.q, plan.tokens) : null;
+  } else if (plan.clusters.length === 0) {
+    const tsLitIdx = getTaishoLitGramIndex();
+    if (tsLitIdx) {
+      const c1 = tsLitIdx.queryTokens(plan.q, plan.tokens, plan.tokenAlts);
+      const c2 = plan.relaxedLitStem ? tsLitIdx.querySubstring(plan.relaxedLitStem) : [];
+      if (c1 !== null && c2 !== null) {
+        tsCand = c1.length === 0 ? c2 : c2.length === 0 ? c1 : unionSortedLists([c1, c2]);
+      }
+    }
+  }
+
+  const matchedSutras: TaishoSearchItem[] = [];
+  const inspect = (ti: number) => {
+    const ts = loadedTaishoIndex[ti];
+    if (!ts) return;
+    if (matchedCanonIdsLower.has(ts.id.toLowerCase())) return;
+    if (!matchTaishoAgainstPlan(ts, plan)) return;
+    matchedSutras.push(ts);
+  };
+
+  if (tsCand !== null) {
+    for (let i = 0; i < tsCand.length; i++) inspect(tsCand[i]);
+  } else {
+    for (let i = 0; i < loadedTaishoIndex.length; i++) inspect(i);
+  }
+
+  if (matchedSutras.length === 0) return 0;
+
+  const isGenericQuery =
+    plan.mode === 'literal' &&
+    plan.tokens.length <= 1 &&
+    (Array.from(plan.q).length <= 2 || GENERIC_TAISHO_QUERY_RE.test(plan.q));
+  const maxBlocksPerSutra = isGenericQuery || matchedSutras.length > 12 ? 1 : 3;
+
+  let added = 0;
+  for (let si = 0; si < matchedSutras.length; si++) {
+    const ts = matchedSutras[si];
+    const canonItem = buildTaishoCanonItem(ts, canonByIdMap);
+    const totalMantras = Math.max(
+      ts.dharaniBlockCount || 0,
+      ts.blockTitles?.length || 0,
+      canonItem.dharani || 0
+    );
+    const blocks = findMatchedTaishoMantraBlocks(ts, plan);
+
+    if (blocks.length > 0) {
+      const topBlocks = blocks.slice(0, maxBlocksPerSutra);
+      for (let bi = 0; bi < topBlocks.length; bi++) {
+        const blk = topBlocks[bi];
+        const titleText = blk.isNamed
+          ? `${blk.mantraName}（《${canonItem.title}》）`
+          : `《${canonItem.title}》· ${blk.mantraName}`;
+        const ordLabel = totalMantras > 1 ? `第 ${blk.ordinal}/${totalMantras} 咒` : `第 ${blk.ordinal} 咒`;
+        const bylineText = `${canonItem.byline || ts.translator || 'CBETA 大正藏'} · ${ordLabel} · 点击直达全经咒语位置`;
+        const embeddedMantra: EmbeddedCanonMantraMeta = {
+          mantraOrdinal: blk.ordinal,
+          mantraLabelZh: blk.mantraName,
+          snippetTexts: blk.snippetTexts,
+          ...(totalMantras > 0 ? { totalMantras } : {}),
+        };
+        const finalScore = blk.score;
+        const snippet = blk.displaySnippet || `CBETA 原典经内真言（${ts.id} · ${ordLabel}）`;
+        pushPending({
+          dbId: 'cbeta_canon',
+          score: finalScore,
+          codeId: ts.id,
+          materialize: () => ({
+            key: `canon-mantra-${ts.id}-m${blk.ordinal}`,
+            dbId: 'cbeta_canon',
+            dbLabelZh: cbetaLabelZh,
+            codeId: ts.id,
+            titleText,
+            bylineText,
+            snippets: [snippet],
+            hitCount: blocks.length,
+            score: finalScore,
+            kind: 'canon-scripture',
+            canonItem,
+            embeddedMantra,
+            hasCompleteSanskrit: false,
+          }),
+        });
+        added++;
+      }
+      continue;
+    }
+
+    // Fallback when `canonCatalog` hasn't loaded yet and the Taishō work matched by ID/title/translator
+    const normId = ts.id.toLowerCase();
+    const litTitle = taishoLitTitle(ts);
+    let score = 48;
+    if (normId === rawLower) score = 240;
+    else if (litTitle === plan.q) score = 185;
+    else if (litTitle.includes(plan.q)) score = 110;
+    else if (plan.relaxedLitStem && litTitle.includes(plan.relaxedLitStem)) score = 96;
+
+    const firstSample = ts.sampleDharanis?.[0]
+      ? `原典咒句：${sliceCp(ts.sampleDharanis[0].replace(/\s+/g, ''), 72)}`
+      : `CBETA 大正藏密教原典（${ts.id} · ${ts.translator || '古译'}）`;
+    pushPending({
+      dbId: 'cbeta_canon',
+      score,
+      codeId: ts.id,
+      materialize: () => ({
+        key: `canon-${ts.id}`,
+        dbId: 'cbeta_canon',
+        dbLabelZh: cbetaLabelZh,
+        codeId: ts.id,
+        titleText: `《${canonItem.title}》`,
+        bylineText: `${canonItem.byline || ts.translator || 'CBETA 大正藏'} · 全文 ${(canonItem.chars || 0).toLocaleString()} 字`,
+        snippets: [firstSample],
+        hitCount: 1,
+        score,
+        kind: 'canon-scripture',
+        canonItem,
+        hasCompleteSanskrit: false,
+      }),
+    });
+    added++;
+  }
+
+  return added;
+}
+
+export interface TaishoCanonMatchResult {
+  id: string;
+  taisho: TaishoMikkyoFileEntry;
+  canonItem: CanonCatalogItem;
+  embeddedMantra?: EmbeddedCanonMantraMeta;
+  snippet: string;
+  score: number;
+  isLiteral: boolean;
+}
+
+/**
+ * Searches `loadedTaishoIndex` (614 Taishō Mikkyō sutras + 14,480 embedded mantra `blockTitles`)
+ * for CBETA catalog filtering (`filterCatalog`), full-text body search (`searchCanonFullText`),
+ * and AI RAG retrieval so every search surface in the app resolves embedded mantras uniformly.
+ */
+export function searchTaishoIndexCanonMatches(
+  rawQuery: string,
+  canonCatalog?: readonly CanonCatalogItem[],
+  limit = 60
+): TaishoCanonMatchResult[] {
+  const trimmed = rawQuery.trim();
+  if (!trimmed || loadedTaishoIndex.length === 0) return [];
+
+  const parsedLit = parseUserQueryLiteral(trimmed);
+  if (!parsedLit.q) return [];
+
+  const stripped = parsedLit.tokens.length === 1 ? stripBuddhistGenreSuffix(parsedLit.q) : null;
+  const litPlan: ResolvedQueryPlan = {
+    mode: 'literal',
+    q: parsedLit.q,
+    tokens: parsedLit.tokens,
+    tokenAlts: parsedLit.tokenAlts,
+    clusters: [],
+    tokenClusters: [],
+    hasTokenClusters: false,
+    relaxedLitStem: stripped ? stripped.stem : null,
+    relaxedSuffixKind: stripped ? stripped.suffixKind : null,
+    expandedTerms: stripped ? [stripped.stem] : [],
+    highlightTerms: stripped ? [stripped.stem] : [],
+  };
+
+  let canonByIdMap: Map<string, CanonCatalogItem> | undefined;
+  if (canonCatalog && canonCatalog.length > 0) {
+    canonByIdMap = new Map<string, CanonCatalogItem>();
+    for (let i = 0; i < canonCatalog.length; i++) {
+      canonByIdMap.set(canonCatalog[i].id, canonCatalog[i]);
+    }
+  }
+
+  const out: TaishoCanonMatchResult[] = [];
+  const runPlan = (plan: ResolvedQueryPlan, isLiteral: boolean) => {
+    for (let i = 0; i < loadedTaishoIndex.length; i++) {
+      const ts = loadedTaishoIndex[i];
+      if (!matchTaishoAgainstPlan(ts, plan)) continue;
+      const canonItem = buildTaishoCanonItem(ts, canonByIdMap);
+      const blocks = findMatchedTaishoMantraBlocks(ts, plan);
+      const bestBlock = blocks[0];
+      const totalMantras = Math.max(
+        ts.dharaniBlockCount || 0,
+        ts.blockTitles?.length || 0,
+        canonItem.dharani || 0
+      );
+      const embeddedMantra: EmbeddedCanonMantraMeta | undefined = bestBlock
+        ? {
+            mantraOrdinal: bestBlock.ordinal,
+            mantraLabelZh: bestBlock.mantraName,
+            snippetTexts: bestBlock.snippetTexts,
+            ...(totalMantras > 0 ? { totalMantras } : {}),
+          }
+        : undefined;
+      const snippet = bestBlock
+        ? bestBlock.displaySnippet
+        : ts.sampleDharanis?.[0]
+          ? sliceCp(ts.sampleDharanis[0].replace(/\s+/g, ''), 90)
+          : `${ts.titleZh}（${ts.translator || 'CBETA 大正藏'}）`;
+      out.push({
+        id: ts.id,
+        taisho: ts,
+        canonItem,
+        embeddedMantra,
+        snippet,
+        score: bestBlock ? bestBlock.score : isLiteral ? 80 : 42,
+        isLiteral,
+      });
+    }
+  };
+
+  runPlan(litPlan, true);
+  if (out.length === 0 && HAS_CJK_RE.test(trimmed)) {
+    const parsedPhon = parseUserQueryPhonetic(trimmed);
+    if (parsedPhon.q) {
+      runPlan(
+        {
+          mode: 'phonetic',
+          q: parsedPhon.q,
+          tokens: parsedPhon.tokens,
+          clusters: [],
+          tokenClusters: [],
+          hasTokenClusters: false,
+          relaxedLitStem: null,
+          relaxedSuffixKind: null,
+          expandedTerms: [],
+          highlightTerms: [],
+        },
+        false
+      );
+    }
+  }
+
+  out.sort((a, b) => b.score - a.score || compareCodeIds(a.id, b.id));
+  return out.slice(0, limit);
+}
+
 const DHARANI_GENRE_TITLE_RE = /陀罗尼|真言|咒|明王|明妃|dharani|mantra|vidya/;
 const SUTRA_GENRE_TITLE_RE = /经|论|品|忏|sutra|sastra/;
 const RITUAL_GENRE_TITLE_RE = /仪轨|念诵|成就法|sadhana|vidhi|kalpa/;
@@ -3988,11 +4523,13 @@ export function searchAllByDatabase(
   // 2. Search CBETA Full Canon Catalog (5,017 sutras) -> `cbeta_canon` database bucket
   const cbetaMeta = getDatabaseMeta('cbeta_canon');
   const canonCand = getCandidateCanonIdxsForPlan(canonIdx, plan, rawLower);
+  const matchedCanonIdsLower = new Set<string>();
 
   const scoreCanonIdx = (ci: number) => {
     const c = canonList[ci];
     const match = matchCanonItemAgainstPlan(c, plan, rawLower);
     if (!match) return;
+    matchedCanonIdsLower.add(c.normId);
 
     const titleH = plan.mode === 'literal' ? c.litTitle : getCanonPhon(c).phonTitle;
 
@@ -4048,6 +4585,25 @@ export function searchAllByDatabase(
     for (let i = 0; i < canonCand.length; i++) scoreCanonIdx(canonCand[i]);
   } else {
     for (let i = 0; i < canonList.length; i++) scoreCanonIdx(i);
+  }
+
+  // 3. Search Taishō Mikkyō embedded mantra index (614 sutras, 14,480 blockTitles + sampleDharanis)
+  if (loadedTaishoIndex.length > 0) {
+    let canonByIdMap: Map<string, CanonCatalogItem> | undefined;
+    if (canonList.length > 0) {
+      canonByIdMap = new Map<string, CanonCatalogItem>();
+      for (let i = 0; i < canonList.length; i++) {
+        canonByIdMap.set(canonList[i].raw.id, canonList[i].raw);
+      }
+    }
+    collectTaishoIndexPendingHits({
+      plan,
+      rawLower,
+      canonByIdMap,
+      matchedCanonIdsLower,
+      cbetaLabelZh: cbetaMeta.labelZh,
+      pushPending,
+    });
   }
 
   // Sort inside each database with fast ASCII comparator & materialize ONLY top `limitPerDb` winners!
@@ -4646,6 +5202,7 @@ export async function streamSearchAllByDatabase(
       let lastEmitTs = 0;
       let dirtyCount = 0;
 
+      const matchedWarmCanonIdsLower = new Set<string>();
       // Scan canon candidates first (usually fast & high authority)
       for (let i = 0; i < totalCanonCand; i++) {
         if ((i & 31) === 31 && nowFn() - sliceStart >= sliceBudgetMs) {
@@ -4674,9 +5231,28 @@ export async function streamSearchAllByDatabase(
         const ci = canonCand !== null ? canonCand[i] : i;
         const scored = scoreCanonItemForStream(canonList[ci], plan, rawLower, cbetaLabelZh);
         if (scored) {
+          matchedWarmCanonIdsLower.add(canonList[ci].normId);
           pushPending(scored);
           dirtyCount++;
         }
+      }
+
+      if (loadedTaishoIndex.length > 0) {
+        let canonByIdMap: Map<string, CanonCatalogItem> | undefined;
+        if (canonList.length > 0) {
+          canonByIdMap = new Map<string, CanonCatalogItem>();
+          for (let i = 0; i < canonList.length; i++) {
+            canonByIdMap.set(canonList[i].raw.id, canonList[i].raw);
+          }
+        }
+        dirtyCount += collectTaishoIndexPendingHits({
+          plan,
+          rawLower,
+          canonByIdMap,
+          matchedCanonIdsLower: matchedWarmCanonIdsLower,
+          cbetaLabelZh,
+          pushPending,
+        });
       }
 
       // Scan corpus candidates in time-sliced frames
@@ -4914,12 +5490,49 @@ export async function streamSearchAllByDatabase(
     if (!(await maybeEmit('instant', true))) return emptyResult;
   }
 
-  // Wave 2: Stream remaining CBETA canon titles + remaining corpus metadata across all 32 DBs
+  const emittedTaishoIdsLower = new Set<string>();
+  let coldCanonByIdMap: Map<string, CanonCatalogItem> | null = null;
+  const getColdCanonByIdMap = (): Map<string, CanonCatalogItem> | undefined => {
+    if (effectiveCanon.length === 0) return undefined;
+    if (!coldCanonByIdMap) {
+      coldCanonByIdMap = new Map<string, CanonCatalogItem>();
+      for (let i = 0; i < effectiveCanon.length; i++) {
+        coldCanonByIdMap.set(effectiveCanon[i].id, effectiveCanon[i]);
+      }
+    }
+    return coldCanonByIdMap;
+  };
+  const collectColdTaishoForPlan = (targetPlan: ResolvedQueryPlan): number => {
+    if (loadedTaishoIndex.length === 0) return 0;
+    const skipIds = new Set<string>(emittedTaishoIdsLower);
+    for (const ci of matchedCanonIdxSet) {
+      skipIds.add(effectiveCanon[ci].id.toLowerCase());
+    }
+    return collectTaishoIndexPendingHits({
+      plan: targetPlan,
+      rawLower,
+      canonByIdMap: getColdCanonByIdMap(),
+      matchedCanonIdsLower: skipIds,
+      cbetaLabelZh,
+      pushPending: (item) => {
+        emittedTaishoIdsLower.add(item.codeId.toLowerCase());
+        pushPending(item);
+      },
+    });
+  };
+
+  // Wave 2: Stream remaining CBETA canon titles + Taishō Mikkyō embedded mantras + remaining corpus metadata
   if (wave1CanonEnd < totalCanon) {
     if (!(await scanCanonRange(wave1CanonEnd, totalCanon))) return emptyResult;
     if (dirtyHits > 0) {
       if (!(await maybeEmit('scanning-canon', true))) return emptyResult;
     }
+  }
+  const wave2TaishoAdded = collectColdTaishoForPlan(activePlan);
+  if (wave2TaishoAdded > 0) {
+    dirtyHits += wave2TaishoAdded;
+    anySubstantiveHit = true;
+    if (!(await maybeEmit('scanning-canon', true))) return emptyResult;
   }
   if (wave1EntryEnd < totalEntries) {
     if (!(await scanEntryMetaRange(wave1EntryEnd, totalEntries))) return emptyResult;
@@ -5040,6 +5653,12 @@ export async function streamSearchAllByDatabase(
           anySubstantiveHit = true;
         }
       }
+      const stemTaishoAdded = collectColdTaishoForPlan(relaxedPlan);
+      if (stemTaishoAdded > 0) {
+        dirtyHits += stemTaishoAdded;
+        foundStem = true;
+        anySubstantiveHit = true;
+      }
       if (foundStem) {
         activePlan = relaxedPlan;
         if (dirtyHits > 0) {
@@ -5101,6 +5720,12 @@ export async function streamSearchAllByDatabase(
           anySubstantiveHit = true;
         }
       }
+      const phonTaishoAdded = collectColdTaishoForPlan(phonPlan);
+      if (phonTaishoAdded > 0) {
+        dirtyHits += phonTaishoAdded;
+        found = true;
+        anySubstantiveHit = true;
+      }
       if (found) activePlan = phonPlan;
       return found;
     };
@@ -5152,6 +5777,12 @@ export async function streamSearchAllByDatabase(
             foundRq = true;
             anySubstantiveHit = true;
           }
+        }
+        const rqTaishoAdded = collectColdTaishoForPlan(rqPlan);
+        if (rqTaishoAdded > 0) {
+          dirtyHits += rqTaishoAdded;
+          foundRq = true;
+          anySubstantiveHit = true;
         }
         if (foundRq) {
           activePlan = rqPlan;
@@ -5868,10 +6499,15 @@ export function getSearchSuggestions(
     }
   }
 
-  // 4. Taishō Mikkyō index hits (uses Taishō inverted index + cached taishoLitTitle!)
+  // 4. Taishō Mikkyō index hits (uses Taishō inverted index + cached taishoLitTitle + embedded mantra deep-jump!)
   if (
     loadedTaishoIndex.length > 0 &&
-    (scope === 'all' || scope === 'sutra' || scope === 'sutra-text' || scope === 'sutra-title')
+    (scope === 'all' ||
+      scope === 'dharani' ||
+      scope === 'dharani-phonetic' ||
+      scope === 'sutra' ||
+      scope === 'sutra-text' ||
+      scope === 'sutra-title')
   ) {
     const existingCanonIds = new Set<string>();
     for (const r of results) {
@@ -5895,7 +6531,7 @@ export function getSearchSuggestions(
       }
     }
 
-    const taishoHits: Array<{ titleHit: boolean; item: SearchSuggestionItem }> = [];
+    const taishoHits: Array<{ titleHit: boolean; blockScore: number; item: SearchSuggestionItem }> = [];
     const inspectTaisho = (ti: number) => {
       const ts = loadedTaishoIndex[ti];
       const normId = ts.id.toLowerCase();
@@ -5905,20 +6541,58 @@ export function getSearchSuggestions(
       const titleHit =
         litTitle.includes(normTrimmedLit) ||
         plan.clusters.some((cl) => Boolean(matchesClusterAgainstCanonItem(cl, { normId, litTitle })));
+      const matchedBlocks = findMatchedTaishoMantraBlocks(ts, plan);
+      const bestBlock = matchedBlocks[0];
+      if ((scope === 'dharani' || scope === 'dharani-phonetic') && !bestBlock) return;
+
+      const canonItem = buildTaishoCanonItem(ts);
+      const totalMantras = Math.max(
+        ts.dharaniBlockCount || 0,
+        ts.blockTitles?.length || 0,
+        canonItem.dharani || 0
+      );
+      const embeddedMantra: EmbeddedCanonMantraMeta | undefined = bestBlock
+        ? {
+            mantraOrdinal: bestBlock.ordinal,
+            mantraLabelZh: bestBlock.mantraName,
+            snippetTexts: bestBlock.snippetTexts,
+            ...(totalMantras > 0 ? { totalMantras } : {}),
+          }
+        : undefined;
+      const titleZh = bestBlock
+        ? bestBlock.isNamed
+          ? `${bestBlock.mantraName}（《${ts.titleZh}》）`
+          : `《${ts.titleZh}》· ${bestBlock.mantraName}`
+        : `【大正藏原典】${ts.titleZh}`;
+      const ordLabel = bestBlock
+        ? totalMantras > 1
+          ? `第 ${bestBlock.ordinal}/${totalMantras} 咒`
+          : `第 ${bestBlock.ordinal} 咒`
+        : '';
+
       taishoHits.push({
         titleHit,
+        blockScore: bestBlock ? bestBlock.score : 0,
         item: {
           kind: 'taisho-scripture',
+          canonItem,
           taishoScriptureId: ts.id,
+          ...(embeddedMantra ? { embeddedMantra } : {}),
           dbId: 'cbeta_canon',
           dbLabelZh: 'CBETA 大正藏',
-          titleZh: `【大正藏原典】${ts.titleZh}`,
+          titleZh,
           taishoNo: `${ts.id} (${ts.vol})`,
-          matchTypeLabel: `CBETA 大正藏 · ${ts.id}`,
-          snippetPrimary: `译者：${ts.translator}`,
-          snippetSecondary: ts.sampleDharanis[0]
-            ? `原典咒句：${sliceCp(ts.sampleDharanis[0], 72)}`
-            : `CBETA 经号 ${ts.id}.xml 原文全文`,
+          matchTypeLabel: bestBlock
+            ? `经内真言 · ${ts.id} · ${ordLabel}`
+            : `CBETA 大正藏 · ${ts.id}`,
+          snippetPrimary: bestBlock
+            ? `${ts.translator} · 点击直达全经咒语位置`
+            : `译者：${ts.translator}`,
+          snippetSecondary: bestBlock
+            ? bestBlock.displaySnippet
+            : ts.sampleDharanis[0]
+              ? `原典咒句：${sliceCp(ts.sampleDharanis[0], 72)}`
+              : `CBETA 经号 ${ts.id}.xml 原文全文`,
         },
       });
     };
@@ -5930,7 +6604,9 @@ export function getSearchSuggestions(
     }
 
     if (taishoHits.length > 0) {
-      taishoHits.sort((a, b) => Number(b.titleHit) - Number(a.titleHit));
+      taishoHits.sort(
+        (a, b) => b.blockScore - a.blockScore || Number(b.titleHit) - Number(a.titleHit)
+      );
       if (preferDharaniDb) {
         // In preview mode, never evict 梵音陀罗尼数据库 entries; CBETA 大正藏 hits only fill tail slots after them.
         let protectedPrefix = 0;

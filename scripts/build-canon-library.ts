@@ -135,12 +135,23 @@ function main() {
     fs.writeFileSync(out, zlib.gzipSync(JSON.stringify(text), { level: 9 }));
     catalog.push(item);
 
-    // Index headings + opening/key paragraphs into 64 hash buckets by title & body bigrams
+    // Index headings + ALL embedded dharani block titles + opening/key paragraphs into 64 hash buckets
+    // so long sutras (e.g. 6,801-char T19n0961 with 有情决定成佛真言) never truncate mantra names!
+    const dharaniTitlesJoined = text.dharani
+      .map((b) => b.title || '')
+      .filter(Boolean)
+      .join(' ')
+      .slice(0, 1200);
     const bodyJoined = text.paragraphs
       .map(([, p]) => p)
       .join(' ')
       .slice(0, 6000);
-    const normBody = normalizeSearchText(`${item.id} ${item.title} ${item.byline} ${bodyJoined}`).slice(0, 2400);
+    const searchableBody = dharaniTitlesJoined
+      ? `${dharaniTitlesJoined} ${bodyJoined}`
+      : bodyJoined;
+    const normBody = normalizeSearchText(
+      `${item.id} ${item.title} ${item.byline} ${searchableBody}`
+    ).slice(0, 2400);
     const docEntry: CanonSearchBucketDoc = {
       id: item.id,
       col: item.collection,
@@ -151,7 +162,7 @@ function main() {
       sample: bodyJoined.replace(/\s+/g, ' ').slice(0, 140),
     };
 
-    const assignedBuckets = collectSearchBucketIds(item.title, bodyJoined);
+    const assignedBuckets = collectSearchBucketIds(item.title, searchableBody);
     for (const bIdx of assignedBuckets) {
       buckets[bIdx].push(docEntry);
     }

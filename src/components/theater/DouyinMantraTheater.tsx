@@ -2090,39 +2090,51 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     };
   }, [canonCatalogNeeded, canonCatalog.length, lazyCanonCatalog.length]);
 
+  const [taishoSuggestionVersion, setTaishoSuggestionVersion] = useState<number>(0);
+
   useEffect(() => {
     if (!searchEngaged) return;
     let cancelled = false;
+    let unsubscribeTaisho: (() => void) | null = null;
     // Prefetch TheaterSearchResultsView immediately so pressing Enter has 0ms chunk waterfall
     prefetchTheaterSearchView();
+    // Eagerly fetch the compact Taishō Mikkyō embedded-mantra index (~1.5 MB gz) so live typing
+    // immediately surfaces all 14,480 embedded mantras (e.g. 有情决定成佛真言 -> T19n0961)
+    void import('../../services/corpus/cloudCorpusService')
+      .then((m) => m.loadTaishoIndexShard())
+      .catch(() => []);
     // Yield 650ms before pulling 20+ MiB full-text verse shards so search chunk + CBETA catalog +
     // CBETA full-text search buckets win full network priority first.
     const corpusTimer = window.setTimeout(() => {
       if (!cancelled) void loadFullCloudCorpus();
     }, 650);
 
+    const bindMod = (mod: NonNullable<typeof cachedSearchEngineMod>) => {
+      setTaishoSuggestionVersion(mod.getTaishoSearchIndexVersion());
+      unsubscribeTaisho = mod.subscribeTaishoSearchIndex(() => {
+        if (!cancelled) setTaishoSuggestionVersion(mod.getTaishoSearchIndexVersion());
+      });
+      if (canonCatalogRef.current.length > 0) {
+        mod.hydrateCanonCatalogForSearch(canonCatalogRef.current);
+      }
+      if (allEntries.length >= 200) {
+        mod.scheduleIdleSearchIndexWarmup(allEntries, 300);
+      }
+    };
+
     if (!cachedSearchEngineMod) {
       void loadSearchEngineModule().then((mod) => {
         if (cancelled) return;
         setSearchEngineReady(true);
-        if (canonCatalogRef.current.length > 0) {
-          mod.hydrateCanonCatalogForSearch(canonCatalogRef.current);
-        }
-        if (allEntries.length >= 200) {
-          mod.scheduleIdleSearchIndexWarmup(allEntries, 300);
-        }
+        bindMod(mod);
       });
     } else {
-      if (canonCatalogRef.current.length > 0) {
-        cachedSearchEngineMod.hydrateCanonCatalogForSearch(canonCatalogRef.current);
-      }
-      if (allEntries.length >= 200) {
-        cachedSearchEngineMod.scheduleIdleSearchIndexWarmup(allEntries, 300);
-      }
+      bindMod(cachedSearchEngineMod);
     }
     return () => {
       cancelled = true;
       window.clearTimeout(corpusTimer);
+      if (unsubscribeTaisho) unsubscribeTaisho();
     };
   }, [searchEngaged]);
 
@@ -2142,7 +2154,13 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       preferDharaniDatabase: true,
       fastColdFallback: typeof window !== 'undefined',
     });
-  }, [allEntries, deferredSearch, searchEngineReady, effectiveCanonCatalog.length]);
+  }, [
+    allEntries,
+    deferredSearch,
+    searchEngineReady,
+    effectiveCanonCatalog.length,
+    taishoSuggestionVersion,
+  ]);
 
   // Close desktop search dropdown on click outside
   useEffect(() => {
@@ -5653,8 +5671,22 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       }
       return;
     }
-    if (item.canonItem) {
-      handleOpenCanonScriptureInTheater(item.canonItem);
+    const targetCanonItem =
+      item.canonItem ||
+      (item.taishoScriptureId
+        ? effectiveCanonCatalog.find((c) => c.id === item.taishoScriptureId)
+        : undefined);
+    if (targetCanonItem) {
+      const jumpTarget: SutraMantraJumpTarget | null = item.embeddedMantra
+        ? {
+            parentEntryId: `canon-scripture-${targetCanonItem.id}`,
+            mantraOrdinal: item.embeddedMantra.mantraOrdinal,
+            mantraLabelZh: item.embeddedMantra.mantraLabelZh,
+            snippetTexts: item.embeddedMantra.snippetTexts,
+            preferMantraOnly: true,
+          }
+        : null;
+      handleOpenCanonScriptureInTheater(targetCanonItem, jumpTarget);
       return;
     }
     // Fallback: keep everything natively inside Douyin search results

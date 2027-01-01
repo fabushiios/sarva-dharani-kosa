@@ -47,6 +47,7 @@ import {
   type ExtractedMeritSentence,
   type MeritHighlightSpan,
 } from '../../core/merits/meritHighlighter';
+import { recognizeLiveScriptureMerits } from '../../core/merits/programmaticMeritEngine';
 import { normalizeLiteralSearchText } from '../../core/search/searchEngine';
 import {
   alignScriptureParagraphs,
@@ -181,7 +182,34 @@ const CanonLibraryInner: React.FC<CanonLibraryProps> = ({
     return [...m.entries()];
   }, [catalog]);
 
+  const [taishoIndexVersion, setTaishoIndexVersion] = useState<number>(0);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    let alive = true;
+    let unsub: (() => void) | null = null;
+    void import('../../core/search/searchEngine')
+      .then((m) => {
+        if (!alive) return;
+        setTaishoIndexVersion(m.getTaishoSearchIndexVersion());
+        unsub = m.subscribeTaishoSearchIndex(() => {
+          if (alive) setTaishoIndexVersion(m.getTaishoSearchIndexVersion());
+        });
+        if (deferredQuery.trim().length >= 2 && !m.hasLoadedTaishoSearchIndex()) {
+          void import('../../services/corpus/cloudCorpusService')
+            .then((c) => c.loadTaishoIndexShard())
+            .catch(() => []);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+      if (unsub) unsub();
+    };
+  }, [deferredQuery]);
+
   const results = useMemo(() => {
+    void taishoIndexVersion;
     if (!catalog) return [];
     const base = filterCatalog(catalog, deferredQuery, { collection, dharaniMode });
     const qTrim = deferredQuery.trim().toLowerCase();
@@ -214,7 +242,16 @@ const CanonLibraryInner: React.FC<CanonLibraryProps> = ({
       if (meritTagFilter && (!m || !m.t.includes(meritTagFilter))) return false;
       return true;
     });
-  }, [catalog, deferredQuery, collection, dharaniMode, meritsPatch, meritTagFilter, onlyWithMerits]);
+  }, [
+    catalog,
+    deferredQuery,
+    collection,
+    dharaniMode,
+    meritsPatch,
+    meritTagFilter,
+    onlyWithMerits,
+    taishoIndexVersion,
+  ]);
 
   useEffect(() => setLimit(PAGE), [deferredQuery, collection, dharaniMode, meritTagFilter, onlyWithMerits]);
 
@@ -239,7 +276,7 @@ const CanonLibraryInner: React.FC<CanonLibraryProps> = ({
       alive = false;
       window.clearTimeout(timer);
     };
-  }, [catalog, query]);
+  }, [catalog, query, taishoIndexVersion]);
 
   const bodyHits = useMemo(() => {
     if (rawBodyHits.length === 0) return [];
@@ -1000,7 +1037,7 @@ export const CanonTextView: React.FC<CanonTextViewProps> = ({
     return map;
   }, [text]);
 
-  const meritProfile = useMemo(
+  const staticMeritProfile = useMemo(
     () =>
       meritIndex
         ? lookupFullMerit(meritIndex, item.id, item.id)
@@ -1009,17 +1046,39 @@ export const CanonTextView: React.FC<CanonTextViewProps> = ({
         : null,
     [meritIndex, loadedMeritState, item.id]
   );
+
+  const liveMeritRecognition = useMemo(() => {
+    if (!text) return null;
+    return recognizeLiveScriptureMerits(text.paragraphs, {
+      sourceId: item.id,
+      title: item.title,
+      collection: item.collection,
+      dharaniCount: item.dharani,
+      sourceLang: 'lzh',
+      staticProfile: staticMeritProfile,
+    });
+  }, [text, item.id, item.title, item.collection, item.dharani, staticMeritProfile]);
+
+  const meritProfile =
+    liveMeritRecognition &&
+    (liveMeritRecognition.profile.hasMerits ||
+      liveMeritRecognition.profile.provenance === 'rule-non-merit-genre')
+      ? liveMeritRecognition.profile
+      : staticMeritProfile;
   const meritSummaryZh = meritProfile?.shortSummaryZh || meritProfile?.summaryZh || '';
 
-  // HARD INVARIANT (M2 boundary): Keep merit matches strictly anchored to canonical text.paragraphs!
   const meritMatches = useMemo(() => {
-    if (!text || !meritProfile?.hasMerits) return null;
+    if (!text) return null;
+    if (liveMeritRecognition && liveMeritRecognition.matches.sentences.length > 0) {
+      return liveMeritRecognition.matches;
+    }
+    if (!meritProfile?.hasMerits) return null;
     return findMeritMatchesInParagraphs(
       text.paragraphs.map(([kind, t]) => ({ kind, text: t })),
       meritProfile,
       { sourceId: item.id, sourceLang: 'lzh' }
     );
-  }, [text, meritProfile, item.id]);
+  }, [text, liveMeritRecognition, meritProfile, item.id]);
 
   const meritSentencesByPara = useMemo(() => {
     const map = new Map<number, ExtractedMeritSentence[]>();
