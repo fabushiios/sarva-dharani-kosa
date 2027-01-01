@@ -231,26 +231,54 @@ export class OnlineReadingStyleDetector {
     if (eF - sF < 2) return this.getSnapshot();
 
     const scores: Partial<Record<PronSource, number>> = {};
+    const minPhonesBySrc: Partial<Record<PronSource, number>> = {};
     let available = 0;
     let bestScore = NEG_INF;
     let worstScore = Infinity;
+    const winFrames = eF - sF;
 
     for (const src of SOURCES) {
       const vars = getSourceVariants(pron, src).slice(0, 4);
       if (vars.length === 0) continue;
+      let minPhones = Infinity;
       let srcBest = NEG_INF;
       for (const v of vars) {
+        if (v.phones.length > 0 && v.phones.length < minPhones) {
+          minPhones = v.phones.length;
+        }
         if (v.cost > 1.3 && srcBest > NEG_INF * 0.5) continue;
         const ll = ctcForwardFineLogProb(tokenLogProbs, sF, eF, v.phones);
         if (ll <= NEG_INF * 0.5) continue;
         const adjusted = ll - 0.18 * v.cost;
         if (adjusted > srcBest) srcBest = adjusted;
       }
+      if (minPhones < Infinity) minPhonesBySrc[src] = minPhones;
+      // If a column has valid variants but the local fast-chanting window is shorter than its
+      // shortest phone sequence (e.g. 2-char 古汉 `喝囉`/`怛那` needing 4-5 frames inside a 4-frame
+      // burst), do not let shorter-phone columns win a fake comparison on this truncated slice.
+      if (srcBest <= NEG_INF * 0.5 && minPhones > winFrames && minPhones < Infinity) {
+        return this.getSnapshot();
+      }
       if (srcBest > NEG_INF * 0.5) {
         scores[src] = srcBest;
         available += 1;
         if (srcBest > bestScore) bestScore = srcBest;
         if (srcBest < worstScore) worstScore = srcBest;
+      }
+    }
+
+    // If one column maps multiple Han characters (e.g. 3-char `喝囉怛` = 6 phones) to a single
+    // 2-3 phone Sanskrit/Modern syllable, a narrow/fast slice (< minPhones * 2) systematically
+    // under-scores the longer-phone column. Treat such asymmetric slices as non-diagnostic.
+    let shortestMinPhones = Infinity;
+    for (const src of SOURCES) {
+      const mp = minPhonesBySrc[src];
+      if (mp !== undefined && mp < shortestMinPhones) shortestMinPhones = mp;
+    }
+    for (const src of SOURCES) {
+      const mp = minPhonesBySrc[src];
+      if (mp !== undefined && mp >= shortestMinPhones + 2 && winFrames < mp * 2) {
+        return this.getSnapshot();
       }
     }
 
@@ -355,7 +383,8 @@ export class OnlineReadingStyleDetector {
         return 4.0;
       }
       const ratio = Math.max(probs[src], 1e-4) / maxP;
-      const b = Math.min(1.5, -0.55 * Math.log(ratio));
+      const cap = this.visible[src] ? 1.15 : 1.5;
+      const b = Math.min(cap, -0.55 * Math.log(ratio));
       // Keep Sanskrit & Modern Phonetic gently coupled when either leads (closely related readings)
       if (
         (snap.source === 'iast' && src === 'phonetic') ||

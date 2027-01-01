@@ -60,49 +60,74 @@ export function resolveNextPingPongAnchor(
     };
   }
 
-  // Same active segment: keep slot parity & swap ticks untouched; refresh nextSegKey if needed.
+  const prevRow0 = prev.activeSlot === 0 ? prev.activeSegKey : prev.nextSegKey;
+  const prevRow1 = prev.activeSlot === 1 ? prev.activeSegKey : prev.nextSegKey;
+
+  // Same active segment: keep slot parity & swap ticks untouched unless canonical preferredSlot corrects drift.
   if (prev.activeSegKey === activeSegKey) {
-    if (prev.nextSegKey === nextSegKey) {
+    const resolvedSlot: 0 | 1 = preferredSlot ?? prev.activeSlot;
+    if (resolvedSlot === prev.activeSlot && prev.nextSegKey === nextSegKey) {
       return prev;
     }
+    const nextRow0 = resolvedSlot === 0 ? activeSegKey : nextSegKey;
+    const nextRow1 = resolvedSlot === 1 ? activeSegKey : nextSegKey;
+    const r0Changed = prevRow0 !== nextRow0;
+    const r1Changed = prevRow1 !== nextRow1;
     return {
-      ...prev,
+      activeSlot: resolvedSlot,
+      activeSegKey,
       nextSegKey,
+      row0SwapTick:
+        r0Changed && resolvedSlot !== prev.activeSlot ? prev.row0SwapTick + 1 : prev.row0SwapTick,
+      row1SwapTick:
+        r1Changed && resolvedSlot !== prev.activeSlot ? prev.row1SwapTick + 1 : prev.row1SwapTick,
+      lastSwappedSlot:
+        resolvedSlot !== prev.activeSlot
+          ? r0Changed && r1Changed
+            ? 'both'
+            : r0Changed
+              ? 0
+              : r1Changed
+                ? 1
+                : null
+          : prev.lastSwappedSlot,
     };
   }
 
   // Sequential forward advance: user finished the active line and moved to the preloaded next line.
   if (prev.nextSegKey !== null && prev.nextSegKey === activeSegKey) {
-    const nextActiveSlot: 0 | 1 = prev.activeSlot === 0 ? 1 : 0;
-    return {
-      activeSlot: nextActiveSlot,
-      activeSegKey,
-      nextSegKey,
-      // Only the JUST-FINISHED slot swaps to the new upcoming line; the newly active slot stays rock-solid.
-      row0SwapTick: prev.activeSlot === 0 ? prev.row0SwapTick + 1 : prev.row0SwapTick,
-      row1SwapTick: prev.activeSlot === 1 ? prev.row1SwapTick + 1 : prev.row1SwapTick,
-      lastSwappedSlot: prev.activeSlot,
-    };
+    const nextActiveSlot: 0 | 1 = preferredSlot ?? (prev.activeSlot === 0 ? 1 : 0);
+    if (nextActiveSlot !== prev.activeSlot) {
+      return {
+        activeSlot: nextActiveSlot,
+        activeSegKey,
+        nextSegKey,
+        // Only the JUST-FINISHED slot swaps to the new upcoming line; the newly active slot stays rock-solid.
+        row0SwapTick: prev.activeSlot === 0 ? prev.row0SwapTick + 1 : prev.row0SwapTick,
+        row1SwapTick: prev.activeSlot === 1 ? prev.row1SwapTick + 1 : prev.row1SwapTick,
+        lastSwappedSlot: prev.activeSlot,
+      };
+    }
   }
 
   // Sequential backward step: user stepped back 1 line so the previously active line becomes `nextSegKey`.
   // Keep the previously active line rock-solid in its existing slot and restore the previous line in the opposite slot!
   if (nextSegKey !== null && nextSegKey === prev.activeSegKey) {
-    const nextActiveSlot: 0 | 1 = prev.activeSlot === 0 ? 1 : 0;
-    return {
-      activeSlot: nextActiveSlot,
-      activeSegKey,
-      nextSegKey,
-      row0SwapTick: nextActiveSlot === 0 ? prev.row0SwapTick + 1 : prev.row0SwapTick,
-      row1SwapTick: nextActiveSlot === 1 ? prev.row1SwapTick + 1 : prev.row1SwapTick,
-      lastSwappedSlot: nextActiveSlot,
-    };
+    const nextActiveSlot: 0 | 1 = preferredSlot ?? (prev.activeSlot === 0 ? 1 : 0);
+    if (nextActiveSlot !== prev.activeSlot) {
+      return {
+        activeSlot: nextActiveSlot,
+        activeSegKey,
+        nextSegKey,
+        row0SwapTick: nextActiveSlot === 0 ? prev.row0SwapTick + 1 : prev.row0SwapTick,
+        row1SwapTick: nextActiveSlot === 1 ? prev.row1SwapTick + 1 : prev.row1SwapTick,
+        lastSwappedSlot: nextActiveSlot,
+      };
+    }
   }
 
-  // Non-sequential manual seek / jump: restore remembered slot if known, otherwise reset cleanly to Row 0 active.
+  // Non-sequential manual seek / jump (or parity self-heal): honor canonical preferredSlot if provided, else Row 0.
   const targetSlot: 0 | 1 = preferredSlot ?? 0;
-  const prevRow0 = prev.activeSlot === 0 ? prev.activeSegKey : prev.nextSegKey;
-  const prevRow1 = prev.activeSlot === 1 ? prev.activeSegKey : prev.nextSegKey;
   const nextRow0 = targetSlot === 0 ? activeSegKey : nextSegKey;
   const nextRow1 = targetSlot === 1 ? activeSegKey : nextSegKey;
   const r0Changed = prevRow0 !== nextRow0;

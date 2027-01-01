@@ -86,6 +86,20 @@ export const TheaterHomeFastShell: React.FC<TheaterHomeFastShellProps> = ({
   const [discoverySmartTagId, setDiscoverySmartTagId] = useState<string | null>(null);
   const [searchDraft, setSearchDraft] = useState<string>('');
   const filteredFeedRef = React.useRef<DharaniEntry[]>([]);
+  const searchPrefetchedRef = React.useRef<boolean>(false);
+
+  // Zero-cost until user focuses/types in Search: prefetches all search chunks + CBETA catalog
+  // in parallel so submitting a query transitions directly into streaming results with 0ms waterfall.
+  const prefetchSearchRuntime = React.useCallback(() => {
+    if (searchPrefetchedRef.current || typeof window === 'undefined') return;
+    searchPrefetchedRef.current = true;
+    void import('../../TheaterFullRuntime').catch(() => {});
+    void import('./TheaterSearchResultsView').catch(() => {});
+    void import('../../core/search/searchEngine').catch(() => {});
+    void import('../../services/canon/canonCatalogSearchService')
+      .then((m) => m.loadCanonCatalog())
+      .catch(() => {});
+  }, []);
 
   const classicIdSet = useMemo(() => {
     const picks = resolveCuratedClassicPicks(allEntries);
@@ -131,6 +145,7 @@ export const TheaterHomeFastShell: React.FC<TheaterHomeFastShellProps> = ({
   const handleRunSearch = (q: string) => {
     const trimmed = q.trim();
     if (!trimmed) return;
+    prefetchSearchRuntime();
     onHandoffToFullTheater({
       viewMode: 'search',
       searchQuery: trimmed,
@@ -302,7 +317,12 @@ export const TheaterHomeFastShell: React.FC<TheaterHomeFastShellProps> = ({
               className="theater-search-field"
               placeholder="搜索你感兴趣的经咒、心经、楞严咒、大宝积经、梵文 IAST 或经号…"
               value={searchDraft}
-              onChange={(e) => setSearchDraft(e.target.value)}
+              onFocus={prefetchSearchRuntime}
+              onChange={(e) => {
+                const val = e.target.value;
+                setSearchDraft(val);
+                if (val.trim()) prefetchSearchRuntime();
+              }}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && searchDraft.trim()) {
                   e.preventDefault();
@@ -325,10 +345,12 @@ export const TheaterHomeFastShell: React.FC<TheaterHomeFastShellProps> = ({
               id="theater-search-submit-btn"
               type="button"
               className="theater-search-submit"
+              onMouseEnter={prefetchSearchRuntime}
               onClick={() => {
                 if (searchDraft.trim()) {
                   handleRunSearch(searchDraft);
                 } else {
+                  prefetchSearchRuntime();
                   document.getElementById('theater-search-input')?.focus();
                 }
               }}
@@ -343,14 +365,16 @@ export const TheaterHomeFastShell: React.FC<TheaterHomeFastShellProps> = ({
               id="theater-mobile-search-btn"
               type="button"
               className="theater-mobile-icon-btn th-home-mobile-search"
-              onClick={() =>
+              onPointerDown={prefetchSearchRuntime}
+              onClick={() => {
+                prefetchSearchRuntime();
                 onHandoffToFullTheater({
                   viewMode: 'search',
                   searchQuery: searchDraft.trim() || '大悲咒',
                   channel,
                   category: discoveryCategory,
-                })
-              }
+                });
+              }}
               aria-label="搜索经咒"
             >
               <Search size={16} />

@@ -273,7 +273,7 @@ describe('SEO & GEO Full-Stack Architecture Verification', () => {
         endpoints: Record<string, string>;
       };
       expect(aiKnow.url).toBe(`${CANONICAL_ORIGIN}/`);
-      expect(aiKnow.corpusStats.totalDharanis).toBe(14522);
+      expect(aiKnow.corpusStats.totalDharanis).toBe(14531);
       expect(aiKnow.corpusStats.totalSutras).toBe(5017);
       expect(aiKnow.corpusStats.totalMeritQuotes).toBe(152410);
       expect(aiKnow.discovery.openApi).toBe(`${CANONICAL_ORIGIN}/openapi.json`);
@@ -432,11 +432,11 @@ describe('SEO & GEO Full-Stack Architecture Verification', () => {
   describe('3. public/sw.js Version Bump & SSR / GEO Bypass Guardrails', () => {
     const swCode = fs.readFileSync(path.join(PUBLIC_DIR, 'sw.js'), 'utf8');
 
-    it('sets SW_VERSION to v113 and bypasses all SSR routes, .md, GEO API, SEO shards & sitemaps', () => {
+    it('sets SW_VERSION to v136 and bypasses all SSR routes, .md, GEO API, SEO shards & sitemaps', () => {
       const swCodeLocal = swCode;
       const verMatch = swCodeLocal.match(/const\s+SW_VERSION\s*=\s*['"](v(\d+))['"]/);
       expect(verMatch).not.toBeNull();
-      expect(verMatch![1]).toBe('v113');
+      expect(verMatch![1]).toBe('v136');
       expect(Number(verMatch![2])).toBeGreaterThanOrEqual(55);
       expect(swCode).toContain('navigationPreload');
       expect(swCode).toContain('/ort-static/');
@@ -868,7 +868,7 @@ describe('SEO & GEO Full-Stack Architecture Verification', () => {
         stats: { totalDharanis: number; totalSutras: number; totalMeritQuotes: number; totalDatabases: number };
         discovery: { openApiUrl: string; llmsTxtUrl: string };
       };
-      expect(data.stats.totalDharanis).toBe(14522);
+      expect(data.stats.totalDharanis).toBe(14531);
       expect(data.stats.totalSutras).toBe(5017);
       expect(data.stats.totalMeritQuotes).toBe(152410);
       expect(data.stats.totalDatabases).toBe(30);

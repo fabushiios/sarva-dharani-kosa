@@ -474,6 +474,7 @@ export function chantingTargetToLexicon(target: ChantingLineTarget): LexiconSyll
     modernSubChars: u.modernSubChars,
     modernRaw: (u.displayByLayer.phonetic || '').trim() || undefined,
     classicalChars: u.classicalChars,
+    classicalPinyins: u.classicalPinyins,
   }));
 }
 
@@ -556,17 +557,20 @@ export class PhoneticChantingEngine {
       if (!this.active || !this.session) return;
       if (chunkGen !== undefined && chunkGen !== this.sessionGen) return;
       if (telemetry) this.lastWorkerTelemetry = telemetry;
-      try {
-        this.session.ingest(chunk);
-        if (this.callbacks.onDiagnostics) {
-          this.callbacks.onDiagnostics({
-            session: this.session.getDiagnostics(),
-            worker: this.lastWorkerTelemetry,
-          });
-        }
-      } finally {
-        this.workerInFlight = false;
-        this.workerInFlightSinceMs = 0;
+      // Release the single-flight slot and dispatch any buffered mic PCM to the worker BEFORE
+      // running synchronous main-thread Viterbi/scoring/React updates so the next ONNX inference
+      // overlaps in parallel with UI rendering instead of idling behind it.
+      this.workerInFlight = false;
+      this.workerInFlightSinceMs = 0;
+      this.flushPendingPcm(320);
+      this.session.ingest(chunk);
+      if (this.active && this.session && this.callbacks.onDiagnostics) {
+        this.callbacks.onDiagnostics({
+          session: this.session.getDiagnostics(),
+          worker: this.lastWorkerTelemetry,
+        });
+      }
+      if (this.active && !this.workerInFlight) {
         this.flushPendingPcm(320);
       }
     };

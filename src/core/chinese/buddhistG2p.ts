@@ -21,6 +21,8 @@
  *     pronounces `般若` as `bō rě`, `南无` as `nā mó`, `迦叶` as `jiā shè`, etc.
  */
 
+import { lookupCbetaRareHanNorm } from './cbetaRareHanNormalizer';
+
 export type HanGlossKind = 'verse-num' | 'conjunct' | 'elongate' | 'phonetic' | 'editorial';
 
 export interface BuddhistG2pOptions {
@@ -549,6 +551,22 @@ export function isUnihanPinyinLoaded(): boolean {
   return unihanMap !== null;
 }
 
+/**
+ * Synchronously looks up a character's toneless Mandarin pinyin from the loaded Unihan table
+ * (returns '' if Unihan has not yet been hydrated or the glyph is absent).
+ * Normalizes CJK Compatibility Ideographs via NFC (`你` -> `你`, `秫` -> `秫`, `嬾` -> `嬾`).
+ */
+export function getLoadedUnihanTonelessPinyin(ch: string): string {
+  if (!ch || !unihanMap) return '';
+  let raw = unihanMap.get(ch);
+  if (!raw) {
+    const nfc = ch.normalize('NFC');
+    if (nfc !== ch) raw = unihanMap.get(nfc);
+  }
+  if (!raw) return '';
+  return raw.toLowerCase().replace(/[1-5]$/, '').replace(/u:|ü/g, 'v');
+}
+
 // ============================================================================
 // Layer 1: Authoritative Buddhist Sutra Multi-Character Phrase Lexicon
 // (Automatically indexed for BOTH Simplified & Traditional variants!)
@@ -1016,6 +1034,7 @@ const RAW_BUDDHIST_LEXICON: ReadonlyArray<[string, string[], string?]> = [
   ['音樂', ['yin1', 'yue4'], '音樂 yīn yuè'],
   ['奏樂', ['zou4', 'yue4'], '奏樂 zòu yuè'],
   ['妙樂', ['miao4', 'yue4'], '妙樂 miào yuè'],
+  ['應供養', ['ying1', 'gong4', 'yang3'], '應供養 yīng gòng yǎng'],
   ['應供', ['ying4', 'gong4'], '應供 yìng gòng'],
   ['相應', ['xiang1', 'ying4'], '相應 xiāng yìng'],
   ['感應', ['gan3', 'ying4'], '感應 gǎn yìng'],
@@ -1104,8 +1123,8 @@ const RAW_BUDDHIST_LEXICON: ReadonlyArray<[string, string[], string?]> = [
   ['無量壽', ['wu2', 'liang4', 'shou4']],
   ['無量光', ['wu2', 'liang4', 'guang1']],
   ['無量', ['wu2', 'liang4']],
-  ['不可量', ['bu4', 'ke3', 'liang4']],
-  ['不可稱量', ['bu4', 'ke3', 'cheng1', 'liang4']],
+  ['不可量', ['bu4', 'ke3', 'liang2'], '不可量 liáng'],
+  ['不可稱量', ['bu4', 'ke3', 'cheng1', 'liang2'], '不可稱量 chēng liáng'],
   ['思量', ['si1', 'liang2']],
   ['籌量', ['chou2', 'liang2']],
   ['稱量', ['cheng1', 'liang2']],
@@ -1262,8 +1281,8 @@ const RAW_BUDDHIST_LEXICON: ReadonlyArray<[string, string[], string?]> = [
   ['慈悲喜舍', ['ci2', 'bei1', 'xi3', 'she3']],
   ['難舍能舍', ['nan2', 'she3', 'neng2', 'she3']],
   ['難捨能舍', ['nan2', 'she3', 'neng2', 'she3']],
-  ['顛倒夢想', ['dian1', 'dao3', 'meng4', 'xiang3']],
-  ['顛倒', ['dian1', 'dao3']],
+  ['顛倒夢想', ['dian1', 'dao4', 'meng4', 'xiang3'], '顛倒 diān dào'],
+  ['顛倒', ['dian1', 'dao4'], '顛倒 diān dào'],
   ['究竟涅槃', ['jiu1', 'jing4', 'nie4', 'pan2']],
   ['究竟', ['jiu1', 'jing4']],
   ['無掛礙', ['wu2', 'gua4', 'ai4']],
@@ -1326,6 +1345,95 @@ const RAW_BUDDHIST_LEXICON: ReadonlyArray<[string, string[], string?]> = [
   ['毘盧遮那', ['pi2', 'lu2', 'zhe1', 'na4']],
   ['阿彌唎哆', ['a1', 'mi2', 'li4', 'duo1'], '阿彌唎哆 ā mí lì duō'],
   ['阿彌唎都', ['a1', 'mi2', 'li4', 'du1'], '阿彌唎都 ā mí lì dū'],
+  // Classical Chinese Buddhist sutra polyphone phrases (eliminates vernacular misreadings)
+  ['差別', ['cha1', 'bie2'], '差別 chā bié'],
+  ['無差別', ['wu2', 'cha1', 'bie2'], '無差別 wú chā bié'],
+  ['參差', ['cen1', 'ci1'], '參差 cēn cī'],
+  ['更相', ['geng1', 'xiang1'], '更相 gēng xiāng'],
+  ['更互', ['geng1', 'hu4'], '更互 gēng hù'],
+  ['更衣', ['geng1', 'yi1'], '更衣 gēng yī'],
+  ['星宿', ['xing1', 'xiu4'], '星宿 xīng xiù'],
+  ['二十八宿', ['er4', 'shi2', 'ba1', 'xiu4'], '二十八宿 xiù'],
+  ['校量', ['jiao4', 'liang2'], '校量 jiào liáng'],
+  ['稱性', ['chen4', 'xing4'], '稱性 chèn xìng'],
+  ['稱理', ['chen4', 'li3'], '稱理 chèn lǐ'],
+  ['相稱', ['xiang1', 'chen4'], '相稱 xiāng chèn'],
+  ['省察', ['xing3', 'cha2'], '省察 xǐng chá'],
+  ['反省', ['fan3', 'xing3'], '反省 fǎn xǐng'],
+  ['自省', ['zi4', 'xing3'], '自省 zì xǐng'],
+  ['內省', ['nei4', 'xing3'], '內省 nèi xǐng'],
+  ['省悟', ['xing3', 'wu4'], '省悟 xǐng wù'],
+  ['不省', ['bu4', 'xing3'], '不省 bù xǐng'],
+  ['鮮少', ['xian3', 'shao3'], '鮮少 xiǎn shǎo'],
+  ['負荷', ['fu4', 'he4'], '負荷 fù hè'],
+  ['荷負', ['he4', 'fu4'], '荷負 hè fù'],
+  ['荷擔', ['he4', 'dan1'], '荷擔 hè dān'],
+  ['擔荷', ['dan1', 'he4'], '擔荷 dān hè'],
+  ['無間斷', ['wu2', 'jian4', 'duan4'], '無間斷 wú jiàn duàn'],
+  ['間雜', ['jian4', 'za2'], '間雜 jiàn zá'],
+  ['間錯', ['jian4', 'cuo4'], '間錯 jiàn cuò'],
+  ['間歇', ['jian4', 'xie1'], '間歇 jiàn xiē'],
+  ['出沒', ['chu1', 'mo4'], '出沒 chū mò'],
+  ['隱沒', ['yin3', 'mo4'], '隱沒 yǐn mò'],
+  ['沉沒', ['chen2', 'mo4'], '沉沒 chén mò'],
+  ['沈沒', ['chen2', 'mo4'], '沈沒 chén mò'],
+  ['沒溺', ['mo4', 'ni4'], '沒溺 mò nì'],
+  ['沒入', ['mo4', 'ru4'], '沒入 mò rù'],
+  ['滅沒', ['mie4', 'mo4'], '滅沒 miè mò'],
+  ['終沒', ['zhong1', 'mo4'], '終沒 zhōng mò'],
+  ['死沒', ['si3', 'mo4'], '死沒 sǐ mò'],
+  ['淹沒', ['yan1', 'mo4'], '淹沒 yān mò'],
+  ['湮沒', ['yan1', 'mo4'], '湮沒 yān mò'],
+  ['還歸', ['huan2', 'gui1'], '還歸 huán guī'],
+  ['往還', ['wang3', 'huan2'], '往還 wǎng huán'],
+  ['還復', ['huan2', 'fu4'], '還復 huán fù'],
+  ['還至', ['huan2', 'zhi4'], '還至 huán zhì'],
+  ['還本', ['huan2', 'ben3'], '還本 huán běn'],
+  ['還源', ['huan2', 'yuan2'], '還源 huán yuán'],
+  ['還滅', ['huan2', 'mie4'], '還滅 huán miè'],
+  ['循環', ['xun2', 'huan2']],
+  ['無見頂相', ['wu2', 'jian4', 'ding3', 'xiang4'], '無見頂相 xiàng'],
+  ['如來相', ['ru2', 'lai2', 'xiang4'], '如來相 xiàng'],
+  ['清淨相', ['qing1', 'jing4', 'xiang4'], '清淨相 xiàng'],
+  ['微妙相', ['wei1', 'miao4', 'xiang4'], '微妙相 xiàng'],
+  ['差別相', ['cha1', 'bie2', 'xiang4'], '差別相 chā bié xiàng'],
+  ['顛倒相', ['dian1', 'dao4', 'xiang4'], '顛倒相 diān dào xiàng'],
+  ['平等相', ['ping2', 'deng3', 'xiang4'], '平等相 xiàng'],
+  ['生滅相', ['sheng1', 'mie4', 'xiang4'], '生滅相 xiàng'],
+  ['寂滅相', ['ji4', 'mie4', 'xiang4'], '寂滅相 xiàng'],
+  ['虛妄相', ['xu1', 'wang4', 'xiang4'], '虛妄相 xiàng'],
+  ['有為相', ['you3', 'wei2', 'xiang4'], '有為相 xiàng'],
+  ['無為相', ['wu2', 'wei2', 'xiang4'], '無為相 xiàng'],
+  ['一切相', ['yi2', 'qie4', 'xiang4'], '一切相 xiàng'],
+  ['如是相', ['ru2', 'shi4', 'xiang4'], '如是相 xiàng'],
+  ['種種相', ['zhong3', 'zhong3', 'xiang4'], '種種相 xiàng'],
+  ['百福相', ['bai3', 'fu2', 'xiang4'], '百福相 xiàng'],
+  ['大人相', ['da4', 'ren2', 'xiang4'], '大人相 xiàng'],
+  ['圓滿相', ['yuan2', 'man3', 'xiang4'], '圓滿相 xiàng'],
+  ['身相', ['shen1', 'xiang4'], '身相 xiàng'],
+  ['非相', ['fei1', 'xiang4'], '非相 xiàng'],
+  ['名相', ['ming2', 'xiang4'], '名相 xiàng'],
+  ['心相', ['xin1', 'xiang4'], '心相 xiàng'],
+  ['真相', ['zhen1', 'xiang4'], '真相 xiàng'],
+  ['本相', ['ben3', 'xiang4'], '本相 xiàng'],
+  ['自相', ['zi4', 'xiang4'], '自相 xiàng'],
+  ['共相', ['gong4', 'xiang4'], '共相 xiàng'],
+  ['總相', ['zong3', 'xiang4'], '總相 xiàng'],
+  ['別相', ['bie2', 'xiang4'], '別相 xiàng'],
+  ['有相', ['you3', 'xiang4'], '有相 xiàng'],
+  ['諸相', ['zhu1', 'xiang4'], '諸相 xiàng'],
+  ['福相', ['fu2', 'xiang4'], '福相 xiàng'],
+  ['吉相', ['ji2', 'xiang4'], '吉相 xiàng'],
+  ['惡相', ['e4', 'xiang4'], '惡相 xiàng'],
+  ['幻相', ['huan4', 'xiang4'], '幻相 xiàng'],
+  ['假相', ['jia3', 'xiang4'], '假相 xiàng'],
+  ['相視', ['xiang1', 'shi4']],
+  ['相似', ['xiang1', 'si4']],
+  ['相待', ['xiang1', 'dai4']],
+  ['相依', ['xiang1', 'yi1']],
+  ['不相', ['bu4', 'xiang1']],
+  ['互相', ['hu4', 'xiang1']],
+  ['遞相', ['di4', 'xiang1']],
 ];
 
 // Build prefix-indexed phrase lookup map (supporting both Trad & Simp)
@@ -1397,6 +1505,8 @@ const BUDDHIST_SINGLE_CHAR_DEFAULTS: Readonly<Record<string, { pinyin: string; n
     呿: { pinyin: 'qie2', note: '唐密咒音 qié' },
     唵: { pinyin: 'an3', note: '咒首音 ǎn' },
     吽: { pinyin: 'hong1', note: '種子字 hōng' },
+    '𤙖': { pinyin: 'hong1', note: '唐密/高麗藏種子字 hōng（同「吽」hūṃ）' },
+    '㧊': { pinyin: 'pan4', note: '唐密/高麗藏咒音 pàn（同「泮」phaṭ）' },
     曩: { pinyin: 'nang3', note: '唐密咒音 nǎng' },
     誐: { pinyin: 'e2', note: '唐密咒音 é（梵音 ga）' },
     訖: { pinyin: 'qi4', note: '唐密咒音 qì' },
@@ -1415,6 +1525,27 @@ const BUDDHIST_SINGLE_CHAR_DEFAULTS: Readonly<Record<string, { pinyin: string; n
     唎: { pinyin: 'li4' },
     㗚: { pinyin: 'li4', note: '唐密咒音 lì' },
     '𡀔': { pinyin: 'lu2', note: '唐密咒音 lú' },
+    '𤚥': { pinyin: 'mo2', note: '唐密咒音 mó（同「摩/麼」māṃ）' },
+    '𭋸': { pinyin: 'la4', note: '唐密咒音 là（同「囉」rā）' },
+    '𦴭': { pinyin: 'miao3', note: '唐密咒音 miǎo（同「藐」myak）' },
+    '𡃤': { pinyin: 'la4', note: '唐密咒音 là（同「囉」ra）' },
+    '𫬠': { pinyin: 'la4', note: '唐密咒音 là（同「囉」ra）' },
+    '𢈔': { pinyin: 'yu3', note: '唐密咒音 yǔ（同「庾」yu）' },
+    '𠰢': { pinyin: 'pan4', note: '唐密咒音 pàn（同「泮/發」phaṭ）' },
+    '𠕀': { pinyin: 'wa1', note: '唐密咒音 wā（同「嚩」va）' },
+    '𥠖': { pinyin: 'li4', note: '唐密咒音 lì（同「隸/梨」le）' },
+    '𡛥': { pinyin: 'zha1', note: '唐密咒音 zhā（同「吒」ṭha）' },
+    '𭣱': { pinyin: 'sha1', note: '唐密咒音 shā（同「灑/殺」ṣa）' },
+    '𠯆': { pinyin: 'du3', note: '唐密咒音 dǔ（同「覩/琉」ḍū）' },
+    '𢅴': { pinyin: 'mo2', note: '唐密咒音 mó（同「麼/摩」ma）' },
+    '𡦗': { pinyin: 're3', note: '唐密咒音 rě（同「惹」ja）' },
+    '𮧬': { pinyin: 'wa1', note: '唐密咒音 wā（同「嚩」va）' },
+    '𭌆': { pinyin: 'he1', note: '唐密咒音 hē（同「訶/賀」hā）' },
+    '𡁠': { pinyin: 'zhe3', note: '唐密咒音 zhě（同「者/惹」ja/ji）' },
+    '𠸪': { pinyin: 'la4', note: '唐密咒音 là（同「囉」rā）' },
+    '𭼒': { pinyin: 'he1', note: '唐密咒音 hē（同「賀/訶」ha）' },
+    '𠰷': { pinyin: 'lu1', note: '唐密咒音 lū（同「嚧」ru）' },
+    '㘃': { pinyin: 'hu1', note: '唐密咒音 hū' },
     紇: { pinyin: 'he2' },
     纥: { pinyin: 'he2' },
     怛: { pinyin: 'da2' },
@@ -1546,7 +1677,7 @@ const MANTRA_SINGLE_CHAR_OVERRIDES: Readonly<Record<string, { pinyin: string; no
 const MANTRA_GLOSS_TRIGGER_RE =
   /[（(]\s*(?:二合|三合|四合|引|長聲|長呼|引聲|上聲|去聲|入聲|輕呼|轉舌|彈舌|捲舌|[一二三四五六七八九十百]+[）)]|[^（()）]{1,4}[反切])/;
 const MANTRA_GLYPH_TRIGGER_RE =
-  /[唵吽嚩囉啰曩誐儞抳柅紇訖蘗蘖唎嚧嚕噜鞞鏺泮㗚𡀔鑁麌醯]|(?:莎訶|娑嚩訶|蘇嚩訶|薩婆訶|娑婆訶|薩縛|縛日囉|縛那儞|怛姪他|怛儞也他|怛他揭多|南謨|那慕|那謨|娜謨|鉢囉|鉢臘|拔闍梨|跋闍梨|哩哆耶|摩囉|底瑟吒)/u;
+  /[唵吽𤙖嚩囉啰曩誐儞抳柅紇訖蘗蘖唎嚧嚕噜鞞鏺泮㧊㗚𡀔鑁麌醯]|(?:莎訶|娑嚩訶|蘇嚩訶|薩婆訶|娑婆訶|薩縛|縛日囉|縛那儞|怛姪他|怛儞也他|怛他揭多|南謨|那慕|那謨|娜謨|鉢囉|鉢臘|拔闍梨|跋闍梨|哩哆耶|摩囉|底瑟吒)/u;
 
 /**
  * Automatically detects whether a scripture clause is a Tang Esoteric / Buddhist Dhāraṇī mantra
@@ -1575,6 +1706,32 @@ const YING4_PREV = new Set(Array.from('相感报報酬顺順随隨呼回迴响�
 const YING4_NEXT = new Set(Array.from('供化身机機现現病答声聲时時验驗缘緣物世对對和诺諾'));
 const ZHANG3_NEXT = new Set(Array.from('老者养養育幼大成益进進增'));
 const YI1_KEEP_PREV = new Set(Array.from('第唯惟统統归歸合专專无無不其之十百千万萬二三四五六七八九'));
+const JUAN3_PREV = new Set(Array.from('舒席翻风風云雲波浪烟煙花蛋春龙龍气氣'));
+const JUAN3_NEXT = new Set(Array.from('起舒舌毛发髮曲土入走去来來缩縮怀懷甲叶葉帘簾袖衣云雲风風浪尘塵'));
+const JUAN4_PREV = new Set(
+  Array.from(
+    '经經论論律疏钞鈔记記释釋传傳忏懺仪儀轨軌咒呪品集录錄志史书書典藏部文章偈颂頌赞讚义義法宝寶圣聖妙金玉贝貝梵汉漢手画畫图圖试試考答案全上中下初末本此前后後次诸諸每各数數几幾余餘一二三四五六七八九十百千万萬两兩双雙半单單开開披展阅閱读讀诵誦持写寫抄译譯刻印刷收分成合共凡计計总總毕畢竟终終'
+  )
+);
+const JUAN4_NEXT = new Set(
+  Array.from(
+    '第上中下初末终終前后後一二三四五六七八九十百千万萬零〇廿卅轴軸帙函册冊本首尾端头頭目录錄数數宗纸紙'
+  )
+);
+const HUAN2_MODERN_NEXT = new Set(Array.from('有是没沒要在能会會可不未想算好行真'));
+const MO4_PREV = new Set(Array.from('出隐隱沉沈灭滅终終死淹湮沦淪陷覆藏没沒'));
+const MO4_NEXT = new Set(Array.from('溺入尽盡于於海水泥世命'));
+const NING4_NEXT = new Set(Array.from('舍捨可死当當自为為于於受碎断斷失亡堕墮入以愿願不无無有复復得'));
+const XIANG1_NEXT = new Set(
+  Array.from(
+    '应應续續互见見视視违違似待依即入同等随隨从從伴和合亲親爱愛敬助益成生对對向望顾顧問问语語告赞讚叹歎嘆念忆憶称稱当當近去离離距隔交接连連杂雜混融摄攝资資因缘緣关關系繫属屬承传傳继繼值遇逢会會共俱偕携攜扶持护護害杀殺恼惱嫉妒诤諍斗鬥打骂罵欺诳誑轻輕慢憎怨恨嗔瞋报報酬感'
+  )
+);
+const XIANG4_PREV = new Set(
+  Array.from(
+    '实實法色名心性真本自共总總别別无無有诸諸我人生者二福瑞吉恶惡幻假空灭滅等严嚴净淨妙来來倒妄为為切是种種好美胜勝奇异異殊宝寶金光明圆圓满滿顶頂毫身形貌容仪儀状狀尘塵境界业業果报報苦乐樂寿壽梵天佛魔鬼死老病衰败敗坏壞常断斷一此彼斯其何非离離著着取执執住见見观觀现現具成显顯'
+  )
+);
 
 function resolveContextualSingleChar(
   chars: string[],
@@ -1583,6 +1740,7 @@ function resolveContextualSingleChar(
   const ch = chars[idx];
   const prev = idx > 0 ? chars[idx - 1] : '';
   const next = idx + 1 < chars.length ? chars[idx + 1] : '';
+  const next2 = idx + 2 < chars.length ? chars[idx + 2] : '';
 
   if (ch === '为' || ch === '為' || ch === '爲') {
     if (prev && WEI2_PREV.has(prev)) {
@@ -1622,6 +1780,10 @@ function resolveContextualSingleChar(
   }
 
   if (ch === '应' || ch === '應') {
+    // Distinguish `應供養` ("ought to make offerings", yīng) from `應供` (Arhat epithet, yìng)
+    if (next === '供' && (next2 === '養' || next2 === '养')) {
+      return { pinyin: 'ying1', isOverride: false };
+    }
     if ((prev && YING4_PREV.has(prev)) || (next && YING4_NEXT.has(next))) {
       return { pinyin: 'ying4', isOverride: true, note: '感應/應供 yìng' };
     }
@@ -1704,6 +1866,47 @@ function resolveContextualSingleChar(
     return { pinyin: 'nan2', isOverride: false };
   }
 
+  if (ch === '卷') {
+    if ((prev && JUAN3_PREV.has(prev)) || (next && JUAN3_NEXT.has(next))) {
+      return { pinyin: 'juan3', isOverride: false };
+    }
+    if ((next && JUAN4_NEXT.has(next)) || (prev && JUAN4_PREV.has(prev))) {
+      return { pinyin: 'juan4', isOverride: true, note: '佛經卷第 juàn' };
+    }
+    return { pinyin: 'juan3', isOverride: false };
+  }
+
+  if (ch === '還' || ch === '还') {
+    if (next && HUAN2_MODERN_NEXT.has(next)) {
+      return { pinyin: 'hai2', isOverride: false };
+    }
+    return { pinyin: 'huan2', isOverride: true, note: '文言還歸 huán' };
+  }
+
+  if (ch === '沒' || ch === '没') {
+    if ((prev && MO4_PREV.has(prev)) || (next && MO4_NEXT.has(next))) {
+      return { pinyin: 'mo4', isOverride: true, note: '出沒/沉沒 mò' };
+    }
+    return null;
+  }
+
+  if (ch === '寧' || ch === '宁') {
+    if (next && NING4_NEXT.has(next)) {
+      return { pinyin: 'ning4', isOverride: true, note: '文言寧可 nìng' };
+    }
+    return { pinyin: 'ning2', isOverride: false };
+  }
+
+  if (ch === '相') {
+    if (next && XIANG1_NEXT.has(next)) {
+      return { pinyin: 'xiang1', isOverride: false };
+    }
+    if (prev && XIANG4_PREV.has(prev)) {
+      return { pinyin: 'xiang4', isOverride: true, note: '佛經法相 xiàng' };
+    }
+    return null;
+  }
+
   return null;
 }
 
@@ -1724,14 +1927,19 @@ const SAFE_HOMOPHONE_CHAR: Readonly<Record<string, string>> = Object.freeze({
   bi3: '比',
   bo1: '波',
   bo2: '博',
+  cen1: '岑',
+  cha1: '叉',
   cha4: '岔',
   chan2: '蝉',
   chan4: '颤',
+  chen4: '衬',
   chong2: '崇',
   chu4: '触',
   chuang2: '床',
+  ci1: '疵',
   da2: '达',
   dao1: '刀',
+  dao4: '道',
   di1: '低',
   di3: '底',
   du3: '堵',
@@ -1740,33 +1948,40 @@ const SAFE_HOMOPHONE_CHAR: Readonly<Record<string, string>> = Object.freeze({
   duo3: '朵',
   e2: '鹅',
   fo2: '佛',
+  geng1: '耕',
   gong4: '共',
   guan1: '观',
   hang2: '航',
   hao4: '浩',
   he1: '喝',
+  he4: '贺',
   hong1: '轰',
   hou2: '侯',
   hua2: '华',
+  huan2: '环',
   ji3: '己',
   ji4: '记',
   jia1: '加',
   jian1: '坚',
+  jian4: '见',
   jie1: '接',
   jie2: '洁',
   ju4: '巨',
+  juan4: '眷',
   jue2: '决',
   la4: '辣',
   le4: '乐',
   leng2: '棱',
   li1: '哩',
   li4: '利',
+  liang2: '良',
   lu1: '撸',
   lu2: '卢',
   luo2: '罗',
   man2: '蛮',
   miao3: '秒',
   mo2: '摩',
+  mo4: '末',
   na1: '那',
   na4: '纳',
   nan2: '南',
@@ -1774,6 +1989,7 @@ const SAFE_HOMOPHONE_CHAR: Readonly<Record<string, string>> = Object.freeze({
   nang3: '囊',
   ni3: '你',
   nie4: '聂',
+  ning4: '佞',
   nou4: '诺',
   ou3: '偶',
   pan2: '盘',
@@ -1812,11 +2028,15 @@ const SAFE_HOMOPHONE_CHAR: Readonly<Record<string, string>> = Object.freeze({
   wei4: '卫',
   wu4: '务',
   xi1: '西',
+  xian3: '显',
   xian4: '现',
   xiang1: '香',
   xiang4: '象',
   xing2: '刑',
+  xing3: '醒',
   xing4: '性',
+  xiu4: '秀',
+  yan2: '严',
   yang3: '养',
   yao4: '要',
   ye1: '耶',
@@ -2285,7 +2505,14 @@ export function analyzeBuddhistChineseG2p(
           }
         }
       } else {
-        const unihanPy = unihanMap?.get(ch) || '';
+        const nfc = ch.normalize('NFC');
+        let unihanPy = unihanMap?.get(ch) || (nfc !== ch ? unihanMap?.get(nfc) : '') || '';
+        if (!unihanPy) {
+          const normCh = lookupCbetaRareHanNorm(ch);
+          if (normCh) {
+            unihanPy = BUDDHIST_SINGLE_CHAR_DEFAULTS[normCh]?.pinyin || unihanMap?.get(normCh) || '';
+          }
+        }
         pinyins[i] = unihanPy;
       }
     }
@@ -2441,7 +2668,14 @@ export function analyzeBuddhistChineseG2p(
       if (isOverrideArr[idx] && py && SAFE_HOMOPHONE_CHAR[py]) {
         homophoneParts.push(SAFE_HOMOPHONE_CHAR[py]);
       } else {
-        homophoneParts.push(ch);
+        const normCh = lookupCbetaRareHanNorm(ch);
+        if (normCh) {
+          homophoneParts.push(normCh);
+        } else if ((ch.codePointAt(0) || 0) > 0xffff && py && SAFE_HOMOPHONE_CHAR[py]) {
+          homophoneParts.push(SAFE_HOMOPHONE_CHAR[py]);
+        } else {
+          homophoneParts.push(ch);
+        }
       }
     } else {
       hanRunSinceSep = 0;
@@ -2566,10 +2800,10 @@ function splitUnitsOnPredicate(
     const u = units[i];
     cur.push(u);
     if (shouldBreakAfter(u)) {
-      // Also attach any immediately following closing quotes (`」`/`』`/`”`) or non-verse-num glosses
+      // Also attach any immediately following closing quotes (`」`/`』`/`”`), ellipses (`…`/`⋯`), or non-verse-num glosses
       while (
         i + 1 < units.length &&
-        ((!units[i + 1].isGloss && /^[」』”’》）】]$/u.test(units[i + 1].raw)) ||
+        ((!units[i + 1].isGloss && /^[」』”’》）】…⋯⋮—–]$/u.test(units[i + 1].raw)) ||
           (units[i + 1].isGloss && units[i + 1].glossKind === 'editorial' && !u.isGloss))
       ) {
         i++;
@@ -2626,6 +2860,154 @@ function countUnitsNonGlossChars(units: readonly RawScriptureUnit[]): number {
 }
 
 /**
+ * Recognizes unpunctuated dhāraṇī-introducer cues (`即說呪曰`, `陀羅尼曰`, `呪曰`, `真言曰`, etc.)
+ * and mantra closers (`莎婆訶`, `娑嚩訶`, `莎訶`, etc.) to cleanly separate mantra lines from
+ * narrative prose inside raw woodblock blocks (e.g. DB25 Koryo Tripitaka `K0308`).
+ */
+const MANTRA_INTRO_CUES: readonly string[] = [
+  '即說呪曰', '卽說呪曰', '即說咒曰', '卽說咒曰',
+  '即說陀羅尼曰', '卽說陀羅尼曰', '即說陁羅尼曰', '卽說陁羅尼曰',
+  '說陀羅尼曰', '說陁羅尼曰', '陀羅尼曰', '陁羅尼曰',
+  '說真言曰', '說眞言曰', '真言曰', '眞言曰',
+  '說神呪曰', '說神咒曰', '神呪曰', '神咒曰',
+  '說呪曰', '說咒曰', '呪曰', '咒曰',
+];
+
+const MANTRA_CLOSER_CUES: readonly string[] = [
+  '莎婆訶', '娑嚩訶', '娑婆訶', '薩婆訶', '薩嚩訶', '僧莎呵', '莎訶', '娑訶', '莎呵', '梭哈',
+];
+
+const MANTRA_OPENER_CUES: readonly string[] = [
+  '那謨', '南無', '南謨', '娜謨', '囊謨', '曩莫', '曩謨',
+  '跢姪他', '怛姪他', '怛你也他', '怛他揭', '多他揭', '怛他蘖',
+  '三藐三菩', '薩婆', '薩嚩', '唵', '嗡',
+];
+
+const PROSE_OPENER_CUES: readonly string[] = [
+  '若有', '若能', '若人', '若欲', '若知', '善男子', '善女人',
+  '爾時', '尔时', '佛告', '世尊', '呪師', '咒師', '又法', '次作', '此印', '是名',
+];
+
+function matchCueAtCodePoints(
+  chars: readonly string[],
+  pos: number,
+  cues: readonly (readonly string[])[]
+): number {
+  for (let i = 0; i < cues.length; i++) {
+    const cue = cues[i];
+    if (pos + cue.length > chars.length) continue;
+    let ok = true;
+    for (let k = 0; k < cue.length; k++) {
+      if (chars[pos + k] !== cue[k]) {
+        ok = false;
+        break;
+      }
+    }
+    if (ok) return cue.length;
+  }
+  return 0;
+}
+
+function matchCueEndingAtCodePoints(
+  chars: readonly string[],
+  endPos: number,
+  cues: readonly (readonly string[])[]
+): number {
+  for (let i = 0; i < cues.length; i++) {
+    const cue = cues[i];
+    const start = endPos - cue.length;
+    if (start < 0) continue;
+    let ok = true;
+    for (let k = 0; k < cue.length; k++) {
+      if (chars[start + k] !== cue[k]) {
+        ok = false;
+        break;
+      }
+    }
+    if (ok) return cue.length;
+  }
+  return 0;
+}
+
+const MANTRA_INTRO_CUE_CPS = MANTRA_INTRO_CUES.map((s) => Array.from(s));
+const MANTRA_CLOSER_CUE_CPS = MANTRA_CLOSER_CUES.map((s) => Array.from(s));
+const MANTRA_OPENER_CUE_CPS = MANTRA_OPENER_CUES.map((s) => Array.from(s));
+const PROSE_OPENER_CUE_CPS = PROSE_OPENER_CUES.map((s) => Array.from(s));
+
+/**
+ * Splits a sentence's units cleanly at unpunctuated dhāraṇī↔prose boundaries:
+ *  - Right AFTER `即說呪曰` / `呪曰` / `陀羅尼曰` / `真言曰` (when not already followed by hard punct)
+ *  - Right AFTER `莎婆訶` / `娑嚩訶` / `莎訶` (when more spoken Han text follows)
+ */
+function splitMixedDharaniAndProseUnits(units: readonly RawScriptureUnit[]): RawScriptureUnit[][] {
+  // Build code-point index of non-gloss Han characters (safe for CJK Ext-B surrogate pairs like 𤙖)
+  const hanPositions: number[] = [];
+  const hanChars: string[] = [];
+  for (let i = 0; i < units.length; i++) {
+    if (units[i].isHan) {
+      for (const cp of Array.from(units[i].raw)) {
+        hanPositions.push(i);
+        hanChars.push(cp);
+      }
+    }
+  }
+  if (hanChars.length <= 12) return [units.slice()];
+
+  const breakAfterUnitIdx = new Set<number>();
+  for (let h = 0; h < hanChars.length; h++) {
+    // 1. Break AFTER mantra introducer cue (`...呪曰` | `唵...`)
+    const matchedIntroLen = matchCueAtCodePoints(hanChars, h, MANTRA_INTRO_CUE_CPS);
+    if (matchedIntroLen > 0) {
+      const endH = h + matchedIntroLen - 1;
+      if (endH + 1 < hanPositions.length) {
+        let uEnd = hanPositions[endH];
+        while (
+          uEnd + 1 < units.length &&
+          (units[uEnd + 1].isGloss || /^[：:；;，,。、」』”]$/u.test(units[uEnd + 1].raw))
+        ) {
+          uEnd++;
+        }
+        breakAfterUnitIdx.add(uEnd);
+      }
+      continue;
+    }
+
+    // 2. Break AFTER mantra closer cue (`...莎訶` | `若有受持...` or next mantra)
+    const matchedCloserLen = matchCueAtCodePoints(hanChars, h, MANTRA_CLOSER_CUE_CPS);
+    if (matchedCloserLen > 0) {
+      const endH = h + matchedCloserLen - 1;
+      const nextCh = endH + 1 < hanChars.length ? hanChars[endH + 1] : '';
+      if (endH + 1 < hanPositions.length && nextCh !== '前' && nextCh !== '字' && nextCh !== '下') {
+        let uEnd = hanPositions[endH];
+        while (
+          uEnd + 1 < units.length &&
+          (units[uEnd + 1].isGloss || /^[。！？；，、」』”]$/u.test(units[uEnd + 1].raw))
+        ) {
+          uEnd++;
+        }
+        breakAfterUnitIdx.add(uEnd);
+      }
+    }
+  }
+
+  if (breakAfterUnitIdx.size === 0) return [units.slice()];
+
+  const parts: RawScriptureUnit[][] = [];
+  let cur: RawScriptureUnit[] = [];
+  for (let i = 0; i < units.length; i++) {
+    cur.push(units[i]);
+    if (breakAfterUnitIdx.has(i)) {
+      if (countUnitsSpokenHan(cur) > 0) parts.push(cur);
+      cur = [];
+    }
+  }
+  if (cur.length > 0 && countUnitsSpokenHan(cur) > 0) {
+    parts.push(cur);
+  }
+  return parts.length > 0 ? parts : [units.slice()];
+}
+
+/**
  * Slices an unpunctuated long run of spoken Han characters + inline glosses into chunks of
  * `<= limit` spoken Han characters, NEVER splitting inside an inline gloss and NEVER splitting
  * a Tang Esoteric `(二合)` / `(三合)` conjunct pair across two lines!
@@ -2670,6 +3052,12 @@ function sliceLongUnitsPreservingGlosses(
   return sliceAtomicClusters(units, limit);
 }
 
+/**
+ * Splits atomic Han+gloss clusters into balanced lines of `<= limit` spoken Han characters
+ * using exact O(N * limit) DP that respects mantra openers (`那謨`/`唵`/`跢姪他`/`薩婆`),
+ * mantra closers (`吽`/`𤙖`/`泮`/`㧊`/`莎訶`), prose cues, and intact reduplicated mantra
+ * pairs (`ABAB` like `馱迦馱迦`/`陀囉陀囉`, `ABCABC` like `什皤羅什皤羅`/`毘馱迦毘馱迦`).
+ */
 function sliceAtomicClusters(
   units: readonly RawScriptureUnit[],
   limit: number
@@ -2688,29 +3076,222 @@ function sliceAtomicClusters(
         }
         clusters.splice(startIdx, u.conjunctSize, mergedCluster);
       }
-    } else if (!u.isHan && !u.isGloss && clusters.length > 0 && /^[」』”’、，。！？；：]$/u.test(u.raw)) {
+    } else if (
+      !u.isHan &&
+      !u.isGloss &&
+      clusters.length > 0 &&
+      /^[」』”’、，。！？；：…⋯⋮—–》）】.!?;,:·•・]$/u.test(u.raw)
+    ) {
       clusters[clusters.length - 1].push(u);
     } else {
       clusters.push([u]);
     }
   }
 
-  const out: RawScriptureUnit[][] = [];
-  let acc: RawScriptureUnit[] = [];
-  let accHan = 0;
-  for (const cl of clusters) {
-    const clHan = countUnitsSpokenHan(cl);
-    if (accHan > 0 && accHan + clHan > limit) {
-      out.push(acc);
-      acc = [...cl];
-      accHan = clHan;
-    } else {
-      acc.push(...cl);
-      accHan += clHan;
+  const n = clusters.length;
+  if (n === 0) return [];
+
+  const clHan = new Int32Array(n);
+  const clChars: string[][] = new Array(n);
+  const prefixHan = new Int32Array(n + 1);
+  for (let i = 0; i < n; i++) {
+    const cps: string[] = [];
+    for (const u of clusters[i]) {
+      if (u.isHan) {
+        for (const cp of Array.from(u.raw)) {
+          cps.push(cp);
+        }
+      }
+    }
+    clHan[i] = cps.length;
+    clChars[i] = cps;
+    prefixHan[i + 1] = prefixHan[i] + cps.length;
+  }
+
+  const totalHan = prefixHan[n];
+  if (totalHan === 0) return [];
+  if (totalHan <= limit) {
+    return [clusters.flat()];
+  }
+
+  // Precompute boundary bonus/penalty at every inter-cluster cut position `b` (1..n-1)
+  const boundaryCost = new Float64Array(n + 1);
+
+  // Build flat code-point array (surrogate-pair safe for Ext-B characters like 𤙖)
+  const fullHanFromCluster: number[] = new Array(n + 1);
+  const flatChars: string[] = [];
+  for (let i = 0; i < n; i++) {
+    fullHanFromCluster[i] = flatChars.length;
+    for (const cp of clChars[i]) flatChars.push(cp);
+  }
+  fullHanFromCluster[n] = flatChars.length;
+
+  const hanPosToCluster = new Map<number, number>();
+  for (let i = 0; i <= n; i++) {
+    hanPosToCluster.set(fullHanFromCluster[i], i);
+  }
+
+  // 1. Detect reduplicated mantra phrases (`ABAB` len=4, `ABCABC` len=6, `AA`/`AAA`)
+  //    Never chop inside a reduplication; reward breaking cleanly before & after it!
+  for (let p = 0; p < flatChars.length; ) {
+    if (
+      p + 6 <= flatChars.length &&
+      flatChars[p] === flatChars[p + 3] &&
+      flatChars[p + 1] === flatChars[p + 4] &&
+      flatChars[p + 2] === flatChars[p + 5] &&
+      !(flatChars[p] === flatChars[p + 1] && flatChars[p + 1] === flatChars[p + 2])
+    ) {
+      const cStart = hanPosToCluster.get(p);
+      const cEnd = hanPosToCluster.get(p + 6);
+      if (cStart !== undefined) boundaryCost[cStart] -= 10;
+      if (cEnd !== undefined) boundaryCost[cEnd] -= 12;
+      for (let inner = p + 1; inner < p + 6; inner++) {
+        const ci = hanPosToCluster.get(inner);
+        if (ci !== undefined) boundaryCost[ci] += inner === p + 3 ? 16 : 30;
+      }
+      p += 6;
+      continue;
+    }
+    if (
+      p + 4 <= flatChars.length &&
+      flatChars[p] === flatChars[p + 2] &&
+      flatChars[p + 1] === flatChars[p + 3] &&
+      flatChars[p] !== flatChars[p + 1]
+    ) {
+      const cStart = hanPosToCluster.get(p);
+      const cEnd = hanPosToCluster.get(p + 4);
+      if (cStart !== undefined) boundaryCost[cStart] -= 9;
+      if (cEnd !== undefined) boundaryCost[cEnd] -= 11;
+      for (let inner = p + 1; inner < p + 4; inner++) {
+        const ci = hanPosToCluster.get(inner);
+        if (ci !== undefined) boundaryCost[ci] += inner === p + 2 ? 15 : 28;
+      }
+      p += 4;
+      continue;
+    }
+    if (p + 2 <= flatChars.length && flatChars[p] === flatChars[p + 1]) {
+      let runEnd = p + 2;
+      while (runEnd < flatChars.length && flatChars[runEnd] === flatChars[p]) runEnd++;
+      for (let inner = p + 1; inner < runEnd; inner++) {
+        const ci = hanPosToCluster.get(inner);
+        if (ci !== undefined) boundaryCost[ci] += 22;
+      }
+      p = runEnd;
+      continue;
+    }
+    p++;
+  }
+
+  const BUDDHIST_KEEP_TOGETHER_CPS = [
+    '陀羅尼', '陁羅尼', '波羅蜜', '三藐三菩', '阿彌陀', '觀世音', '觀自在',
+    '摩訶薩', '菩薩', '如來', '三昧', '金剛', '世尊', '比丘', '善男子', '大悲',
+  ].map((s) => Array.from(s));
+
+  // 2. Score mantra openers, mantra closers, prose cues, and indivisible Buddhist terms
+  for (let b = 1; b < n; b++) {
+    const pos = fullHanFromCluster[b];
+    const openerLen = matchCueAtCodePoints(flatChars, pos, MANTRA_OPENER_CUE_CPS);
+    if (openerLen > 0) {
+      const isOm = flatChars[pos] === '唵' || flatChars[pos] === '嗡';
+      const isNamah =
+        (flatChars[pos] === '那' || flatChars[pos] === '南' || flatChars[pos] === '娜' || flatChars[pos] === '囊' || flatChars[pos] === '曩') &&
+        openerLen >= 2;
+      boundaryCost[b] -= isOm ? 34 : isNamah ? 28 : openerLen >= 2 ? 20 : 16;
+      for (let k = 1; k < openerLen; k++) {
+        const ci = hanPosToCluster.get(pos + k);
+        if (ci !== undefined) boundaryCost[ci] += 24;
+      }
+      // Never leave `唵` stranded at the very end of the preceding line
+      if (isOm) {
+        const afterOm = hanPosToCluster.get(pos + 1);
+        if (afterOm !== undefined) boundaryCost[afterOm] += 36;
+      }
+    } else if (matchCueAtCodePoints(flatChars, pos, PROSE_OPENER_CUE_CPS) > 0) {
+      boundaryCost[b] -= 14;
+    }
+
+    const keepLen = matchCueAtCodePoints(flatChars, pos, BUDDHIST_KEEP_TOGETHER_CPS);
+    if (keepLen >= 2) {
+      for (let k = 1; k < keepLen; k++) {
+        const ci = hanPosToCluster.get(pos + k);
+        if (ci !== undefined) boundaryCost[ci] += 26;
+      }
+    }
+
+    const closerLen = matchCueEndingAtCodePoints(flatChars, pos, MANTRA_CLOSER_CUE_CPS);
+    if (closerLen > 0) {
+      boundaryCost[b] -= 28;
+      for (let k = 1; k < closerLen; k++) {
+        const ci = hanPosToCluster.get(pos - closerLen + k);
+        if (ci !== undefined) boundaryCost[ci] += 28;
+      }
+    }
+
+    const prevCh = pos > 0 ? flatChars[pos - 1] : '';
+    const nextCh = pos < flatChars.length ? flatChars[pos] : '';
+    if (
+      (prevCh === '吽' || prevCh === '𤙖' || prevCh === '泮' || prevCh === '㧊') &&
+      nextCh !== prevCh &&
+      nextCh !== '莎' &&
+      nextCh !== '娑' &&
+      nextCh !== '泮' &&
+      nextCh !== '㧊'
+    ) {
+      boundaryCost[b] -= 10;
     }
   }
-  if (acc.length > 0 && countUnitsSpokenHan(acc) > 0) {
-    out.push(acc);
+
+  // 3. Exact DP partitioning into crisp balanced lines (each strictly `<= limit` Han chars,
+  //    except if a single indivisible cluster itself exceeds `limit`)
+  const ideal = Math.max(6, Math.min(limit - 2, Math.round(limit * 0.78)));
+  const dp = new Float64Array(n + 1).fill(Infinity);
+  const prev = new Int32Array(n + 1).fill(-1);
+  dp[0] = 0;
+
+  for (let end = 1; end <= n; end++) {
+    for (let start = end - 1; start >= 0; start--) {
+      const spanHan = prefixHan[end] - prefixHan[start];
+      if (end - start > 1 && spanHan > limit) break;
+      if (!Number.isFinite(dp[start])) continue;
+
+      const diff = spanHan - ideal;
+      let cost = diff * diff * 1.4 + 14; // base line penalty prevents over-fragmenting
+      if (spanHan < 4) {
+        cost += (4 - spanHan) * 18;
+      } else if (spanHan < 5) {
+        cost += 6;
+      }
+      if (end < n) {
+        cost += boundaryCost[end];
+      }
+      const cand = dp[start] + cost;
+      if (cand < dp[end]) {
+        dp[end] = cand;
+        prev[end] = start;
+      }
+    }
+  }
+
+  // Backtrack optimal spans
+  const spans: Array<[number, number]> = [];
+  let cur = n;
+  while (cur > 0) {
+    const s = prev[cur];
+    if (s < 0 || s >= cur) break;
+    spans.push([s, cur]);
+    cur = s;
+  }
+  spans.reverse();
+
+  const out: RawScriptureUnit[][] = [];
+  for (const [s, e] of spans) {
+    const merged: RawScriptureUnit[] = [];
+    for (let k = s; k < e; k++) {
+      merged.push(...clusters[k]);
+    }
+    if (countUnitsSpokenHan(merged) > 0) {
+      out.push(merged);
+    }
   }
   return out;
 }
@@ -2810,7 +3391,7 @@ export function buildSutraRecitationClauses(
     const sentences = splitUnitsOnPredicate(
       paraUnits,
       (u) => !u.isGloss && HARD_SENTENCE_PUNCT_RE.test(u.raw)
-    );
+    ).flatMap((sent) => splitMixedDharaniAndProseUnits(sent));
     let clauseIndex = 0;
 
     for (let sIdx = 0; sIdx < sentences.length; sIdx++) {

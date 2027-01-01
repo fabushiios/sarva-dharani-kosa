@@ -195,7 +195,8 @@ export class PhoneticChantSession {
     };
     this.trackerParams = {
       ...DEFAULT_TRACKER_PARAMS,
-      lookaheadSyllables: 20,
+      lookaheadSyllables: 40,
+      mispronounceCost: 4.5,
       numClasses: TRACK_PHONE_COUNT,
       enableRepeatArcs: true,
       ...options.tracker,
@@ -261,11 +262,25 @@ export class PhoneticChantSession {
     return 'flow';
   }
 
+  private hasMultiplePronSources(): boolean {
+    let mask = 0;
+    for (let i = 0; i < this.pronunciations.length; i++) {
+      const bySrc = this.pronunciations[i].variantsBySource;
+      if (bySrc) {
+        if (bySrc.iast.length > 0) mask |= 1;
+        if (bySrc.phonetic.length > 0) mask |= 2;
+        if (bySrc.classical.length > 0) mask |= 4;
+      }
+      if (mask !== 0 && (mask & (mask - 1)) !== 0) return true;
+    }
+    return false;
+  }
+
   private applyTrackerDynamicControls(): void {
     if (!this.tracker) return;
     this.tracker.setNoiseDefense(this.opts.noiseDefense);
     this.tracker.setPracticeMode(this.opts.practiceMode);
-    if (this.opts.standard === 'auto') {
+    if (this.opts.standard === 'auto' && this.hasMultiplePronSources()) {
       this.tracker.setStyleBiases(this.styleDetector.getStyleCostBias());
     } else {
       this.tracker.setStyleBiases(null);
@@ -371,12 +386,20 @@ export class PhoneticChantSession {
 
     const multiColumn = this.opts.standard === 'auto' || this.opts.standard === 'any-column';
     const dec: DecoderSyllable[] = this.pronunciations.map((p) => {
+      const bySrc = p.variantsBySource;
+      const srcMask =
+        (bySrc?.iast.length ? 1 : 0) |
+        (bySrc?.phonetic.length ? 2 : 0) |
+        (bySrc?.classical.length ? 4 : 0);
+      const isSingleSourceSyl = srcMask === 0 || (srcMask & (srcMask - 1)) === 0;
       if (multiColumn) {
-        const trackVars = collectTrackVariants(p, 24);
+        const trackVars = collectTrackVariants(p, 36);
         return {
           variants:
             trackVars.length > 0
-              ? trackVars
+              ? isSingleSourceSyl
+                ? trackVars.map((v) => ({ classes: v.classes, cost: v.cost, sourceMask: 0 }))
+                : trackVars
               : [{ classes: [], cost: 0 }],
         };
       }
@@ -387,7 +410,7 @@ export class PhoneticChantSession {
             ? selected.map((v) => ({
                 classes: v.phones.map((ph) => ph.track),
                 cost: v.cost,
-                sourceMask: PRON_SOURCE_BIT[v.source],
+                sourceMask: isSingleSourceSyl ? 0 : PRON_SOURCE_BIT[v.source],
               }))
             : [{ classes: [], cost: 0 }],
       };
@@ -424,10 +447,27 @@ export class PhoneticChantSession {
     if (!preserveCalibration) {
       this.pending = [];
     }
-    const anchor = Math.max(this.tokens.firstFrame, Math.min(anchorFrame, this.tokens.length));
+    const prevSameLineInLine =
+      preserveCalibration &&
+      this.lineCount > 0 &&
+      tags.length > 0 &&
+      this.tags[this.currentLine] === tags[0]
+        ? Math.max(0, this.lastCompleted - this.lineStart[this.currentLine])
+        : 0;
+    const anchorBeforeClamp = Math.min(anchorFrame, this.tokens.length);
+    const anchorScrolledOut = prevSameLineInLine > 0 && anchorBeforeClamp < this.tokens.firstFrame;
+    const anchor = Math.max(this.tokens.firstFrame, anchorBeforeClamp);
     this.installLines(lines, tags, anchor, preserveCalibration);
     if (this.lineCount === 0) return;
+    const newLine0Len = this.lineStart[1] - this.lineStart[0];
+    const minPreservedInLine = Math.min(newLine0Len, prevSameLineInLine);
     const latest = this.tokens.length;
+    if (anchorScrolledOut && minPreservedInLine > 0) {
+      this.tracker.resetAt(minPreservedInLine, latest);
+      this.lastCompleted = minPreservedInLine;
+      this.lastBestCompleted = minPreservedInLine;
+      return;
+    }
     if (latest > anchor) {
       const sl = this.tokens.slice(anchor, latest);
       const cls = tokenMatrixToTrackMatrix(sl.data, sl.numFrames, this.softModeForTracking());
@@ -448,6 +488,12 @@ export class PhoneticChantSession {
         rmsSl
       );
       this.handleUpdate(upd);
+    }
+    // Seamless window rotation must NEVER rewind behind already-confirmed syllables on the active line
+    if (minPreservedInLine > 0 && this.currentLine === 0 && this.lastCompleted < minPreservedInLine) {
+      this.tracker.resetAt(minPreservedInLine, latest);
+      this.lastCompleted = minPreservedInLine;
+      this.lastBestCompleted = Math.max(this.lastBestCompleted, minPreservedInLine);
     }
   }
 
@@ -532,13 +578,31 @@ export class PhoneticChantSession {
       const sylIdx = prevCompleted + i;
       const pron = this.pronunciations[sylIdx];
       if (!pron) continue;
-      const localS = Math.max(0, Math.floor(i * perSyl) - 1);
-      const localE = Math.min(spanLen, Math.ceil((i + 1) * perSyl) + 1);
+      let maxPrimaryPhones = 3;
+      if (pron.variantsBySource) {
+        for (const src of ['iast', 'phonetic', 'classical'] as const) {
+          const v0 = pron.variantsBySource[src]?.[0];
+          if (v0 && v0.phones.length > maxPrimaryPhones) {
+            maxPrimaryPhones = v0.phones.length;
+          }
+        }
+      }
+      let localS = Math.max(0, Math.floor(i * perSyl) - 1);
+      let localE = Math.min(spanLen, Math.ceil((i + 1) * perSyl) + 1);
+      const minWin = Math.min(spanLen, maxPrimaryPhones + 2);
+      if (localE - localS < minWin) {
+        const extra = Math.ceil((minWin - (localE - localS)) / 2);
+        localS = Math.max(0, localS - extra);
+        localE = Math.min(spanLen, Math.max(localE + extra, localS + minWin));
+        localS = Math.max(0, Math.min(localS, localE - minWin));
+      }
       this.styleDetector.observeSyllable(pron, sl.data, localS, localE);
     }
 
     if (this.opts.standard === 'auto') {
-      this.tracker.setStyleBiases(this.styleDetector.getStyleCostBias());
+      this.tracker.setStyleBiases(
+        this.hasMultiplePronSources() ? this.styleDetector.getStyleCostBias() : null
+      );
     }
     const snap = this.styleDetector.getSnapshot();
     const styleKey = `${snap.style}:${snap.locked ? 1 : 0}`;

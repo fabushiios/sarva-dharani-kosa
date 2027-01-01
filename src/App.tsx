@@ -88,6 +88,7 @@ import {
   type TheaterStageState,
   type TheaterSyncSignal,
 } from './components/theater/DouyinMantraTheater';
+import { useGretilProgressiveHydration } from './core/theater/theaterEntryHydrator';
 import type { MeritWikiLink } from './core/links/meritWikiLinkEngine';
 import type { MeritEvidenceQuote } from './services/corpus/meritsService';
 import { AudioPlayerBar } from './components/audio/AudioPlayerBar';
@@ -421,17 +422,23 @@ export const App: React.FC<AppProps> = ({ initialHandoff = null }) => {
     return unsub;
   }, []);
 
-  // Stream full-text cloud shards on demand when user opens Search, AI Q&A, or Canon/Taishō browsers
+  // Stream full-text cloud shards on demand when user opens Search, AI Q&A, or Canon/Taishō browsers.
+  // In Search mode, yield 650ms so search UI chunks, CBETA catalog & full-text buckets get network priority first.
   useEffect(() => {
-    if (
-      searchResultsViewOpen ||
-      searchQuery.trim().length > 0 ||
+    const isHeavyTab =
       activeTab === 'buddhist-ai' ||
       activeTab === 'canon-library' ||
-      activeTab === 'taisho-explorer'
-    ) {
+      activeTab === 'taisho-explorer';
+    const isSearchActive = searchResultsViewOpen || searchQuery.trim().length > 0;
+    if (!isHeavyTab && !isSearchActive) return;
+    if (isHeavyTab) {
       void loadFullCloudCorpus();
+      return;
     }
+    const timer = window.setTimeout(() => {
+      void loadFullCloudCorpus();
+    }, 650);
+    return () => window.clearTimeout(timer);
   }, [searchResultsViewOpen, searchQuery, activeTab]);
 
   useEffect(() => {
@@ -451,13 +458,13 @@ export const App: React.FC<AppProps> = ({ initialHandoff = null }) => {
     }
   }, [mobileCatalogOpen]);
 
-  // All non-dynamic corpus entries + O(1) entry index & shared per-DB counts (computed ONCE per hydration!)
-  const { allEntries, entryByIdMap, dbCounts } = useMemo(() => {
+  // All non-dynamic corpus entries + O(1) entry index (decoupled from canonCatalog.length so
+  // loading CBETA catalog never invalidates WeakMap search/facet caches on `allEntries`!)
+  const { allEntries, entryByIdMap, baseDbCounts } = useMemo(() => {
     const map = new Map<string, DharaniEntry>();
     const combined: DharaniEntry[] = [];
     const counts = new Map<DatabaseGroupId, number>();
     for (const db of DATABASE_CATALOG_LIST) counts.set(db.id, 0);
-    counts.set('cbeta_canon', canonCatalog.length);
 
     if (customSharedEntry) {
       map.set(customSharedEntry.id, customSharedEntry);
@@ -478,8 +485,15 @@ export const App: React.FC<AppProps> = ({ initialHandoff = null }) => {
         }
       }
     }
-    return { allEntries: combined, entryByIdMap: map, dbCounts: counts };
-  }, [cloudCorpusEntries, customSharedEntry, canonCatalog.length]);
+    return { allEntries: combined, entryByIdMap: map, baseDbCounts: counts };
+  }, [cloudCorpusEntries, customSharedEntry]);
+
+  const dbCounts = useMemo(() => {
+    if (canonCatalog.length === 0) return baseDbCounts;
+    const next = new Map(baseDbCounts);
+    next.set('cbeta_canon', canonCatalog.length);
+    return next;
+  }, [baseDbCounts, canonCatalog.length]);
 
   const canonByIdMap = useMemo(() => {
     const map = new Map<string, { item: CanonCatalogItem; idx: number }>();
@@ -525,6 +539,21 @@ export const App: React.FC<AppProps> = ({ initialHandoff = null }) => {
       activeEntry &&
       !activeEntry.id.startsWith('canon-scripture-')
   );
+
+  const {
+    hydratedEntry: hydratedReaderEntryRaw,
+    hydrationStatus: readerGretilHydrationStatus,
+    expectedTotalVerses: readerExpectedTotalVerses,
+    retryHydration: retryReaderGretilHydration,
+  } = useGretilProgressiveHydration(activeEntry, !isTheaterModeActive);
+  const readerActiveEntry = hydratedReaderEntryRaw ?? activeEntry;
+
+  useEffect(() => {
+    if (!readerActiveEntry || isTheaterModeActive) return;
+    if (readerActiveEntry.verses.length > (activeEntry?.verses.length ?? 0)) {
+      sanskritAudioEngine.extendActiveVerses(readerActiveEntry.id, readerActiveEntry.verses);
+    }
+  }, [readerActiveEntry, activeEntry?.verses.length, isTheaterModeActive]);
 
   const seoActiveEntry =
     isTheaterModeActive && theaterStageState.viewMode === 'fullscreen' && theaterStageState.entry
@@ -757,7 +786,7 @@ export const App: React.FC<AppProps> = ({ initialHandoff = null }) => {
       ? compilerLiveEntry
       : activeTab === 'taisho-explorer' && taishoActiveEntry
       ? taishoActiveEntry
-      : activeEntry;
+      : readerActiveEntry;
 
   const currentEntryIdx = useMemo(() => {
     if (!activeEntry) return -1;
@@ -1593,11 +1622,13 @@ export const App: React.FC<AppProps> = ({ initialHandoff = null }) => {
 
   const handleAudioBarPlayAll = useCallback(() => {
     if (!effectiveAudioEntry) return;
-    if (isUnifiedReaderTab && effectiveAudioEntry === activeEntry) {
+    if (isUnifiedReaderTab && effectiveAudioEntry === readerActiveEntry) {
       setReaderNavRequest({ target: 'dharani', nonce: nextNavNonce() });
     }
-    void sanskritAudioEngine.playVerses(effectiveAudioEntry.verses, 0, false);
-  }, [effectiveAudioEntry, isUnifiedReaderTab, activeEntry, nextNavNonce]);
+    void sanskritAudioEngine.playVerses(effectiveAudioEntry.verses, 0, false, {
+      entryId: effectiveAudioEntry.id,
+    });
+  }, [effectiveAudioEntry, isUnifiedReaderTab, readerActiveEntry, nextNavNonce]);
 
   const handleAudioBarSharePoster = useCallback(() => {
     if (!effectiveAudioEntry) return;
@@ -1634,10 +1665,12 @@ export const App: React.FC<AppProps> = ({ initialHandoff = null }) => {
 
   // Explicit play handlers: NEVER jump to 经文 (original tab) — always ensure `'dharani'` tab is active!
   const handlePlayAllActive = useCallback(() => {
-    if (!activeEntry || activeEntry.verses.length === 0) return;
+    if (!readerActiveEntry || readerActiveEntry.verses.length === 0) return;
     setReaderNavRequest({ target: 'dharani', nonce: nextNavNonce() });
-    void sanskritAudioEngine.playVerses(activeEntry.verses, 0, false);
-  }, [activeEntry, nextNavNonce]);
+    void sanskritAudioEngine.playVerses(readerActiveEntry.verses, 0, false, {
+      entryId: readerActiveEntry.id,
+    });
+  }, [readerActiveEntry, nextNavNonce]);
 
   const handleStopPlayback = useCallback(() => {
     sanskritAudioEngine.stop();
@@ -1645,11 +1678,13 @@ export const App: React.FC<AppProps> = ({ initialHandoff = null }) => {
 
   const handlePlaySingleVerseActive = useCallback(
     (verseIdx: number) => {
-      if (!activeEntry || activeEntry.verses.length === 0) return;
+      if (!readerActiveEntry || readerActiveEntry.verses.length === 0) return;
       setReaderNavRequest({ target: 'dharani', nonce: nextNavNonce() });
-      void sanskritAudioEngine.playVerses(activeEntry.verses, verseIdx, true);
+      void sanskritAudioEngine.playVerses(readerActiveEntry.verses, verseIdx, true, {
+        entryId: readerActiveEntry.id,
+      });
     },
-    [activeEntry, nextNavNonce]
+    [readerActiveEntry, nextNavNonce]
   );
 
   const handlePlaySingleSyllable = useCallback((iastSyl: string) => {
@@ -1800,6 +1835,7 @@ export const App: React.FC<AppProps> = ({ initialHandoff = null }) => {
             activeEntry={activeEntry}
             allEntries={allEntries}
             canonCatalog={canonCatalog}
+            isLoadingCorpusCatalog={!corpusHydrated && allEntries.length < 200}
             dbCounts={dbCounts}
             activeDatabaseId={activeDatabaseId}
             onSelectDatabaseId={handleSelectDatabaseId}
@@ -1985,11 +2021,33 @@ export const App: React.FC<AppProps> = ({ initialHandoff = null }) => {
 
           {/* Google-Style Full Search Results Workspace Grouped by Database */}
           {isUnifiedReaderTab && searchResultsViewOpen && searchQuery.trim() ? (
-            <Suspense fallback={<div style={{ padding: '2rem', textAlign: 'center' }}>正在加载全库分类搜索结果…</div>}>
+            <Suspense
+              fallback={
+                <div className="cbeta-search-page google-search-page" aria-busy="true">
+                  <div className="cbeta-search-stream-bar" role="progressbar" aria-valuenow={28} aria-valuemin={0} aria-valuemax={100}>
+                    <div className="cbeta-search-stream-bar-fill" style={{ width: '28%' }} />
+                  </div>
+                  <div className="cbeta-results-list cbeta-search-skel-list" style={{ padding: '1rem' }}>
+                    {Array.from({ length: 4 }).map((_, i) => (
+                      <div key={i} className="cbeta-result-item google-result-card cbeta-search-skel-card">
+                        <div className="cbeta-skel-row-meta">
+                          <span className="th-skel-shimmer cbeta-skel-pill" />
+                          <span className="th-skel-shimmer cbeta-skel-code" />
+                        </div>
+                        <div className="th-skel-shimmer cbeta-skel-title" />
+                        <div className="th-skel-shimmer cbeta-skel-snippet" />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              }
+            >
               <CbetaSearchResultsView
                 query={searchQuery}
                 allEntries={allEntries}
                 canonCatalog={canonCatalog}
+                isLoadingCanonCatalog={!canonCatalogSettled}
+                isLoadingCorpusCatalog={!corpusHydrated && allEntries.length < 200}
                 onQueryChange={setSearchQuery}
                 onCloseSearchView={handleCloseSearchResults}
                 onOpenEntry={handleOpenSearchResultEntry}
@@ -2126,7 +2184,7 @@ export const App: React.FC<AppProps> = ({ initialHandoff = null }) => {
                   activeDatabaseId={activeDatabaseId}
                   onSelectDatabaseId={handleSelectDatabaseId}
                   selectedId={activeEntry.id}
-                  activeEntry={activeEntry}
+                  activeEntry={readerActiveEntry ?? activeEntry}
                   onSelectEntry={handleSelectEntry}
                   onSelectCanonScripture={handleOpenCanonScriptureInReader}
                   onlyBookmarked={onlyBookmarked}
@@ -2147,7 +2205,7 @@ export const App: React.FC<AppProps> = ({ initialHandoff = null }) => {
                 />
 
                 <DharaniReader
-                  entry={activeEntry}
+                  entry={readerActiveEntry ?? activeEntry}
                   allEntries={allEntries}
                   canonCatalog={canonCatalog}
                   scriptConfig={scriptConfig}
@@ -2172,6 +2230,9 @@ export const App: React.FC<AppProps> = ({ initialHandoff = null }) => {
                   companionOpen={companionOpen}
                   onCompanionOpenChange={setCompanionOpen}
                   theme={theme}
+                  progressiveHydrationStatus={readerGretilHydrationStatus}
+                  expectedTotalVerses={readerExpectedTotalVerses}
+                  onRetryProgressiveHydration={retryReaderGretilHydration}
                 />
               </div>
             )

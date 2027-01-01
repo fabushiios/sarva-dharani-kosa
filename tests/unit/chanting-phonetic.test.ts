@@ -1148,4 +1148,176 @@ describe('zero-wait programmatic default + strict model-download gating in model
     );
     expect(engineSrc).toContain('WORKER_IN_FLIGHT_WATCHDOG_MS');
   });
+
+  it('keeps model mode low-latency on slow CPUs, runs Int8 ZIPA on pure WASM SIMD, defers CAM++, and prevents burst flash-past', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const { ZipaStreamingFrontend } = await import('../../src/core/chanting/phonetic/streamingFrontend');
+    const { shouldUseInstantLineAdvance } = await import('../../src/services/chanting/liveChantingController');
+
+    // 1. ZipaStreamingFrontend: very slow CPUs (e.g. 140 ms or 420 ms) MUST stay in compact mode
+    //    (never revert back up to the heavier window), and seedInferenceMs pre-engages compact mode from syllable #1.
+    const fakeRunner = async (_feats: Float32Array, numFeatFrames: number) => {
+      const n = Math.max(1, Math.floor((numFeatFrames - 7) / 2));
+      return { logProbs: new Float32Array(n * ZIPA_VOCAB_SIZE), numOutFrames: n };
+    };
+    const feSeeded = new ZipaStreamingFrontend(fakeRunner, {
+      windowSec: 0.84,
+      compactWindowSec: 0.56,
+      leftMarginSec: 0.2,
+    });
+    expect(feSeeded.activeWindowSec).toBeCloseTo(0.84, 2);
+    feSeeded.seedInferenceMs(135);
+    expect(feSeeded.activeWindowSec).toBeCloseTo(0.56, 2);
+    // Even if inference spikes to 420 ms, compact mode stays engaged (no inverted ceiling revert!)
+    feSeeded.seedInferenceMs(420);
+    expect(feSeeded.activeWindowSec).toBeCloseTo(0.56, 2);
+    // Fast device (< 65 ms) stays in / recovers to steady window
+    const feFast = new ZipaStreamingFrontend(fakeRunner, {
+      windowSec: 0.84,
+      compactWindowSec: 0.56,
+      leftMarginSec: 0.2,
+    });
+    feFast.seedInferenceMs(45);
+    expect(feFast.activeWindowSec).toBeCloseTo(0.84, 2);
+
+    // 2. Worker architecture guarantees: pure WASM SIMD for Int8 ZIPA (no ORT 1.20.1 WebGPU<->WASM ping-pong),
+    //    compact windows (0.84 s / 0.56 s), warmup latency seeding, and deferred non-blocking CAM++.
+    const workerSrc = fs.readFileSync(
+      path.resolve(__dirname, '../../src/services/chanting/phoneRecognizer.worker.ts'),
+      'utf8'
+    );
+    expect(workerSrc).not.toContain("executionProviders: ['webgpu', 'wasm']");
+    expect(workerSrc).toContain('const PROD_WINDOW_SEC = 0.84;');
+    expect(workerSrc).toContain('const PROD_COMPACT_WINDOW_SEC = 0.56;');
+    expect(workerSrc).toContain('frontend.seedInferenceMs(');
+    expect(workerSrc).toContain('scheduleSpeakerWork()');
+    expect(workerSrc).toContain('runDeferredSpeakerWork');
+    const pumpBody = workerSrc.slice(workerSrc.indexOf('async function pump()'), workerSrc.indexOf('type WorkerMsg'));
+    expect(pumpBody).not.toContain('verifyUpToFrame');
+    expect(pumpBody).not.toContain('enrollFromFrameRange');
+
+    // 3. Anti-"一闪而过" fast-chanting policy: steady 1-by-1 and 1-syllable lines stay 0 ms instant,
+    //    while multi-syllable burst completions trigger the crisp 90 ms full-line completion flash.
+    expect(shouldUseInstantLineAdvance(5, 4, 1)).toBe(true);
+    expect(shouldUseInstantLineAdvance(1, 0, 1)).toBe(true);
+    expect(shouldUseInstantLineAdvance(5, 1, 1)).toBe(false);
+    expect(shouldUseInstantLineAdvance(3, 0, 1)).toBe(false);
+    expect(shouldUseInstantLineAdvance(2, 0, 1)).toBe(false);
+    expect(shouldUseInstantLineAdvance(4, 3, 2)).toBe(false);
+  });
+
+  it('guarantees zero-drop contiguous catch-up windows, real right-context, trailing flush, and non-stalling CAM++ deferral under fast-chanting lag', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const { ZipaStreamingFrontend, ZIPA_DEFAULT_RIGHT_PAD_FRAMES } = await import(
+      '../../src/core/chanting/phonetic/streamingFrontend'
+    );
+
+    const makeVoicedTone = (samples: number, offset = 0) => {
+      const pcm = new Float32Array(samples);
+      for (let i = 0; i < samples; i++) {
+        pcm[i] = 0.25 * Math.sin((2 * Math.PI * 220 * (i + offset)) / 16000);
+      }
+      return pcm;
+    };
+
+    const runnerCalls: Array<{ numFeatFrames: number; trailingSilenceFrames: number }> = [];
+    const countingRunner = async (feats: Float32Array, numFeatFrames: number) => {
+      let trailingSilenceFrames = 0;
+      for (let f = numFeatFrames - 1; f >= 0; f--) {
+        if (Math.abs(feats[f * 80] - -15.942385) < 1e-2) {
+          trailingSilenceFrames++;
+        } else {
+          break;
+        }
+      }
+      runnerCalls.push({ numFeatFrames, trailingSilenceFrames });
+      const n = Math.max(1, Math.floor((numFeatFrames - 7) / 2));
+      const logProbs = new Float32Array(n * ZIPA_VOCAB_SIZE).fill(-10);
+      for (let i = 0; i < n; i++) logProbs[i * ZIPA_VOCAB_SIZE] = -0.05;
+      return { logProbs, numOutFrames: n };
+    };
+
+    const fe = new ZipaStreamingFrontend(countingRunner, {
+      windowSec: 0.84,
+      compactWindowSec: 0.56,
+      maxCatchupWindowSec: 1.60,
+      rightRevisionSec: 0.12,
+      leftMarginSec: 0.20,
+      minWindowSec: 0.12,
+      silentHangoverSec: 0.24,
+      rightPadFrames: ZIPA_DEFAULT_RIGHT_PAD_FRAMES,
+    });
+    // Simulate slower device engaged in 0.56 s compact mode
+    fe.seedInferenceMs(150);
+    expect(fe.activeWindowSec).toBeCloseTo(0.56, 2);
+
+    // 1. Initial 0.60 s voiced chunk
+    let sampleCursor = 0;
+    fe.pushPcm(makeVoicedTone(Math.round(0.60 * 16000), sampleCursor));
+    sampleCursor += Math.round(0.60 * 16000);
+    const c0 = await fe.step(false);
+    expect(c0).not.toBeNull();
+    expect(c0!.startFrame).toBe(0);
+    let prevEnd = c0!.startFrame + c0!.numFrames;
+    expect(prevEnd).toBe(30); // 0.60 s / 20 ms
+
+    // 2. Severe WASM lag burst: 2.10 s of fast speech arrives before next step!
+    //    Old fixed-0.56s frontend silently dropped ~1.54 s of audio here.
+    //    Zero-drop catch-up frontend must cover every single frame contiguously in 2 chunks,
+    //    revise >= 6 frames (120 ms) of previous right edge, and use REAL future PCM right context
+    //    on the first catch-up chunk (0 synthetic silence padding).
+    const burstSamples = Math.round(2.10 * 16000);
+    fe.pushPcm(makeVoicedTone(burstSamples, sampleCursor));
+    sampleCursor += burstSamples;
+    const targetEndFrame = sampleCursor / 320; // 135 frames (2.70 s)
+
+    const catchupChunks = [];
+    while (fe.hasPendingHop()) {
+      const ch = await fe.step(false);
+      if (!ch) break;
+      catchupChunks.push(ch);
+      // Zero dropped frames AND >= 6 frames (120 ms) right-edge revision overlap!
+      expect(ch.startFrame).toBeLessThanOrEqual(prevEnd - 6);
+      expect(ch.startFrame + ch.numFrames).toBeGreaterThan(prevEnd);
+      prevEnd = ch.startFrame + ch.numFrames;
+    }
+    expect(catchupChunks.length).toBeGreaterThanOrEqual(2);
+    expect(prevEnd).toBe(targetEndFrame);
+    // First catch-up chunk had real future PCM beyond `we`, so synthetic right silence pad was 0
+    expect(runnerCalls[1].trailingSilenceFrames).toBe(0);
+    // Expanded catch-up chunk processed well over compact 0.56 s (~56 fbank frames)
+    expect(runnerCalls[1].numFeatFrames).toBeGreaterThan(130);
+
+    // 3. User finishes fast sentence and stops speaking; a single slow 400 ms silence hop arrives
+    //    (> silentHangoverSec = 0.24 s). `needsTrailingFlush` must guarantee ONE non-silent model
+    //    revision pass so line-final syllables receive full right-context, then drop to 0%-CPU silence.
+    const callsBeforeSilence = runnerCalls.length;
+    fe.pushPcm(new Float32Array(Math.round(0.40 * 16000)));
+    const flushChunk = await fe.step(false);
+    expect(flushChunk).not.toBeNull();
+    expect(runnerCalls.length).toBe(callsBeforeSilence + 1);
+
+    // Subsequent silence hop must NOT invoke the ONNX model (0%-CPU blank synthesis)
+    fe.pushPcm(new Float32Array(Math.round(0.20 * 16000)));
+    const silentChunk = await fe.step(false);
+    expect(silentChunk).not.toBeNull();
+    expect(runnerCalls.length).toBe(callsBeforeSilence + 1);
+
+    // 4. Worker scheduling invariants for fast chanting
+    const workerSrc = fs.readFileSync(
+      path.resolve(__dirname, '../../src/services/chanting/phoneRecognizer.worker.ts'),
+      'utf8'
+    );
+    expect(workerSrc).toContain('const PROD_MAX_CATCHUP_WINDOW_SEC = 1.60;');
+    expect(workerSrc).toContain('const PROD_RIGHT_REVISION_SEC = 0.12;');
+    expect(workerSrc).toContain('const PROD_SILENT_HANGOVER_SEC = 0.24;');
+    expect(workerSrc).toContain('SV_ENROLL_VOICE_QUIET_MS');
+    const idleMatch = workerSrc.match(/const SV_IDLE_DELAY_MS = (\d+);/);
+    expect(idleMatch).not.toBeNull();
+    expect(Number(idleMatch![1])).toBeGreaterThanOrEqual(200);
+  });
 });
+
+

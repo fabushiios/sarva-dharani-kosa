@@ -83,20 +83,7 @@ function makeLazyGretilVerse(params: {
   return verse;
 }
 
-const SITATAPATRA_GRETIL_FULL_VERSES: string[] = [
-  'namaḥ sarvabuddhabodhisattvebhyaḥ | namo bhagavate uṣṇīṣāya | namo \'mitābhāya tathāgatāyārhate samyaksaṃbuddhāya | namo bhagavate vīra-vajradharāya sāgara-nirghoṣāya tathāgatāya',
-  'namaḥ samantabuddhānām | oṃ sitātapatroṣṇīṣa aparājite pratyaṅgirāya | sarva-bhūta-graha-nigraha-karaṇī | para-vidyā-chedanī | akāla-mṛtyu-paritrāṇa-karī',
-  'sarva-bandhana-mokṣaṇī | sarva-duṣṭa-duḥsvapna-nivāraṇī | caturaśītīnāṃ graha-sahasrāṇāṃ vidhvaṃsana-karī | aṣṭāviṃśatīnāṃ nakṣatrāṇāṃ prasādana-karī',
-  'aṣṭānāṃ mahā-grahāṇāṃ vidhvaṃsana-karī | sarva-śatru-nivāraṇī | ghora-duḥsvapnānāṃ ca nāśanī | viṣa-śastra-agni-uttaraṇī',
-  'aparājitā mahā-ghorā mahā-balā mahā-caṇḍā mahā-dīptā mahā-tejā mahā-śvetā mahā-jvalā mahā-pāṇḍaravāsinī | ārya-tārā bhṛkuṭī ceva vijaya-vajramāleti viśrutā',
-  'padmakā vajra-jihvā ca mālā-ceva-aparājitā | vajradaṇḍī viśālā ca śānta-vaideha-pūjitā | saumya-rūpā mahā-śvetā ārya-tārā mahā-balā | aparā vajra-śṛṅkhalā ceva vajra-kumārī kulandharī',
-  'vajra-hastā ca mahā-vidyā kāñcana-mālikā | kusumbha-ratnā ceva vairocana-kulārthadā uṣṇīṣa-vijṛmbhamāṇā ca savajra-kanaka-prabha-locanā | vajra-tuṇḍī ca śvetā ca kamalākṣā śaśi-prabhā',
-  'ity ete mudrā-gaṇāḥ sarve rakṣāṃ kurvantu mama sarvasattvānāṃ ca | oṃ ṛṣi-gaṇa-praśastāya sarvatathāgatoṣṇīṣa-sitātapatre hūṃ ṭrūṃ | jambhana-karī hūṃ ṭrūṃ | stambhana-karī hūṃ ṭrūṃ | mohana-karī hūṃ ṭrūṃ | mahā-vidyā-saṃbhakṣaṇa-karī hūṃ ṭrūṃ',
-  'rakṣa rakṣa māṃ | bhagavan-tathāgatoṣṇīṣa-sitātapatra-mahā-vajroṣṇīṣa mahā-pratyangirā mahā-sahasra-bhuje sahasra-śīrṣe koṭi-śata-sahasra-netre | abhedya-jvalita-naṭanaka mahā-vajrodāra-tribhuvana-maṇḍala | oṃ svastir bhavatu mama',
-  'tadyathā — oṃ anale anale viśade viśade vīra vajradhare bandha bandhani vajrapāṇi phaṭ hūṃ ṭrūṃ phaṭ svāhā | oṃ sarvatathāgatoṣṇīṣa-sitātapatre hūṃ phaṭ hūṃ mama hūṃ ni svāhā',
-];
-
-function expandGretilLines(rawLines: string[], maxWordsPerLine = 12): string[] {
+function expandGretilLines(rawLines: string[], maxWordsPerLine = 24): string[] {
   const cleanedLines = rawLines
     .map((l) => cleanAndExpandSanskritMantraIast(l))
     .filter((l) => l.length >= 3);
@@ -110,7 +97,7 @@ function expandGretilLines(rawLines: string[], maxWordsPerLine = 12): string[] {
     const source = clauses.length > 0 ? clauses : [line];
     for (const cl of source) {
       const words = cl.split(/\s+/).filter(Boolean);
-      if (words.length <= Math.ceil(maxWordsPerLine * 1.5)) {
+      if (words.length <= Math.ceil(maxWordsPerLine * 1.25)) {
         expanded.push(cl);
       } else {
         for (let i = 0; i < words.length; i += maxWordsPerLine) {
@@ -125,7 +112,7 @@ function expandGretilLines(rawLines: string[], maxWordsPerLine = 12): string[] {
 
   if (expanded.length === 1) {
     const words = expanded[0].split(/\s+/).filter(Boolean);
-    if (words.length >= 6) {
+    if (words.length >= 8) {
       const mid = Math.ceil(words.length / 2);
       return [words.slice(0, mid).join(' '), words.slice(mid).join(' ')];
     }
@@ -140,16 +127,14 @@ function buildVersesFromGretilRecord(record: GretilSanskritRecord): DharaniVerse
     .filter((v) => v.length >= 3);
 
   const baseLines =
-    record.file === 'bsu004_u.htm' && validExtracted.length < 10
-      ? SITATAPATRA_GRETIL_FULL_VERSES
-      : validExtracted.length > 0
+    validExtracted.length > 0
       ? validExtracted
       : record.rawSnippet
           .split('\n')
           .map((l) => cleanAndExpandSanskritMantraIast(l))
           .filter((l) => l.length > 8);
 
-  const sourceLines = baseLines.length > 0 ? expandGretilLines(baseLines, 12) : [];
+  const sourceLines = baseLines.length > 0 ? expandGretilLines(baseLines, 24) : [];
 
   return sourceLines.map((line, idx) => {
     const cleanLine = line.replace(/\s+/g, ' ').trim();
@@ -167,7 +152,7 @@ function buildVersesFromGretilRecord(record: GretilSanskritRecord): DharaniVerse
 }
 
 function buildVersesFromExpandedGretil(record: GretilExpandedMantraRecord): DharaniVerse[] {
-  const safeLines = expandGretilLines(record.mantraVerses, 12);
+  const safeLines = expandGretilLines(record.mantraVerses, 24);
   return safeLines.map((line, idx) => {
     const cleanLine = line.replace(/\s+/g, ' ').trim();
     const sem = translateSanskritVerse(cleanLine);
@@ -208,7 +193,7 @@ const PRIMARY_GRETIL_DHARANIS: DharaniEntry[] = AUTHORITATIVE_GRETIL_RECORDS.map
     translatorZh: `哥廷根大学 GRETIL / 尼泊尔 DSBC 梵文贝叶经校勘本 (${firstHeaderLine})`,
     sutraSourceZh: `GRETIL 梵文佛典库 (${record.file}) · 汉译对勘：${record.taishoNo}`,
     deityZh: record.deityZh,
-    meritsAndSummaryZh: `本条目直接构建自德国哥廷根大学 GRETIL 梵语原典档案「${record.file}」（共 ${record.totalLinesInSource} 行，完整提取核心真言与经句共 ${verses.length} 句）。系统已将原始 IAST 梵文实时转写为天城文、唐代悉昙梵字、现代梵音拼读参考、国际音标 (IPA) 及摩多轻重音律（原典未载古汉语音译，严格遵循原载原则不作反推）。`,
+    meritsAndSummaryZh: `本条目直接构建自德国哥廷根大学 GRETIL 梵语原典档案「${record.file}」（原典共 ${record.totalLinesInSource} 行，完整收录全经/全咒共 ${verses.length} 句）。系统已将原始 IAST 梵文实时转写为天城文、唐代悉昙梵字、现代梵音拼读参考、国际音标 (IPA) 及摩多轻重音律（原典未载古汉语音译，严格遵循原载原则不作反推）。`,
     recitationTipsZh: `此为学术校勘梵文写本原貌，每一句均配备「梵音拼读参考」与悉昙/天城文平行对照，每个音节胶囊内均同时展示梵文与现代拼读（原典无古汉音译，不作合成反推）。`,
     provenance: {
       sourceType: 'GRETIL/DSBC',
@@ -220,8 +205,9 @@ const PRIMARY_GRETIL_DHARANIS: DharaniEntry[] = AUTHORITATIVE_GRETIL_RECORDS.map
         : {}),
       gretilFile: record.file,
       gretilRawUrl: record.gretilRawUrl,
+      gretilTotalClauses: verses.length,
       editionCitation: record.headerCitation.split('\n').slice(0, 6).join(' | '),
-      manuscriptNotesZh: `已从 github.com/INDOLOGY/GRETIL-mirror 完整下载 ${record.file}（共 ${record.totalLinesInSource} 行）并抽取全部 ${verses.length} 句陀罗尼段落。`,
+      manuscriptNotesZh: `已从 github.com/INDOLOGY/GRETIL-mirror 完整下载 ${record.file}（共 ${record.totalLinesInSource} 行）并无截断收录全部 ${verses.length} 句梵文原典。`,
       rawSnippet: record.rawSnippet,
     },
     verses,
@@ -236,7 +222,7 @@ function gretilMirrorPriority(file: string): number {
   return 0;
 }
 
-const GRETIL_TWIN_SUFFIX_RE = /(?:[_-]?(?:au|pu|tu|cbu|cpu))\.htm$/i;
+const GRETIL_TWIN_SUFFIX_RE = /(?:[_-]?(?:au|pu|tu|iu|xu|cbu|cpu))\.htm$/i;
 
 function extractGretilTwinStem(file: string): string | null {
   const lower = file.toLowerCase();
@@ -255,10 +241,18 @@ const EXPANDED_GRETIL_DHARANIS: DharaniEntry[] = (() => {
         deityZh?: string;
         traditionLabelZh?: string;
         subcorpusPath?: string;
+        totalClausesInSource?: number;
+        isCompleteText?: boolean;
       };
       const verses = buildVersesFromExpandedGretil(record);
       const subPath = recExt.subcorpusPath || `1_sanskr/4_rellit/buddh/${record.file}`;
       const traditionZh = recExt.traditionLabelZh || '佛教梵文文献库';
+      const totalClauses = recExt.totalClausesInSource || verses.length;
+      const isHydratableLong =
+        recExt.isCompleteText === false && totalClauses > verses.length;
+      const coverageNote = isHydratableLong
+        ? `原书共 ${record.totalLines} 行 / ${totalClauses} 句，首屏预载开卷 ${verses.length} 句，进入阅读自动流式展开全本`
+        : `原书共 ${record.totalLines} 行，完整收录全本 ${verses.length} 句梵文原典`;
       return {
         record,
         entry: {
@@ -271,15 +265,23 @@ const EXPANDED_GRETIL_DHARANIS: DharaniEntry[] = (() => {
           translatorZh: `德国哥廷根大学 GRETIL 梵文电子校勘库（${traditionZh}）`,
           sutraSourceZh: `GRETIL ${subPath}（共 ${record.totalLines} 行）`,
           deityZh: recExt.deityZh || '十方三世诸尊 · 梵本原典总持',
-          meritsAndSummaryZh: `直接抽取自德国哥廷根大学 GRETIL ${traditionZh}「${record.file}」（原书共 ${record.totalLines} 行，共提取 ${verses.length} 句核心梵文真言与礼赞颂），支持天城文、悉昙体、梵音拼读参考与国际音标多体对照（原典无古汉音译，不作合成反推）。`,
+          meritsAndSummaryZh: `直接构建自德国哥廷根大学 GRETIL ${traditionZh}「${record.file}」（${coverageNote}），支持天城文、悉昙体、梵音拼读参考与国际音标多体对照（原典无古汉音译，不作合成反推）。`,
           recitationTipsZh: '每一句梵文原典均已自动生成「梵音拼读参考」与悉昙/天城文对照，点击即可播放合成梵音或导出 WAV/MP3 音频。',
           provenance: {
             sourceType: 'GRETIL/DSBC' as const,
             gretilFile: record.file,
             gretilRawUrl: record.gretilUrl,
+            ...(isHydratableLong
+              ? {
+                  gretilFullTextHydratable: true,
+                  gretilTotalClauses: totalClauses,
+                }
+              : {
+                  gretilTotalClauses: verses.length,
+                }),
             editionCitation: `Göttingen Register of Electronic Texts in Indian Languages (GRETIL): ${record.file}`,
-            manuscriptNotesZh: `源自哥廷根大学 GRETIL ${traditionZh}（共 ${record.totalLines} 行），抽取 ${verses.length} 句核心真言与礼赞句。`,
-            rawSnippet: record.mantraVerses.join('\n'),
+            manuscriptNotesZh: `源自哥廷根大学 GRETIL ${traditionZh}（${coverageNote}）。`,
+            rawSnippet: record.mantraVerses.slice(0, 12).join('\n'),
           },
           verses,
         },

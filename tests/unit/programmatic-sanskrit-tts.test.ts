@@ -211,6 +211,14 @@ describe('Unified Programmatic Classical Sanskrit Phonetic Blueprint & Zero-Down
   });
 
   it('integrates cleanly with sanskritAudioEngine mode helpers, presets, and offline WAV export', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    expect(fs.existsSync(path.join(process.cwd(), 'public/audio/prog-vits-male.bin'))).toBe(false);
+    expect(fs.existsSync(path.join(process.cwd(), 'public/audio/prog-vits-female.bin'))).toBe(false);
+
+    // Default engine mode is neural model pronunciation; programmatic v5 is zero-download on-demand
+    expect(sanskritAudioEngine.getState().mode).toBe('neural-vits-48k');
+
     expect(isProgrammaticEngineMode('programmatic-sanskrit-48k')).toBe(true);
     expect(isProgrammaticEngineMode('programmatic-sanskrit-vedic')).toBe(true);
     expect(isProgrammaticEngineMode('programmatic-sanskrit-hall')).toBe(true);
@@ -221,6 +229,7 @@ describe('Unified Programmatic Classical Sanskrit Phonetic Blueprint & Zero-Down
     expect(getProgrammaticProsodyStyle('programmatic-sanskrit-hall')).toBe('hall');
 
     sanskritAudioEngine.setMode('programmatic-sanskrit-48k');
+    expect(sanskritAudioEngine.getState().activeModel).toContain('Matcha-NSF-BigVGAN v5');
     sanskritAudioEngine.setArticulationPreset('teaching-hyperclear');
     expect(sanskritAudioEngine.getArticulation().retroflexDepth).toBe(
       ARTICULATION_PRESETS['teaching-hyperclear'].config.retroflexDepth
@@ -231,6 +240,7 @@ describe('Unified Programmatic Classical Sanskrit Phonetic Blueprint & Zero-Down
     expect(sanskritAudioEngine.getArticulation().vowelLengthRatio).toBe(
       DEFAULT_SANSKRIT_ARTICULATION.vowelLengthRatio
     );
+    sanskritAudioEngine.setMode('neural-vits-48k');
   });
 
   it('guarantees strictly monotonic non-overlapping syllableTimings and deduplicated off-thread client synthesis', async () => {

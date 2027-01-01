@@ -21,7 +21,10 @@ import {
   resolveEntryDatabaseId,
   type DatabaseGroupId,
 } from '../../core/databases/databaseCatalog';
-import { getCatalogStubHint } from '../../core/corpus/catalogIndexTypes';
+import {
+  getCatalogStubHint,
+  getEffectiveEntryVerseCount,
+} from '../../core/corpus/catalogIndexTypes';
 import { extractReaderDisplayTitle } from '../../core/reader/readingPresentation';
 import type { SmartFacetKind } from '../../core/catalog/smartDirectoryFacets';
 import {
@@ -32,6 +35,7 @@ import {
   resolveTheaterCardMeta,
 } from '../../core/theater/theaterCardKind';
 import { buildCanonTheaterEntries } from '../../core/theater/theaterFeedPlaylist';
+import { consolidateFeedEntriesToFullSutras } from '../../core/theater/sutraMantraConsolidation';
 import type * as TheaterSmartFacetsNS from '../../core/theater/theaterSmartFacets';
 import type {
   CbetaCollectionCode,
@@ -298,7 +302,7 @@ function rankDiscoveryEntries(list: DharaniEntry[], classicIds: ReadonlySet<stri
     const e = list[i];
     const isClassic = classicIds.has(e.id) ? 1 : 0;
     const stub = getCatalogStubHint(e);
-    const verses = Math.max(e.verses.length, stub?.verseCount ?? 0);
+    const verses = getEffectiveEntryVerseCount(e);
     const hasContent = verses > 0 ? 1 : 0;
     const isChant = (stub?.hasSanskrit && verses > 0) || e.verses.length > 0 ? 1 : 0;
     const hasRichSnippet =
@@ -377,7 +381,14 @@ export function filterDiscoveryEntries(params: {
   classicIds: ReadonlySet<string>;
 }): DharaniEntry[] {
   const { entries, allEntries, canonCatalog, category, classicIds } = params;
-  if (category === 'all') return entries;
+  const canonCardsAll = buildCanonTheaterEntries(canonCatalog);
+  const canonByIdMap = new Map<string, DharaniEntry>();
+  for (let i = 0; i < canonCardsAll.length; i++) {
+    canonByIdMap.set(canonCardsAll[i].id, canonCardsAll[i]);
+  }
+  if (category === 'all') {
+    return consolidateFeedEntriesToFullSutras(entries, canonCatalog, canonByIdMap);
+  }
 
   const fullPool = allEntries && allEntries.length > 0 ? allEntries : entries;
   const cache = getOrCreatePoolCache(fullPool, classicIds, canonCatalog);
@@ -385,23 +396,22 @@ export function filterDiscoveryEntries(params: {
   if (cachedHit) return cachedHit;
 
   if (category === 'cbeta_canon') {
-    const canonCards = buildCanonTheaterEntries(canonCatalog);
-    cache.rankedByCategory.set(category, canonCards);
-    return canonCards;
+    cache.rankedByCategory.set(category, canonCardsAll);
+    return canonCardsAll;
   }
 
   if (category === 'kind_han_sutra') {
-    const canonCards = buildCanonTheaterEntries(canonCatalog);
-    const seen = new Set<string>(canonCards.map((c) => c.id));
+    const seen = new Set<string>(canonCardsAll.map((c) => c.id));
     const corpusHan: DharaniEntry[] = [];
-    for (let i = 0; i < fullPool.length; i++) {
-      const e = fullPool[i];
+    const consolidatedPool = consolidateFeedEntriesToFullSutras(fullPool, canonCatalog, canonByIdMap);
+    for (let i = 0; i < consolidatedPool.length; i++) {
+      const e = consolidatedPool[i];
       if (!seen.has(e.id) && resolveTheaterCardKind(e) === 'han-sutra') {
         seen.add(e.id);
         corpusHan.push(e);
       }
     }
-    const combined = [...canonCards, ...rankDiscoveryEntries(corpusHan, classicIds)];
+    const combined = [...canonCardsAll, ...rankDiscoveryEntries(corpusHan, classicIds)];
     cache.rankedByCategory.set(category, combined);
     return combined;
   }
@@ -463,7 +473,8 @@ export function filterDiscoveryEntries(params: {
 
   const dbId = category as DatabaseGroupId;
   const bucket = cache.dbBuckets.get(dbId) || [];
-  const ranked = rankDiscoveryEntries(bucket, classicIds);
+  const consolidatedBucket = consolidateFeedEntriesToFullSutras(bucket, canonCatalog, canonByIdMap);
+  const ranked = rankDiscoveryEntries(consolidatedBucket, classicIds);
   cache.rankedByCategory.set(category, ranked);
   return ranked;
 }
@@ -599,8 +610,7 @@ const DiscoveryMantraCard: React.FC<{
     return toFallbackProxiedImageUrl(raw) || raw;
   }, [folioPreview?.imageUrl, useProxyFallback]);
 
-  const verseCount =
-    entry.verses.length > 0 ? entry.verses.length : (getCatalogStubHint(entry)?.verseCount ?? 0);
+  const verseCount = getEffectiveEntryVerseCount(entry);
 
   const handleOpen = () => onOpenEntry(entry);
 
@@ -608,6 +618,11 @@ const DiscoveryMantraCard: React.FC<{
     folioPreview?.folioCount ?? 0,
     getCatalogStubHint(entry)?.folioCount ?? 0
   );
+
+  const formattedVerseCountLabel =
+    verseCount >= 10_000
+      ? `${(verseCount / 10_000).toFixed(1).replace(/\.0$/, '')}万句`
+      : `${verseCount} 句`;
 
   const footerRightLabel =
     effectiveVisualKind === 'image-folio'
@@ -619,7 +634,7 @@ const DiscoveryMantraCard: React.FC<{
         : effectiveVisualKind === 'source-text'
           ? cardMeta.shortTagZh
           : verseCount > 0
-            ? `${verseCount} 句`
+            ? formattedVerseCountLabel
             : '经卷';
 
   const footerLeftLabel = isBookmarked

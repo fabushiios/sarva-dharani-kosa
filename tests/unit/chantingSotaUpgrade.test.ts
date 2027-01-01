@@ -640,7 +640,10 @@ describe('SOTA Upgrade: Default Classical Layer OFF, Smart Auto Standard & Confi
     );
     expect(chineseViewport).toContain('data-active-layers="classical"');
     expect(chineseViewport).toContain('data-layer="classical"');
-    expect(chineseViewport.replace(/<[^>]+>/g, '')).toContain('觀自在菩薩');
+    expect(chineseViewport).toContain('<rt');
+    expect(
+      chineseViewport.replace(/<rt[^>]*>[\s\S]*?<\/rt>/g, '').replace(/<[^>]+>/g, '')
+    ).toContain('觀自在菩薩');
   });
 
   it('renders smart auto standard, practice mode, noise defense, and separates confirmedCount from active highlight', () => {

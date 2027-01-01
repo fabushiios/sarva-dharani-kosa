@@ -56,6 +56,8 @@ export interface LexiconSyllableInput {
   classicalChars: string[];
   /** Raw 拼读 text with ₍sub₎ markers, preserving order (preferred over core/sub arrays) */
   modernRaw?: string;
+  /** Optional context-disambiguated Buddhist G2P toneless pinyins parallel to classicalChars */
+  classicalPinyins?: string[];
   /** Optional trailing IAST coda phoneme(s) from the previous syllable (supports akṣara display like pa + ñca / ska + ndhās) */
   prevIastCoda?: string;
 }
@@ -86,12 +88,12 @@ export const DEFAULT_LEXICON_OPTIONS: LexiconOptions = {
   costScale: 1,
   maxPinyinAlts: 3,
   pinyinRankCost: 0.45,
-  maxVariants: 18,
+  maxVariants: 36,
   allowNonInitialZeroOnsetNasalDrop: false,
   allowMultiSylMedialNasalDrop: false,
 };
 
-const MAX_VARIANTS_PER_SOURCE = 18;
+const MAX_VARIANTS_PER_SOURCE = 36;
 
 // ---------------------------------------------------------------------------------------------
 // Slot expansion helpers
@@ -551,7 +553,7 @@ function affricate(label: string, stopFine: string, fricFine: string, allowFastS
   const s = one(
     [[ph(PhoneClass.T, label, stopFine), ph(PhoneClass.S, label, fricFine)], 0],
     [[ph(PhoneClass.C, label, 'cɟ')], 0],
-    [[ph(PhoneClass.S, label, fricFine)], 1.2]
+    [[ph(PhoneClass.S, label, fricFine)], 0.85]
   );
   if (allowFastStop) {
     s.alts.push({ seq: [ph(PhoneClass.T, label, stopFine)], cost: 1.65 });
@@ -580,7 +582,7 @@ function mandarinInitialSlot(ini: string): Slot | null {
     case 'g':
       return one([[ph(PhoneClass.K, 'g', 'kg')], 0]);
     case 'k':
-      return one([[ph(PhoneClass.K, 'k', 'k')], 0]);
+      return one([[ph(PhoneClass.K, 'k', 'k')], 0], [[ph(PhoneClass.H, 'k', 'xh')], 1.1]);
     case 'h':
       return one([[ph(PhoneClass.H, 'h', 'xhχħ')], 0]);
     case 'j':
@@ -594,7 +596,7 @@ function mandarinInitialSlot(ini: string): Slot | null {
         [[ph(PhoneClass.T, 'zh', 'ʈt'), ph(PhoneClass.S, 'zh', 'ʂʃ')], 0],
         [[ph(PhoneClass.T, 'zh', 't'), ph(PhoneClass.S, 'zh', 's')], 0.25],
         [[ph(PhoneClass.C, 'zh', 'cɟ')], 0],
-        [[ph(PhoneClass.S, 'zh', 'ʂʃs')], 1.2],
+        [[ph(PhoneClass.S, 'zh', 'ʂʃs')], 0.85],
         [[ph(PhoneClass.T, 'zh', 'ʈt')], 1.65]
       );
     case 'ch':
@@ -602,12 +604,16 @@ function mandarinInitialSlot(ini: string): Slot | null {
         [[ph(PhoneClass.T, 'ch', 'ʈt'), ph(PhoneClass.S, 'ch', 'ʂʃ')], 0],
         [[ph(PhoneClass.T, 'ch', 't'), ph(PhoneClass.S, 'ch', 's')], 0.25],
         [[ph(PhoneClass.C, 'ch', 'cɟ')], 0],
-        [[ph(PhoneClass.S, 'ch', 'ʂʃs')], 1.2]
+        [[ph(PhoneClass.S, 'ch', 'ʂʃs')], 0.85]
       );
     case 'sh':
       return one([[ph(PhoneClass.S, 'sh', 'ʂʃs')], 0], [[ph(PhoneClass.S, 'sh', 's')], 0.3]);
     case 'r':
-      return one([[ph(PhoneClass.S, 'r', 'ʐʒ')], 0], [[ph(PhoneClass.L, 'r', 'ɻɹrl')], 0]);
+      return one(
+        [[ph(PhoneClass.S, 'r', 'ʐʒz')], 0],
+        [[ph(PhoneClass.L, 'r', 'ɻɹrl')], 0],
+        [[ph(PhoneClass.I, 'r', 'jʝ')], 0.72]
+      );
     case 'z':
       return affricate('z', 't', 's', true);
     case 'c':
@@ -620,6 +626,7 @@ function mandarinInitialSlot(ini: string): Slot | null {
 }
 
 const V_A = (l: string) => ph(A, l, 'aɑɐ');
+const V_AA = (l: string) => ph(A, l, 'ɑa', { track: TrackPhone.AA });
 const V_E_SCHWA = (l: string) => ph(E, l, 'ɤəɛe'); // TrackPhone.SCHWA (e, en, eng, er)
 const V_E_FRONT = (l: string) => ph(E, l, 'eɛəɤ'); // TrackPhone.E (ei, ie, ue, uei, ian)
 const V_I = (l: string) => ph(I, l, 'ijɪy');
@@ -650,52 +657,75 @@ const nasalCoda = (
     ? one([[C_N(l)], 0])
     : one(
         [[C_N(l)], 0],
-        [[], zeroOnset ? (hasMedial ? (allowMedialZeroDrop ? 0.75 : 2.2) : 0.85) : 0.75]
+        [[], zeroOnset ? (hasMedial ? (allowMedialZeroDrop ? 0.55 : 2.2) : 0.75) : 0.45]
       );
 /** Medial glide that fast chanting often drops (`duo` -> `do`), except when it is the syllable's only onset (`ya`, `wa`). */
-const medial = (p: PhoneSpec, zeroOnset = false): Slot => (zeroOnset ? one([[p], 0]) : one([[p], 0], [[], 0.8]));
+const medial = (p: PhoneSpec, zeroOnset = false, dropCost = 0.55): Slot =>
+  zeroOnset ? one([[p], 0]) : one([[p], 0], [[], dropCost]);
 
 function mandarinFinalSlots(
   final: string,
   initial: string,
   allowZeroOnsetDrop = false,
-  allowMedialZeroDrop = false
+  allowMedialZeroDrop = false,
+  allowERounding = true
 ): Slot[] | null {
   const apicalInitial = ['z', 'c', 's', 'zh', 'ch', 'sh', 'r'].includes(initial);
   const labialInitial = ['b', 'p', 'm', 'f'].includes(initial);
+  const palatalInitial = ['j', 'q', 'x'].includes(initial);
   const zeroOnset = initial === '';
-  const medialI = () => medial(zeroOnset ? G_Y('i') : V_I('i'), zeroOnset);
-  const medialU = () => medial(zeroOnset ? G_W('u') : V_U('u'), zeroOnset);
+  // After Mandarin alveolo-palatals j/q/x ([tɕ/tɕʰ/ɕ]), orthographic medial -i- is coarticulated
+  // directly into the palatal consonant in IPA/ZIPA (e.g. 皆=[tɕɛ], 見=[tɕɛn], 香=[ɕaŋ]).
+  const medialI = () => medial(zeroOnset ? G_Y('i') : V_I('i'), zeroOnset, palatalInitial ? 0.15 : 0.55);
+  const medialU = () => medial(zeroOnset ? G_W('u') : V_U('u'), zeroOnset, 0.55);
   switch (final) {
     case 'a':
       return [one([[V_A('a')], 0])];
     case 'o':
       return labialInitial
-        ? [one([[V_O('o')], 0], [[V_U('o'), V_O('o')], 0], [[V_E_SCHWA('o')], 1.1])]
+        ? [one([[V_O('o')], 0], [[V_U('o'), V_O('o')], 0], [[V_U('o')], 0.25], [[V_E_SCHWA('o')], 1.1])]
         : [one([[V_O('o')], 0], [[V_E_SCHWA('o')], 1.1])];
     case 'e':
       // Mandarin /ɤ/ (close-mid back unrounded) naturally rounds to [o/ɔ] before/after
       // rounded syllables (e.g. ₍特₎隆 -> t̪oluŋ, ₍格₎啦 -> koːla, ₍德₎旺 -> toːwaːn, 乌₍特₎ -> uːt̪ɔ).
-      return [one([[V_E_SCHWA('e')], 0], [[V_O('e')], 0.35])];
+      // Only enable on primary `e`-final readings (`allowERounding`) so secondary fallbacks like
+      // `嘎` (`ga/ka/ge`) never generate double-hop `[K, O]` variants matching unrelated `不空` (`kɔŋ`).
+      return allowERounding
+        ? [one([[V_E_SCHWA('e')], 0], [[V_O('e')], 0.35])]
+        : [one([[V_E_SCHWA('e')], 0])];
     case 'i':
       if (apicalInitial) {
-        return [one([[], 0.3], [[ph(I, 'i', 'ɨiɪ')], 0], [[ph(E, 'i', 'əɘ')], 0.2], [[ph(PhoneClass.L, 'i', 'ɹɻ')], 0.2])];
+        return [one([[], 0.3], [[ph(I, 'i', 'ɨɯiɪ')], 0], [[ph(E, 'i', 'əɘ')], 0.2], [[ph(PhoneClass.L, 'i', 'ɹɻ')], 0.2])];
       }
-      return [one([[V_I('i')], 0])];
+      return zeroOnset
+        ? [one([[V_I('i')], 0], [[G_Y('i'), V_I('i')], 0.05])]
+        : [one([[V_I('i')], 0])];
     case 'u':
-      return [one([[V_U('u')], 0], [[V_O('u')], 1.1])];
+      return zeroOnset
+        ? [one([[V_U('u')], 0], [[G_W('u'), V_U('u')], 0.05], [[V_O('u')], 1.1])]
+        : [one([[V_U('u')], 0], [[V_O('u')], 1.1])];
     case 'v':
-      return [one([[V_Y('ü')], 0], [[V_U('ü')], 1.0])];
+      return zeroOnset
+        ? [one([[V_Y('ü')], 0], [[G_Y('ü'), V_Y('ü')], 0.1], [[V_U('ü')], 1.0])]
+        : [one([[V_Y('ü')], 0], [[V_U('ü')], 1.0])];
     case 'er':
       return [
         one(
           [[V_E_SCHWA('er'), ph(PhoneClass.L, 'er', 'ɻɹr')], 0],
           [[V_A('er'), ph(PhoneClass.L, 'er', 'ɻɹr')], 0.4],
+          [[ph(PhoneClass.L, 'er', 'ɻɹr')], 0.45],
           [[V_E_SCHWA('er')], 0.8]
         ),
       ];
     case 'ai':
-      return [one([[V_A('ai'), V_I('ai')], 0], [[ph(E, 'ai', 'ɛe')], 0.8])];
+      return [
+        one(
+          [[V_A('ai'), V_I('ai')], 0],
+          [[V_E_FRONT('ai'), V_I('ai')], 0.45],
+          [[V_A('ai')], 0.65],
+          [[ph(E, 'ai', 'ɛe')], 0.85]
+        ),
+      ];
     case 'ei':
       return [
         one(
@@ -705,9 +735,24 @@ function mandarinFinalSlots(
         ),
       ];
     case 'ao':
-      return [one([[V_A('ao'), V_U('ao')], 0], [[V_A('ao'), V_O('ao')], 0], [[V_A('ao')], 0.9])];
+      return [
+        one(
+          [[V_A('ao'), V_U('ao')], 0],
+          [[V_A('ao'), V_O('ao')], 0],
+          [[V_O('ao'), V_U('ao')], 0.45],
+          [[V_AA('ao')], 0.90],
+          [[V_O('ao')], 0.95]
+        ),
+      ];
     case 'ou':
-      return [one([[V_O('ou'), V_U('ou')], 0], [[V_O('ou')], 0.5], [[V_E_SCHWA('ou'), V_U('ou')], 0.5])];
+      return [
+        one(
+          [[V_O('ou'), V_U('ou')], 0],
+          [[V_O('ou')], 0.5],
+          [[V_E_SCHWA('ou'), V_U('ou')], 0.5],
+          [[V_U('ou')], 0.75]
+        ),
+      ];
     case 'an':
       return [one([[V_A('an')], 0]), nasalCoda('n', zeroOnset, false, allowZeroOnsetDrop)];
     case 'en':
@@ -717,7 +762,10 @@ function mandarinFinalSlots(
     case 'eng':
       return [one([[V_E_SCHWA('eng')], 0], [[V_O('eng')], 1.0]), nasalCoda('ng', zeroOnset, false, allowZeroOnsetDrop)];
     case 'ong':
-      return [one([[V_U('ong')], 0], [[V_O('ong')], 0]), nasalCoda('ng', zeroOnset, false, allowZeroOnsetDrop)];
+      return [
+        one([[V_U('ong')], 0], [[V_O('ong')], 0], [[V_E_SCHWA('ong')], 0.5]),
+        nasalCoda('ng', zeroOnset, false, allowZeroOnsetDrop),
+      ];
     case 'om':
       return [
         one([[V_O('om')], 0], [[V_O('om'), V_U('om')], 0.1]),
@@ -733,12 +781,25 @@ function mandarinFinalSlots(
     case 'ie':
       return [medialI(), one([[V_E_FRONT('e')], 0], [[V_I('ie')], 1.15])];
     case 'iao':
-      return [medialI(), one([[V_A('ao'), V_U('ao')], 0], [[V_A('ao'), V_O('ao')], 0], [[V_A('ao')], 0.9])];
+      return [
+        medialI(),
+        one(
+          [[V_A('ao'), V_U('ao')], 0],
+          [[V_A('ao'), V_O('ao')], 0],
+          [[V_O('ao'), V_U('ao')], 0.45],
+          [[V_AA('ao')], 0.90],
+          [[V_O('ao')], 0.95]
+        ),
+      ];
     case 'iu':
     case 'iou':
       return [medialI(), one([[V_O('ou'), V_U('ou')], 0], [[V_U('u')], 0.3], [[V_O('o')], 0.6])];
     case 'ian':
-      return [medialI(), one([[V_E_FRONT('a')], 0], [[V_A('a')], 0]), nasalCoda('n', zeroOnset, true)];
+      return [
+        medialI(),
+        one([[V_E_FRONT('a')], 0], [[V_A('a')], 0], [[V_I('a')], 0.55]),
+        nasalCoda('n', zeroOnset, true),
+      ];
     case 'in':
       return [one([[V_I('in')], 0]), nasalCoda('n', zeroOnset, false, allowZeroOnsetDrop)];
     case 'iang':
@@ -753,19 +814,30 @@ function mandarinFinalSlots(
         : [medialU(), one([[V_A('a')], 0])];
     case 'uo':
       return zeroOnset
-        ? [medialU(), one([[V_O('o')], 0], [[V_E_SCHWA('o')], 1.1])]
+        ? [medialU(), one([[V_O('o')], 0], [[V_E_SCHWA('o')], 0.55], [[V_U('o')], 0.45])]
         : [
             one(
               [[V_U('u'), V_O('o')], 0],
-              [[V_O('o')], 0.8],
-              [[V_U('u')], 0.95],
-              [[V_U('u'), V_E_SCHWA('o')], 1.1]
+              [[V_O('o')], 0.3],
+              [[V_U('u')], 0.35],
+              [[V_U('u'), V_E_SCHWA('o')], 0.65],
+              [[V_E_SCHWA('o')], 0.7]
             ),
           ];
     case 'uai':
       return [medialU(), one([[V_A('ai'), V_I('ai')], 0])];
     case 'ui':
     case 'uei':
+      if (zeroOnset && allowZeroOnsetDrop) {
+        return [
+          one(
+            [[G_W('u'), V_E_FRONT('ei'), V_I('ei')], 0],
+            [[G_W('u'), V_E_FRONT('ei')], 0.3],
+            [[G_W('u'), V_I('i')], 0.3],
+            [[V_E_FRONT('ei'), V_I('ei')], 0.65]
+          ),
+        ];
+      }
       return [medialU(), one([[V_E_FRONT('ei'), V_I('ei')], 0], [[V_E_FRONT('ei')], 0.3], [[V_I('i')], 0.3])];
     case 'uan':
       return [medialU(), one([[V_A('an')], 0]), nasalCoda('n', zeroOnset, true)];
@@ -773,7 +845,7 @@ function mandarinFinalSlots(
     case 'uen':
       return [medialU(), one([[V_E_SCHWA('en')], 0], [[], 0.4]), nasalCoda('n', zeroOnset, true)];
     case 'uang':
-      return [medialU(), one([[V_A('ang')], 0]), nasalCoda('ng', zeroOnset, true)];
+      return [medialU(), one([[V_A('ang')], 0], [[V_O('ang')], 0.45]), nasalCoda('ng', zeroOnset, true)];
     case 'ueng':
       return [
         medialU(),
@@ -782,11 +854,35 @@ function mandarinFinalSlots(
       ];
     case 've':
     case 'ue':
-      return [medial(V_Y('ü'), zeroOnset), one([[V_E_FRONT('e')], 0])];
+      return [
+        zeroOnset
+          ? one([[V_Y('ü')], 0], [[G_Y('ü')], 0.25], [[G_Y('ü'), V_U('ü')], 0.3])
+          : one(
+              [[V_Y('ü')], 0],
+              [[G_Y('ü')], 0.25],
+              [[G_Y('ü'), V_U('ü')], 0.3],
+              [[], palatalInitial ? 0.15 : 0.55]
+            ),
+        one([[V_E_FRONT('e')], 0], [[V_E_SCHWA('e')], 0.45]),
+      ];
     case 'van':
-      return [medial(V_Y('ü'), zeroOnset), one([[V_E_FRONT('a')], 0], [[V_A('a')], 0]), nasalCoda('n', zeroOnset, true)];
+      return [
+        zeroOnset
+          ? one([[V_Y('ü')], 0], [[G_Y('ü')], 0.25], [[G_Y('ü'), V_U('ü')], 0.3])
+          : one(
+              [[V_Y('ü')], 0],
+              [[G_Y('ü')], 0.25],
+              [[G_Y('ü'), V_U('ü')], 0.3],
+              [[], palatalInitial ? 0.15 : 0.55]
+            ),
+        one([[V_E_FRONT('a')], 0], [[V_A('a')], 0]),
+        nasalCoda('n', zeroOnset, true),
+      ];
     case 'vn':
-      return [one([[V_Y('ün')], 0]), nasalCoda('n', zeroOnset, false, allowZeroOnsetDrop)];
+      return [
+        one([[V_Y('ün')], 0], [[V_I('ün')], 0.35], [[G_Y('ün'), V_I('ün')], 0.3], [[V_U('ün')], 0.45]),
+        nasalCoda('n', zeroOnset, false, allowZeroOnsetDrop),
+      ];
     default:
       return null;
   }
@@ -829,7 +925,8 @@ function canonicalPinyin(raw: string): { initial: string; final: string } | null
 export function pinyinToSlots(
   raw: string,
   allowZeroOnsetDrop = false,
-  allowMedialZeroDrop = false
+  allowMedialZeroDrop = false,
+  allowERounding = true
 ): Slot[] | null {
   const parsed = canonicalPinyin(raw);
   if (!parsed) return null;
@@ -846,7 +943,7 @@ export function pinyinToSlots(
     }
     slots.push(iniSlot);
   }
-  const finalSlots = mandarinFinalSlots(final, initial, allowZeroOnsetDrop, allowMedialZeroDrop);
+  const finalSlots = mandarinFinalSlots(final, initial, allowZeroOnsetDrop, allowMedialZeroDrop, allowERounding);
   if (!finalSlots) return null;
   slots.push(...finalSlots);
   return slots;
@@ -875,6 +972,7 @@ function pinyinInitialOnlySlots(raw: string): Slot[] {
 interface CharItem {
   ch: string;
   sub: boolean;
+  pinyins?: string[];
 }
 
 /** Parses a 拼读 string like `₍希₎啦` / `阿₍尔₎` into ordered core/sub characters. */
@@ -884,7 +982,7 @@ export function parseModernPhonetic(raw: string): CharItem[] {
   for (const ch of Array.from(raw)) {
     if (ch === '₍') inSub = true;
     else if (ch === '₎') inSub = false;
-    else if (/[\u3400-\u9fff\uf900-\ufaff\u{20000}-\u{2ffff}]/u.test(ch)) out.push({ ch, sub: inSub });
+    else if (/[\u3400-\u9fff\uf900-\ufaff\u{20000}-\u{323af}]/u.test(ch)) out.push({ ch, sub: inSub });
   }
   return out;
 }
@@ -903,21 +1001,38 @@ function compileCharSequence(
   const allowMedialZeroDrop = Boolean(opts.allowMultiSylMedialNasalDrop) && coreItems.length === 1;
   let coreOrdinal = 0;
 
-  for (const { ch, sub } of items) {
+  for (const { ch, sub, pinyins: itemPinyins } of items) {
     if (!sub) {
       const isFirstOfMultiCore = coreItems.length >= 2 && coreOrdinal === 0;
       const isLastOfMultiCore = coreItems.length >= 2 && coreOrdinal === coreItems.length - 1;
       coreOrdinal += 1;
-      const pys = lookup(ch).slice(0, opts.maxPinyinAlts);
+      const pys = (itemPinyins && itemPinyins.length > 0 ? itemPinyins : lookup(ch)).slice(
+        0,
+        opts.maxPinyinAlts
+      );
       const alts: { seq: PhoneSpec[]; cost: number }[] = [];
       pys.forEach((py, rank) => {
-        const s = pinyinToSlots(py, allowZeroDrop || coreOrdinal > 1, allowMedialZeroDrop || coreOrdinal > 1);
+        const s = pinyinToSlots(
+          py,
+          allowZeroDrop || coreOrdinal > 1,
+          allowMedialZeroDrop || coreOrdinal > 1,
+          rank === 0
+        );
         if (!s) return;
-        for (const v of expandSlots(s, 6).slice(0, 6)) {
+        const perPyCap = rank === 0 && coreItems.length === 1 ? 36 : 8;
+        const seenTrackSigs = new Set<string>();
+        let pushedForPy = 0;
+        for (const v of expandSlots(s, perPyCap)) {
+          const merged = mergeAdjacentSameTrack(v.phones);
+          const sig = merged.map((p) => p.track).join(',');
+          if (seenTrackSigs.has(sig)) continue;
+          seenTrackSigs.add(sig);
           alts.push({
-            seq: mergeAdjacentSameTrack(v.phones),
+            seq: merged,
             cost: v.cost * opts.costScale + opts.pinyinRankCost * rank,
           });
+          pushedForPy += 1;
+          if (pushedForPy >= perPyCap) break;
         }
         // Fast-chanting 2-char onset-cluster reduction (e.g. `克哩` -> `kli`, `訖哩` -> `qli`, `斯洛` -> `slo`)
         if (isFirstOfMultiCore && rank === 0) {
@@ -972,7 +1087,7 @@ function compileCharSequence(
       // Subscripts use the same ranked dictionary as the main text. E.g. 赫 has
       // both he and ha. Taking only the first reading penalized a valid 玛₍赫₎.
       pys.slice(0, opts.maxPinyinAlts).forEach((py, rank) => {
-        const fullSlots = pinyinToSlots(py);
+        const fullSlots = pinyinToSlots(py, false, false, rank === 0);
         if (!fullSlots) return;
         for (const v of expandSlots(fullSlots, 4).slice(0, 4)) {
           if (v.phones.length > 0) {
@@ -1113,7 +1228,7 @@ export interface TrackGraphVariant {
  */
 export function collectTrackVariants(
   pron: SyllablePronunciation,
-  maxVariants = 24
+  maxVariants = 36
 ): TrackGraphVariant[] {
   const all: PronVariant[] = pron.variantsBySource
     ? [
@@ -1381,8 +1496,14 @@ export function compileSyllablePronunciation(
   }
   const iastDedupVars = dedupeByTrack(iastAugmented, MAX_VARIANTS_PER_SOURCE);
   const phoneticRawVars = dedupeByTrack(phoneticAugmented, MAX_VARIANTS_PER_SOURCE);
+  const classicalItems: CharItem[] = syl.classicalChars.map((ch, idx) => {
+    const ctxPy = syl.classicalPinyins?.[idx];
+    if (!ctxPy) return { ch, sub: false };
+    const merged = [ctxPy, ...lookup(ch).filter((p) => p !== ctxPy)];
+    return { ch, sub: false, pinyins: merged };
+  });
   const classicalRawUnfiltered = compileCharSequence(
-    syl.classicalChars.map((ch) => ({ ch, sub: false })),
+    classicalItems,
     lookup,
     'classical',
     opts

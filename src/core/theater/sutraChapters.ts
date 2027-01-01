@@ -20,8 +20,15 @@
  */
 
 import type { DharaniVerse } from '../../types/kosaTypes';
+import {
+  analyzeSutraProseProfile,
+  extractRawMantraSpans,
+  extractSanskritColophonChapters,
+  isSanskritForwardChapterHeading,
+  type RawMantraSpan,
+} from './sutraChapterMantras';
 
-export type SutraChapterKind = 'preface' | 'pin' | 'juan' | 'section' | 'appendix';
+export type SutraChapterKind = 'preface' | 'pin' | 'juan' | 'section' | 'mantra' | 'appendix';
 
 export interface SutraChapterSubSection {
   readonly id: string;
@@ -35,10 +42,48 @@ export interface SutraChapterSubSection {
   readonly excerpt: string;
 }
 
+export interface SutraChapterMantra {
+  readonly id: string;
+  /** 0-based index within the parent chapter */
+  readonly index: number;
+  /** 0-based global index across all mantras in the entire scripture */
+  readonly globalIndex: number;
+  /** Compact ordinal badge (e.g. "咒1", "咒2") */
+  readonly ordinalLabel: string;
+  /** Authentic mantra name from preceding sutra intro / heading / mudrā label, or clean incipit */
+  readonly title: string;
+  /** Compact title for bottom dock / chips */
+  readonly shortTitle: string;
+  /** Inclusive global 0-based start verse index */
+  readonly startVerseIdx: number;
+  /** Inclusive global 0-based end verse index */
+  readonly endVerseIdx: number;
+  readonly verseCount: number;
+  /** Authentic opening mantra text excerpt (NEVER fabricated) */
+  readonly excerpt: string;
+}
+
+export interface FlattenedSutraMantra {
+  readonly id: string;
+  readonly globalIndex: number;
+  readonly chapterIndex: number;
+  readonly chapterOrdinalLabel: string;
+  readonly chapterTitle: string;
+  /** 0-based index within `chapter.mantras`, or -1 when this mantra is itself a top-level `kind === 'mantra'` chapter */
+  readonly mantraIndexInChapter: number;
+  readonly ordinalLabel: string;
+  readonly title: string;
+  readonly shortTitle: string;
+  readonly startVerseIdx: number;
+  readonly endVerseIdx: number;
+  readonly verseCount: number;
+  readonly excerpt: string;
+}
+
 export interface SutraChapter {
   readonly id: string;
   readonly index: number;
-  /** Compact ordinal badge (e.g. "序", "第1章", "第2章", "卷一", "后序") */
+  /** Compact ordinal badge (e.g. "序", "第1章", "第2章", "卷一", "咒1", "后序") */
   readonly ordinalLabel: string;
   /** Full canonical chapter title (e.g. "世主妙嚴品第一", "大周新譯大方廣佛華嚴經序") */
   readonly title: string;
@@ -51,6 +96,8 @@ export interface SutraChapter {
   readonly startVerseIdx: number;
   /** Inclusive global 0-based end verse index */
   readonly endVerseIdx: number;
+  /** Exact inclusive end verse index of the mantra itself when `kind === 'mantra'` and trailing prose follows */
+  readonly mantraEndVerseIdx?: number;
   readonly verseCount: number;
   /** Fast precomputed character weight for proportional chapter scrubber rendering */
   readonly charCount: number;
@@ -58,6 +105,8 @@ export interface SutraChapter {
   readonly excerpt: string;
   /** Per-fascicle / sub-part jump points when a canonical chapter spans multiple fascicles */
   readonly subSections?: readonly SutraChapterSubSection[];
+  /** Embedded dhāraṇīs / mantras located inside this chapter (level-2 headings) */
+  readonly mantras?: readonly SutraChapterMantra[];
 }
 
 export interface ExtractSutraChaptersOptions {
@@ -201,7 +250,8 @@ interface ParsedChapterHead {
 
 function parsePinOrChapterHeading(raw: string, sutraTitleHint?: string): ParsedChapterHead | null {
   const clean = stripParentheticalNotes(cleanHeadingText(raw));
-  if (!clean || clean.length < 3 || clean.length > 48) return null;
+  const maxLen = /[\u3400-\u9FFF]/.test(clean) ? 48 : 108;
+  if (!clean || clean.length < 3 || clean.length > maxLen) return null;
   if (isBylineHeading(clean)) return null;
   if (SUB_DI_HEAD_RE.test(clean)) return null;
 
@@ -274,6 +324,15 @@ function parsePinOrChapterHeading(raw: string, sutraTitleHint?: string): ParsedC
     };
   }
 
+  // 7. Standalone Sanskrit forward chapter headers (e.g. `Tathāgatāyuḥpramāṇanirdeśaparivartaḥ`)
+  if (isSanskritForwardChapterHeading(clean)) {
+    return {
+      baseKey: clean.toLowerCase(),
+      baseTitle: clean.charAt(0).toUpperCase() + clean.slice(1),
+      isPinStyle: false,
+    };
+  }
+
   return null;
 }
 
@@ -329,14 +388,15 @@ function reconstructHeadingParagraphs(verses: readonly DharaniVerse[]): Reconstr
     return headings;
   }
 
-  // Non-CBETA fallback: detect explicit chapter headers in plain verse lists
+  // Non-CBETA fallback: detect explicit chapter headers in plain verse lists (including Sanskrit)
   for (let i = 0; i < verses.length; i++) {
     const text = cleanHeadingText(getVerseDisplayText(verses[i]));
-    if (!text || text.length > 46) continue;
+    if (!text || text.length > 108) continue;
     if (
       parsePinOrChapterHeading(text) !== null ||
       parseJuanHeading(text) !== null ||
-      MULTILINGUAL_CHAPTER_RE.test(text)
+      MULTILINGUAL_CHAPTER_RE.test(text) ||
+      isSanskritForwardChapterHeading(text)
     ) {
       headings.push({
         text,
@@ -378,7 +438,8 @@ function extractExcerptForRange(
       if (charTotal >= maxChars) break;
     }
   }
-  const joined = parts.join('').replace(/\s+/g, ' ').trim();
+  const hasHan = parts.some((p) => /[\u3400-\u9FFF]/.test(p));
+  const joined = parts.join(hasHan ? '' : ' ').replace(/\s+/g, ' ').trim();
   const chars = Array.from(joined);
   if (chars.length <= maxChars) return joined;
   return `${chars.slice(0, maxChars).join('').trimEnd()}…`;
@@ -399,10 +460,35 @@ function computePrefixCharCounts(verses: readonly DharaniVerse[]): Int32Array {
   return prefix;
 }
 
+/**
+ * Strips a redundant leading `第 N 节 ·` / `第 N 章 ·` prefix when the caller
+ * already renders `ordinalLabel` beside the title (prevents `第1节 第 1 节 · ...`).
+ */
+export function stripRedundantChapterOrdinalPrefix(
+  title: string,
+  ordinalLabel: string
+): string {
+  const trimmedTitle = (title || '').trim();
+  const trimmedOrd = (ordinalLabel || '').trim();
+  if (!trimmedTitle || !trimmedOrd) return trimmedTitle;
+  const normalizedOrd = trimmedOrd.replace(/\s+/g, '');
+  const m = trimmedTitle.match(/^(第\s*\d+\s*[节章卷品分])\s*(?:[·•:：\-—]\s*)?(.*)$/);
+  if (m && m[1].replace(/\s+/g, '') === normalizedOrd) {
+    const rest = (m[2] || '').trim();
+    return rest || trimmedTitle;
+  }
+  return trimmedTitle;
+}
+
 function formatShortTitle(title: string, maxChars = 14): string {
-  const chars = Array.from(title.trim());
-  if (chars.length <= maxChars) return title.trim();
-  return `${chars.slice(0, maxChars - 1).join('')}…`;
+  const cleaned = title.trim();
+  const chars = Array.from(cleaned);
+  if (chars.length <= maxChars) return cleaned;
+  const sliced = chars
+    .slice(0, maxChars - 1)
+    .join('')
+    .replace(/[\s,，、·•;；:：\-—]+$/u, '');
+  return `${sliced || chars.slice(0, maxChars - 1).join('')}…`;
 }
 
 function formatJuanRange(juans: string[]): string | undefined {
@@ -423,6 +509,9 @@ interface RawChapterBuilder {
   title: string;
   startVerseIdx: number;
   juans: string[];
+  ordinalLabelOverride?: string;
+  mantraEndVerseIdx?: number;
+  excerptOverride?: string;
   subAnchors: Array<{
     label: string;
     shortLabel: string;
@@ -456,7 +545,7 @@ function finalizeChapters(
   for (const item of sorted) {
     const prev = deduped[deduped.length - 1];
     if (prev && prev.startVerseIdx === item.startVerseIdx) {
-      // Keep the more specific one (pin > juan > preface)
+      // Keep the more specific one (pin > juan > mantra > preface)
       if (item.kind === 'pin' && prev.kind !== 'pin') {
         deduped[deduped.length - 1] = item;
       }
@@ -468,13 +557,14 @@ function finalizeChapters(
   // Ensure coverage starts cleanly at 0
   if (deduped[0].startVerseIdx > 0) {
     const leadCount = deduped[0].startVerseIdx;
-    if (leadCount <= 4) {
+    if (leadCount <= 5) {
       deduped[0] = { ...deduped[0], startVerseIdx: 0 };
     } else {
       deduped.unshift({
         kind: 'preface',
         baseKey: '__lead_preface__',
-        title: '经序',
+        title: deduped[0].kind === 'mantra' ? '经文前分' : '经序',
+        ordinalLabelOverride: deduped[0].kind === 'mantra' ? '经文' : undefined,
         startVerseIdx: 0,
         juans: [],
         subAnchors: [],
@@ -483,6 +573,7 @@ function finalizeChapters(
   }
 
   let mainCounter = 0;
+  let mantraCounter = 0;
   let appendixCounter = 0;
 
   return deduped.map((item, idx) => {
@@ -494,7 +585,9 @@ function finalizeChapters(
     const charCount = Math.max(1, prefixChars[safeEnd + 1] - prefixChars[startVerseIdx]);
 
     let ordinalLabel: string;
-    if (item.kind === 'preface') {
+    if (item.ordinalLabelOverride) {
+      ordinalLabel = item.ordinalLabelOverride;
+    } else if (item.kind === 'preface') {
       ordinalLabel = '序';
     } else if (item.kind === 'appendix') {
       appendixCounter++;
@@ -503,6 +596,9 @@ function finalizeChapters(
         : appendixCounter === 1
           ? '附录'
           : `附录${appendixCounter}`;
+    } else if (item.kind === 'mantra') {
+      mantraCounter++;
+      ordinalLabel = `咒${mantraCounter}`;
     } else if (item.kind === 'section') {
       mainCounter++;
       ordinalLabel = `第${mainCounter}节`;
@@ -545,45 +641,186 @@ function finalizeChapters(
       }
     }
 
+    const safeMantraEnd =
+      item.kind === 'mantra' && typeof item.mantraEndVerseIdx === 'number'
+        ? Math.max(startVerseIdx, Math.min(safeEnd, item.mantraEndVerseIdx))
+        : undefined;
+
     return {
       id: `chapter-${idx}`,
       index: idx,
       ordinalLabel,
       title: item.title,
-      shortTitle: formatShortTitle(item.title, 14),
+      shortTitle: formatShortTitle(
+        stripRedundantChapterOrdinalPrefix(item.title, ordinalLabel),
+        16
+      ),
       juanRangeLabel: formatJuanRange(item.juans),
       kind: item.kind,
       startVerseIdx,
       endVerseIdx: safeEnd,
+      ...(safeMantraEnd !== undefined ? { mantraEndVerseIdx: safeMantraEnd } : {}),
       verseCount,
       charCount,
-      excerpt: extractExcerptForRange(verses, startVerseIdx, safeEnd, 54),
+      excerpt: item.excerptOverride || extractExcerptForRange(verses, startVerseIdx, safeEnd, 54),
       ...(subSections ? { subSections } : {}),
     };
   });
 }
 
+function attachMantrasToChapters(
+  chapters: SutraChapter[],
+  rawMantras: readonly RawMantraSpan[]
+): SutraChapter[] {
+  if (chapters.length === 0 || rawMantras.length === 0) return chapters;
+
+  const grouped = new Map<number, SutraChapterMantra[]>();
+  let globalIndex = 0;
+
+  for (const m of rawMantras) {
+    const chIdx = findChapterIndexForVerse(chapters, m.startVerseIdx);
+    if (chIdx < 0) continue;
+    const ch = chapters[chIdx];
+    if (!ch || ch.kind === 'mantra') continue;
+
+    const clampedStart = Math.max(ch.startVerseIdx, Math.min(ch.endVerseIdx, m.startVerseIdx));
+    const clampedEnd = Math.max(clampedStart, Math.min(ch.endVerseIdx, m.endVerseIdx));
+    let list = grouped.get(chIdx);
+    if (!list) {
+      list = [];
+      grouped.set(chIdx, list);
+    }
+    const localIdx = list.length;
+    const ord = `咒${globalIndex + 1}`;
+    list.push({
+      id: `ch-${chIdx}-mantra-${localIdx}`,
+      index: localIdx,
+      globalIndex,
+      ordinalLabel: ord,
+      title: m.title,
+      shortTitle: formatShortTitle(m.title, 16),
+      startVerseIdx: clampedStart,
+      endVerseIdx: clampedEnd,
+      verseCount: clampedEnd - clampedStart + 1,
+      excerpt: m.excerpt,
+    });
+    globalIndex++;
+  }
+
+  if (grouped.size === 0) return chapters;
+
+  return chapters.map((ch, idx) => {
+    const mantras = grouped.get(idx);
+    if (!mantras || mantras.length === 0) return ch;
+    return {
+      ...ch,
+      mantras,
+    };
+  });
+}
+
+function isIndexSplittingMantraSpan(
+  idx: number,
+  rawMantras: readonly RawMantraSpan[]
+): boolean {
+  for (let i = 0; i < rawMantras.length; i++) {
+    const m = rawMantras[i];
+    if (m.startVerseIdx < idx && idx <= m.endVerseIdx) {
+      return true;
+    }
+    if (m.startVerseIdx >= idx) break;
+  }
+  return false;
+}
+
+function isIndexInsideMantraSpan(
+  idx: number,
+  rawMantras: readonly RawMantraSpan[]
+): boolean {
+  for (let i = 0; i < rawMantras.length; i++) {
+    const m = rawMantras[i];
+    if (m.startVerseIdx <= idx && idx <= m.endVerseIdx) {
+      return true;
+    }
+    if (m.startVerseIdx > idx) break;
+  }
+  return false;
+}
+
+const EVAM_MAYA_SECTION_RE =
+  /(?:^|\b)(?:evaṃ\s+mayā\s+śrutam|evaṃ\s+me\s+sutaṃ|śrutaṃ\s+mayā)/i;
+
 function buildSyntheticReadingSections(
   verses: readonly DharaniVerse[],
-  prefixChars: Int32Array
+  prefixChars: Int32Array,
+  rawMantras: readonly RawMantraSpan[] = []
 ): SutraChapter[] {
   const total = verses.length;
-  // Choose balanced section count (4..18) targeting ~160–280 clauses per section
-  const targetSections = Math.max(4, Math.min(18, Math.round(total / 180)));
-  const idealStep = total / targetSections;
+  if (total < 24) return [];
 
-  const starts: number[] = [0];
-  for (let s = 1; s < targetSections; s++) {
-    const ideal = Math.round(s * idealStep);
-    // Snap cleanly to the nearest paragraph boundary within ±36 clauses if sourceParaIndex exists
-    let chosen = ideal;
-    const basePara = verses[ideal]?.sourceParaIndex;
-    if (typeof basePara === 'number') {
+  const isMostlyLatin = !/[\u3400-\u9FFF]/.test(
+    verses
+      .slice(0, 6)
+      .map((v) => getVerseDisplayText(v))
+      .join('')
+  );
+
+  // Detect authentic Sanskrit/Pali opening preface/invocation preceding `evaṃ mayā śrutam`
+  // (e.g. Mahāmāyūrī's 16-verse opening homage & 启请法 right before `evaṃ mayā śrutam` at v[16],
+  // mirroring Amoghavajra's Chinese T19n0982 `序 · 读诵前启请法` -> `卷上 · 如是我闻`).
+  let prefaceEndBeforeEvam = -1;
+  if (isMostlyLatin && total >= 40) {
+    const scanHi = Math.min(48, Math.floor(total * 0.25));
+    for (let i = 6; i <= scanHi; i++) {
+      if (
+        EVAM_MAYA_SECTION_RE.test(getVerseDisplayText(verses[i])) &&
+        !isIndexSplittingMantraSpan(i, rawMantras)
+      ) {
+        prefaceEndBeforeEvam = i;
+        break;
+      }
+    }
+  }
+
+  const bodyStart = prefaceEndBeforeEvam > 0 ? prefaceEndBeforeEvam : 0;
+  const bodyLen = total - bodyStart;
+
+  // Choose balanced section count so short/medium sutras get 2–4 clean sections and
+  // ultra-long sutras get 4–18 sections (~140–220 verses per section) with zero truncation.
+  const targetBodySections =
+    bodyLen < 120
+      ? Math.max(2, Math.min(3, Math.round(bodyLen / 48)))
+      : bodyLen < 480
+        ? Math.max(2, Math.min(4, Math.round(bodyLen / 140)))
+        : Math.max(4, Math.min(18, Math.round(bodyLen / 180)));
+  const idealStep = bodyLen / targetBodySections;
+  const minGap = bodyLen < 120 ? 10 : 16;
+
+  const isCleanProseStart = (i: number): boolean => {
+    if (isIndexSplittingMantraSpan(i, rawMantras)) return false;
+    if (isIndexInsideMantraSpan(i, rawMantras)) return false;
+    const t = getVerseDisplayText(verses[i]);
+    if (!t || /^tadyathāḥ?(?:\s|$|[,.:;])/i.test(t) || /^svāhā(?:\s|$|[,.:;])/i.test(t)) return false;
+    return true;
+  };
+
+  const bodyStarts: number[] = [bodyStart];
+  for (let s = 1; s < targetBodySections; s++) {
+    const ideal = Math.round(bodyStart + s * idealStep);
+    const prevStart = bodyStarts[bodyStarts.length - 1];
+    const lo = Math.max(prevStart + minGap, ideal - Math.min(40, Math.floor(idealStep * 0.4)));
+    const hi = Math.min(total - minGap, ideal + Math.min(40, Math.floor(idealStep * 0.4)));
+
+    let chosen = -1;
+    // 1. Prefer paragraph boundary (`sourceParaIndex` transition) on a clean prose line
+    const hasParaIdx = typeof verses[ideal]?.sourceParaIndex === 'number';
+    if (hasParaIdx) {
       let bestOffset = Number.POSITIVE_INFINITY;
-      const lo = Math.max(starts[starts.length - 1] + 24, ideal - 36);
-      const hi = Math.min(total - 24, ideal + 36);
       for (let i = lo; i <= hi; i++) {
-        if (verses[i]?.sourceParaIndex !== verses[i - 1]?.sourceParaIndex) {
+        if (
+          verses[i]?.sourceParaIndex !== verses[i - 1]?.sourceParaIndex &&
+          isCleanProseStart(i)
+        ) {
           const d = Math.abs(i - ideal);
           if (d < bestOffset) {
             bestOffset = d;
@@ -592,34 +829,155 @@ function buildSyntheticReadingSections(
         }
       }
     }
-    if (chosen > starts[starts.length - 1] + 12 && chosen < total - 12) {
-      starts.push(chosen);
+
+    // 2. Prefer clean prose start (not inside any mantra and not starting with bare `tadyathā`)
+    if (chosen < 0) {
+      let bestOffset = Number.POSITIVE_INFINITY;
+      for (let i = lo; i <= hi; i++) {
+        if (!isCleanProseStart(i)) continue;
+        const d = Math.abs(i - ideal);
+        if (d < bestOffset) {
+          bestOffset = d;
+          chosen = i;
+        }
+      }
+    }
+
+    // 3. Fallback: widen across `[prevStart + minGap, total - minGap]` for a clean prose boundary
+    //    (prevents starting a section on `tadyathā` or inside a long litany mantra)
+    if (chosen < 0) {
+      const wideLo = prevStart + minGap;
+      const wideHi = total - minGap;
+      let bestOffset = Number.POSITIVE_INFINITY;
+      for (let i = wideLo; i <= wideHi; i++) {
+        if (!isCleanProseStart(i)) continue;
+        const d = Math.abs(i - ideal);
+        if (d < bestOffset) {
+          bestOffset = d;
+          chosen = i;
+        }
+      }
+    }
+
+    // 4. Last resort: any index outside a split mantra span
+    if (chosen < 0) {
+      const wideLo = prevStart + minGap;
+      const wideHi = total - minGap;
+      let bestOffset = Number.POSITIVE_INFINITY;
+      for (let i = wideLo; i <= wideHi; i++) {
+        if (isIndexSplittingMantraSpan(i, rawMantras)) continue;
+        const d = Math.abs(i - ideal);
+        if (d < bestOffset) {
+          bestOffset = d;
+          chosen = i;
+        }
+      }
+    }
+
+    if (chosen > prevStart + Math.max(8, Math.floor(minGap * 0.7)) && chosen < total - 8) {
+      bodyStarts.push(chosen);
     }
   }
 
-  if (starts.length < 2) return [];
+  const allStarts = prefaceEndBeforeEvam > 0 ? [0, ...bodyStarts] : bodyStarts;
+  if (allStarts.length < 2) return [];
 
-  const builders: RawChapterBuilder[] = starts.map((startIdx, idx) => {
-    const endIdx = idx + 1 < starts.length ? starts[idx + 1] - 1 : total - 1;
-    const leadLine = extractExcerptForRange(verses, startIdx, endIdx, 12);
-    const title = leadLine ? `第 ${idx + 1} 节 · ${leadLine}` : `第 ${idx + 1} 节`;
-    return {
+  const leadExcerptLimit = isMostlyLatin ? 28 : 12;
+
+  const builders: RawChapterBuilder[] = [];
+  if (prefaceEndBeforeEvam > 0) {
+    const prefLead = extractExcerptForRange(verses, 0, prefaceEndBeforeEvam - 1, leadExcerptLimit);
+    builders.push({
+      kind: 'preface',
+      baseKey: 'skt-preface',
+      title: prefLead ? `开经归敬与启请 · ${prefLead}` : '开经归敬与启请',
+      startVerseIdx: 0,
+      juans: [],
+      subAnchors: [],
+    });
+  }
+
+  for (let idx = 0; idx < bodyStarts.length; idx++) {
+    const startIdx = bodyStarts[idx];
+    const endIdx = idx + 1 < bodyStarts.length ? bodyStarts[idx + 1] - 1 : total - 1;
+    const leadLine = extractExcerptForRange(verses, startIdx, endIdx, leadExcerptLimit);
+    const isEvamOpening =
+      idx === 0 &&
+      prefaceEndBeforeEvam > 0 &&
+      EVAM_MAYA_SECTION_RE.test(getVerseDisplayText(verses[startIdx]));
+    const title = isEvamOpening
+      ? `第 1 节 · 如是我闻（Evaṃ mayā śrutam）`
+      : leadLine
+        ? `第 ${idx + 1} 节 · ${leadLine}`
+        : `第 ${idx + 1} 节`;
+    builders.push({
       kind: 'section',
       baseKey: `sec-${idx + 1}`,
       title,
       startVerseIdx: startIdx,
       juans: [],
       subAnchors: [],
-    };
-  });
+    });
+  }
 
   return finalizeChapters(builders, verses, prefixChars);
 }
 
+function resolveChapterlessOrColophonChapters(
+  verses: readonly DharaniVerse[],
+  rawMantras: readonly RawMantraSpan[],
+  prefixChars: Int32Array,
+  syntheticThreshold: number
+): SutraChapter[] {
+  // Strategy 2b: Sanskrit colophon-style chapters (e.g. `Paṭala III` / `Parivarta I` ending colophons)
+  const sktColophons = extractSanskritColophonChapters(verses);
+  if (sktColophons.length >= 2) {
+    const builders: RawChapterBuilder[] = sktColophons.map((c, idx) => ({
+      kind: 'pin',
+      baseKey: `skt-col-${idx}`,
+      title: c.title,
+      startVerseIdx: c.startVerseIdx,
+      juans: [],
+      subAnchors: [],
+    }));
+    return attachMantrasToChapters(finalizeChapters(builders, verses, prefixChars), rawMantras);
+  }
+
+  // Unified Sutra Policy:
+  // Every scripture with framing sutra prose (Chinese, Sanskrit, Tibetan, Pali, or multilingual)
+  // ALWAYS uses Chapters/Reading Sections covering 100% of verses `[0 .. N-1]` with all embedded
+  // mantras annotated INSIDE their parent chapters (`ch.mantras`), NEVER collapsing a sutra into
+  // a mantra-only list or omitting surrounding prose. Pure standalone continuous dhāraṇīs stay
+  // chapterless (`[]`).
+  const proseProfile = analyzeSutraProseProfile(verses, rawMantras);
+  if (!proseProfile.hasSutraProseFraming) {
+    return [];
+  }
+
+  // Strategy 3: Chapterless sutra WITH embedded mantras (Chinese, Sanskrit, Tibetan, Pali, etc.) ->
+  // organize the complete sutra into mantra-safe reading sections and annotate every mantra inside its section.
+  if (rawMantras.length >= 1 && verses.length >= 24) {
+    const sections = buildSyntheticReadingSections(verses, prefixChars, rawMantras);
+    if (sections.length >= 2) {
+      return attachMantrasToChapters(sections, rawMantras);
+    }
+  }
+
+  // Strategy 4: Long headingless prose sutra without embedded mantras (e.g.《金刚经》, Sanskrit《药师经》)
+  if (verses.length >= syntheticThreshold) {
+    return buildSyntheticReadingSections(verses, prefixChars, rawMantras);
+  }
+
+  return [];
+}
+
 /**
- * Extracts canonical chapters (`品` / `卷` / `章` / `分` + `序` / `后序`) from any
- * scripture's `DharaniVerse[]` list. Always returns contiguous chapters covering 100%
- * of verses `[0 .. verses.length - 1]`, or `[]` for short/single-section mantras.
+ * Extracts canonical chapters (`品` / `卷` / `章` / `分` / Sanskrit `Parivarta`/`Paṭala`/`Prakaraṇa`
+ * + `序` / `后序`) AND embedded level-2 mantras (`咒语`) from any scripture's `DharaniVerse[]` list.
+ * For chapterless sutras with framing prose (Chinese, Sanskrit, Tibetan, Pali, or multilingual),
+ * builds balanced mantra-safe reading sections covering 100% of verses `[0 .. N-1]` with all
+ * embedded mantras annotated inside their parent sections (`ch.mantras`).
+ * Leaves pure standalone continuous dhāraṇīs untouched (`[]`).
  */
 export function extractSutraChapters(
   verses: readonly DharaniVerse[],
@@ -627,19 +985,19 @@ export function extractSutraChapters(
 ): SutraChapter[] {
   if (!verses || verses.length < 6) return [];
 
-  const syntheticThreshold = options?.syntheticSectionThreshold ?? 240;
+  const syntheticThreshold = options?.syntheticSectionThreshold ?? 160;
   const sutraTitleHint = options?.sutraTitle;
   const headings = reconstructHeadingParagraphs(verses);
   const prefixChars = computePrefixCharCounts(verses);
-
-  const isHydratedProseText =
-    verses.some((v) => typeof v.sourceParaIndex === 'number') &&
-    !verses.slice(0, 6).some((v) => Boolean(v.iast?.trim()));
+  const rawMantras = extractRawMantraSpans(verses);
 
   if (headings.length === 0) {
-    return verses.length >= syntheticThreshold && isHydratedProseText
-      ? buildSyntheticReadingSections(verses, prefixChars)
-      : [];
+    return resolveChapterlessOrColophonChapters(
+      verses,
+      rawMantras,
+      prefixChars,
+      syntheticThreshold
+    );
   }
 
   // Classify every heading into: opening juan, closing juan, pin/chapter, preface, appendix, or byline
@@ -830,7 +1188,7 @@ export function extractSutraChapters(
       });
     }
 
-    return finalizeChapters(builders, verses, prefixChars);
+    return attachMantrasToChapters(finalizeChapters(builders, verses, prefixChars), rawMantras);
   }
 
   // Strategy 2: Canonical multi-fascicle `卷` chapters (e.g.《楞严经》卷第一..卷第十)
@@ -893,15 +1251,16 @@ export function extractSutraChapters(
       });
     }
 
-    return finalizeChapters(builders, verses, prefixChars);
+    return attachMantrasToChapters(finalizeChapters(builders, verses, prefixChars), rawMantras);
   }
 
-  // Strategy 3: Ultra-long single-fascicle hydrated prose scripture without `品`/`卷` divisions
-  if (verses.length >= syntheticThreshold && isHydratedProseText) {
-    return buildSyntheticReadingSections(verses, prefixChars);
-  }
-
-  return [];
+  // Fallback Strategies 2b / 3 / 4: Sanskrit colophon chapters, or balanced reading sections with embedded mantras
+  return resolveChapterlessOrColophonChapters(
+    verses,
+    rawMantras,
+    prefixChars,
+    syntheticThreshold
+  );
 }
 
 /**
@@ -945,6 +1304,110 @@ export function findSubSectionIndexForVerse(
     }
   }
   return 0;
+}
+
+/**
+ * Finds the active level-2 mantra index inside a chapter when `verseIdx` falls inside that mantra's span
+ * (returns `-1` when outside any mantra inside the chapter).
+ */
+export function findMantraIndexForVerse(
+  chapter: SutraChapter | null | undefined,
+  verseIdx: number
+): number {
+  const mantras = chapter?.mantras;
+  if (!mantras || mantras.length === 0) return -1;
+  const clamped = Math.max(0, Math.floor(verseIdx || 0));
+  for (let i = 0; i < mantras.length; i++) {
+    if (clamped >= mantras[i].startVerseIdx && clamped <= mantras[i].endVerseIdx) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+/**
+ * Collects every mantra across the entire scripture in reading order — both level-2 mantras
+ * nested inside chapters AND top-level `kind === 'mantra'` entries for chapterless scriptures.
+ */
+export function collectAllSutraMantras(
+  chapters: readonly SutraChapter[]
+): FlattenedSutraMantra[] {
+  const out: FlattenedSutraMantra[] = [];
+  for (let chIdx = 0; chIdx < chapters.length; chIdx++) {
+    const ch = chapters[chIdx];
+    if (ch.kind === 'mantra') {
+      const mEnd = ch.mantraEndVerseIdx ?? ch.endVerseIdx;
+      out.push({
+        id: ch.id,
+        globalIndex: out.length,
+        chapterIndex: chIdx,
+        chapterOrdinalLabel: ch.ordinalLabel,
+        chapterTitle: ch.title,
+        mantraIndexInChapter: -1,
+        ordinalLabel: ch.ordinalLabel,
+        title: ch.title,
+        shortTitle: ch.shortTitle,
+        startVerseIdx: ch.startVerseIdx,
+        endVerseIdx: mEnd,
+        verseCount: Math.max(1, mEnd - ch.startVerseIdx + 1),
+        excerpt: ch.excerpt,
+      });
+    } else if (ch.mantras && ch.mantras.length > 0) {
+      for (let mIdx = 0; mIdx < ch.mantras.length; mIdx++) {
+        const m = ch.mantras[mIdx];
+        out.push({
+          id: m.id,
+          globalIndex: out.length,
+          chapterIndex: chIdx,
+          chapterOrdinalLabel: ch.ordinalLabel,
+          chapterTitle: ch.title,
+          mantraIndexInChapter: mIdx,
+          ordinalLabel: m.ordinalLabel,
+          title: m.title,
+          shortTitle: m.shortTitle,
+          startVerseIdx: m.startVerseIdx,
+          endVerseIdx: m.endVerseIdx,
+          verseCount: m.verseCount,
+          excerpt: m.excerpt,
+        });
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * Finds the index inside `collectAllSutraMantras(chapters)` containing `verseIdx`, or `-1` if outside any mantra.
+ */
+export function findActiveFlattenedMantraIndex(
+  mantras: readonly FlattenedSutraMantra[],
+  verseIdx: number
+): number {
+  if (mantras.length === 0) return -1;
+  const clamped = Math.max(0, Math.floor(verseIdx || 0));
+  for (let i = 0; i < mantras.length; i++) {
+    if (clamped >= mantras[i].startVerseIdx && clamped <= mantras[i].endVerseIdx) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+/**
+ * Returns `true` when the chapter list is mantra-driven (no canonical `品`/`卷`/`章`/`节`,
+ * only top-level `mantra` entries with optional leading prose `preface`).
+ */
+export function isMantraDrivenChapterList(chapters: readonly SutraChapter[]): boolean {
+  if (chapters.length === 0) return false;
+  let mantraCount = 0;
+  for (const ch of chapters) {
+    if (ch.kind === 'mantra') {
+      mantraCount++;
+    } else if (ch.kind !== 'preface' && ch.kind !== 'appendix') {
+      return false;
+    }
+  }
+  return mantraCount > 0;
 }
 
 /**

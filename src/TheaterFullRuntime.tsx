@@ -106,6 +106,9 @@ const TheaterFullRuntime: React.FC<TheaterFullRuntimeProps> = ({
   const [cloudCorpusEntries, setCloudCorpusEntries] = useState<DharaniEntry[]>(
     () => getCloudCorpusSnapshot().entries
   );
+  const [corpusCatalogSettled, setCorpusCatalogSettled] = useState<boolean>(
+    () => getCloudCorpusSnapshot().entries.length >= 200
+  );
   const [shareModalTarget, setShareModalTarget] = useState<{
     entry: DharaniEntry;
     initialVerseIndex: number | null;
@@ -114,18 +117,35 @@ const TheaterFullRuntime: React.FC<TheaterFullRuntimeProps> = ({
   const emptyCanonCatalog = useMemo<CanonCatalogItem[]>(() => [], []);
 
   useEffect(() => {
-    const unsub = subscribeCloudCorpus((entries) => {
+    const unsub = subscribeCloudCorpus((entries, status) => {
       startTransition(() => {
         setCloudCorpusEntries(entries);
+        if (status.phase === 'ready' || entries.length >= 200) {
+          setCorpusCatalogSettled(true);
+        }
       });
+      if (status.phase === 'ready' && entries.length >= 200) {
+        void import('./core/search/searchEngine')
+          .then((m) => m.scheduleIdleSearchIndexWarmup(entries, 1200))
+          .catch(() => {});
+      }
     });
     void loadCloudCatalogIndex()
       .then((res) => {
         if (!res.loadedCatalog) {
           return loadFullCloudCorpus();
         }
+        const snap = getCloudCorpusSnapshot().entries;
+        if (snap.length >= 200) {
+          void import('./core/search/searchEngine')
+            .then((m) => m.scheduleIdleSearchIndexWarmup(snap, 1200))
+            .catch(() => {});
+        }
       })
-      .catch(() => loadFullCloudCorpus());
+      .catch(() => loadFullCloudCorpus())
+      .finally(() => {
+        startTransition(() => setCorpusCatalogSettled(true));
+      });
     return unsub;
   }, []);
 
@@ -407,6 +427,7 @@ const TheaterFullRuntime: React.FC<TheaterFullRuntimeProps> = ({
           activeEntry={activeEntry}
           allEntries={allEntries}
           canonCatalog={emptyCanonCatalog}
+          isLoadingCorpusCatalog={!corpusCatalogSettled && allEntries.length < 200}
           dbCounts={dbCounts}
           activeDatabaseId={activeDatabaseId}
           onSelectDatabaseId={handleSelectDatabaseId}

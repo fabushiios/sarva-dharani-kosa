@@ -89,6 +89,8 @@ export interface AuthoritativeProvenance {
   cbetaOnlineUrl?: string;
   gretilFile?: string;
   gretilRawUrl?: string;
+  gretilFullTextHydratable?: boolean;
+  gretilTotalClauses?: number;
   editionCitation: string;
   manuscriptNotesZh: string;
   rawSnippet?: string;

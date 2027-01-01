@@ -115,5 +115,5 @@
 - [AI Knowledge Graph Manifest](https://sarvakosa.com/.well-known/ai-knowledge.json)
 - [GEO Search API](https://sarvakosa.com/api/geo/search?q=大悲咒)
 - [GEO Primary-Source Citation API](https://sarvakosa.com/api/geo/cite?id=T08n0251)
-- [XML Sitemap Index (15,305 URLs)](https://sarvakosa.com/sitemap.xml)
+- [XML Sitemap Index (15,317 URLs)](https://sarvakosa.com/sitemap.xml)
 - [Atom Updates Feed](https://sarvakosa.com/feed.xml)

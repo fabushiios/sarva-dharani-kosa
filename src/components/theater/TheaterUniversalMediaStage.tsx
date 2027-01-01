@@ -68,19 +68,19 @@ import {
   type BuddhistG2pResult,
 } from '../../core/chinese/buddhistG2p';
 import {
-  HAN_KOKORO_VOICES,
-  type HanKokoroVoiceId,
-} from '../../services/audio/chineseKokoroOnnxEngine';
+  HAN_ARTICULATION_PRESETS,
+  type HanArticulationPresetId,
+} from '../../core/chinese/hanPhoneticBlueprint';
 import {
   hanSutraAudioEngine,
   type HanSutraAudioMode,
   type HanSutraParagraphInput,
-  type HanSutraPlaybackState,
 } from '../../services/audio/hanSutraAudioEngine';
+import { useHanPlaybackCoarseMeta } from '../audio/useHanPlaybackSelector';
 import { sanskritAudioEngine } from '../../services/audio/sanskritAudioEngine';
 import { HanRubyParagraphText, type HanRubyMode } from '../reader/HanSutraRecitationBar';
 
-const HAN_CHAR_RE = /[\u3400-\u9FFF\uF900-\uFAFF]/;
+const HAN_CHAR_RE = /[\u3400-\u9FFF\uF900-\uFAFF\u{20000}-\u{323AF}]/u;
 const SLIDESHOW_INTERVAL_MS = 4500;
 const AUTO_READ_INTERVAL_MS = 4200;
 const MAX_VISIBLE_SEGMENTS = 16;
@@ -226,20 +226,13 @@ export const TheaterUniversalMediaStage: React.FC<TheaterUniversalMediaStageProp
 
     // Text / Sutra clause teleprompter state
     const [focusParaIdx, setFocusParaIdx] = useState<number>(0);
-    const [rubyMode, setRubyMode] = useState<HanRubyMode>('overrides');
+    const [rubyMode, setRubyMode] = useState<HanRubyMode>('all');
     const [unihanReady, setUnihanReady] = useState<boolean>(() => isUnihanPinyinLoaded());
     const [exportingWav, setExportingWav] = useState<boolean>(false);
     const [autoReadPlaying, setAutoReadPlaying] = useState<boolean>(false);
 
-    // Subscribe to our 48kHz Classical Chinese neural recitation engine
-    const [hanPlayback, setHanPlayback] = useState<HanSutraPlaybackState>(() =>
-      hanSutraAudioEngine.getState()
-    );
-
-    useEffect(() => {
-      const unsub = hanSutraAudioEngine.subscribe((next) => setHanPlayback(next));
-      return unsub;
-    }, []);
+    // Subscribe only to coarse metadata so media stage never re-renders on per-char / progress ticks
+    const hanPlayback = useHanPlaybackCoarseMeta();
 
     // Hydrate full 44,692-char Unihan table when Ruby annotations are visible
     useEffect(() => {
@@ -1218,20 +1211,25 @@ export const TheaterUniversalMediaStage: React.FC<TheaterUniversalMediaStageProp
                     value={hanPlayback.mode}
                     onChange={(e) => hanSutraAudioEngine.setMode(e.target.value as HanSutraAudioMode)}
                   >
-                    <option value="neural-kokoro-48k">48kHz 神经正音</option>
-                    <option value="neural-kokoro-hall">禅堂共鸣</option>
-                    <option value="instant-corrected-speech">极速审音(免下载)</option>
+                    <option value="programmatic-han-48k">模型古汉播音 · 48kHz</option>
+                    <option value="programmatic-han-solemn">模型庄严讽诵</option>
+                    <option value="programmatic-han-hall">模型殿堂共鸣</option>
+                    <option value="instant-corrected-speech">⚡ 程序审音(零下载)</option>
                   </select>
 
                   <select
                     className="th-univ-select"
-                    aria-label="汉文诵读音色"
-                    value={hanPlayback.voice}
-                    onChange={(e) => hanSutraAudioEngine.setVoice(e.target.value as HanKokoroVoiceId)}
+                    aria-label="古汉模型诵读风格"
+                    value={hanPlayback.articulationPreset}
+                    onChange={(e) =>
+                      hanSutraAudioEngine.setArticulationPreset(
+                        e.target.value as HanArticulationPresetId
+                      )
+                    }
                   >
-                    {HAN_KOKORO_VOICES.map((v) => (
-                      <option key={v.id} value={v.id}>
-                        {v.shortLabel}
+                    {(Object.values(HAN_ARTICULATION_PRESETS)).map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.shortLabelZh}
                       </option>
                     ))}
                   </select>
@@ -1323,10 +1321,10 @@ export const TheaterUniversalMediaStage: React.FC<TheaterUniversalMediaStageProp
                   <Loader2 size={12} className="spin-icon" aria-hidden="true" />
                   <span>
                     {mp.status === 'compiling'
-                      ? '正在初始化 18.6MB 48kHz 古汉正音神经引擎（VITS）…'
-                      : `首次下载 18.6MB 古汉正音神经模型 ${mp.percent}%${
+                      ? '正在启动 48kHz 古汉播音模型（Matcha-Vocos）…'
+                      : `首次缓存 48kHz 古汉播音模型 ${mp.percent}%${
                           mp.totalBytes > 0 ? ` (${loadedMB}/${totalMB} MB)` : ''
-                        } · 缓存后永久秒开`}
+                        } · 缓存后永久离线秒开`}
                   </span>
                   <button
                     type="button"
@@ -1334,7 +1332,7 @@ export const TheaterUniversalMediaStage: React.FC<TheaterUniversalMediaStageProp
                     onClick={() => hanSutraAudioEngine.setMode('instant-corrected-speech')}
                   >
                     <Zap size={11} aria-hidden="true" />
-                    <span>先用极速审音</span>
+                    <span>先用程序审音</span>
                   </button>
                 </div>
                 <div className="th-univ-progress-track">
@@ -1528,7 +1526,7 @@ export const TheaterUniversalMediaStage: React.FC<TheaterUniversalMediaStageProp
                       className="th-univ-instant-btn"
                       onClick={() => hanSutraAudioEngine.setMode('instant-corrected-speech')}
                     >
-                      切换极速审音
+                      切换程序审音
                     </button>
                   )}
                 </div>

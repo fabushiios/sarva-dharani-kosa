@@ -42,16 +42,22 @@ import {
   type HanSyllableToken,
 } from '../../core/chinese/buddhistG2p';
 import {
-  HAN_KOKORO_VOICES,
-  hasCachedChineseKokoroModel,
-  type HanKokoroVoiceId,
-} from '../../services/audio/chineseKokoroOnnxEngine';
+  HAN_ARTICULATION_PRESETS,
+  type HanArticulationPresetId,
+} from '../../core/chinese/hanPhoneticBlueprint';
+import { hasCachedProgrammaticHanModel } from '../../services/audio/programmaticHanClient';
 import {
   hanSutraAudioEngine,
+  isProgrammaticHanMode,
   type HanSutraAudioMode,
   type HanSutraParagraphInput,
   type HanSutraPlaybackState,
 } from '../../services/audio/hanSutraAudioEngine';
+import { ProgrammaticHanArticulationTuner } from '../audio/ProgrammaticHanArticulationTuner';
+import {
+  useHanActiveChar,
+  useHanPlaybackCoarseMeta,
+} from '../audio/useHanPlaybackSelector';
 
 export type HanRubyMode = 'off' | 'overrides' | 'all';
 
@@ -95,9 +101,7 @@ export function useHanSutraRecitation({
   scrollContainerRef,
   paraAttrName = 'data-orig-para',
 }: UseHanSutraRecitationParams) {
-  const [playback, setPlayback] = useState<HanSutraPlaybackState>(() =>
-    hanSutraAudioEngine.getState()
-  );
+  const playback = useHanPlaybackCoarseMeta();
   const [rubyMode, setRubyModeState] = useState<HanRubyMode>(() => loadSavedRubyMode());
   const [unihanReady, setUnihanReady] = useState<boolean>(() => isUnihanPinyinLoaded());
   const [barVisible, setBarVisible] = useState<boolean>(false);
@@ -108,16 +112,9 @@ export function useHanSutraRecitation({
   const activeParaIndex = isThisScriptureActive ? playback.activeParaIndex : null;
 
   useEffect(() => {
-    const unsub = hanSutraAudioEngine.subscribe((next) => {
-      setPlayback(next);
-    });
-    return unsub;
-  }, []);
-
-  useEffect(() => {
     if (!enabled) return;
     let alive = true;
-    void hasCachedChineseKokoroModel().then((cached) => {
+    void hasCachedProgrammaticHanModel().then((cached) => {
       if (alive) setModelCached(cached);
     });
     return () => {
@@ -671,20 +668,25 @@ export const HanSutraRecitationBar: React.FC<HanSutraRecitationBarProps> = React
               value={playback.mode}
               onChange={(e) => hanSutraAudioEngine.setMode(e.target.value as HanSutraAudioMode)}
             >
-              <option value="neural-vits-48k">48kHz 佛经神经正音（纯净 · 18MB）</option>
-              <option value="neural-vits-hall">48kHz 神经正音 · 禅堂共鸣</option>
-              <option value="instant-corrected-speech">极速审音语音（免下载）</option>
+              <option value="programmatic-han-48k">模型古汉播音 · 48kHz (Matcha-Vocos)</option>
+              <option value="programmatic-han-solemn">模型庄严讽诵 · 沉稳持诵</option>
+              <option value="programmatic-han-hall">模型殿堂共鸣 · 石窟立体声场</option>
+              <option value="instant-corrected-speech">⚡ 程序审音朗读（零下载秒开）</option>
             </select>
 
             <select
               className="han-recite-select"
-              aria-label="诵读音色"
-              value={playback.voice}
-              onChange={(e) => hanSutraAudioEngine.setVoice(e.target.value as HanKokoroVoiceId)}
+              aria-label="古汉模型诵读风格"
+              value={playback.articulationPreset}
+              onChange={(e) =>
+                hanSutraAudioEngine.setArticulationPreset(
+                  e.target.value as HanArticulationPresetId
+                )
+              }
             >
-              {HAN_KOKORO_VOICES.map((v) => (
-                <option key={v.id} value={v.id}>
-                  {v.shortLabel}
+              {Object.values(HAN_ARTICULATION_PRESETS).map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.shortLabelZh}
                 </option>
               ))}
             </select>
@@ -757,17 +759,25 @@ export const HanSutraRecitationBar: React.FC<HanSutraRecitationBarProps> = React
           </button>
         </div>
 
-        {/* First-time 18MB VITS neural model download / compile progress bar with instant-speech escape hatch */}
+        {/* White-box Programmatic Han Articulation Tuner */}
+        {isProgrammaticHanMode(playback.mode) && (
+          <ProgrammaticHanArticulationTuner
+            preset={playback.articulationPreset}
+            articulation={playback.articulation}
+          />
+        )}
+
+        {/* First-time Matcha-Vocos model download / cache progress bar with instant-speech escape hatch */}
         {isModelBusy && (
           <div className="han-recite-progress-row">
             <div className="han-recite-progress-info">
               <Loader2 size={12} className="spin" aria-hidden="true" />
               <span>
                 {mp.status === 'compiling'
-                  ? '正在启动 48kHz 汉文 VITS 神经正音引擎…'
-                  : `首次下载轻量 48kHz 汉文神经模型 ${mp.percent}%${
+                  ? '正在启动 48kHz 古汉播音模型（Matcha-Vocos）…'
+                  : `首次缓存 48kHz 古汉播音模型 ${mp.percent}%${
                       mp.totalBytes > 0 ? ` (${loadedMB}/${totalMB} MB)` : ''
-                    } · 缓存后永久秒开`}
+                    } · 缓存后永久离线秒开`}
               </span>
               <button
                 type="button"
@@ -775,7 +785,7 @@ export const HanSutraRecitationBar: React.FC<HanSutraRecitationBarProps> = React
                 onClick={() => hanSutraAudioEngine.setMode('instant-corrected-speech')}
               >
                 <Zap size={11} aria-hidden="true" />
-                <span>先用极速审音试听</span>
+                <span>先用程序审音试听</span>
               </button>
             </div>
             <div className="han-recite-progress-track" aria-hidden="true">
@@ -798,7 +808,7 @@ export const HanSutraRecitationBar: React.FC<HanSutraRecitationBarProps> = React
                 onClick={() => hanSutraAudioEngine.setMode('instant-corrected-speech')}
               >
                 <Zap size={11} aria-hidden="true" />
-                <span>切换极速审音语音</span>
+                <span>切换程序审音（零下载）</span>
               </button>
             )}
           </div>
@@ -814,7 +824,12 @@ export const HanSutraRecitationBar: React.FC<HanSutraRecitationBarProps> = React
               </span>
               {playback.modelProgress.status === 'ready' && isNeuralMode && (
                 <span className="han-recite-engine-badge">
-                  VITS 48kHz · WASM
+                  Matcha-Vocos 48kHz 模型
+                </span>
+              )}
+              {!isNeuralMode && (
+                <span className="han-recite-engine-badge">
+                  ⚡ 程序审音 · 零下载
                 </span>
               )}
               {playback.activeG2p.highlights.length > 0 && (
@@ -833,39 +848,64 @@ export const HanSutraRecitationBar: React.FC<HanSutraRecitationBarProps> = React
               )}
             </div>
 
-            <div className="han-recite-live-ruby-line" lang="zh-Hant">
-              {playback.activeG2p.tokens.map((tok, i) =>
-                tok.isGloss ? (
-                  <span
-                    key={i}
-                    className={`han-ruby-gloss is-gloss-${tok.glossKind || 'editorial'}`}
-                    data-gloss-kind={tok.glossKind || 'editorial'}
-                    title={tok.glossTipZh}
-                  >
-                    {tok.glossLabel || tok.char}
-                  </span>
-                ) : tok.isHan && tok.pinyinMarked ? (
-                  <ruby
-                    key={i}
-                    className={tok.isBuddhistOverride ? 'han-ruby is-override' : 'han-ruby'}
-                    title={tok.overrideNote || tok.pinyinMarked}
-                  >
-                    {tok.char}
-                    <rt>{tok.pinyinMarked}</rt>
-                  </ruby>
-                ) : (
-                  <span key={i} className="han-ruby-punct">
-                    {tok.char}
-                  </span>
-                )
-              )}
-            </div>
+            <HanReciteLiveClauseTokens
+              tokens={playback.activeG2p.tokens}
+              enabled={isPlaying}
+              scriptureId={playback.scriptureId}
+              clauseIndex={playback.activeClauseIndex}
+            />
           </div>
         )}
       </div>
     );
   }
 );
+
+const HanReciteLiveClauseTokens: React.FC<{
+  tokens: readonly HanSyllableToken[];
+  enabled: boolean;
+  scriptureId: string | null;
+  clauseIndex: number | null;
+}> = React.memo(({ tokens, enabled, scriptureId, clauseIndex }) => {
+  const activeCharIdx = useHanActiveChar(enabled, scriptureId, clauseIndex);
+  return (
+    <div className="han-recite-live-ruby-line" lang="zh-Hant">
+      {tokens.map((tok, i) => {
+        const isActive = enabled && activeCharIdx === i;
+        if (tok.isGloss) {
+          return (
+            <span
+              key={i}
+              className={`han-ruby-gloss is-gloss-${tok.glossKind || 'editorial'}`}
+              data-gloss-kind={tok.glossKind || 'editorial'}
+              title={tok.glossTipZh}
+            >
+              {tok.glossLabel || tok.char}
+            </span>
+          );
+        }
+        if (tok.isHan && tok.pinyinMarked) {
+          return (
+            <ruby
+              key={i}
+              className={`han-ruby${tok.isBuddhistOverride ? ' is-override' : ''}${isActive ? ' is-active-char' : ''}`}
+              data-active-char={isActive ? 'true' : undefined}
+              title={tok.overrideNote || tok.pinyinMarked}
+            >
+              {tok.char}
+              <rt>{tok.pinyinMarked}</rt>
+            </ruby>
+          );
+        }
+        return (
+          <span key={i} className="han-ruby-punct">
+            {tok.char}
+          </span>
+        );
+      })}
+    </div>
+  );
+});
 
 // ============================================================================
 // Inline Scholarly Ruby Text Renderer for Scripture Paragraphs

@@ -31,6 +31,9 @@ import {
   AlignJustify,
   LayoutList,
   X,
+  RotateCcw,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import type {
   ActiveWorkspaceTab,
@@ -38,6 +41,7 @@ import type {
   ScriptVisibilityConfig,
 } from '../../types/kosaTypes';
 import type { CanonCatalogItem } from '../../core/canon/canonLibraryTypes';
+import { getEffectiveEntryVerseCount } from '../../core/corpus/catalogIndexTypes';
 import {
   isProgrammaticEngineMode,
   sanskritAudioEngine,
@@ -50,6 +54,12 @@ import { FullDharaniSummaryCard } from './FullDharaniSummaryCard';
 import { VerseBlock } from './VerseBlock';
 import { RecitationFlashcardStage } from '../recitation/RecitationFlashcardStage';
 import { collectEntrySources } from '../../core/sources/entrySources';
+import {
+  extractSutraChapters,
+  type SutraChapter,
+  type SutraChapterMantra,
+} from '../../core/theater/sutraChapters';
+import type { ProgressiveHydrationStatus } from '../../core/theater/theaterEntryHydrator';
 import {
   getDatabaseMeta,
   resolveEntryDatabaseId,
@@ -207,6 +217,12 @@ interface DharaniReaderProps {
   theme?: 'light' | 'dark';
   /** Optional initial recitation mode for deterministic SSR / unit tests */
   initialRecitationMode?: boolean;
+  /** Progressive full-text hydration status for ultra-long GRETIL scriptures */
+  progressiveHydrationStatus?: ProgressiveHydrationStatus;
+  /** Full canonical clause count when progressively hydrating (e.g. 8,708 for Gaṇḍavyūha) */
+  expectedTotalVerses?: number;
+  /** Retry callback when GRETIL full-text fetch fails or times out */
+  onRetryProgressiveHydration?: () => void;
 }
 
 const SCRIPT_LAYER_CHECKS: Array<{ key: keyof ScriptVisibilityConfig; label: string }> = [
@@ -260,9 +276,16 @@ const DharaniReaderInner: React.FC<DharaniReaderProps> = ({
   onCompanionOpenChange,
   theme,
   initialRecitationMode = false,
+  progressiveHydrationStatus = 'idle',
+  expectedTotalVerses,
+  onRetryProgressiveHydration,
 }) => {
   const isCanonSutra = entry.id.startsWith('canon-scripture-');
   const hasDharani = entry.verses.length > 0;
+  const displayTotalVerseCount = Math.max(
+    getEffectiveEntryVerseCount(entry),
+    expectedTotalVerses ?? 0
+  );
   const resolvedTheme: 'light' | 'dark' =
     theme ??
     (typeof document !== 'undefined' &&
@@ -855,7 +878,7 @@ const DharaniReaderInner: React.FC<DharaniReaderProps> = ({
     }
   };
   const getInitialVisibleVerseLimit = () =>
-    typeof window !== 'undefined' && window.innerWidth <= 960 ? 10 : 16;
+    typeof window !== 'undefined' && window.innerWidth <= 960 ? 60 : 120;
   const [visibleVerseLimit, setVisibleVerseLimit] = useState<number>(() =>
     getInitialVisibleVerseLimit()
   );
@@ -865,6 +888,104 @@ const DharaniReaderInner: React.FC<DharaniReaderProps> = ({
   // Show the 悉昙逐字对音 tab for EVERY entry carrying real CBETA XML <cb:tt> #SD-* glyphs & IAST
   // (e.g. all 544 annotated DB1 Fangshan records including F28n1071 0006a14 with 571 tokens!)
   const hasInterlinearTab = interlinearTokens.length > 0;
+
+  // Compute canonical chapters + embedded mantras inside chapter prose once per entry (never on playback ticks)
+  // so both Flow (FullDharaniSummaryCard) and Cards (VerseBlock) annotate mantras inline and slice huge sutras cleanly.
+  const { readerChapters, readerEmbeddedMantras, readerMantraMap } = useMemo(() => {
+    const mantras: SutraChapterMantra[] = [];
+    const byIdx = new Map<
+      number,
+      { ordinalLabel: string; title: string; shortTitle: string; isStart: boolean }
+    >();
+    let chapters: SutraChapter[] = [];
+    if (entry.verses.length >= 24) {
+      chapters = extractSutraChapters(entry.verses, { sutraTitle: entry.titleZh });
+      for (const ch of chapters) {
+        for (const m of ch.mantras || []) {
+          mantras.push(m);
+          for (let vIdx = m.startVerseIdx; vIdx <= m.endVerseIdx; vIdx++) {
+            if (!byIdx.has(vIdx)) {
+              byIdx.set(vIdx, {
+                ordinalLabel: m.ordinalLabel,
+                title: m.title,
+                shortTitle: m.shortTitle,
+                isStart: vIdx === m.startVerseIdx,
+              });
+            }
+          }
+        }
+      }
+    }
+    return { readerChapters: chapters, readerEmbeddedMantras: mantras, readerMantraMap: byIdx };
+  }, [entry.verses, entry.titleZh]);
+
+  const useChapterSlicedFlow = entry.verses.length > 240 && readerChapters.length > 1;
+  const [flowChapterState, setFlowChapterState] = useState<{ entryId: string; idx: number }>({
+    entryId: '',
+    idx: 0,
+  });
+  const activeFlowChapterIdx = useMemo(() => {
+    if (!useChapterSlicedFlow) return 0;
+    const raw = flowChapterState.entryId === entry.id ? flowChapterState.idx : 0;
+    return Math.max(0, Math.min(readerChapters.length - 1, raw));
+  }, [useChapterSlicedFlow, flowChapterState, entry.id, readerChapters.length]);
+
+  const setActiveFlowChapterIdx = useCallback(
+    (nextIdx: number) => {
+      setFlowChapterState({
+        entryId: entry.id,
+        idx: Math.max(0, Math.min(Math.max(0, readerChapters.length - 1), nextIdx)),
+      });
+    },
+    [entry.id, readerChapters.length]
+  );
+
+  useEffect(() => {
+    if (!useChapterSlicedFlow || !playbackState.isPlaying || playbackState.currentVerseIndex === null) {
+      return;
+    }
+    const targetArrIdx = entry.verses.findIndex((v) => v.index === playbackState.currentVerseIndex);
+    if (targetArrIdx < 0) return;
+    const chIdx = readerChapters.findIndex(
+      (c) => targetArrIdx >= c.startVerseIdx && targetArrIdx <= c.endVerseIdx
+    );
+    if (chIdx >= 0 && chIdx !== activeFlowChapterIdx) {
+      setActiveFlowChapterIdx(chIdx);
+    }
+  }, [
+    useChapterSlicedFlow,
+    playbackState.isPlaying,
+    playbackState.currentVerseIndex,
+    entry.verses,
+    readerChapters,
+    activeFlowChapterIdx,
+    setActiveFlowChapterIdx,
+  ]);
+
+  const activeFlowChapter = useChapterSlicedFlow ? readerChapters[activeFlowChapterIdx] ?? null : null;
+  const flowSummarySlice = useMemo(() => {
+    if (!activeFlowChapter) {
+      return {
+        flowEntry: entry,
+        verseOffset: 0,
+        titleOverride: undefined as string | undefined,
+        embeddedMantras: readerEmbeddedMantras.length > 0 ? readerEmbeddedMantras : undefined,
+      };
+    }
+    const slicedVerses = entry.verses.slice(
+      activeFlowChapter.startVerseIdx,
+      activeFlowChapter.endVerseIdx + 1
+    );
+    return {
+      flowEntry: { ...entry, verses: slicedVerses },
+      verseOffset: activeFlowChapter.startVerseIdx,
+      titleOverride: `${activeFlowChapter.ordinalLabel} · ${activeFlowChapter.shortTitle}（本节 ${slicedVerses.length} 句 / 全经 ${entry.verses.length.toLocaleString()} 句）`,
+      embeddedMantras:
+        activeFlowChapter.mantras && activeFlowChapter.mantras.length > 0
+          ? activeFlowChapter.mantras
+          : undefined,
+    };
+  }, [activeFlowChapter, entry, readerEmbeddedMantras]);
 
   // Obsidian-style forward links (for Chinese-only DB1/DB2 entries) & backlinks (for Sanskrit entries).
   // When the full 18,900-entry corpus hydrates in the browser, defer index construction to idle time
@@ -1010,6 +1131,36 @@ const DharaniReaderInner: React.FC<DharaniReaderProps> = ({
       showRainbowLineGuide: !effectiveScriptConfig.showRainbowLineGuide,
     });
   }, [handleToggleSoftGuide, onScriptConfigChange, scriptConfig, effectiveScriptConfig.showRainbowLineGuide]);
+
+  const visibleReaderLayerControls = useMemo(
+    () =>
+      (
+        [
+          { key: 'showSiddham', id: 'siddham', label: '悉昙', elementId: 'quick-script-toggle-showSiddham' },
+          { key: 'showModernPhoneticZh', id: 'phonetic', label: '拼读', elementId: 'quick-script-toggle-showModernPhoneticZh' },
+          { key: 'showIast', id: 'iast', label: 'IAST', elementId: 'quick-script-toggle-showIast' },
+          { key: 'showClassicalZh', id: 'classical', label: '古汉', elementId: 'quick-script-toggle-showClassicalZh' },
+          { key: 'showDevanagari', id: 'devanagari', label: '天城', elementId: 'quick-script-toggle-showDevanagari' },
+          { key: 'showMeaningZh', id: 'meaning', label: '释义', elementId: 'quick-script-toggle-showMeaningZh' },
+        ] as const
+      ).filter((layer) => entry.verses.length === 0 || entryScriptLayerPresence[layer.id]),
+    [entry.verses.length, entryScriptLayerPresence]
+  );
+
+  const handleToggleReaderLayer = useCallback(
+    (key: keyof ScriptVisibilityConfig) => {
+      const nextVal = !effectiveScriptConfig[key];
+      setManualLayerOverrides((prev) => ({
+        ...prev,
+        [key]: nextVal,
+      }));
+      onScriptConfigChange({
+        ...scriptConfig,
+        [key]: nextVal,
+      });
+    },
+    [effectiveScriptConfig, onScriptConfigChange, scriptConfig]
+  );
 
   const triggerShare = useCallback(
     (verseIdx: number | null = null) => {
@@ -1454,12 +1605,12 @@ const DharaniReaderInner: React.FC<DharaniReaderProps> = ({
                     <div className="reader-more-chips">
                       {(
                         [
-                          { id: 'programmatic-sanskrit-48k', label: '⚡ 程序标准梵音', isNeural: false },
-                          { id: 'programmatic-sanskrit-vedic', label: '⚡ 程序·定调梵呗', isNeural: false },
-                          { id: 'programmatic-sanskrit-hall', label: '⚡ 程序·殿堂共鸣', isNeural: false },
                           { id: 'neural-vits-48k', label: '48kHz 神经VITS', isNeural: true },
                           { id: 'neural-resonance-hall', label: '神经·殿堂共鸣', isNeural: true },
                           { id: 'neural-vedic-chant', label: '神经·定调梵呗', isNeural: true },
+                          { id: 'programmatic-sanskrit-48k', label: '⚡ 程序标准梵音', isNeural: false },
+                          { id: 'programmatic-sanskrit-vedic', label: '⚡ 程序·定调梵呗', isNeural: false },
+                          { id: 'programmatic-sanskrit-hall', label: '⚡ 程序·殿堂共鸣', isNeural: false },
                           { id: 'studio-vocal-chant', label: '纯共振峰合成', isNeural: false },
                           { id: 'mandarin-phonetic-guide', label: '普通话谐音领读', isNeural: false },
                         ] as Array<{ id: AudioEngineMode; label: string; isNeural: boolean }>
@@ -1703,7 +1854,7 @@ const DharaniReaderInner: React.FC<DharaniReaderProps> = ({
                 >
                   <ScrollText size={15} />
                   <span>经中古汉咒语</span>
-                  <span className="parallel-tab-badge">{entry.verses.length}句</span>
+                  <span className="parallel-tab-badge">{displayTotalVerseCount}句</span>
                 </button>
               )}
             </>
@@ -1728,7 +1879,7 @@ const DharaniReaderInner: React.FC<DharaniReaderProps> = ({
                       ? '古汉与原载悉昙'
                       : '古汉语陀罗尼'}
                   </span>
-                  <span className="parallel-tab-badge">{entry.verses.length}句</span>
+                  <span className="parallel-tab-badge">{displayTotalVerseCount}句</span>
                 </button>
               )}
 
@@ -1895,43 +2046,22 @@ const DharaniReaderInner: React.FC<DharaniReaderProps> = ({
               </div>
             </div>
 
-            {!recitationMode && (() => {
-              const visibleReaderLayers = (
-                [
-                  { key: 'showSiddham', id: 'siddham', label: '悉昙' },
-                  { key: 'showModernPhoneticZh', id: 'phonetic', label: '拼读' },
-                  { key: 'showIast', id: 'iast', label: 'IAST' },
-                  { key: 'showClassicalZh', id: 'classical', label: '古汉' },
-                  { key: 'showDevanagari', id: 'devanagari', label: '天城' },
-                  { key: 'showMeaningZh', id: 'meaning', label: '释义' },
-                ] as const
-              ).filter(
-                (layer) => entry.verses.length === 0 || entryScriptLayerPresence[layer.id]
-              );
-              if (visibleReaderLayers.length === 0) return null;
-              return (
+            {!recitationMode &&
+              viewLayout === 'cards' &&
+              entry.verses.length > 1 &&
+              visibleReaderLayerControls.length > 0 && (
                 <div className="reader-script-chips-row" role="group" aria-label="快速切换显示文字层">
                   <span className="reader-script-chips-label">文字层</span>
-                  {visibleReaderLayers.map((layer) => {
+                  {visibleReaderLayerControls.map((layer) => {
                     const isOn = Boolean(effectiveScriptConfig[layer.key]);
                     return (
                       <button
                         key={layer.key}
-                        id={`quick-script-toggle-${layer.key}`}
+                        id={layer.elementId}
                         type="button"
                         aria-pressed={isOn}
                         className={`reader-script-mini-pill ${isOn ? 'is-on' : ''}`}
-                        onClick={() => {
-                          const nextVal = !isOn;
-                          setManualLayerOverrides((prev) => ({
-                            ...prev,
-                            [layer.key]: nextVal,
-                          }));
-                          onScriptConfigChange({
-                            ...scriptConfig,
-                            [layer.key]: nextVal,
-                          });
-                        }}
+                        onClick={() => handleToggleReaderLayer(layer.key)}
                         title={isOn ? `隐藏「${layer.label}」层` : `显示「${layer.label}」层`}
                       >
                         <span className="reader-script-mini-dot" aria-hidden="true" />
@@ -1940,8 +2070,7 @@ const DharaniReaderInner: React.FC<DharaniReaderProps> = ({
                     );
                   })}
                 </div>
-              );
-            })()}
+              )}
           </div>
         )}
 
@@ -2796,6 +2925,44 @@ const DharaniReaderInner: React.FC<DharaniReaderProps> = ({
 
           {activeParallelTab === 'dharani' && hasDharani && (
             <div id="reader-dharani-section-anchor" className="verses-stack">
+              {(progressiveHydrationStatus === 'loading' ||
+                progressiveHydrationStatus === 'error') &&
+                displayTotalVerseCount > entry.verses.length && (
+                  <div
+                    className={`reader-progressive-hydration-banner is-${progressiveHydrationStatus}`}
+                    role="status"
+                    aria-live="polite"
+                  >
+                    {progressiveHydrationStatus === 'loading' ? (
+                      <>
+                        <Loader2 size={14} className="spin-icon" aria-hidden="true" />
+                        <span>
+                          正在展开 GRETIL 梵本全经（已预载开卷 {entry.verses.length} /{' '}
+                          {displayTotalVerseCount.toLocaleString()} 句，可直接阅读与播放）…
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <span>
+                          当前仅载入开卷 {entry.verses.length} /{' '}
+                          {displayTotalVerseCount.toLocaleString()} 句（GRETIL 全本拉取暂未成功）
+                        </span>
+                        {onRetryProgressiveHydration && (
+                          <button
+                            id="btn-reader-retry-gretil-hydration"
+                            type="button"
+                            className="reader-progressive-retry-btn"
+                            onClick={onRetryProgressiveHydration}
+                          >
+                            <RotateCcw size={12} aria-hidden="true" />
+                            <span>重试加载全本</span>
+                          </button>
+                        )}
+                      </>
+                    )}
+                  </div>
+                )}
+
               {recitationMode ? (
                 <RecitationFlashcardStage
                   entry={entry}
@@ -2816,10 +2983,58 @@ const DharaniReaderInner: React.FC<DharaniReaderProps> = ({
                 <>
               {(viewLayout === 'flow' || entry.verses.length <= 1) && (
                 <>
+                  {useChapterSlicedFlow && activeFlowChapter && (
+                    <div
+                      className="reader-flow-chapter-bar"
+                      role="navigation"
+                      aria-label="长篇经典章节切换"
+                    >
+                      <button
+                        type="button"
+                        className="reader-flow-chapter-nav-btn"
+                        disabled={activeFlowChapterIdx <= 0}
+                        onClick={() => setActiveFlowChapterIdx(activeFlowChapterIdx - 1)}
+                        aria-label="上一节"
+                      >
+                        <ChevronLeft size={14} aria-hidden="true" />
+                        <span>上一节</span>
+                      </button>
+                      <select
+                        id="reader-flow-chapter-select"
+                        className="reader-flow-chapter-select"
+                        aria-label="选择章节"
+                        value={activeFlowChapterIdx}
+                        onChange={(e) => setActiveFlowChapterIdx(Number(e.target.value))}
+                      >
+                        {readerChapters.map((ch, idx) => (
+                          <option key={ch.id} value={idx}>
+                            {ch.ordinalLabel} · {ch.shortTitle}（第 {ch.startVerseIdx + 1}–
+                            {ch.endVerseIdx + 1} 句）
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        className="reader-flow-chapter-nav-btn"
+                        disabled={activeFlowChapterIdx >= readerChapters.length - 1}
+                        onClick={() => setActiveFlowChapterIdx(activeFlowChapterIdx + 1)}
+                        aria-label="下一节"
+                      >
+                        <span>下一节</span>
+                        <ChevronRight size={14} aria-hidden="true" />
+                      </button>
+                    </div>
+                  )}
+
                   <FullDharaniSummaryCard
-                    entry={entry}
+                    entry={flowSummarySlice.flowEntry}
                     config={effectiveScriptConfig}
                     activeVerseIndex={playbackState.isPlaying ? playbackState.currentVerseIndex : null}
+                    verseArrayIndexOffset={flowSummarySlice.verseOffset}
+                    summaryTitleOverride={flowSummarySlice.titleOverride}
+                    scriptLayerControls={visibleReaderLayerControls}
+                    onToggleScriptLayer={handleToggleReaderLayer}
+                    embeddedMantras={flowSummarySlice.embeddedMantras}
                     onPlayVerse={canChant ? onPlaySingleVerse : undefined}
                     onPlaySyllable={onPlaySingleSyllable}
                     onOpenInterlinearTab={hasInterlinearTab ? handleOpenInterlinearTab : undefined}
@@ -2834,8 +3049,8 @@ const DharaniReaderInner: React.FC<DharaniReaderProps> = ({
                     <div className="reader-flow-footer-prompt">
                       <span>
                         {readingMode === 'chant'
-                          ? `当前为「持诵境 · 连诵流」（共 ${entry.verses.length} 句），点击任意句段即可跟读`
-                          : `共 ${entry.verses.length} 句 · 如需逐句并列对照、查看轻重律或单句分享`}
+                          ? `当前为「持诵境 · 连诵流」（共 ${entry.verses.length.toLocaleString()} 句），点击任意句段即可跟读`
+                          : `共 ${entry.verses.length.toLocaleString()} 句 · 如需逐句并列对照、查看轻重律或单句分享`}
                       </span>
                       <button
                         id="btn-switch-to-verse-cards"
@@ -2906,6 +3121,7 @@ const DharaniReaderInner: React.FC<DharaniReaderProps> = ({
                           isLoadingAudio={isVersePlaying ? Boolean(playbackState.isLoadingAudio) : false}
                           verseProgress={0}
                           autoScroll={playbackState.autoScroll}
+                          mantraAnnotation={readerMantraMap.get(idx) ?? null}
                           onPlayVerse={() => onPlaySingleVerse(idx)}
                           onPlaySyllable={onPlaySingleSyllable}
                           onShareVerse={() => triggerShare(idx)}

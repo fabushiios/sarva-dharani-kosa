@@ -606,6 +606,8 @@ describe('3. Cross-Database (DB4–DB26, GRETIL, Curated, Lexicon) Scholarly Hyg
     for (const rec of [...AUTHORITATIVE_GRETIL_RECORDS, ...ALL_GRETIL_MANTRA_RECORDS]) {
       const recAny = rec as unknown as Record<string, unknown>;
       const texts = [
+        ...(Array.isArray(recAny.extractedVerses) ? (recAny.extractedVerses as string[]) : []),
+        ...(Array.isArray(recAny.mantraVerses) ? (recAny.mantraVerses as string[]) : []),
         ...(Array.isArray(recAny.extractedMantras) ? (recAny.extractedMantras as string[]) : []),
         ...(Array.isArray(recAny.verses) ? (recAny.verses as string[]) : []),
       ];

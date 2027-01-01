@@ -1,10 +1,12 @@
 import '../../styles/mobileProgressBar.css';
 import React, { useCallback, useMemo } from 'react';
 import {
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Layers,
   LayoutGrid,
+  LayoutList,
   Maximize2,
   Minimize2,
   Minus,
@@ -13,6 +15,7 @@ import {
   Plus,
   RotateCcw,
   SlidersHorizontal,
+  Sparkles,
   Trash2,
   Volume2,
   X,
@@ -35,6 +38,7 @@ import {
 import type { DharaniVerse } from '../../types/kosaTypes';
 import { TheaterBottomRainbowScrubber } from '../theater/TheaterBottomRainbowScrubber';
 import type { RainbowRailPlan } from '../../core/theater/theaterRainbowRail';
+import type { TheaterDockChapterControlsProps } from '../chanting/ChantingBottomControls';
 
 const EMPTY_RECITE_VERSES: readonly DharaniVerse[] = [];
 
@@ -60,6 +64,8 @@ export interface RecitationBottomControlsProps {
   rainbowPlan?: RainbowRailPlan;
   /** Optional chapter selector callback when clicking/dragging a chapter bar */
   onSelectChapter?: (chapterIndex: number, targetVerseIdx: number) => void;
+  /** Inline desktop chapter directory trigger + prev/next chapter stepper (parity with Listen dock) */
+  chapterControls?: TheaterDockChapterControlsProps | null;
   isBrowserFullscreen: boolean;
   onToggleBrowserFullscreen: () => void;
   /** Unified script layers trigger (opens the shared 文字与排版 popover/sheet) */
@@ -100,6 +106,7 @@ export const RecitationBottomControls: React.FC<RecitationBottomControlsProps> =
   onSeekLine,
   rainbowPlan,
   onSelectChapter,
+  chapterControls = null,
   isBrowserFullscreen,
   onToggleBrowserFullscreen,
   showLayersButton = false,
@@ -270,6 +277,113 @@ export const RecitationBottomControls: React.FC<RecitationBottomControlsProps> =
                 aria-label="下一行"
               >
                 <ChevronRight size={13} />
+              </button>
+            </div>
+          )}
+
+          {chapterControls && (
+            <div
+              id="theater-dock-chapter-controls"
+              className="theater-dock-chapter-controls"
+              role="group"
+              aria-label={chapterControls.isMantraOnly ? '咒语切换与目录' : '章节切换与目录'}
+            >
+              <span className="theater-dock-chapter-sep" aria-hidden="true" />
+              <button
+                id="theater-dock-chapter-btn"
+                type="button"
+                className={`theater-dock-chapter-trigger ${chapterControls.isDrawerOpen ? 'is-open' : ''}`}
+                onClick={chapterControls.onToggleDrawer}
+                aria-expanded={chapterControls.isDrawerOpen}
+                title={`当前：${chapterControls.activeChapter.ordinalLabel} ${chapterControls.activeChapter.title}（共 ${chapterControls.totalChapters} ${chapterControls.isMantraOnly ? '段' : '章'}）· 点击展开${chapterControls.isMantraOnly ? '咒语' : '章节'}目录`}
+              >
+                <LayoutList size={13} aria-hidden="true" />
+                <span className="theater-dock-chapter-ord">
+                  {chapterControls.activeChapter.ordinalLabel}
+                </span>
+                <span className="theater-dock-chapter-name">
+                  {chapterControls.activeChapter.shortTitle}
+                </span>
+                <ChevronDown size={12} className="theater-dock-chapter-caret" aria-hidden="true" />
+              </button>
+
+              {Boolean(chapterControls.level2MantraCount && chapterControls.onToggleMantraPopover) && (
+                <button
+                  id="theater-dock-mantra-btn"
+                  type="button"
+                  className={`theater-dock-mantra-trigger ${chapterControls.isMantraPopoverOpen ? 'is-open' : ''} ${chapterControls.activeLevel2Mantra ? 'is-in-mantra' : ''}`}
+                  onClick={chapterControls.onToggleMantraPopover}
+                  aria-expanded={Boolean(chapterControls.isMantraPopoverOpen)}
+                  aria-label={`经中咒语快捷切换（共 ${chapterControls.level2MantraCount} 咒）`}
+                  title={
+                    chapterControls.activeLevel2Mantra
+                      ? `当前咒语：${chapterControls.activeLevel2Mantra.ordinalLabel} · ${chapterControls.activeLevel2Mantra.title}（全经共 ${chapterControls.level2MantraCount} 咒）· 点击切换`
+                      : `全经共含 ${chapterControls.level2MantraCount} 段咒语 · 点击快捷定位`
+                  }
+                >
+                  <Sparkles size={12} aria-hidden="true" />
+                  {chapterControls.activeLevel2Mantra ? (
+                    <>
+                      <span className="theater-dock-mantra-ord">
+                        {chapterControls.activeLevel2Mantra.ordinalLabel}
+                      </span>
+                      <span className="theater-dock-mantra-name">
+                        {chapterControls.activeLevel2Mantra.shortTitle}
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <span className="theater-dock-mantra-name">咒语</span>
+                      <em className="theater-dock-mantra-badge">
+                        {chapterControls.level2MantraCount}
+                      </em>
+                    </>
+                  )}
+                  <ChevronDown size={11} className="theater-dock-mantra-caret" aria-hidden="true" />
+                </button>
+              )}
+
+              <span className="theater-dock-chapter-sep" aria-hidden="true" />
+
+              {chapterControls.prevChapter && (
+                <button
+                  id="theater-dock-prev-chapter-btn"
+                  type="button"
+                  className="theater-dock-chapter-step-btn is-prev"
+                  onClick={() => chapterControls.onStepChapter(-1)}
+                  aria-label={`${chapterControls.isMantraOnly ? '上一咒' : '上一章'}：${chapterControls.prevChapter.title}`}
+                  title={`${chapterControls.isMantraOnly ? '上一咒' : '上一章'}：${chapterControls.prevChapter.ordinalLabel} · ${chapterControls.prevChapter.title}`}
+                >
+                  <ChevronLeft size={13} aria-hidden="true" />
+                  <span className="theater-dock-chapter-step-label">
+                    {chapterControls.isMantraOnly ? '上一咒' : '上一章'}
+                  </span>
+                </button>
+              )}
+
+              <button
+                id="theater-dock-next-chapter-btn"
+                type="button"
+                className="theater-dock-chapter-step-btn is-next"
+                disabled={!chapterControls.nextChapter}
+                onClick={() => chapterControls.onStepChapter(1)}
+                aria-label={
+                  chapterControls.nextChapter
+                    ? `${chapterControls.isMantraOnly ? '下一咒' : '下一章'}：${chapterControls.nextChapter.title}`
+                    : chapterControls.isMantraOnly
+                      ? '已是最后一咒'
+                      : '已是最后一章'
+                }
+                title={
+                  chapterControls.nextChapter
+                    ? `${chapterControls.isMantraOnly ? '下一咒' : '下一章'}：${chapterControls.nextChapter.ordinalLabel} · ${chapterControls.nextChapter.title}`
+                    : chapterControls.isMantraOnly
+                      ? '已是最后一咒'
+                      : '已是最后一章'
+                }
+              >
+                <span>{chapterControls.isMantraOnly ? '下一咒' : '下一章'}</span>
+                <ChevronRight size={13} aria-hidden="true" />
               </button>
             </div>
           )}

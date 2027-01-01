@@ -63,6 +63,11 @@ import {
   type MeritJumpTarget,
 } from '../../core/merits/meritHighlighter';
 import {
+  SHARED_COMPENDIUM_CIDS,
+  extractBareCbetaId,
+  recognizeLiveScriptureMerits,
+} from '../../core/merits/programmaticMeritEngine';
+import {
   alignScriptureParagraphs,
   convertTradToSimp,
   getScriptureLanguageMeta,
@@ -139,7 +144,7 @@ export interface InlineOriginalTextPanelProps {
   initialTranslationResult?: ScriptureTranslationLoadResult | null;
 }
 
-const INITIAL_PARA_LIMIT = 240;
+const INITIAL_PARA_LIMIT = 1200;
 const URL_TEST_RE = /https?:\/\/[^\s)）\]】》」"']+/i;
 const URL_SPLIT_RE = /(https?:\/\/[^\s)）\]】》」"']+)/gi;
 
@@ -676,7 +681,7 @@ const InlineOriginalTextPanelInner: React.FC<InlineOriginalTextPanelProps> = ({
   );
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
-  const [scopeMode, setScopeMode] = useState<'section' | 'full'>('section');
+  const [scopeMode, setScopeMode] = useState<'section' | 'full'>('full');
   const [inTextQuery, setInTextQuery] = useState<string>('');
   const deferredInTextQuery = useDeferredValue(inTextQuery);
   const compiledQueryRe = useMemo(
@@ -684,9 +689,7 @@ const InlineOriginalTextPanelInner: React.FC<InlineOriginalTextPanelProps> = ({
     [deferredInTextQuery]
   );
   const [fontScale, setFontScale] = useState<'sm' | 'md' | 'lg'>('md');
-  const [paraLimit, setParaLimit] = useState<number>(
-    entry.verses.length === 0 ? 360 : INITIAL_PARA_LIMIT
-  );
+  const [paraLimit, setParaLimit] = useState<number>(INITIAL_PARA_LIMIT);
   const [copied, setCopied] = useState<boolean>(false);
   const [localMeritState, setLocalMeritState] = useState<{
     entryId: string;
@@ -864,7 +867,7 @@ const InlineOriginalTextPanelInner: React.FC<InlineOriginalTextPanelProps> = ({
     };
   }, [externalMeritProfile, externalMeritIndex, entry.id, entry.provenance.cbetaId]);
 
-  const resolvedMeritProfile = useMemo(
+  const staticResolvedMeritProfile = useMemo(
     () =>
       externalMeritProfile !== undefined
         ? externalMeritProfile
@@ -877,7 +880,7 @@ const InlineOriginalTextPanelInner: React.FC<InlineOriginalTextPanelProps> = ({
   );
 
   useEffect(() => {
-    if (externalMeritIndex || ref?.kind !== 'cbeta' || !resolvedMeritProfile?.hasMerits) return;
+    if (externalMeritIndex || ref?.kind !== 'cbeta' || !staticResolvedMeritProfile?.hasMerits) return;
     const targetCanonId = ref.id;
     if (localCanonMeritState?.canonId === targetCanonId) return;
     let cancelled = false;
@@ -889,13 +892,13 @@ const InlineOriginalTextPanelInner: React.FC<InlineOriginalTextPanelProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [externalMeritIndex, ref, resolvedMeritProfile?.hasMerits, localCanonMeritState?.canonId]);
+  }, [externalMeritIndex, ref, staticResolvedMeritProfile?.hasMerits, localCanonMeritState?.canonId]);
 
   useEffect(() => {
     setSelected(firstReadable);
-    setScopeMode('section');
+    setScopeMode('full');
     setInTextQuery('');
-    setParaLimit(entry.verses.length === 0 ? 360 : INITIAL_PARA_LIMIT);
+    setParaLimit(INITIAL_PARA_LIMIT);
     setMeritCursor(0);
     setFocusedMeritTarget(null);
     setPendingMeritScroll(null);
@@ -1190,9 +1193,41 @@ const InlineOriginalTextPanelInner: React.FC<InlineOriginalTextPanelProps> = ({
     [loaded, ref, entry]
   );
 
+  const liveOriginalMeritRecognition = useMemo(() => {
+    if (!loaded || loaded.paragraphs.length === 0) return null;
+    const sourceId = ref?.id ?? entry.provenance.cbetaId ?? entry.id;
+    const bareCid = extractBareCbetaId(sourceId);
+    const isSharedCompendiumSubEntry =
+      !isCanonSutra &&
+      !staticResolvedMeritProfile?.hasMerits &&
+      Boolean(bareCid && SHARED_COMPENDIUM_CIDS.has(bareCid));
+    if (isSharedCompendiumSubEntry) return null;
+    const sourceLang = loaded.lang === 'zh-Hant' ? 'lzh' : loaded.lang;
+    return recognizeLiveScriptureMerits(loaded.paragraphs, {
+      sourceId,
+      title: loaded.title || entry.titleZh,
+      sourceLang,
+      staticProfile: staticResolvedMeritProfile,
+    });
+  }, [loaded, ref?.id, entry.provenance.cbetaId, entry.id, entry.titleZh, isCanonSutra, staticResolvedMeritProfile]);
+
+  const resolvedMeritProfile =
+    liveOriginalMeritRecognition &&
+    (liveOriginalMeritRecognition.profile.hasMerits ||
+      liveOriginalMeritRecognition.profile.provenance === 'rule-non-merit-genre')
+      ? liveOriginalMeritRecognition.profile
+      : staticResolvedMeritProfile;
+
   // HARD INVARIANT (M2 boundary): Keep merit verification strictly anchored to canonical original paragraphs!
   const meritMatches = useMemo(() => {
-    if (!loaded || !resolvedMeritProfile?.hasMerits) return null;
+    if (!loaded) return null;
+    if (
+      liveOriginalMeritRecognition &&
+      liveOriginalMeritRecognition.matches.sentences.length > 0
+    ) {
+      return liveOriginalMeritRecognition.matches;
+    }
+    if (!resolvedMeritProfile?.hasMerits) return null;
     const sourceId = ref?.id ?? entry.provenance.cbetaId ?? entry.id;
     const sourceLang = loaded.lang === 'zh-Hant' ? 'lzh' : loaded.lang;
     const direct = findMeritMatchesInParagraphs(loaded.paragraphs, resolvedMeritProfile, {
@@ -1217,6 +1252,7 @@ const InlineOriginalTextPanelInner: React.FC<InlineOriginalTextPanelProps> = ({
     return direct;
   }, [
     loaded,
+    liveOriginalMeritRecognition,
     resolvedMeritProfile,
     ref,
     entry.provenance.cbetaId,
@@ -2741,6 +2777,10 @@ const InlineOriginalTextPanelInner: React.FC<InlineOriginalTextPanelProps> = ({
                 .filter(Boolean)
                 .join(' ') || undefined;
 
+              const showModeADharaniTag =
+                p.kind === 'dharani' &&
+                loaded.paragraphs.some((item) => item.kind === 'text');
+
               if (!mappedRange || inTextQuery.trim()) {
                 return (
                   <div
@@ -2749,6 +2789,9 @@ const InlineOriginalTextPanelInner: React.FC<InlineOriginalTextPanelProps> = ({
                     className={wrapCls}
                   >
                     {isLongParaWithTt && cbetaTtBlock}
+                    {showModeADharaniTag && (
+                      <span className="scripture-dharani-tag">咒语 · 陀罗尼</span>
+                    )}
                     <p className={cls} lang={modeADharaniLang}>
                       {paraPlayTrigger}
                       {useRuby && hanRecite.rubyMode !== 'off' ? (
@@ -2782,6 +2825,9 @@ const InlineOriginalTextPanelInner: React.FC<InlineOriginalTextPanelProps> = ({
                   className={wrapCls}
                 >
                   {isLongParaWithTt && cbetaTtBlock}
+                  {showModeADharaniTag && (
+                    <span className="scripture-dharani-tag">咒语 · 陀罗尼</span>
+                  )}
                   <p className={cls} lang={modeADharaniLang}>
                     {paraPlayTrigger}
                     {useRuby && hanRecite.rubyMode !== 'off' ? (

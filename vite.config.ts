@@ -1180,7 +1180,8 @@ export default defineConfig({
                 const rel = path.relative(distDataDir, full).replace(/\\/g, '/');
                 const keep =
                   RUNTIME_NON_TIER5_DATA_KEEP.has(rel) ||
-                  (rel.startsWith('tier5/') && rel.endsWith('.json'));
+                  (rel.startsWith('tier5/') && rel.endsWith('.json')) ||
+                  (rel.startsWith('baseline/gretil/') && rel.endsWith('.htm'));
                 if (!keep) {
                   try {
                     const sz = fs.statSync(full).size;
@@ -1198,7 +1199,7 @@ export default defineConfig({
             pruneDataWalk(distDataDir);
             if (prunedDataCount > 0) {
               console.log(
-                `[bundle-opt] Pruned ${prunedDataCount} unreferenced non-tier5 dist/data/ files (${(prunedDataBytes / 1024 / 1024).toFixed(2)} MiB saved); kept runtime tier1/23/4 + tier5/*.json.`
+                `[bundle-opt] Pruned ${prunedDataCount} unreferenced non-tier5 dist/data/ files (${(prunedDataBytes / 1024 / 1024).toFixed(2)} MiB saved); kept runtime tier1/23/4 + tier5/*.json + baseline/gretil/*.htm.`
               );
             }
           } catch {
@@ -1589,11 +1590,15 @@ export default defineConfig({
           if (normId.includes('/src/core/chanting/phonetic/programmaticAcousticWeights')) {
             return 'chanting-acoustic-weights';
           }
+          if (normId.includes('/src/services/audio/programmaticSanskritWeights')) {
+            return 'sanskrit-tts-weights';
+          }
           if (
-            normId.includes('/src/services/audio/nativeVitsEngine') ||
-            normId.includes('/src/services/audio/vitsSimdWasm')
+            normId.includes('/src/services/audio/nativeHanMatchaEngine') ||
+            normId.includes('/src/services/audio/vitsSimdWasm') ||
+            normId.includes('/src/core/chinese/hanMatchaVocab')
           ) {
-            return 'sanskrit-vits-native';
+            return 'han-matcha-native';
           }
           if (
             normId.includes('/src/core/sanskrit/sanskritLexicon') ||

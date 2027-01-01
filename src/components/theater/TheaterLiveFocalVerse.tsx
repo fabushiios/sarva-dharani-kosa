@@ -21,12 +21,14 @@ import {
 } from '../../core/theater/theaterInterlinear';
 import {
   buildUnifiedGlyphLineModel,
+  groupUnifiedAtomsByWordMeaning,
   isAlreadyParenthesized,
   resolvePlanAksharaPhoneticMap,
   shouldParenthesizePhoneticSub,
   type UnifiedGlyphAtom,
 } from '../../core/theater/unifiedGlyphBlocks';
 import { usePlaybackSyllable } from '../audio/usePlaybackSelector';
+import { useHanActiveChar } from '../audio/useHanPlaybackSelector';
 import { PhoneticText } from '../common/PhoneticText';
 import { SiddhamAksharaRuby, SiddhamStringRuby } from '../common/SiddhamIastRubyText';
 import { classifySiddhamUpperTier } from '../../core/sanskrit/translitPlaybackAlign';
@@ -35,7 +37,7 @@ import {
   type HanSyllableToken,
 } from '../../core/chinese/buddhistG2p';
 
-const HAN_CHAR_LOCAL_RE = /[\u3400-\u9FFF\uF900-\uFAFF]/;
+const HAN_CHAR_LOCAL_RE = /[\u3400-\u9FFF\uF900-\uFAFF\u{20000}-\u{323AF}]/u;
 const RARE_HAN_CHAR_RE = /[\u3400-\u4DBF\u{20000}-\u{323AF}]/u;
 
 const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
@@ -104,8 +106,12 @@ export interface TheaterLiveFocalVerseProps {
   segment?: TheaterVerseSegment | null;
   /** Optional live voice-tracked chanting mode dual-color progress (done vs current vs pending) */
   chantingProgress?: ChantingFocalProgress | null;
-  /** Live 0-based token index highlighted during Classical Chinese VITS recitation */
+  /** Live 0-based token index highlighted during Classical Chinese recitation (optional explicit override) */
   hanActiveCharIndex?: number | null;
+  /** Scripture ID for zero-jank leaf-only Han character subscription via `useHanActiveChar` */
+  hanScriptureId?: string | null;
+  /** Active clause/verse index for zero-jank leaf-only Han character subscription */
+  hanClauseIndex?: number | null;
   /** Optional Buddhist审音 Ruby mode for pure Classical Chinese sutra cards (controlled in 声学 sheet) */
   hanRubyMode?: 'off' | 'overrides' | 'all';
   /** Recompute token ruby once the 44,692-char Unihan table finishes lazy loading */
@@ -166,23 +172,33 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
   parallelColumns,
   segment,
   chantingProgress = null,
-  hanActiveCharIndex = null,
+  hanActiveCharIndex,
+  hanScriptureId = null,
+  hanClauseIndex = null,
   hanRubyMode = 'off',
   hanUnihanReady = false,
 }) => {
   const isChantingFollow = Boolean(chantingProgress);
   const live = usePlaybackSyllable(
-    !isChantingFollow && isPlaying && overrideActiveSylIndex === undefined
+    !isChantingFollow && isPlaying && overrideActiveSylIndex === undefined && !hanScriptureId
   );
+  const liveHanCharIndex = useHanActiveChar(
+    !isChantingFollow &&
+      isPlaying &&
+      hanActiveCharIndex === undefined &&
+      Boolean(hanScriptureId),
+    hanScriptureId,
+    hanClauseIndex
+  );
+  const resolvedHanActiveCharIndex =
+    hanActiveCharIndex !== undefined ? hanActiveCharIndex : liveHanCharIndex;
   const [hoveredTarget, setHoveredTarget] = useState<TheaterHoverRange | null>(null);
-  const [plainPhraseHovered, setPlainPhraseHovered] = useState<boolean>(false);
   const lastPointerDownRef = useRef<{ x: number; y: number; type: string } | null>(null);
   const parallelGridRef = useRef<HTMLDivElement | null>(null);
   const stackedFlowRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     setHoveredTarget(null);
-    setPlainPhraseHovered(false);
   }, [verse.id, segment?.key]);
 
   const hasLiveSpotlight =
@@ -222,7 +238,7 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
 
   // For pure Classical Chinese clauses (no Sanskrit IAST), compute per-character Buddhist G2P
   // tokens once so they render with the exact native focal typography, 16-color rainbow palette,
-  // live per-character karaoke glow during VITS playback, and optional Buddhist审音 Ruby.
+  // live per-character karaoke glow during Matcha-Vocos playback, and optional Buddhist审音 Ruby.
   const hanClassicalTokens = useMemo<HanSyllableToken[] | null>(() => {
     void hanUnihanReady;
     if (plan.enrichedSyllables.length > 0) return null;
@@ -233,6 +249,37 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
       verse.hanClauseKind === 'dharani' ? { isMantraContext: true } : undefined
     ).tokens;
   }, [plan.enrichedSyllables.length, display.classicalZh, verse.hanClauseKind, hanUnihanReady]);
+
+  // If a pure-Han verse was split into multiple display segments, compute the token offset of
+  // this segment inside the full verse's `g2p.tokens` so segment 2+ still highlights accurately.
+  const hanSegmentTokenOffset = useMemo<number>(() => {
+    if (!hanClassicalTokens || !segment || segment.segmentCount <= 1 || segment.segmentIdx <= 0) {
+      return 0;
+    }
+    const fullText = (verse.classicalTranslitZh || '').trim();
+    const segText = (display.classicalZh || '').trim();
+    if (!fullText || !segText || fullText === segText) return 0;
+    const fullTokens = analyzeBuddhistChineseG2p(
+      fullText,
+      verse.hanClauseKind === 'dharani' ? { isMantraContext: true } : undefined
+    ).tokens;
+    const segFirstChars = hanClassicalTokens
+      .slice(0, Math.min(4, hanClassicalTokens.length))
+      .map((t) => t.char)
+      .join('');
+    if (!segFirstChars) return 0;
+    for (let i = 0; i <= fullTokens.length - Math.min(4, hanClassicalTokens.length); i++) {
+      let match = true;
+      for (let k = 0; k < Math.min(4, hanClassicalTokens.length); k++) {
+        if (fullTokens[i + k].char !== hanClassicalTokens[k].char) {
+          match = false;
+          break;
+        }
+      }
+      if (match) return i;
+    }
+    return 0;
+  }, [hanClassicalTokens, segment, verse.classicalTranslitZh, verse.hanClauseKind, display.classicalZh]);
 
   // Start every semantic single-line phrase cleanly at rainbow index 0 (Crimson Red) across all
   // columns while keeping true verse-wide 1-based data-syl-index for karaoke & hover sync.
@@ -604,7 +651,7 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
     let charCounter = 0;
 
     return chars.map((ch, idx) => {
-      if (/^[\s.,;:!?，。！？；：、·•\-—–()（）「」『』《》〈〉【】\[\]|।॥𑗂𑗃'"`~]+$/u.test(ch)) {
+      if (/^[\s\p{P}⋯⋮─═~～|`^°○●◎■□◆◇★☆※▲△▼▽\u200B-\u200D\uFEFF]+$/u.test(ch)) {
         return <span key={`ch-sep-${layer}-${idx}`}>{ch}</span>;
       }
       charCounter += 1;
@@ -757,13 +804,16 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
   }, [plan.activeAlignedLayers, plan.interleaveMeaningInUnits]);
 
   const hasHanKaraokeSpotlight = Boolean(
-    hanClassicalTokens && isPlaying && hanActiveCharIndex !== null && hanActiveCharIndex >= 0
+    hanClassicalTokens &&
+      isPlaying &&
+      resolvedHanActiveCharIndex !== null &&
+      resolvedHanActiveCharIndex >= 0
   );
 
   const renderPureHanTokens = (
     tokens: readonly HanSyllableToken[],
     keyPrefix: string,
-    tokenIndexOffset = 0
+    tokenIndexOffset = hanSegmentTokenOffset
   ) => {
     let hanOrdinal = 0;
     return (
@@ -793,11 +843,11 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
             );
           }
           const rbIdx = getTheaterRainbowColorIndex(++hanOrdinal);
-          const isSpoken = hasHanKaraokeSpotlight && hanActiveCharIndex === globalTokIdx;
+          const isSpoken = hasHanKaraokeSpotlight && resolvedHanActiveCharIndex === globalTokIdx;
           const isPast =
             hasHanKaraokeSpotlight &&
-            hanActiveCharIndex !== null &&
-            globalTokIdx < hanActiveCharIndex;
+            resolvedHanActiveCharIndex !== null &&
+            globalTokIdx < resolvedHanActiveCharIndex;
           const showRuby =
             hanRubyMode !== 'off' &&
             Boolean(tok.pinyinMarked) &&
@@ -830,6 +880,137 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
             >
               {showRuby ? (
                 <ruby className={`theater-han-ruby ${tok.isBuddhistOverride ? 'is-override' : ''}`}>
+                  <span className="theater-han-base">{tok.char}</span>
+                  <rt>{tok.pinyinMarked}</rt>
+                </ruby>
+              ) : (
+                <span className="theater-han-base">{tok.char}</span>
+              )}
+            </span>
+          );
+        })}
+      </span>
+    );
+  };
+
+  const renderChantingHanTokens = (tokens: readonly HanSyllableToken[], keyPrefix: string) => {
+    const doneUpTo = chantingProgress?.chantedUpToCharIndex ?? 0;
+    const activeChar = chantingProgress?.activeCharIndex ?? null;
+    const allDoneFlash = activeChar === null && doneUpTo > 0;
+    const feedbackMap = chantingProgress?.syllableFeedback;
+    const chantPunctRe = /^[\s\p{P}⋯⋮─═~～|`^°○●◎■□◆◇★☆※▲△▼▽\u200B-\u200D\uFEFF]+$/u;
+    let charCounter = 0;
+
+    return (
+      <span
+        className={`theater-parallel-flow is-han is-han-pure is-chanting-han-flow ${hanRubyMode !== 'off' ? 'has-han-ruby' : ''}`}
+      >
+        {tokens.map((tok, i) => {
+          if (tok.isGloss) {
+            const gKind = tok.glossKind || 'editorial';
+            return (
+              <span
+                key={`${keyPrefix}-cg-${i}`}
+                className={`theater-han-gloss is-gloss-${gKind}`}
+                data-gloss-kind={gKind}
+                title={tok.glossTipZh}
+              >
+                {tok.glossLabel || tok.char}
+              </span>
+            );
+          }
+
+          if (!tok.isHan) {
+            const cleanCh = (tok.char || '').replace(/[₍₎]/g, '');
+            if (!cleanCh) return null;
+            if (chantPunctRe.test(cleanCh)) {
+              return (
+                <span key={`${keyPrefix}-cp-${i}`} className="theater-han-punct">
+                  {cleanCh}
+                </span>
+              );
+            }
+            charCounter += 1;
+            const myIdx = charCounter;
+            const isCur = activeChar !== null && myIdx === activeChar;
+            const isDone =
+              !isCur &&
+              ((activeChar !== null && myIdx < activeChar) || (allDoneFlash && myIdx <= doneUpTo));
+            const stateClass = isCur
+              ? 'is-chant-current'
+              : isDone
+                ? 'is-chant-done'
+                : 'is-chant-pending';
+            const evalFb = feedbackMap?.[myIdx] ?? null;
+            return (
+              <span
+                key={`${keyPrefix}-cn-${myIdx}`}
+                role="button"
+                tabIndex={-1}
+                data-char-index={myIdx}
+                data-chant-state={isCur ? 'current' : isDone ? 'done' : 'pending'}
+                data-chant-eval={evalFb?.status}
+                className={`theater-k-tok theater-chant-tok is-classical ${stateClass}`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  chantingProgress?.onSelectChar?.(myIdx);
+                }}
+                title={`点击同步念诵进度至第 ${myIdx} 字`}
+              >
+                <span className="theater-han-base">{cleanCh}</span>
+              </span>
+            );
+          }
+
+          charCounter += 1;
+          const myIdx = charCounter;
+          const isCur = activeChar !== null && myIdx === activeChar;
+          const isDone =
+            !isCur &&
+            ((activeChar !== null && myIdx < activeChar) || (allDoneFlash && myIdx <= doneUpTo));
+          const stateClass = isCur
+            ? 'is-chant-current'
+            : isDone
+              ? 'is-chant-done'
+              : 'is-chant-pending';
+          const evalFb = feedbackMap?.[myIdx] ?? null;
+          const showRuby =
+            hanRubyMode !== 'off' &&
+            Boolean(tok.pinyinMarked) &&
+            (hanRubyMode === 'all' || tok.isBuddhistOverride || RARE_HAN_CHAR_RE.test(tok.char));
+          const titleParts = [
+            tok.overrideNote
+              ? `${tok.overrideNote} (${tok.pinyinMarked})`
+              : tok.pinyinMarked || '',
+            `点击同步念诵进度至第 ${myIdx} 字`,
+          ].filter(Boolean);
+
+          return (
+            <span
+              key={`${keyPrefix}-ch-${myIdx}`}
+              role="button"
+              tabIndex={-1}
+              data-char-index={myIdx}
+              data-chant-state={isCur ? 'current' : isDone ? 'done' : 'pending'}
+              data-chant-eval={evalFb?.status}
+              data-prosody={
+                tok.isElongated
+                  ? 'elongate'
+                  : tok.conjunctRole === 'lead'
+                    ? 'conjunct-lead'
+                    : undefined
+              }
+              className={`theater-k-tok theater-chant-tok is-classical ${stateClass}${showRuby ? ' has-han-char-ruby' : ''}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                chantingProgress?.onSelectChar?.(myIdx);
+              }}
+              title={titleParts.join(' · ')}
+            >
+              {showRuby ? (
+                <ruby
+                  className={`theater-han-ruby is-chanting-ruby ${tok.isBuddhistOverride ? 'is-override' : ''}`}
+                >
                   <span className="theater-han-base">{tok.char}</span>
                   <rt>{tok.pinyinMarked}</rt>
                 </ruby>
@@ -1315,7 +1496,19 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
                 );
               })
             ) : isChantingFollow && !hasAlignedSyllables && unit.plainClassical ? (
-              renderChantingPlainChars(unit.plainClassical, 'classical')
+              hanClassicalTokens && plan.units.length === 1 ? (
+                renderChantingHanTokens(hanClassicalTokens, `${unit.id}-stchan`)
+              ) : HAN_CHAR_LOCAL_RE.test(unit.plainClassical) ? (
+                renderChantingHanTokens(
+                  analyzeBuddhistChineseG2p(
+                    unit.plainClassical,
+                    verse.hanClauseKind === 'dharani' ? { isMantraContext: true } : undefined
+                  ).tokens,
+                  `${unit.id}-stchan`
+                )
+              ) : (
+                renderChantingPlainChars(unit.plainClassical, 'classical')
+              )
             ) : hanClassicalTokens && plan.units.length === 1 ? (
               renderPureHanTokens(hanClassicalTokens, `${unit.id}-sthan`)
             ) : unit.plainClassical && HAN_CHAR_LOCAL_RE.test(unit.plainClassical) ? (
@@ -1969,6 +2162,9 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
         plan.units.some((u) => u.classicalTokens && u.classicalTokens.length > 0);
       if (!hasAlignedClassical) {
         if (isChantingFollow) {
+          if (hanClassicalTokens) {
+            return renderChantingHanTokens(hanClassicalTokens, `${verse.id}-pchan`);
+          }
           return (
             <span className="theater-parallel-static-text">
               {renderChantingPlainChars(display.classicalZh, 'classical')}
@@ -2306,9 +2502,12 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
     expandedParallelColsCount,
     plan.activeAllLayers.join(','),
     hanRubyMode,
+    hanUnihanReady,
+    isChantingFollow,
     showIastRubyOnSiddham,
     unifiedModel.atoms.length,
     unifiedModel.hierarchy.bottomLayers.join(','),
+    unifiedModel.hierarchy.meaningBelow,
   ]);
 
   const hasRainbowVisual = hasAlignedSyllables || Boolean(hanClassicalTokens);
@@ -2408,7 +2607,7 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
     ? stackLayers.filter((l) => l !== 'meaning')
     : stackLayers;
 
-  const renderUnifiedAtom = (atom: UnifiedGlyphAtom, aIdx: number) => {
+  const renderUnifiedAtom = (atom: UnifiedGlyphAtom, aIdx: number, suppressWordGap = false) => {
     const primaryLayer = unifiedHierarchy.primaryLayer as TheaterAlignedLayerId;
     const topIsIast = unifiedHierarchy.topLayer === 'iast';
     const rbIdx = resolveRainbowColorIndex(atom.firstSylIndex);
@@ -2421,7 +2620,7 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
       hasLiveSpotlight && activeSylIndex !== null && atom.lastSylIndex < activeSylIndex;
     const isLinked = isSylRangeHovered(atom.firstSylIndex, atom.lastSylIndex);
     const isMeaningWordLinked = Boolean(
-      unifiedHierarchy.meaningOnHover &&
+      unifiedHierarchy.meaningBelow &&
         hoveredMeaningInfo?.range &&
         atom.firstSylIndex <= hoveredMeaningInfo.range.lastSylIndex &&
         atom.lastSylIndex >= hoveredMeaningInfo.range.firstSylIndex
@@ -2445,7 +2644,7 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
       'theater-il-col',
       isColActive ? 'is-col-active' : '',
       'is-unified-atom',
-      atom.needsWordGapBefore ? 'has-word-gap-before' : '',
+      !suppressWordGap && atom.needsWordGapBefore ? 'has-word-gap-before' : '',
       atom.hyphenBefore ? 'is-tight-before' : '',
       atom.hyphenAfter ? 'is-tight-after' : '',
       isMeaningWordLinked && !isLinked ? 'is-meaning-word-linked' : '',
@@ -2689,14 +2888,23 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
     nonIastStackLayers[0] === 'classical';
   const isUnifiedVisualStage = useUnifiedAtoms || useUnifiedHan;
 
+  const unifiedMeaningGrouping =
+    useUnifiedAtoms && unifiedHierarchy.meaningBelow
+      ? groupUnifiedAtomsByWordMeaning(unifiedModel.atoms, unifiedModel.fallbackLineMeaning)
+      : null;
+  const hasUnifiedWordMeaningGroups = Boolean(
+    unifiedMeaningGrouping && unifiedMeaningGrouping.groups.length > 0
+  );
+
   return (
     <div
-      className={`theater-verse-focal ${isSingleLinePhrase ? 'is-single-line-phrase' : ''} ${hasRainbowVisual ? 'is-rainbow-correspondence' : ''} ${hasKaraokeVisual ? 'is-live-karaoke' : ''} ${isChantingFollow ? 'is-chanting-follow' : ''} is-interlinear-focal ${isUnifiedVisualStage ? 'is-unified-stacked-focal' : ''} ${useUnifiedHan ? 'is-han-unified-focal' : ''} is-density-${plan.density}`}
+      className={`theater-verse-focal ${isSingleLinePhrase ? 'is-single-line-phrase' : ''} ${hasRainbowVisual ? 'is-rainbow-correspondence' : ''} ${hasKaraokeVisual ? 'is-live-karaoke' : ''} ${isChantingFollow ? 'is-chanting-follow' : ''} is-interlinear-focal ${isUnifiedVisualStage ? 'is-unified-stacked-focal' : ''} ${useUnifiedHan ? 'is-han-unified-focal' : ''} ${unifiedHierarchy.meaningBelow ? 'has-inline-meaning-below' : ''} is-density-${plan.density}`}
       data-verse-id={verse.id}
       data-layout-mode="stacked"
       data-unified-mode={isUnifiedVisualStage ? 'true' : undefined}
       data-han-unified={useUnifiedHan ? 'true' : undefined}
       data-unified-primary={useUnifiedHan ? 'classical' : (unifiedHierarchy.primaryLayer ?? undefined)}
+      data-inline-meaning-below={unifiedHierarchy.meaningBelow ? 'true' : undefined}
       data-meaning-on-hover={unifiedHierarchy.meaningOnHover ? 'true' : undefined}
       data-density={plan.density}
       data-active-layers={plan.activeAllLayers.join(',')}
@@ -2715,28 +2923,70 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
       data-segment-idx={segment ? segment.segmentIdx : undefined}
       data-segment-count={segment ? segment.segmentCount : undefined}
       onPointerDown={handleFocalPointerDown}
-      onPointerLeave={(e) => {
-        handleFocalPointerLeave(e);
-        if (e.pointerType !== 'touch') setPlainPhraseHovered(false);
-      }}
+      onPointerLeave={handleFocalPointerLeave}
     >
-      <div
-        className="theater-focal-interlinear-body"
-        onPointerEnter={(e) => {
-          if (!useUnifiedAtoms && unifiedHierarchy.meaningOnHover && e.pointerType !== 'touch') {
-            setPlainPhraseHovered(true);
-          }
-        }}
-      >
+      <div className="theater-focal-interlinear-body">
         {useUnifiedAtoms ? (
-          <div
-            ref={stackedFlowRef}
-            className={`theater-interlinear-flow is-unified-glyph-flow is-stack-${Math.min(6, stackLayers.length)} is-unified-subs-${unifiedHierarchy.bottomLayers.length} ${unifiedMultiWrap ? 'is-multiwrap-line' : ''}`}
-            data-stack-depth={stackLayers.length}
-            data-unified-bottom={unifiedHierarchy.bottomLayers.join(',')}
-          >
-            {unifiedModel.atoms.map((atom, aIdx) => renderUnifiedAtom(atom, aIdx))}
-          </div>
+          <>
+            <div
+              ref={stackedFlowRef}
+              className={`theater-interlinear-flow is-unified-glyph-flow is-stack-${Math.min(6, stackLayers.length)} is-unified-subs-${unifiedHierarchy.bottomLayers.length} ${hasUnifiedWordMeaningGroups ? 'has-word-meaning-groups' : ''} ${unifiedMultiWrap ? 'is-multiwrap-line' : ''}`}
+              data-stack-depth={stackLayers.length}
+              data-unified-bottom={unifiedHierarchy.bottomLayers.join(',')}
+            >
+              {hasUnifiedWordMeaningGroups
+                ? unifiedMeaningGrouping!.groups.map((grp) => {
+                    const isGroupSpoken =
+                      hasLiveSpotlight &&
+                      activeSylIndex !== null &&
+                      activeSylIndex >= grp.firstSylIndex &&
+                      activeSylIndex <= grp.lastSylIndex;
+                    const isGroupLinked = isSylRangeHovered(grp.firstSylIndex, grp.lastSylIndex);
+                    const grpTokKey = `${verse.id}-${grp.key}-meaning`;
+                    return (
+                      <div
+                        key={grp.key}
+                        className={`theater-unified-word-group ${grp.needsWordGapBefore ? 'has-word-gap-before' : ''}`}
+                      >
+                        <div className="theater-unified-word-atoms">
+                          {grp.atoms.map(({ atom, atomIdx }, localIdx) =>
+                            renderUnifiedAtom(atom, atomIdx, localIdx === 0)
+                          )}
+                        </div>
+                        {grp.meaningShort && (
+                          <span
+                            role={hasLiveSpotlight ? 'button' : undefined}
+                            tabIndex={hasLiveSpotlight ? -1 : undefined}
+                            className={`theater-unified-word-meaning ${isGroupSpoken ? 'is-spoken' : ''} ${isGroupLinked ? 'is-hover-sync' : ''}`}
+                            data-layer="meaning"
+                            data-inline-meaning="true"
+                            title={grp.meaningFull || undefined}
+                            {...bindHoverTarget(
+                              grp.firstSylIndex,
+                              grp.lastSylIndex,
+                              'meaning',
+                              grpTokKey
+                            )}
+                            onClick={(e) => handleTokenAudition(e, grp.wordIast)}
+                          >
+                            {grp.meaningShort}
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })
+                : unifiedModel.atoms.map((atom, aIdx) => renderUnifiedAtom(atom, aIdx))}
+            </div>
+            {!hasUnifiedWordMeaningGroups && unifiedMeaningGrouping?.lineFallbackMeaning && (
+              <div
+                className="theater-unified-line-meaning"
+                data-layer="meaning"
+                data-inline-meaning="true"
+              >
+                {unifiedMeaningGrouping.lineFallbackMeaning}
+              </div>
+            )}
+          </>
         ) : useUnifiedHan ? (
           <div
             ref={stackedFlowRef}
@@ -2750,7 +3000,7 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
             >
               <span className="theater-il-cell-inner">
                 {isChantingFollow
-                  ? renderChantingPlainChars(display.classicalZh, 'classical')
+                  ? renderChantingHanTokens(hanClassicalTokens!, `${verse.id}-uchan`)
                   : renderPureHanTokens(hanClassicalTokens!, `${verse.id}-uhan`)}
               </span>
             </div>
@@ -2803,20 +3053,16 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
           )
         )}
 
-        {/* Non-IAST hover-only meaning popover when showMeaningZh is enabled alongside a script layer */}
-        {!useUnifiedAtoms &&
-          unifiedHierarchy.meaningOnHover &&
-          plainPhraseHovered &&
-          display.meaningZh && (
-            <div
-              className="theater-meaning-hover-popover"
-              data-meaning-hover="true"
-              role="status"
-            >
-              <span className="theater-callout-meaning-tag">释义</span>
-              <span className="theater-callout-meaning-text">{display.meaningZh}</span>
-            </div>
-          )}
+        {/* Always-visible line meaning beneath non-unified script stage when showMeaningZh is ON */}
+        {!useUnifiedAtoms && unifiedHierarchy.meaningBelow && display.meaningZh && (
+          <div
+            className="theater-unified-line-meaning"
+            data-layer="meaning"
+            data-inline-meaning="true"
+          >
+            {display.meaningZh}
+          </div>
+        )}
 
         {!anyAvailableLayerOn && (
           <div className="theater-focal-all-off-hint">

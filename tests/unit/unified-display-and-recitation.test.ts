@@ -66,6 +66,7 @@ describe('Unified Per-Syllable Display, Hover Meaning, Desktop Multi-Column Togg
     expect(hAll.primaryLayer).toBe('siddham');
     expect(hAll.topLayer).toBe('iast');
     expect(hAll.bottomLayers).toEqual(['classical', 'phonetic', 'devanagari']);
+    expect(hAll.meaningBelow).toBe(true);
     expect(hAll.meaningOnHover).toBe(true);
     expect(hAll.meaningAsPrimary).toBe(false);
 
@@ -74,6 +75,7 @@ describe('Unified Per-Syllable Display, Hover Meaning, Desktop Multi-Column Togg
     expect(hNoSid.primaryLayer).toBe('classical');
     expect(hNoSid.topLayer).toBe('iast');
     expect(hNoSid.bottomLayers).toEqual(['phonetic']);
+    expect(hNoSid.meaningBelow).toBe(true);
     expect(hNoSid.meaningOnHover).toBe(true);
     expect(hNoSid.meaningAsPrimary).toBe(false);
 
@@ -82,6 +84,7 @@ describe('Unified Per-Syllable Display, Hover Meaning, Desktop Multi-Column Togg
     expect(hMeaningOnly.primaryLayer).toBe('meaning');
     expect(hMeaningOnly.topLayer).toBeNull();
     expect(hMeaningOnly.bottomLayers).toEqual([]);
+    expect(hMeaningOnly.meaningBelow).toBe(false);
     expect(hMeaningOnly.meaningOnHover).toBe(false);
     expect(hMeaningOnly.meaningAsPrimary).toBe(true);
   });
@@ -113,7 +116,7 @@ describe('Unified Per-Syllable Display, Hover Meaning, Desktop Multi-Column Togg
     expect(model.atoms.some((a) => Boolean(a.textByLayer.phonetic))).toBe(true);
   });
 
-  it('shows Chinese meaning only on character hover when showMeaningZh is ON alongside scripts, and inline when meaning is sole layer', () => {
+  it('shows Chinese meaning directly beneath each word on playback stage without requiring hover when showMeaningZh is ON alongside scripts', () => {
     const layersWithMeaning: TheaterStageLayerFlags = {
       showSiddham: true,
       showIast: true,
@@ -123,7 +126,7 @@ describe('Unified Per-Syllable Display, Hover Meaning, Desktop Multi-Column Togg
       showMeaningZh: true,
     };
 
-    // Idle (not hovered): no permanent meaning footnote below the unified verse
+    // Idle (not hovered): aligned per-word meaning pills are ALWAYS visible directly beneath words
     const idleHtml = renderToStaticMarkup(
       React.createElement(TheaterLiveFocalVerse, {
         verse: sampleVerse,
@@ -134,14 +137,16 @@ describe('Unified Per-Syllable Display, Hover Meaning, Desktop Multi-Column Togg
       })
     );
     expect(idleHtml).toContain('data-unified-mode="true"');
-    expect(idleHtml).toContain('data-meaning-on-hover="true"');
+    expect(idleHtml).toContain('data-inline-meaning-below="true"');
     expect(idleHtml).toContain('data-siddham-iast-ruby="true"');
     expect(idleHtml).toContain('data-unified-sub-row="true"');
     expect(idleHtml).toContain('is-unified-sub is-classical');
+    expect(idleHtml).toContain('theater-unified-word-group');
+    expect(idleHtml).toContain('theater-unified-word-meaning');
+    expect(idleHtml).toContain('data-inline-meaning="true"');
     expect(idleHtml).not.toContain('theater-focal-meaning is-verse-footnote');
-    expect(idleHtml).not.toContain('data-meaning-hover="true"');
 
-    // Hovered syllable: floating callout displays corresponding Chinese meaning
+    // Hovered syllable: floating callout ALSO enriches with full dictionary gloss
     const hoveredHtml = renderToStaticMarkup(
       React.createElement(TheaterLiveFocalVerse, {
         verse: sampleVerse,
@@ -174,7 +179,7 @@ describe('Unified Per-Syllable Display, Hover Meaning, Desktop Multi-Column Togg
       })
     );
     expect(meaningOnlyHtml).toContain('is-primary-meaning');
-    expect(meaningOnlyHtml).not.toContain('data-meaning-on-hover="true"');
+    expect(meaningOnlyHtml).not.toContain('data-inline-meaning-below="true"');
   });
 
   it('defaults both desktop and mobile to unified multi-line display and exposes an explicit desktop multi-column switch (OFF by default)', () => {

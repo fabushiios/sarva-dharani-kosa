@@ -87,7 +87,7 @@ export function computeVisualLineBands(
   const safeFontSize = fontSizePx > 0 && Number.isFinite(fontSizePx) ? fontSizePx : 16;
   const safeLineHeight =
     lineHeightPx > 0 && Number.isFinite(lineHeightPx) ? lineHeightPx : safeFontSize * 1.65;
-  const maxRectHeight = Math.max(safeLineHeight * 2.4, safeFontSize * 3.8);
+  const maxRectHeight = Math.max(safeLineHeight * 3.4, safeFontSize * 7.5);
 
   const normalized: NormalizedRect[] = [];
   for (let i = 0; i < rects.length; i++) {
@@ -231,11 +231,56 @@ export function collectContentTextRects(contentEl: HTMLElement): RawRectBox[] {
   const rects: RawRectBox[] = [];
   const range = document.createRange();
   const walker = document.createTreeWalker(contentEl, NodeFilter.SHOW_TEXT);
+  const seenUnits = new Set<Element>();
 
   let node: Node | null = walker.nextNode();
   while (node) {
     const text = node.nodeValue;
     if (text && text.length > 0 && hasNonWhitespaceChar(text)) {
+      const parentEl = node.parentElement;
+      if (parentEl?.closest?.('.summary-inline-mantra-badge')) {
+        node = walker.nextNode();
+        continue;
+      }
+      const wordStack = parentEl?.closest?.('.siddham-word-stack') ?? null;
+      if (wordStack && !wordStack.classList.contains('is-long-compound')) {
+        if (!seenUnits.has(wordStack)) {
+          seenUnits.add(wordStack);
+          const cr = wordStack.getBoundingClientRect();
+          if (cr.width >= 0.5 && cr.height >= 0.5) {
+            rects.push({
+              top: cr.top,
+              bottom: cr.bottom,
+              left: cr.left,
+              right: cr.right,
+              width: cr.width,
+              height: cr.height,
+            });
+          }
+        }
+        node = walker.nextNode();
+        continue;
+      }
+      const rubyCell = parentEl?.closest?.('.siddham-ruby-cell') ?? null;
+      if (rubyCell) {
+        if (!seenUnits.has(rubyCell)) {
+          seenUnits.add(rubyCell);
+          const cr = rubyCell.getBoundingClientRect();
+          if (cr.width >= 0.5 && cr.height >= 0.5) {
+            rects.push({
+              top: cr.top,
+              bottom: cr.bottom,
+              left: cr.left,
+              right: cr.right,
+              width: cr.width,
+              height: cr.height,
+            });
+          }
+        }
+        node = walker.nextNode();
+        continue;
+      }
+
       range.selectNodeContents(node);
       const clientRects = range.getClientRects();
       for (let i = 0; i < clientRects.length; i++) {

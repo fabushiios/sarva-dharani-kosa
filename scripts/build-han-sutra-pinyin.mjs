@@ -337,7 +337,18 @@ const VARIANT_FIELDS = new Set([
   'kZVariant',
   'kSemanticVariant',
   'kSpecializedSemanticVariant',
+  'kCompatibilityVariant',
 ]);
+
+function addVariantLink(cp, targetCp) {
+  if (!Number.isFinite(cp) || !Number.isFinite(targetCp) || targetCp === cp) return;
+  const existing = variantLinks.get(cp);
+  if (existing) {
+    if (!existing.includes(targetCp)) existing.push(targetCp);
+  } else {
+    variantLinks.set(cp, [targetCp]);
+  }
+}
 
 for (const line of variantsText.split('\n')) {
   if (!line || line.startsWith('#')) continue;
@@ -347,24 +358,74 @@ for (const line of variantsText.split('\n')) {
   if (!VARIANT_FIELDS.has(field)) continue;
   const cp = parseInt(cpStr.slice(2), 16);
   if (!Number.isFinite(cp)) continue;
-  const targets = [];
   for (const tok of value.trim().split(/\s+/)) {
     const m = tok.match(/^U\+([0-9A-Fa-f]+)/);
     if (m) {
-      const t = parseInt(m[1], 16);
-      if (Number.isFinite(t) && t !== cp) targets.push(t);
+      addVariantLink(cp, parseInt(m[1], 16));
     }
-  }
-  if (targets.length > 0) {
-    const existing = variantLinks.get(cp);
-    if (existing) existing.push(...targets);
-    else variantLinks.set(cp, targets);
   }
 }
 
-// Multi-pass propagation across variant graph (max 3 hops)
+// Ingest official CBETA Gaiji database (`uni_char -> norm_uni_char/norm_big5_char` + shared `moe_variant_id` base)
+// so rare CBETA Buddhist woodblock variants (e.g. `𪗇 -> 臍`, `䟽 -> 疏`, `𢔌 -> 俾`) inherit exact Mandarin readings.
+const GAIJI_PATH = path.join(CACHE_DIR, 'cbeta_gaiji.json');
+if (!fs.existsSync(GAIJI_PATH)) {
+  console.log('Downloading official CBETA cbeta_gaiji.json...');
+  const res = await fetch('https://raw.githubusercontent.com/cbeta-org/cbeta_gaiji/master/cbeta_gaiji.json');
+  if (!res.ok) throw new Error(`CBETA gaiji download failed: HTTP ${res.status}`);
+  fs.writeFileSync(GAIJI_PATH, Buffer.from(await res.arrayBuffer()));
+}
+const cbetaGaiji = JSON.parse(fs.readFileSync(GAIJI_PATH, 'utf8'));
+const moeBaseToCps = new Map();
+for (const entry of Object.values(cbetaGaiji)) {
+  const u = typeof entry?.uni_char === 'string' ? entry.uni_char : '';
+  const uChars = Array.from(u);
+  if (uChars.length !== 1) continue;
+  const uCp = uChars[0].codePointAt(0);
+  if (uCp === undefined) continue;
+
+  const normStr =
+    (typeof entry?.norm_uni_char === 'string' && entry.norm_uni_char) ||
+    (typeof entry?.norm_big5_char === 'string' && entry.norm_big5_char) ||
+    '';
+  const normChars = Array.from(normStr);
+  if (normChars.length === 1) {
+    const nCp = normChars[0].codePointAt(0);
+    if (nCp !== undefined) addVariantLink(uCp, nCp);
+  }
+
+  const moeId = typeof entry?.moe_variant_id === 'string' ? entry.moe_variant_id.trim() : '';
+  if (moeId) {
+    const base = moeId.split('-')[0];
+    if (base) {
+      let grp = moeBaseToCps.get(base);
+      if (!grp) {
+        grp = [];
+        moeBaseToCps.set(base, grp);
+      }
+      if (!grp.includes(uCp)) grp.push(uCp);
+      if (normChars.length === 1) {
+        const nCp = normChars[0].codePointAt(0);
+        if (nCp !== undefined && !grp.includes(nCp)) grp.push(nCp);
+      }
+    }
+  }
+}
+
+for (const grp of moeBaseToCps.values()) {
+  if (grp.length < 2) continue;
+  // Prefer BMP targets first within each MOE variant cluster
+  const sorted = [...grp].sort((a, b) => a - b);
+  for (const cp of sorted) {
+    for (const target of sorted) {
+      if (target !== cp) addVariantLink(cp, target);
+    }
+  }
+}
+
+// Multi-pass propagation across variant graph (max 4 hops)
 let variantResolved = 0;
-for (let pass = 0; pass < 3; pass++) {
+for (let pass = 0; pass < 4; pass++) {
   let added = 0;
   for (const [cp, targets] of variantLinks) {
     if (cpToPinyin.has(cp)) continue;
@@ -379,6 +440,34 @@ for (let pass = 0; pass < 3; pass++) {
     }
   }
   if (added === 0) break;
+}
+
+// Tang Esoteric mouth-radical phonetic rule: for unmapped CBETA dhāraṇī transliteration glyphs
+// formed strictly as `[口*X]` (e.g. `𠼐 [口*犁] -> li2`, `𭌆 [口*履] -> lv3`, `𡆗 [口*邏] -> luo2`),
+// inherit the verified Mandarin reading of their single right-hand phonetic base `X`.
+let mouthPhoneticResolved = 0;
+for (const entry of Object.values(cbetaGaiji)) {
+  const u = typeof entry?.uni_char === 'string' ? entry.uni_char : '';
+  const uChars = Array.from(u);
+  if (uChars.length !== 1) continue;
+  const uCp = uChars[0].codePointAt(0);
+  if (uCp === undefined || cpToPinyin.has(uCp)) continue;
+  const comp = typeof entry?.composition === 'string' ? entry.composition.trim() : '';
+  const m = comp.match(/^\[口\*([^\[\]()+\-/*@]+)\]$/u);
+  if (!m) continue;
+  const baseChars = Array.from(m[1]);
+  if (baseChars.length !== 1) continue;
+  const baseCp = baseChars[0].codePointAt(0);
+  if (baseCp === undefined) continue;
+  const py = cpToPinyin.get(baseCp);
+  if (py) {
+    cpToPinyin.set(uCp, py);
+    mouthPhoneticResolved++;
+    variantResolved++;
+  }
+}
+if (mouthPhoneticResolved > 0) {
+  console.log(`Resolved ${mouthPhoneticResolved} Tang Esoteric [口*X] dhāraṇī characters via phonetic base.`);
 }
 
 /**

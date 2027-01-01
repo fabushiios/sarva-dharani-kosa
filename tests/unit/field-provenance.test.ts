@@ -434,6 +434,7 @@ describe('Database Original Preservation & Derived-Reference Provenance (fieldPr
       React.createElement(FullDharaniSummaryCard, {
         entry: psuv67,
         config: defaultConfig,
+        initialActiveColumn: 'iast',
         onToggleBracketIast: () => {},
       })
     );

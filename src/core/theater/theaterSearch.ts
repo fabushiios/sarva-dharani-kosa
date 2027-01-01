@@ -13,7 +13,7 @@ import {
   type DatabaseCatalogMeta,
   type DatabaseGroupId,
 } from '../databases/databaseCatalog';
-import { getCatalogStubHint } from '../corpus/catalogIndexTypes';
+import { getEffectiveEntryVerseCount } from '../corpus/catalogIndexTypes';
 import {
   normalizeLiteralSearchText,
   type DatabaseGroupedSearchResult,
@@ -49,10 +49,7 @@ export function getHitVerseCount(hit: UnifiedDatabaseSearchHit): number {
   if (hit.kind === 'canon-scripture') {
     return hit.canonItem?.dharani ?? 0;
   }
-  const entry = hit.entry;
-  if (!entry) return 0;
-  if (entry.verses.length > 0) return entry.verses.length;
-  return getCatalogStubHint(entry)?.verseCount ?? 0;
+  return getEffectiveEntryVerseCount(hit.entry);
 }
 
 export function isHitPlayableMantra(hit: UnifiedDatabaseSearchHit): boolean {
@@ -72,7 +69,11 @@ export function formatHitDurationPill(hit: UnifiedDatabaseSearchHit): string {
     return formatCompactCharCount(hit.canonItem.chars);
   }
   const verses = getHitVerseCount(hit);
-  return verses > 0 ? `${verses} 句` : '经卷';
+  if (verses <= 0) return '经卷';
+  if (verses >= 10_000) {
+    return `${(verses / 10_000).toFixed(1).replace(/\.0$/, '')}万句`;
+  }
+  return `${verses} 句`;
 }
 
 /**

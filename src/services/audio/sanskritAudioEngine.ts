@@ -564,7 +564,13 @@ class SanskritAudioEngine {
         this.healthProbed = true;
         if (isNeuralEngineMode(this.state.mode)) {
           schedulePassiveBootInit(() => {
-            if (this.state.isPlaying || isBrowserOnnxReady(this.state.voice)) return;
+            if (
+              !isNeuralEngineMode(this.state.mode) ||
+              this.state.isPlaying ||
+              isBrowserOnnxReady(this.state.voice)
+            ) {
+              return;
+            }
             void this.maybeWarmupBrowserOnnx(this.state.voice).then((ok) => {
               if (ok && this.pendingPrewarmVerses.length > 0 && !this.state.isPlaying) {
                 this.triggerPrewarmQueue(this.pendingPrewarmVerses, 3);
@@ -732,12 +738,12 @@ class SanskritAudioEngine {
     rate: 1.0,
     loopVerse: false,
     autoScroll: true,
-    mode: 'programmatic-sanskrit-48k',
+    mode: 'neural-vits-48k',
     voice: 'male',
     omDroneActive: false,
     backendOnline: true,
     spriteCount: 612,
-    activeModel: 'Programmatic Śikṣā HNM 48kHz (零下载)',
+    activeModel: 'bhrum108/sarva-dharani-kosa-tts:onnx_mobile/sa.onnx',
     onnxStatus: 'idle',
     onnxProgress: {
       voice: 'male',
@@ -768,6 +774,11 @@ class SanskritAudioEngine {
   };
   private persistentCacheHost: unknown = null;
   private persistentCachePromise: Promise<Cache | null> | null = null;
+  private activePlaybackQueue: {
+    controller: AbortController;
+    entryId: string | null;
+    verses: DharaniVerse[];
+  } | null = null;
 
   private openPersistentTtsCache(): Promise<Cache | null> {
     if (typeof caches === 'undefined' || typeof Response === 'undefined') {
@@ -1504,12 +1515,12 @@ class SanskritAudioEngine {
   private formatActiveProgrammaticLabel(mode: AudioEngineMode): string {
     const voiceTag = this.state.voice === 'female' ? '女声' : '男声';
     if (mode === 'programmatic-sanskrit-vedic') {
-      return `Native VITS-iSTFTNet v6 48kHz (${voiceTag} · 原生${SA_FUNDAMENTAL_HZ}Hz梵呗定调)`;
+      return `Matcha-NSF-BigVGAN v5 48kHz (${voiceTag} · 原生${SA_FUNDAMENTAL_HZ}Hz梵呗定调)`;
     }
     if (mode === 'programmatic-sanskrit-hall') {
-      return `Native VITS-iSTFTNet v6 48kHz (${voiceTag} · ${SA_FUNDAMENTAL_HZ}Hz殿堂共鸣)`;
+      return `Matcha-NSF-BigVGAN v5 48kHz (${voiceTag} · ${SA_FUNDAMENTAL_HZ}Hz殿堂共鸣)`;
     }
-    return `Native VITS-iSTFTNet v6 48kHz (${voiceTag} · 纯正无损梵音)`;
+    return `Matcha-NSF-BigVGAN v5 48kHz (${voiceTag} · 零下载纯正梵音)`;
   }
 
   private getArticulationCacheSig(): string {
@@ -1562,7 +1573,7 @@ class SanskritAudioEngine {
     this.state.mode = mode;
     if (isProgrammaticEngineMode(mode)) {
       this.state.activeModel = this.formatActiveProgrammaticLabel(mode);
-      warmupProgrammaticSanskritWorker(this.state.voice);
+      warmupProgrammaticSanskritWorker();
       if (this.pendingPrewarmVerses.length > 0 && typeof window !== 'undefined') {
         try {
           const ctx = this.audioCtx;
@@ -1615,7 +1626,7 @@ class SanskritAudioEngine {
       if (changed) {
         cancelQueuedProgrammaticPrefetches();
       }
-      warmupProgrammaticSanskritWorker(voice);
+      warmupProgrammaticSanskritWorker();
     } else if (isNeuralEngineMode(this.state.mode)) {
       const baseModel =
         voice === 'female'
@@ -1825,6 +1836,7 @@ class SanskritAudioEngine {
       this.abortController.abort();
       this.abortController = null;
     }
+    this.activePlaybackQueue = null;
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       window.speechSynthesis.cancel();
     }
@@ -2756,6 +2768,26 @@ class SanskritAudioEngine {
   }
 
   /**
+   * Seamlessly extends the active playback queue in-place when progressive full-text hydration
+   * (e.g. ultra-long GRETIL scriptures expanding from 60 opening clauses to 8,708 clauses)
+   * completes while audio is already playing — zero stutter, zero cutoff at verse 60.
+   */
+  public extendActiveVerses(entryId: string, nextVerses: DharaniVerse[]): boolean {
+    const queue = this.activePlaybackQueue;
+    if (
+      !queue ||
+      !this.state.isPlaying ||
+      !entryId ||
+      queue.entryId !== entryId ||
+      nextVerses.length <= queue.verses.length
+    ) {
+      return false;
+    }
+    queue.verses = nextVerses;
+    return true;
+  }
+
+  /**
    * Play a sequence of verses with hardware-clock synchronized syllable tracking.
    * Synchronously unlocks WebAudio inside user gestures, gracefully handles browser autoplay
    * blocks on QR-code landings (keeping verse audio warm in RAM for < 5ms tap-to-play),
@@ -2815,12 +2847,21 @@ class SanskritAudioEngine {
 
     const controller = new AbortController();
     this.abortController = controller;
+    const playbackEntryId = options?.entryId ?? null;
+    this.activePlaybackQueue = {
+      controller,
+      entryId: playbackEntryId,
+      verses,
+    };
+    const getLiveVerses = () =>
+      this.activePlaybackQueue?.controller === controller ? this.activePlaybackQueue.verses : verses;
+
     this.state.isPlaying = true;
     this.state.autoplayBlocked = false;
     this.state.completedNaturally = false;
     this.state.lastCompletedEntryId = null;
     this.state.error = null;
-    this.state.currentEntryId = options?.entryId ?? null;
+    this.state.currentEntryId = playbackEntryId;
     this.notify();
 
     // During QR-code autoplay fetch/warmup, attach a lightweight passive pre-unlock listener so
@@ -2863,12 +2904,13 @@ class SanskritAudioEngine {
 
     try {
       let idx = startVerseArrayIdx;
-      while (idx < verses.length && !controller.signal.aborted) {
-        const verse = verses[idx];
+      while (idx < getLiveVerses().length && !controller.signal.aborted) {
+        const liveVerses = getLiveVerses();
+        const verse = liveVerses[idx];
         const verseSyls = analyzeSanskritProsody(verse.iast);
         if (verseSyls.length === 0) {
           // Never spin rapidly through silent/empty verses or trigger spurious auto-advance
-          const hasNextPlayable = verses
+          const hasNextPlayable = liveVerses
             .slice(idx + 1)
             .some((v) => analyzeSanskritProsody(v.iast).length > 0);
           if (!hasNextPlayable) {
@@ -2884,7 +2926,7 @@ class SanskritAudioEngine {
         this.state.verseProgress = 0;
         this.notify();
 
-        const upcomingVerses = !singleVerseOnly ? verses.slice(idx + 1, idx + 7) : [];
+        const upcomingVerses = !singleVerseOnly ? liveVerses.slice(idx + 1, idx + 7) : [];
 
         if (this.state.mode === 'mandarin-phonetic-guide') {
           await this.playVerseSpeechSynced(verse, 'zh-CN', controller.signal);
@@ -2909,13 +2951,14 @@ class SanskritAudioEngine {
           break;
         }
 
-        if (idx + 1 < verses.length) {
+        const postVerses = getLiveVerses();
+        if (idx + 1 < postVerses.length) {
           const naturalBreathMs = Math.max(170, Math.min(420, Math.round(270 / this.state.rate)));
           if (isNeuralEngineMode(this.state.mode)) {
             // Overlap lookahead prefetch with the natural chanting breath pause so upcoming verses
             // finish warming while the listener breathes between sentences.
-            this.prefetchUpcomingVerses(verses.slice(idx + 1, idx + 7), controller.signal);
-            const nextKey = `${verses[idx + 1].iast.trim()}|${this.state.voice}|${this.state.rate.toFixed(2)}`;
+            this.prefetchUpcomingVerses(postVerses.slice(idx + 1, idx + 7), controller.signal);
+            const nextKey = `${postVerses[idx + 1].iast.trim()}|${this.state.voice}|${this.state.rate.toFixed(2)}`;
             if (this.neuralVerseCache.has(nextKey)) {
               await this.sleep(naturalBreathMs, controller.signal);
             } else {
@@ -2932,15 +2975,16 @@ class SanskritAudioEngine {
         !controller.signal.aborted &&
         !singleVerseOnly &&
         playedAudibleCount > 0 &&
-        idx >= verses.length
+        idx >= getLiveVerses().length
       ) {
         finishedLoopCleanly = true;
       }
     } catch (err) {
       if (err instanceof Error && err.name === 'AutoplayBlockedError') {
         const curVerseNum = this.state.currentVerseIndex;
+        const liveVerses = getLiveVerses();
         const foundIdx =
-          curVerseNum !== null ? verses.findIndex((v) => v.index === curVerseNum) : -1;
+          curVerseNum !== null ? liveVerses.findIndex((v) => v.index === curVerseNum) : -1;
         blockedAtIdx = foundIdx >= 0 ? foundIdx : startVerseArrayIdx;
       } else if (
         !controller.signal.aborted &&
@@ -2952,24 +2996,26 @@ class SanskritAudioEngine {
       earlyPreUnlockCleanup?.();
       earlyPreUnlockCleanup = null;
       if (this.abortController === controller) {
+        const finalVerses = getLiveVerses();
         if (blockedAtIdx !== null) {
           this.abortController = null;
+          this.activePlaybackQueue = null;
           this.state.isPlaying = false;
           this.state.isLoadingAudio = false;
           this.state.autoplayBlocked = true;
           this.state.completedNaturally = false;
           this.state.lastCompletedEntryId = null;
           this.state.error = null;
-          this.state.currentVerseIndex = verses[blockedAtIdx]?.index ?? null;
+          this.state.currentVerseIndex = finalVerses[blockedAtIdx]?.index ?? null;
           this.state.syllableProgress = 0;
           this.state.verseProgress = 0;
           this.notify();
-          this.registerAutoplayUnlockListener(verses, blockedAtIdx, singleVerseOnly);
+          this.registerAutoplayUnlockListener(finalVerses, blockedAtIdx, singleVerseOnly);
         } else {
           this.stop(
             playbackErrorMsg,
             finishedLoopCleanly && !playbackErrorMsg
-              ? { completedNaturally: true, entryId: options?.entryId ?? null }
+              ? { completedNaturally: true, entryId: playbackEntryId }
               : undefined
           );
         }

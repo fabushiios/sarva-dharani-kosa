@@ -84,6 +84,7 @@ jobs:
             tests/unit/sidebar-navigation.test.ts \
             tests/unit/default-landing-and-badge-layout.test.ts \
             tests/unit/canonical-search-recall.test.ts \
+            tests/unit/streaming-search.test.ts \
             tests/unit/smart-directory-facets.test.ts \
             tests/unit/canon-library.test.ts \
             tests/unit/seo-geo-architecture.test.ts \
@@ -96,13 +97,17 @@ jobs:
             tests/unit/chantingRecitationAccuracy.test.ts \
             tests/unit/programmaticChantingStream.test.ts \
             tests/unit/programmatic-sanskrit-tts.test.ts \
+            tests/unit/programmatic-han-tts.test.ts \
             tests/unit/chanting-smart-trim.test.ts \
             tests/unit/antiNoiseRecitation.test.ts \
             tests/unit/speakerAndChatterDefense.test.ts \
             tests/unit/acousticSpeechGate.test.ts \
             tests/unit/chantingSotaUpgrade.test.ts \
             tests/unit/sutra-chapters-and-untruncated-scroll.test.ts \
-            tests/unit/akshara-phonetic-alignment.test.ts
+            tests/unit/sutra-mantra-consolidation.test.ts \
+            tests/unit/akshara-phonetic-alignment.test.ts \
+            tests/unit/gretil-completeness-and-titles.test.ts \
+            tests/unit/cbeta-rare-han-rendering-and-g2p.test.ts
 
       - name: Sync on-device ASR model (ZIPA int8) to HF CDN (idempotent)
         env:
@@ -134,8 +139,9 @@ jobs:
             node scripts/prerender_static_seo.mjs
           fi
 
-          # Prune ONLY unreferenced build/test-only files in dist/data/ (-53.81 MiB) while strictly
-          # preserving the 20 runtime-fetched /data/tier*/*.json files used by universalSourceService.ts.
+          # Prune ONLY unreferenced build/test-only files in dist/data/ while strictly preserving
+          # the 20 runtime-fetched /data/tier*/*.json files AND the bundled /data/baseline/gretil/*.htm
+          # files (~1.4 MiB) used by universalSourceService.ts and theaterEntryHydrator.ts.
           python3 - <<'PY'
           from pathlib import Path
 
@@ -161,23 +167,35 @@ jobs:
               "data/tier5/db25_koryo_tripitaka.json",
               "data/tier5/db27_otdo_dunhuang.json",
           }
+          required_gretil = {
+              "data/baseline/gretil/mmayuvru.htm",
+              "data/baseline/gretil/mahpratu.htm",
+              "data/baseline/gretil/bsu019_u.htm",
+              "data/baseline/gretil/bsu035_u.htm",
+              "data/baseline/gretil/sarvttsu.htm",
+          }
           dist = Path("dist")
           data_dir = dist / "data"
           removed = 0
+          kept_gretil = 0
           if data_dir.is_dir():
               for p in sorted(data_dir.rglob("*")):
                   if p.is_file():
                       rel = p.relative_to(dist).as_posix()
-                      if rel not in keep:
-                          p.unlink()
-                          removed += 1
+                      if rel in keep:
+                          continue
+                      if rel.startswith("data/baseline/gretil/") and rel.endswith(".htm"):
+                          kept_gretil += 1
+                          continue
+                      p.unlink()
+                      removed += 1
               for d in sorted(data_dir.rglob("*"), reverse=True):
                   if d.is_dir() and not any(d.iterdir()):
                       d.rmdir()
-          missing = sorted(rel for rel in keep if not (dist / rel).is_file())
+          missing = sorted(rel for rel in (keep | required_gretil) if not (dist / rel).is_file())
           if missing:
               raise SystemExit(f"❌ Missing runtime-required dist/data files: {missing}")
-          print(f"✅ dist/data/ pruned {removed} non-runtime files; preserved all {len(keep)} runtime files.")
+          print(f"✅ dist/data/ pruned {removed} non-runtime files; preserved {len(keep)} tier JSONs + {kept_gretil} baseline GRETIL .htm files.")
           PY
 
           # Prune redundant uncompressed dist/corpus/*.json twins that already have a .json.gz counterpart (preserve manifest.json).

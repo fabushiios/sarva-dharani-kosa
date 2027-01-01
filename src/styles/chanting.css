@@ -2023,6 +2023,83 @@
   opacity: 0.82;
 }
 
+/* Classical Chinese Buddhist Ruby pinyin annotations in Chanting Mode (念诵全字注音) */
+.theater-root .theater-verse-focal.is-chanting-follow .theater-parallel-flow.is-han-pure.is-chanting-han-flow {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 0.04em;
+  line-height: 1.18;
+}
+
+.theater-root .theater-verse-focal.is-chanting-follow .theater-parallel-flow.is-han-pure.is-chanting-han-flow.has-han-ruby {
+  padding-top: 0.14em;
+}
+
+.theater-root .theater-verse-focal.is-chanting-follow .theater-parallel-flow.is-han-pure.is-chanting-han-flow .theater-chant-tok.is-classical {
+  display: inline-flex;
+  align-items: flex-end;
+  justify-content: center;
+  line-height: 1;
+  padding: 0.02em 0.04em 0.05em;
+  vertical-align: bottom;
+}
+
+.theater-root .theater-verse-focal.is-chanting-follow .theater-han-ruby.is-chanting-ruby {
+  margin: 0 0.015em;
+}
+
+.theater-root .theater-verse-focal.is-chanting-follow .theater-han-ruby.is-chanting-ruby rt {
+  font-size: 0.29em;
+  line-height: 1.16;
+  padding: 0 0.05em 0.2em;
+  transition: color 0.06s ease, opacity 0.06s ease;
+}
+
+.theater-root .theater-verse-focal.is-chanting-follow .theater-chant-tok.is-chant-done .theater-han-ruby.is-chanting-ruby rt,
+.theater-root[data-theme-mode='light'] .theater-verse-focal.is-chanting-follow .theater-chant-tok.is-chant-done .theater-han-ruby.is-chanting-ruby rt {
+  color: var(--ch-done-color) !important;
+  opacity: 0.92;
+  text-shadow: none;
+}
+
+.theater-root .theater-verse-focal.is-chanting-follow .theater-chant-tok.is-chant-current .theater-han-ruby.is-chanting-ruby rt,
+.theater-root[data-theme-mode='light'] .theater-verse-focal.is-chanting-follow .theater-chant-tok.is-chant-current .theater-han-ruby.is-chanting-ruby rt {
+  color: var(--ch-current-color) !important;
+  opacity: 1;
+}
+
+.theater-root .theater-verse-focal.is-chanting-follow .theater-chant-tok.is-chant-pending .theater-han-ruby.is-chanting-ruby rt,
+.theater-root[data-theme-mode='light'] .theater-verse-focal.is-chanting-follow .theater-chant-tok.is-chant-pending .theater-han-ruby.is-chanting-ruby rt {
+  color: var(--ch-pending-color) !important;
+  opacity: 0.84;
+  text-shadow: none;
+}
+
+/* Preserve warm Buddhist审音 highlight on upcoming override characters (e.g., 卷 juàn / 般若 bō rě / 南無 nā mó) */
+.theater-root .theater-verse-focal.is-chanting-follow .theater-chant-tok.is-chant-pending .theater-han-ruby.is-chanting-ruby.is-override rt {
+  color: #f6c96a !important;
+  opacity: 0.96;
+  font-weight: 700;
+}
+
+.theater-root[data-theme-mode='light'] .theater-verse-focal.is-chanting-follow .theater-chant-tok.is-chant-pending .theater-han-ruby.is-chanting-ruby.is-override rt {
+  color: #a6321f !important;
+  opacity: 0.95;
+  font-weight: 700;
+}
+
+.theater-root .theater-verse-focal.is-chanting-follow .theater-chant-tok.is-chant-current.has-han-char-ruby::before {
+  top: 0.02em;
+  bottom: 0.04em;
+}
+
+.theater-root .theater-verse-focal.is-chanting-follow .theater-parallel-flow.is-han-pure.is-chanting-han-flow .theater-han-punct {
+  color: var(--ch-pending-color);
+  opacity: 0.62;
+}
+
 /* Clean waiting-row standby ring on the first composite syllable atom */
 .chant-pair-row.is-pair-waiting.is-relay-ready
   .theater-verse-focal.is-unified-stacked-focal

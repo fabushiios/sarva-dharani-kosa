@@ -129,17 +129,31 @@ export function extractReaderDisplayTitle(titleZh: string): DisplayTitleResult {
   const normalizedRaw = normalizeRareCharsForOsFilename(titleZh || '', {
     normalizeExtA: true,
   });
-  const cleanTitle =
+  let cleanTitle =
     normalizedRaw.replace(/^【[^】]+】\s*/, '').trim() || normalizedRaw || '';
+  // Deduplicate redundant DB2 trailing parenthetical work title:
+  // e.g. `藥師琉璃光七佛本願功德經（第 1 呪）（藥師琉璃光七佛本願功德經）` -> `藥師琉璃光七佛本願功德經（第 1 呪）`
+  const dupTrailingMatch = cleanTitle.match(/^(.+?)\s*（(第\s*\d+\s*[呪咒段首品卷])）\s*（([^（）]+)）$/);
+  if (dupTrailingMatch && dupTrailingMatch[1].trim() === dupTrailingMatch[3].trim()) {
+    cleanTitle = `${dupTrailingMatch[1].trim()}（${dupTrailingMatch[2].trim()}）`;
+  }
   const cps = Array.from(cleanTitle);
   if (cps.length <= 32) {
     return { shortTitle: cleanTitle, fullClassicalTitle: null, cleanTitle };
   }
 
+  // Preserve mantra ordinal suffix like `（第 1 呪）` even when shortening overly long titles
+  const ordinalSuffixMatch = cleanTitle.match(/（(第\s*\d+\s*[呪咒段首])）/);
+  const ordinalSuffix = ordinalSuffixMatch ? `（${ordinalSuffixMatch[1].trim()}）` : '';
+
   for (const rule of KNOWN_LONG_TITLE_SHORTCUTS) {
     if (rule.pattern.test(cleanTitle)) {
+      const shortWithOrdinal =
+        ordinalSuffix && !rule.shortZh.includes(ordinalSuffix)
+          ? `${rule.shortZh}${ordinalSuffix}`
+          : rule.shortZh;
       return {
-        shortTitle: rule.shortZh,
+        shortTitle: shortWithOrdinal,
         fullClassicalTitle: cleanTitle,
         cleanTitle,
       };
@@ -149,15 +163,18 @@ export function extractReaderDisplayTitle(titleZh: string): DisplayTitleResult {
   // Try splitting cleanly at subtitle separators like "（", "(", "：", "——"
   const sepMatch = cleanTitle.match(/^(.{6,30}?)(?:[（(:：—]|(?:\s+-\s+))/);
   if (sepMatch && sepMatch[1]) {
+    const base = sepMatch[1].trim();
+    const shortWithOrdinal =
+      ordinalSuffix && !base.includes(ordinalSuffix) ? `${base}${ordinalSuffix}` : base;
     return {
-      shortTitle: sepMatch[1].trim(),
+      shortTitle: shortWithOrdinal,
       fullClassicalTitle: cleanTitle,
       cleanTitle,
     };
   }
 
   return {
-    shortTitle: `${cps.slice(0, 26).join('')}…`,
+    shortTitle: `${cps.slice(0, 26).join('')}…${ordinalSuffix}`,
     fullClassicalTitle: cleanTitle,
     cleanTitle,
   };

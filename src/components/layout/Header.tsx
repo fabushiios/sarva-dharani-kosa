@@ -331,7 +331,10 @@ const HeaderInner: React.FC<HeaderProps> = ({
   const suggestions = useMemo(() => {
     void canonCatalogCount; // re-evaluate once async CBETA canon catalog finishes hydrating
     return dropdownOpen && deferredQuery.trim()
-      ? getSearchSuggestions(allEntries, deferredQuery, 8, 'all', { preferDharaniDatabase: true })
+      ? getSearchSuggestions(allEntries, deferredQuery, 8, 'all', {
+          preferDharaniDatabase: true,
+          fastColdFallback: typeof window !== 'undefined',
+        })
       : [];
   }, [allEntries, canonCatalogCount, deferredQuery, dropdownOpen]);
 

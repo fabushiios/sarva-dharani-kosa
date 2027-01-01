@@ -47,8 +47,16 @@ export function citedSanskritFile(entry: DharaniEntry): string | undefined {
   return u ? u.split('/').pop() || u : undefined;
 }
 
-/** GRETIL page URL → CORS-readable GitHub mirror URL (identity for URLs already on the mirror). */
+/**
+ * GRETIL page URL → CORS-readable GitHub mirror URL.
+ * Only legacy `/gretil/1_sanskr/...` files exist in `INDOLOGY/GRETIL-mirror`; newer TEI plaintext
+ * transformations under `/gretil/corpustei/...` live directly on `gretil.sub.uni-goettingen.de`
+ * and are served via `/source-proxy/`.
+ */
 export function gretilMirrorUrl(u: string): string {
+  if (/\/corpustei\//i.test(u)) {
+    return u.replace(/^http:\/\//i, 'https://');
+  }
   return u.replace(
     /^https?:\/\/gretil\.sub\.uni-goettingen\.de\//,
     'https://raw.githubusercontent.com/INDOLOGY/GRETIL-mirror/master/gretil.sub.uni-goettingen.de/'

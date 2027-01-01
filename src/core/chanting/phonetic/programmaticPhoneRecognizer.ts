@@ -1329,7 +1329,16 @@ export class ProgrammaticPhoneRecognizer {
         const pN = Math.exp(outLogProbs[ID_NASAL_N]);
         const pNg = Math.exp(outLogProbs[ID_NASAL_NG]);
         const pNasal = pM + pN + pNg;
-        if (pNasal >= 0.03) {
+        // Closed-lip bilabial hum (`oṃ/hūṃ/trūṃ` codas & `m-` onsets) carries dominant bilabial `m`.
+        // Coronal/velar fading oral vowels (`野`, `寫`, `第一`, stop voice-bars) often emit weak 3-15% `n`/`ŋ`
+        // with zero `m`: require bilabial `m` dominance for `humKind === 1`, and require genuinely strong
+        // nasal mass (>=0.18) when boosting non-bilabial `n`/`ŋ` murmurs under `humKind === 2`.
+        const isBilabialHum = pM >= 0.03 && pM >= (pN + pNg) * 0.6;
+        const humNasalQualified =
+          humKind === 1
+            ? pM >= 0.03 && pM >= (pN + pNg) * 0.8
+            : isBilabialHum || pNasal >= 0.18;
+        if (humNasalQualified) {
           let maxOral = 0;
           for (let t = 1; t < PROGRAMMATIC_NET_V4_VOCAB; t++) {
             if (IS_ORAL_TRACK_TOKEN[t] === 1) {
@@ -1368,9 +1377,10 @@ export class ProgrammaticPhoneRecognizer {
     // strong F2 energy in 1500-3800 Hz, and open/central vowels `[a, ə, ɤ]` carry F2 energy in
     // 1050-1500 Hz.
     //   - Level 1 (`darkBackLevel >= 1`): front `[e/ɛ]` is physically impossible -> reallocate
-    //     spurious front (and co-occurring central/high-front) vowel mass into `{u, ʊ}`.
+    //     spurious front (and co-occurring central/high-front) vowel mass into `{u, ʊ}`, only when
+    //     front hallucination actually leads over central `ə` (`pFront >= pSchwa` unless Level 2).
     //   - Level 2 (`darkBackLevel >= 2`): ultra-dark close-rounded `[u]` (>=99.4% below 850 Hz,
-    //     <=0.3% above 1200 Hz, deep Mel valley) also rules out central `ə/ɘ` even when `pFront < 0.05`.
+    //     <=0.3% above 1200 Hz, deep Mel valley) also rules out central `ə/ɘ` even when `pFront < 0.12`.
     // Strictly conserves `sum(p) == 1`, `<blk>`, and all consonant posteriors; inert on genuine `[e/i/a/o/ə]`.
     const darkBackLevel = this.frameDarkRoundedVowelRing[slot];
     if (!this.bypassSpeechGate && darkBackLevel > 0 && this.neuralVadRing[slot] >= 0.85) {
@@ -1388,7 +1398,7 @@ export class ProgrammaticPhoneRecognizer {
           if (p > maxCons) maxCons = p;
         }
       }
-      if (pFront >= 0.05) {
+      if (pFront >= 0.12 && (darkBackLevel >= 2 || pFront >= pSchwa)) {
         let pCent = 0;
         for (let i = 0; i < CENTRAL_HALLUC_IDS.length; i++) {
           pCent += Math.exp(outLogProbs[CENTRAL_HALLUC_IDS[i]]);
@@ -1752,6 +1762,8 @@ export class ProgrammaticPhoneRecognizer {
     const isClosedLipHum =
       r1.isVoiced &&
       r1.low500 >= 0.72 &&
+      r1.low1050 >= 0.985 &&
+      r1.hi1200 <= 0.008 &&
       frameRms >= Math.max(0.003, this.noiseFloor * 1.8) &&
       this.framesSinceBrightVowel >= 1 &&
       this.framesSinceBrightVowel <= 25 &&
@@ -1769,15 +1781,15 @@ export class ProgrammaticPhoneRecognizer {
     const isDarkRoundedL1 =
       r1.isVoiced &&
       frameRms >= Math.max(0.004, this.noiseFloor * 2.0) &&
+      r1.dF2e >= 1.60 &&
+      r1.dHi >= 2.20 &&
       ((r1.low1050 >= 0.988 &&
         r1.body312_937 >= 0.09 &&
         r1.mid1050_1500 <= 0.007 &&
         r1.hi1500_3800 <= 0.0035) ||
-        (r1.low850 >= 0.985 &&
-          r1.hi1200 <= 0.011 &&
-          r1.dMid >= 1.80 &&
-          r1.dF2e >= 0.65 &&
-          r1.dHi >= 1.50));
+        (r1.low850 >= 0.988 &&
+          r1.hi1200 <= 0.008 &&
+          r1.dMid >= 2.00));
     const isDarkRoundedL2 =
       isDarkRoundedL1 &&
       r1.low850 >= 0.994 &&

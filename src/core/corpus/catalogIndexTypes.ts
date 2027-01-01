@@ -5,6 +5,8 @@
  * covering all 14,522 entries with string-table interning and exact on-demand shard pointers.
  */
 
+import type { DharaniEntry } from '../../types/kosaTypes';
+
 export interface CompactCatalogEntryRow {
   /** entry.id */
   i: string;
@@ -31,8 +33,10 @@ export interface CompactCatalogEntryRow {
    * [sourceTypeIdx, dbIdIdx, badgeIdx, cbetaId?, gretilFile?]
    */
   p: [number, number, number, string?, string?];
-  /** Total authentic verse count in the full shard */
+  /** Total authentic inline verse count in the static shard (used to verify shard hydration) */
   vc: number;
+  /** Full canonical clause count in upstream source when progressively hydratable (> vc) */
+  tc?: number;
   /** 1 if entry has at least one chantable non-empty Sanskrit IAST verse */
   ch: 0 | 1;
   /** Index into tables.shardFiles (exact mobile .json.gz sub-shard or shard .json.gz) */
@@ -65,7 +69,10 @@ export interface CatalogIndexV1Payload {
 }
 
 export interface CatalogStubHint {
+  /** Inline verse count present in the entry's static corpus shard */
   verseCount: number;
+  /** Full source clause count when progressively hydratable (e.g. ultra-long GRETIL scriptures) */
+  totalVerseCount?: number;
   hasSanskrit: boolean;
   shardFile?: string;
   coverImageUrl?: string;
@@ -81,4 +88,35 @@ export function registerCatalogStubHint(entry: object, hint: CatalogStubHint): v
 
 export function getCatalogStubHint(entry: object): CatalogStubHint | undefined {
   return CATALOG_STUB_HINTS.get(entry);
+}
+
+/**
+ * Canonical full verse/clause count for UI badges, search length filters, and sorting.
+ * Accounts for progressively hydratable ultra-long GRETIL scriptures (`gretilTotalClauses` /
+ * catalog `tc`) whose static shard preloads the opening 60 clauses for fast boot while
+ * streaming the full scripture on open.
+ */
+export function getEffectiveEntryVerseCount(entry: DharaniEntry | null | undefined): number {
+  if (!entry) return 0;
+  const hint = getCatalogStubHint(entry);
+  return Math.max(
+    entry.verses.length,
+    entry.provenance?.gretilTotalClauses ?? 0,
+    hint?.totalVerseCount ?? 0,
+    hint?.verseCount ?? 0
+  );
+}
+
+/**
+ * Expected total clauses in upstream source when an entry supports progressive full-text
+ * hydration (`gretilTotalClauses > verses.length`), or `verses.length` otherwise.
+ */
+export function getEntryExpectedTotalVerses(entry: DharaniEntry | null | undefined): number {
+  if (!entry) return 0;
+  const hint = getCatalogStubHint(entry);
+  return Math.max(
+    entry.verses.length,
+    entry.provenance?.gretilTotalClauses ?? 0,
+    hint?.totalVerseCount ?? 0
+  );
 }

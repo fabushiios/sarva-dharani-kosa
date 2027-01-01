@@ -568,6 +568,13 @@
   min-width: 0;
 }
 
+.summary-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+
 .tang-note-tag {
   font-family: var(--font-zh-sans);
   font-size: 0.73rem;
@@ -730,6 +737,116 @@
   background: linear-gradient(135deg, #b91c1c 0%, #c27803 100%) !important;
   color: #ffffff !important;
   box-shadow: 0 0 0 2px var(--accent-vermilion-soft);
+}
+
+/* Inline Mantra Section Divider & Highlight inside Sutra Chapters (FullDharaniSummaryCard & VerseBlock) */
+.summary-inline-mantra-badge {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  width: 100%;
+  margin: 0.78rem 0 0.28rem;
+  padding: 0;
+  line-height: 1.25;
+  scroll-margin-top: 100px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.summary-inline-mantra-badge.is-leading {
+  margin-top: 0.04rem;
+}
+
+.summary-inline-mantra-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.24rem;
+  max-width: 100%;
+  padding: 0.14rem 0.56rem;
+  border-radius: 999px;
+  font-family: var(--font-zh-sans);
+  font-size: 0.71rem;
+  font-weight: 700;
+  line-height: 1.35;
+  letter-spacing: 0.01em;
+  color: var(--accent-vermilion);
+  background: color-mix(in srgb, var(--accent-gold, #c27803) 14%, var(--bg-surface));
+  border: 1px solid color-mix(in srgb, var(--accent-vermilion) 30%, transparent);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+[data-theme='dark'] .summary-inline-mantra-pill {
+  color: var(--accent-gold);
+  background: color-mix(in srgb, var(--accent-gold) 14%, var(--bg-surface));
+  border-color: color-mix(in srgb, var(--accent-gold) 34%, transparent);
+}
+
+.summary-inline-mantra-badge:hover .summary-inline-mantra-pill {
+  background: var(--accent-vermilion-soft);
+  border-color: var(--accent-vermilion-border);
+}
+
+[data-theme='dark'] .summary-inline-mantra-badge:hover .summary-inline-mantra-pill {
+  background: var(--accent-gold-soft);
+  border-color: var(--accent-gold-border);
+}
+
+.summary-inline-mantra-badge:focus {
+  outline: none;
+}
+
+.summary-inline-mantra-badge:focus-visible .summary-inline-mantra-pill {
+  box-shadow: var(--focus-ring);
+}
+
+.summary-inline-mantra-rule {
+  flex: 1 1 24px;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--accent-vermilion) 28%, transparent) 0%,
+    transparent 100%
+  );
+}
+
+[data-theme='dark'] .summary-inline-mantra-rule {
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--accent-gold) 30%, transparent) 0%,
+    transparent 100%
+  );
+}
+
+.summary-verse-text.is-inline-mantra-verse:not(.active-spoken) {
+  background: color-mix(in srgb, var(--accent-gold, #c27803) 9%, transparent);
+  border-bottom: 1.5px solid color-mix(in srgb, var(--accent-vermilion) 32%, transparent);
+  border-radius: 3px;
+  padding: 0.02em 0.08em;
+}
+
+.verse-card.is-inline-mantra-card {
+  border-left: 3px solid var(--accent-vermilion);
+  background: color-mix(in srgb, var(--accent-gold, #c27803) 5%, var(--bg-surface));
+}
+
+.verse-mantra-inline-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  padding: 0.08rem 0.48rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--accent-vermilion);
+  background: color-mix(in srgb, var(--accent-gold, #c27803) 15%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent-vermilion) 32%, transparent);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .summary-verse-num-wrap {
@@ -1749,6 +1866,15 @@
   display: contents;
 }
 
+.script-content-siddham.has-iast-ruby .siddham-ruby-word,
+.siddham-ruby-word {
+  display: inline-flex;
+  align-items: flex-end;
+  flex-wrap: nowrap;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+
 .script-content-siddham.has-iast-ruby .inline-siddham-word {
   display: inline-flex;
   align-items: flex-end;
@@ -1810,4 +1936,657 @@
   font-weight: 700;
 }
 
+/* Unified Compact Under-Siddhaṃ Stack in 全咒汇总 / 全经正文
+ * ALL enabled text layers (IAST, 拼读, 古汉, 天城, 音标, 释义) render directly below
+ * their corresponding Siddhaṃ akṣara / word instead of spawning duplicate blocks. */
+.script-content-siddham.has-phonetic-sub {
+  line-height: 2.46;
+  word-spacing: 0.24em;
+}
 
+.script-content-siddham.has-iast-ruby.has-phonetic-sub {
+  line-height: 3.08;
+}
+
+.script-content-siddham.has-under-stack,
+.script-content-siddham.has-iast-ruby.has-under-stack,
+.script-content-siddham.has-phonetic-sub.has-under-stack,
+.script-content-siddham.has-iast-ruby.has-phonetic-sub.has-under-stack {
+  line-height: 1.32;
+  word-spacing: 0.16em;
+}
+
+.script-content-siddham.has-under-stack.has-meaning-sub {
+  word-spacing: 0.1em;
+}
+
+.script-content-siddham.has-phonetic-sub .siddham-ruby-tier-scope,
+.script-content-siddham.has-under-stack .siddham-ruby-tier-scope {
+  display: contents;
+}
+
+.script-content-siddham.has-phonetic-sub .siddham-ruby-word {
+  display: inline-flex;
+  align-items: flex-end;
+  flex-wrap: nowrap;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+
+.script-content-siddham.has-under-stack .siddham-ruby-word {
+  display: inline-flex;
+  align-items: flex-start;
+  flex-wrap: nowrap;
+  white-space: nowrap;
+  vertical-align: top;
+}
+
+.script-content-siddham.has-under-stack .siddham-word-stack {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  vertical-align: top;
+  max-width: 100%;
+  margin: 0.03em 0.12em 0.11em;
+  padding: 0.02em 0.05em 0.05em;
+  border-radius: 5px;
+  line-height: 1;
+}
+
+.script-content-siddham.has-under-stack .siddham-word-ak-row {
+  display: inline-flex;
+  align-items: flex-start;
+  justify-content: center;
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+
+.script-content-siddham.has-phonetic-sub .siddham-ruby-cell {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  vertical-align: bottom;
+  line-height: 1;
+  margin: 0.14em 0.1em 0.2em;
+  padding: 0.04em 0.04em 0.08em;
+  border-radius: 5px;
+}
+
+.script-content-siddham.has-under-stack .siddham-ruby-cell {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  vertical-align: top;
+  line-height: 1;
+  margin: 0.03em 0.065em 0.1em;
+  padding: 0.02em 0.04em 0.04em;
+  border-radius: 4px;
+  text-decoration: none;
+}
+
+.script-content-siddham.has-under-stack .siddham-word-stack .siddham-ruby-cell {
+  margin: 0 0.06em;
+  padding: 0.01em 0.04em 0.02em;
+}
+
+.script-content-siddham.has-phonetic-sub .siddham-ruby-cell .siddham-iast-ruby {
+  margin: 0;
+}
+
+/* Place IAST <rt> directly ABOVE Siddhaṃ inside .has-under-stack while all other layers stack below */
+.script-content-siddham.has-under-stack .siddham-iast-ruby {
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: center;
+  ruby-position: over;
+  margin: 0;
+  padding: 0;
+  line-height: 1;
+}
+
+.script-content-siddham.has-phonetic-sub .siddham-ruby-base {
+  display: block;
+  font-family: var(--font-siddham);
+  line-height: 1.32;
+  padding-top: 0.06em;
+  padding-bottom: 0;
+  margin-bottom: -0.14em;
+}
+
+.script-content-siddham.has-under-stack .siddham-ruby-base {
+  display: block;
+  font-family: var(--font-siddham);
+  line-height: 1.18;
+  padding-top: 0.04em;
+  padding-bottom: 0;
+  margin-bottom: -0.15em;
+}
+
+.script-content-siddham.has-under-stack .siddham-iast-rt {
+  display: block;
+  font-family: var(--font-iast);
+  font-size: 0.37em;
+  font-weight: 600;
+  line-height: 1.12;
+  letter-spacing: 0.01em;
+  padding: 0 0.08em;
+  margin-top: 0;
+  margin-bottom: 0.02em;
+  white-space: nowrap;
+  text-align: center;
+  color: var(--text-secondary);
+  user-select: none;
+  pointer-events: none;
+}
+
+.script-content-siddham.has-phonetic-sub[data-siddham-upper-tier='tall'] .siddham-ruby-base,
+.script-content-siddham.has-phonetic-sub [data-siddham-upper-tier='tall'] .siddham-ruby-base {
+  padding-top: 0.2em;
+}
+
+.script-content-siddham.has-phonetic-sub[data-siddham-upper-tier='stacked'] .siddham-ruby-base,
+.script-content-siddham.has-phonetic-sub [data-siddham-upper-tier='stacked'] .siddham-ruby-base {
+  padding-top: 0.3em;
+}
+
+.script-content-siddham.has-under-stack[data-siddham-upper-tier='tall'] .siddham-ruby-base,
+.script-content-siddham.has-under-stack [data-siddham-upper-tier='tall'] .siddham-ruby-base {
+  padding-top: 0.14em;
+}
+
+.script-content-siddham.has-under-stack[data-siddham-upper-tier='stacked'] .siddham-ruby-base,
+.script-content-siddham.has-under-stack [data-siddham-upper-tier='stacked'] .siddham-ruby-base {
+  padding-top: 0.22em;
+}
+
+.script-content-siddham.has-phonetic-sub .siddham-phonetic-sub,
+.script-content-siddham.has-under-stack .siddham-phonetic-sub {
+  position: relative;
+  z-index: 1;
+  display: block;
+  font-family: var(--font-zh-sans);
+  font-size: 0.4em;
+  font-weight: 500;
+  line-height: 1.16;
+  letter-spacing: 0.01em;
+  padding: 0 0.1em;
+  margin-top: 0.04em;
+  white-space: nowrap;
+  text-align: center;
+  color: var(--accent-jade);
+  opacity: 0.95;
+  user-select: none;
+  pointer-events: none;
+}
+
+.script-content-siddham.has-phonetic-sub .siddham-phonetic-sub .phon-sub,
+.script-content-siddham.has-under-stack .siddham-phonetic-sub .phon-sub {
+  font-size: 0.8em;
+  font-weight: 500;
+  bottom: -0.05em;
+  opacity: 0.88;
+}
+
+.script-content-siddham.has-under-stack .siddham-classical-sub {
+  position: relative;
+  z-index: 1;
+  display: block;
+  font-family: var(--font-zh-serif);
+  font-size: 0.4em;
+  font-weight: 600;
+  line-height: 1.16;
+  padding: 0 0.08em;
+  margin-top: 0.04em;
+  white-space: nowrap;
+  text-align: center;
+  color: var(--text-primary);
+  opacity: 0.84;
+  user-select: none;
+  pointer-events: none;
+}
+
+.script-content-siddham.has-under-stack .siddham-devanagari-sub {
+  position: relative;
+  z-index: 1;
+  display: block;
+  font-family: var(--font-devanagari, 'Noto Sans Devanagari', sans-serif);
+  font-size: 0.43em;
+  font-weight: 500;
+  line-height: 1.18;
+  padding: 0 0.08em;
+  margin-top: 0.03em;
+  white-space: nowrap;
+  text-align: center;
+  color: var(--accent-lapis, #24577a);
+  opacity: 0.9;
+  user-select: none;
+  pointer-events: none;
+}
+
+[data-theme='dark'] .script-content-siddham.has-under-stack .siddham-devanagari-sub {
+  color: #8cc4f4;
+}
+
+.script-content-siddham.has-under-stack .siddham-ipa-sub {
+  position: relative;
+  z-index: 1;
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 0.33em;
+  font-weight: 500;
+  line-height: 1.12;
+  padding: 0 0.08em;
+  margin-top: 0.03em;
+  white-space: nowrap;
+  text-align: center;
+  color: var(--text-muted);
+  opacity: 0.88;
+  user-select: none;
+  pointer-events: none;
+}
+
+.script-content-siddham.has-under-stack .siddham-word-meaning-sub {
+  position: relative;
+  z-index: 1;
+  display: block;
+  font-family: var(--font-zh-sans);
+  font-size: 0.37em;
+  font-weight: 500;
+  line-height: 1.18;
+  margin-top: 0.08em;
+  padding: 0.06em 0.24em;
+  border-radius: 3px;
+  color: color-mix(in srgb, var(--accent-gold, #9a6511) 86%, var(--text-primary));
+  background: color-mix(in srgb, var(--accent-gold, #c27803) 8%, transparent);
+  max-width: max(100%, 6.8em);
+  text-align: center;
+  white-space: normal;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  user-select: none;
+}
+
+[data-theme='dark'] .script-content-siddham.has-under-stack .siddham-word-meaning-sub {
+  color: color-mix(in srgb, var(--accent-gold, #e4ba64) 90%, #ffffff);
+  background: color-mix(in srgb, var(--accent-gold, #e4ba64) 11%, transparent);
+}
+
+.script-content-siddham.has-under-stack .siddham-word-meaning-en-sub {
+  position: relative;
+  z-index: 1;
+  display: block;
+  font-family: var(--font-iast);
+  font-size: 0.32em;
+  font-weight: 500;
+  line-height: 1.14;
+  margin-top: 0.04em;
+  padding: 0 0.16em;
+  color: var(--text-muted);
+  max-width: max(100%, 8.4em);
+  text-align: center;
+  white-space: normal;
+  user-select: none;
+}
+
+.script-content-siddham.has-under-stack .siddham-verse-meaning-fallback {
+  display: inline-block;
+  vertical-align: top;
+  font-family: var(--font-zh-sans);
+  font-size: 0.38em;
+  line-height: 1.3;
+  margin: 0.14em 0.24em 0.14em 0.08em;
+  padding: 0.08em 0.34em;
+  border-radius: 4px;
+  color: var(--text-secondary);
+  background: color-mix(in srgb, var(--accent-gold, #c27803) 8%, transparent);
+}
+
+/* Override inline mantra box on tall Siddhaṃ stacks so background & underline never slice through sub-layers */
+.script-content-siddham.has-iast-ruby .summary-verse-text.is-inline-mantra-verse:not(.active-spoken),
+.script-content-siddham.has-phonetic-sub .summary-verse-text.is-inline-mantra-verse:not(.active-spoken),
+.script-content-siddham.has-under-stack .summary-verse-text.is-inline-mantra-verse:not(.active-spoken) {
+  background: transparent;
+  border-bottom: none;
+  padding: 0;
+  border-radius: 0;
+}
+
+.script-content-siddham.has-phonetic-sub .summary-verse-text.is-inline-mantra-verse:not(.active-spoken) .siddham-ruby-cell,
+.script-content-siddham.has-under-stack .summary-verse-text.is-inline-mantra-verse:not(.active-spoken) .siddham-word-stack,
+.script-content-siddham.has-under-stack .summary-verse-text.is-inline-mantra-verse:not(.active-spoken) .siddham-ruby-cell {
+  background: color-mix(in srgb, var(--accent-gold, #c27803) 7.5%, transparent);
+  box-shadow: inset 0 -1.5px 0 color-mix(in srgb, var(--accent-vermilion) 28%, transparent);
+}
+
+.script-content-siddham.has-under-stack .summary-verse-text.is-inline-mantra-verse:not(.active-spoken) .siddham-word-stack .siddham-ruby-cell {
+  background: transparent;
+  box-shadow: none;
+}
+
+[data-theme='dark'] .script-content-siddham.has-phonetic-sub .summary-verse-text.is-inline-mantra-verse:not(.active-spoken) .siddham-ruby-cell,
+[data-theme='dark'] .script-content-siddham.has-under-stack .summary-verse-text.is-inline-mantra-verse:not(.active-spoken) .siddham-word-stack,
+[data-theme='dark'] .script-content-siddham.has-under-stack .summary-verse-text.is-inline-mantra-verse:not(.active-spoken) .siddham-ruby-cell {
+  background: color-mix(in srgb, var(--accent-gold) 8%, transparent);
+  box-shadow: inset 0 -1.5px 0 color-mix(in srgb, var(--accent-gold) 32%, transparent);
+}
+
+[data-theme='dark'] .script-content-siddham.has-under-stack .summary-verse-text.is-inline-mantra-verse:not(.active-spoken) .siddham-word-stack .siddham-ruby-cell {
+  background: transparent;
+  box-shadow: none;
+}
+
+.script-content-siddham.has-iast-ruby:not(.has-phonetic-sub):not(.has-under-stack) .summary-verse-text.is-inline-mantra-verse:not(.active-spoken) .siddham-iast-ruby {
+  background: color-mix(in srgb, var(--accent-gold, #c27803) 8%, transparent);
+  box-shadow: inset 0 -1.5px 0 color-mix(in srgb, var(--accent-vermilion) 30%, transparent);
+  border-radius: 4px;
+}
+
+.script-content-siddham.has-iast-ruby .summary-verse-text.is-playable:hover:not(.active-spoken),
+.script-content-siddham.has-phonetic-sub .summary-verse-text.is-playable:hover:not(.active-spoken),
+.script-content-siddham.has-under-stack .summary-verse-text.is-playable:hover:not(.active-spoken),
+.rainbow-guide-host.has-rainbow-lines.script-content-siddham.has-iast-ruby .summary-verse-text.is-playable:hover:not(.active-spoken),
+.rainbow-guide-host.has-rainbow-lines.script-content-siddham.has-phonetic-sub .summary-verse-text.is-playable:hover:not(.active-spoken),
+.rainbow-guide-host.has-rainbow-lines.script-content-siddham.has-under-stack .summary-verse-text.is-playable:hover:not(.active-spoken) {
+  background: transparent;
+  box-shadow: none;
+}
+
+.script-content-siddham.has-phonetic-sub .summary-verse-text.is-playable:hover:not(.active-spoken) .siddham-ruby-cell,
+.script-content-siddham.has-under-stack .summary-verse-text.is-playable:hover:not(.active-spoken) .siddham-word-stack,
+.script-content-siddham.has-under-stack .summary-verse-text.is-playable:hover:not(.active-spoken) .siddham-ruby-cell {
+  background: var(--accent-gold-soft);
+  box-shadow: inset 0 -1.5px 0 var(--accent-gold);
+  border-radius: 5px;
+}
+
+.script-content-siddham.has-under-stack .summary-verse-text.is-playable:hover:not(.active-spoken) .siddham-word-stack .siddham-ruby-cell {
+  background: transparent;
+  box-shadow: none;
+}
+
+.script-content-siddham.has-iast-ruby:not(.has-phonetic-sub):not(.has-under-stack) .summary-verse-text.is-playable:hover:not(.active-spoken) .siddham-iast-ruby {
+  background: var(--accent-gold-soft);
+  box-shadow: inset 0 -1.5px 0 var(--accent-gold);
+  border-radius: 4px;
+}
+
+/* Prevent browser default inline focus outline from slicing across tall multi-layer cells */
+.script-content-siddham.has-phonetic-sub .summary-verse-text.is-playable:focus,
+.script-content-siddham.has-iast-ruby .summary-verse-text.is-playable:focus,
+.script-content-siddham.has-under-stack .summary-verse-text.is-playable:focus {
+  outline: none;
+}
+
+.script-content-siddham.has-phonetic-sub .summary-verse-text.is-playable:focus-visible .siddham-ruby-cell,
+.script-content-siddham.has-under-stack .summary-verse-text.is-playable:focus-visible .siddham-word-stack,
+.script-content-siddham.has-under-stack .summary-verse-text.is-playable:focus-visible .siddham-ruby-cell {
+  box-shadow: 0 0 0 1.5px var(--accent-vermilion);
+  border-radius: 5px;
+}
+
+.script-content-siddham.has-under-stack .summary-verse-text.is-playable:focus-visible .siddham-word-stack .siddham-ruby-cell {
+  box-shadow: none;
+}
+
+[data-theme='dark'] .script-content-siddham.has-phonetic-sub .summary-verse-text.is-playable:focus-visible .siddham-ruby-cell,
+[data-theme='dark'] .script-content-siddham.has-under-stack .summary-verse-text.is-playable:focus-visible .siddham-word-stack,
+[data-theme='dark'] .script-content-siddham.has-under-stack .summary-verse-text.is-playable:focus-visible .siddham-ruby-cell {
+  box-shadow: 0 0 0 1.5px var(--accent-gold);
+}
+
+[data-theme='dark'] .script-content-siddham.has-under-stack .summary-verse-text.is-playable:focus-visible .siddham-word-stack .siddham-ruby-cell {
+  box-shadow: none;
+}
+
+.script-content-siddham.has-iast-ruby:not(.has-phonetic-sub):not(.has-under-stack) .summary-verse-text.is-playable:focus-visible .siddham-iast-ruby {
+  box-shadow: 0 0 0 1.5px var(--accent-vermilion);
+  border-radius: 4px;
+}
+
+[data-theme='dark'] .script-content-siddham.has-iast-ruby:not(.has-phonetic-sub):not(.has-under-stack) .summary-verse-text.is-playable:focus-visible .siddham-iast-ruby {
+  box-shadow: 0 0 0 1.5px var(--accent-gold);
+}
+
+.script-content-siddham.has-phonetic-sub .summary-verse-text.inline-syl-token.active-spoken,
+.script-content-siddham.has-phonetic-sub .summary-verse-text.active-spoken,
+.script-content-siddham.has-under-stack .summary-verse-text.inline-syl-token.active-spoken,
+.script-content-siddham.has-under-stack .summary-verse-text.active-spoken {
+  background: transparent !important;
+  box-shadow: none !important;
+  text-shadow: none !important;
+  color: var(--accent-vermilion) !important;
+}
+
+.script-content-siddham.has-phonetic-sub .summary-verse-text.active-spoken .siddham-ruby-cell,
+.script-content-siddham.has-under-stack .summary-verse-text.active-spoken .siddham-word-stack,
+.script-content-siddham.has-under-stack .summary-verse-text.active-spoken .siddham-ruby-cell {
+  background: var(--accent-vermilion-soft);
+  border-radius: 5px;
+  box-shadow: inset 0 0 0 1px var(--accent-vermilion-border);
+}
+
+.script-content-siddham.has-under-stack .summary-verse-text.active-spoken .siddham-word-stack .siddham-ruby-cell {
+  background: transparent;
+  box-shadow: none;
+}
+
+[data-theme='dark'] .script-content-siddham.has-phonetic-sub .summary-verse-text.inline-syl-token.active-spoken,
+[data-theme='dark'] .script-content-siddham.has-phonetic-sub .summary-verse-text.active-spoken,
+[data-theme='dark'] .script-content-siddham.has-under-stack .summary-verse-text.inline-syl-token.active-spoken,
+[data-theme='dark'] .script-content-siddham.has-under-stack .summary-verse-text.active-spoken {
+  color: var(--accent-gold) !important;
+}
+
+[data-theme='dark'] .script-content-siddham.has-phonetic-sub .summary-verse-text.active-spoken .siddham-ruby-cell,
+[data-theme='dark'] .script-content-siddham.has-under-stack .summary-verse-text.active-spoken .siddham-word-stack,
+[data-theme='dark'] .script-content-siddham.has-under-stack .summary-verse-text.active-spoken .siddham-ruby-cell {
+  background: var(--accent-gold-soft);
+  box-shadow: inset 0 0 0 1px var(--accent-gold-border);
+}
+
+[data-theme='dark'] .script-content-siddham.has-under-stack .summary-verse-text.active-spoken .siddham-word-stack .siddham-ruby-cell {
+  background: transparent;
+  box-shadow: none;
+}
+
+.script-content-siddham.has-phonetic-sub .inline-syl-token.active-spoken .siddham-phonetic-sub,
+.script-content-siddham.has-phonetic-sub .inline-syl-token.hover-synced .siddham-phonetic-sub,
+.script-content-siddham.has-under-stack .inline-syl-token.active-spoken .siddham-phonetic-sub,
+.script-content-siddham.has-under-stack .inline-syl-token.hover-synced .siddham-phonetic-sub {
+  color: var(--accent-jade);
+  font-weight: 600;
+  opacity: 1;
+}
+
+.script-content-siddham.has-phonetic-sub .inline-syl-token.active-spoken .siddham-phonetic-sub .phon-sub,
+.script-content-siddham.has-under-stack .inline-syl-token.active-spoken .siddham-phonetic-sub .phon-sub {
+  color: inherit !important;
+}
+
+.script-content-siddham.has-phonetic-sub .summary-verse-num-wrap {
+  position: relative;
+  bottom: 0.72em;
+}
+
+.script-content-siddham.has-under-stack .summary-verse-num-wrap {
+  position: relative;
+  vertical-align: top;
+  top: 0.24em;
+  bottom: auto;
+}
+
+/* Parallel Summary Column Switcher Tabs (全咒汇总 | 悉昙 | 拼读 | IAST | 古汉 | 天城 | 释义) */
+.summary-column-tabs-bar {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  padding-bottom: 0.42rem;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.summary-column-tabs {
+  display: flex;
+  align-items: center;
+  gap: 0.26rem;
+  min-width: 0;
+  width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  padding: 1px;
+}
+
+.summary-column-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.summary-column-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.26rem;
+  padding: 0.3rem 0.62rem;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: var(--font-zh-sans);
+  font-size: 0.77rem;
+  font-weight: 600;
+  line-height: 1.25;
+  white-space: nowrap;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.summary-column-tab:hover {
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+}
+
+.summary-column-tab.is-active {
+  background: var(--accent-vermilion-soft);
+  border-color: var(--accent-vermilion-border);
+  color: var(--accent-vermilion);
+  box-shadow: var(--shadow-xs);
+}
+
+[data-theme='dark'] .summary-column-tab.is-active {
+  background: var(--accent-gold-soft);
+  border-color: var(--accent-gold-border);
+  color: var(--accent-gold);
+}
+
+.summary-inline-layer-chips {
+  padding: 0.32rem 0.56rem !important;
+  border-top: 1px solid var(--border-subtle) !important;
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  background: var(--bg-elevated);
+}
+
+.summary-empty-layers-hint {
+  padding: 1.15rem 0.85rem;
+  border-radius: 10px;
+  border: 1px dashed var(--border-subtle);
+  background: var(--bg-elevated);
+  text-align: center;
+  font-family: var(--font-zh-sans);
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+
+
+
+/* Progressive GRETIL full-text hydration banner & chapter-sliced flow switcher */
+.reader-progressive-hydration-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+  padding: 0.58rem 0.85rem;
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-elevated);
+  font-family: var(--font-zh-sans);
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+}
+
+.reader-progressive-hydration-banner.is-loading {
+  justify-content: flex-start;
+  border-color: var(--accent-gold-border, rgba(184, 134, 11, 0.35));
+}
+
+.reader-progressive-hydration-banner.is-error {
+  border-color: rgba(196, 60, 46, 0.35);
+  background: rgba(196, 60, 46, 0.06);
+  color: var(--text-primary);
+}
+
+.reader-progressive-retry-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.28rem 0.68rem;
+  border-radius: 999px;
+  border: 1px solid var(--accent-vermilion);
+  background: var(--accent-vermilion-soft, rgba(196, 60, 46, 0.12));
+  color: var(--accent-vermilion);
+  font-family: var(--font-zh-sans);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, transform 0.15s ease;
+}
+
+.reader-progressive-retry-btn:hover {
+  background: var(--accent-vermilion);
+  color: #fff;
+}
+
+.reader-flow-chapter-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.45rem 0.65rem;
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-elevated);
+}
+
+.reader-flow-chapter-nav-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  padding: 0.32rem 0.62rem;
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-card);
+  color: var(--text-primary);
+  font-family: var(--font-zh-sans);
+  font-size: 0.78rem;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.reader-flow-chapter-nav-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.reader-flow-chapter-select {
+  flex: 1;
+  min-width: 0;
+  padding: 0.34rem 0.55rem;
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-card);
+  color: var(--text-primary);
+  font-family: var(--font-zh-sans);
+  font-size: 0.82rem;
+}

@@ -20,6 +20,7 @@
 import type { DharaniEntry } from '../../types/kosaTypes';
 import { toProxiedSourceUrl, type EntrySourceRef } from '../../core/sources/entrySources';
 import { htmlToText } from '../../core/sources/htmlText';
+import { parseGretilHtmlDocument } from '../../core/sources/gretilParser';
 import {
   fetchAndParseCbetaXmlLive,
   parseCbetaXml,
@@ -31,6 +32,43 @@ import { isClassicalChineseOnlyEntry } from '../../core/provenance/fieldProvenan
 import { iastToSiddham } from '../../core/sanskrit/transliterator';
 import { foldCjkVariant } from '../../core/search/cjkFold';
 import { edgeFetch } from '../../core/network/edgeOriginRouter';
+import { classifySanskritLineKind } from '../../core/theater/sutraChapterMantras';
+
+const LOCAL_BASELINE_GRETIL_FILES = new Set([
+  'amoghapu.htm',
+  'bsu003_u.htm',
+  'bsu004_u.htm',
+  'bsu007_u.htm',
+  'bsu012_u.htm',
+  'bsu017_u.htm',
+  'bsu019_u.htm',
+  'bsu035_u.htm',
+  'dhvajkeu.htm',
+  'ekmuhr_u.htm',
+  'ganphrdu.htm',
+  'grahmdhu.htm',
+  'mahama_u.htm',
+  'mahpratu.htm',
+  'manivdhu.htm',
+  'manjn1pu.htm',
+  'maricdhu.htm',
+  'mekhdh_u.htm',
+  'mmayuvru.htm',
+  'msitvatu.htm',
+  'prajnhsu.htm',
+  'psarkdhu.htm',
+  'sarvttsu.htm',
+  'tarb108u.htm',
+  'vadhdhdu.htm',
+  'vajvidhu.htm',
+  'vjviddhu.htm',
+]);
+
+function normalizeGithubBlobToRawUrl(rawUrl: string): string {
+  const m = rawUrl.match(/^https?:\/\/github\.com\/([^/]+)\/([^/]+)\/blob\/([^/]+)\/(.+)$/i);
+  if (!m) return rawUrl;
+  return `https://raw.githubusercontent.com/${m[1]}/${m[2]}/${m[3]}/${m[4]}`;
+}
 
 export interface FolioPreviewItem {
   label: string;
@@ -71,8 +109,11 @@ async function fetchWithTimeout(url: string, timeoutMs = SOURCE_FETCH_TIMEOUT_MS
   return edgeFetch(url, undefined, { timeoutMs, rejectHtml: false });
 }
 
+// Note: `raw.githubusercontent.com` is intentionally NOT direct-first because Mainland China
+// connections frequently stall for 15s+ before timing out; `/source-proxy/` serves 7-day
+// Cloudflare-edge-cached responses in ~150ms globally and falls back immediately to direct fetch
+// on static hosts/tests where `/source-proxy/` is unmounted.
 const CORS_FRIENDLY_HOSTS = [
-  'raw.githubusercontent.com',
   'dzkimgs.l.u-tokyo.ac.jp',
   'imgsrv.dhii.jp',
   'kokusho.nijl.ac.jp',
@@ -126,7 +167,8 @@ async function fetchJsonOnce<T>(url: string): Promise<T | null> {
   return (await p) as T | null;
 }
 
-async function fetchTextWithProxyFallback(rawUrl: string): Promise<string> {
+async function fetchTextWithProxyFallback(rawUrlInput: string): Promise<string> {
+  const rawUrl = normalizeGithubBlobToRawUrl(rawUrlInput);
   const isHttpOnly = /^http:\/\//i.test(rawUrl);
   const directFirst = isCorsFriendlyUrl(rawUrl);
 
@@ -436,18 +478,16 @@ function buildWitnessFallbackParagraphs(entry: DharaniEntry): CbetaFullParagraph
       text: `【所属数据库与出处】${entry.sutraSourceZh}（${entry.translatorZh}）`,
     });
   }
-  if (entry.provenance.rawSnippet && entry.provenance.rawSnippet.trim()) {
+  const rawSnippet = (entry.provenance.rawSnippet || '').trim();
+  const versesTotalChars = entry.verses.reduce(
+    (acc, v) => acc + (v.classicalTranslitZh || v.iast || v.diplomaticOriginal || '').length,
+    0
+  );
+  // NEVER truncate full `entry.verses` down to a shorter `rawSnippet`!
+  if (entry.verses.length > 0 && versesTotalChars >= rawSnippet.length * 0.8) {
     paras.push({
       kind: 'head',
-      text: '本数据库原始录文',
-    });
-    for (const line of entry.provenance.rawSnippet.split('\n').map((s) => s.trim()).filter(Boolean)) {
-      paras.push({ kind: 'dharani', text: line });
-    }
-  } else if (entry.verses.length > 0) {
-    paras.push({
-      kind: 'head',
-      text: `本数据库原始录文（共 ${entry.verses.length} 句）`,
+      text: `本数据库完整录文（共 ${entry.verses.length} 句）`,
     });
     for (const v of entry.verses) {
       const segments: string[] = [];
@@ -458,14 +498,41 @@ function buildWitnessFallbackParagraphs(entry: DharaniEntry): CbetaFullParagraph
         segments.push(chineseOnly ? v.classicalTranslitZh : `【汉译原载】${v.classicalTranslitZh}`);
       }
       if (!chineseOnly && (v.fieldSources?.iast === 'db-original' || segments.length === 0)) {
-        segments.push(`【梵文原文】${v.iast}`);
+        const iastTxt = (v.iast || '').trim();
+        if (iastTxt) {
+          segments.push(segments.length === 0 ? iastTxt : `【梵文原文】${iastTxt}`);
+        }
       }
       if (segments.length > 0) {
+        const primaryText = v.classicalTranslitZh || v.iast || segments[0];
+        const kind: CbetaFullParagraph['kind'] =
+          v.hanClauseKind === 'head'
+            ? 'head'
+            : v.hanClauseKind === 'text'
+              ? 'text'
+              : v.hanClauseKind === 'dharani'
+                ? 'dharani'
+                : !chineseOnly && v.iast
+                  ? classifySanskritLineKind(v.iast)
+                  : /[\u0F00-\u0FFF]/.test(primaryText) && !/ཨོཾ|ཨོྃ|སྭཱཧཱ|ཧཱུྃ|ཕཊ/.test(primaryText)
+                    ? 'text'
+                    : 'dharani';
         paras.push({
-          kind: 'dharani',
-          text: `[${String(v.index).padStart(2, '0')}] ${segments.join(' ｜ ')}`,
+          kind,
+          text:
+            segments.length === 1 && !v.diplomaticOriginal
+              ? segments[0]
+              : `[${String(v.index).padStart(2, '0')}] ${segments.join(' ｜ ')}`,
         });
       }
+    }
+  } else if (rawSnippet) {
+    paras.push({
+      kind: 'head',
+      text: '本数据库原始录文',
+    });
+    for (const line of rawSnippet.split('\n').map((s) => s.trim()).filter(Boolean)) {
+      paras.push({ kind: classifySanskritLineKind(line), text: line });
     }
   }
   if (entry.provenance.manuscriptNotesZh) {
@@ -1022,12 +1089,22 @@ async function loadSpecificSource(
       const cleanedLines = htmlToText(liveHtml)
         .split('\n')
         .map((t) => t.trim())
-        .filter((t) => t.length > 2 && !/^(?:Home|About|Canon|Search|Copyright)/i.test(t));
+        .filter(
+          (t) =>
+            t.length > 2 &&
+            !/^(?:Home|About|Canon|Search|Copyright|Contact|Login|Register|Digital Sanskrit Buddhist Canon|Menu|Skip to|Back to)/i.test(
+              t
+            )
+        );
       if (cleanedLines.length > paragraphs.length) {
-        paragraphs.push({ kind: 'head', text: 'DSBC 在线原典整页全文' });
+        if (paragraphs.length === 0) {
+          paragraphs.push({ kind: 'head', text: entry.titleSanskritIast || entry.titleZh });
+        } else {
+          paragraphs.push({ kind: 'head', text: 'DSBC 在线原典整页全文' });
+        }
         cleanedLines.forEach((line) =>
           paragraphs.push({
-            kind: /\b(?:oṃ|svāhā|namaḥ|namo|tadyathā)\b/i.test(line) ? 'dharani' : 'text',
+            kind: classifySanskritLineKind(line),
             text: line,
           })
         );
@@ -2253,6 +2330,38 @@ async function loadSpecificSource(
       }
     }
 
+    // DB30 SuttaCentral Bilara Pali Paritta full JSON (`suttacentral-json`)
+    if (ref.kind === 'suttacentral-json' && ref.url && /^https?:\/\//i.test(ref.url)) {
+      try {
+        const rawJson = await fetchTextWithProxyFallback(ref.url);
+        const obj = JSON.parse(rawJson) as Record<string, string>;
+        if (obj && typeof obj === 'object' && !Array.isArray(obj)) {
+          const entries = Object.entries(obj).filter(
+            ([, val]) => typeof val === 'string' && val.trim().length > 0
+          );
+          if (entries.length > 0) {
+            const paragraphs: CbetaFullParagraph[] = entries.map(([segId, txt]) => {
+              const clean = txt.trim();
+              const isHead = /:0(?:\.\d+)?$/.test(segId);
+              return {
+                kind: isHead ? ('head' as const) : ('text' as const),
+                text: clean,
+              };
+            });
+            return {
+              title: entry.titleSanskritIast || entry.titleZh,
+              byline: entry.translatorZh,
+              sourceBadgeZh: ref.sourceBadgeZh || 'DB30 · SuttaCentral 巴利护卫经全文',
+              lang: 'sa-Latn',
+              paragraphs,
+            };
+          }
+        }
+      } catch {
+        // Fall through cleanly to untruncated local witness record
+      }
+    }
+
     if (
       ref.url &&
       /^https?:\/\//i.test(ref.url) &&
@@ -2264,8 +2373,7 @@ async function loadSpecificSource(
         const lines = stripped
           .split('\n')
           .map((l) => l.trim())
-          .filter(Boolean)
-          .slice(0, 240);
+          .filter(Boolean);
         if (lines.length > 0) {
           return {
             title: entry.titleSanskritIast || entry.titleZh,
@@ -2273,9 +2381,11 @@ async function loadSpecificSource(
             sourceBadgeZh: ref.sourceBadgeZh || entry.provenance.databaseBadgeZh,
             lang: resolvedLang,
             paragraphs: lines.map((line) => ({
-              kind: /\b(?:oṃ|svāhā|phaṭ|hūṃ|namo)\b|ཨོཾ|ཨོྃ/i.test(line)
-                ? ('dharani' as const)
-                : ('text' as const),
+              kind: /[\u0F00-\u0FFF]/.test(line)
+                ? /ཨོཾ|ཨོྃ|སྭཱཧཱ|ཧཱུྃ|ཕཊ/.test(line)
+                  ? ('dharani' as const)
+                  : ('text' as const)
+                : classifySanskritLineKind(line),
               text: line,
             })),
           };
@@ -2312,9 +2422,11 @@ async function loadSpecificSource(
           kind:
             /^#|^title:|^chapter/i.test(line)
               ? ('head' as const)
-              : /\b(?:oṃ|svāhā|phaṭ|hūṃ|namo)\b/i.test(line)
-              ? ('dharani' as const)
-              : ('text' as const),
+              : ref.kind === 'bkkbooks-yaml'
+                ? /\b(?:oṃ|svāhā|phaṭ|hūṃ|namo)\b/i.test(line)
+                  ? ('dharani' as const)
+                  : ('text' as const)
+                : classifySanskritLineKind(line),
           text: line,
         })),
       };
@@ -2329,25 +2441,42 @@ async function loadSpecificSource(
     }
   }
 
-  // Standard GRETIL HTML/TXT witness
+  // Standard GRETIL HTML/TXT witness (cleanly strips copyright/encoding/TEI headers while keeping full Sanskrit body)
   try {
-    const html = await fetchTextWithProxyFallback(ref.url);
-    const title = htmlToText(
-      (html.match(/<title>([\s\S]*?)<\/title>/i) || ['', ref.id])[1] || ref.id
-    );
-    const paragraphs: CbetaFullParagraph[] = htmlToText(html)
-      .split('\n')
+    const fileBase = (entry.provenance.gretilFile || ref.url.split('/').pop() || '').toLowerCase();
+    let html = '';
+    if (fileBase && LOCAL_BASELINE_GRETIL_FILES.has(fileBase)) {
+      try {
+        const localResp = await fetchWithTimeout(`/data/baseline/gretil/${fileBase}`, 8_000);
+        if (localResp.ok) {
+          const localTxt = await localResp.text();
+          if (localTxt && localTxt.length >= 80 && !isSpaIndexHtmlFallback(localTxt)) {
+            html = localTxt;
+          }
+        }
+      } catch {
+        // Fall through to remote mirror / proxy
+      }
+    }
+    if (!html) {
+      html = await fetchTextWithProxyFallback(ref.url);
+    }
+    const parsed = parseGretilHtmlDocument(html);
+    const title = parsed.title || ref.id;
+    const byline =
+      parsed.headerLines.slice(0, 3).join(' · ') ||
+      'Göttingen Register of Electronic Texts in Indian Languages (GRETIL)';
+    const sourceLines = parsed.bodyLines.length > 0 ? parsed.bodyLines : parsed.clauses;
+    const paragraphs: CbetaFullParagraph[] = sourceLines
       .map((t) => t.trim())
       .filter(Boolean)
       .map((t) => ({
-        kind: /\b(?:oṃ|svāhā|phaṭ|tadyathā)\b/i.test(t)
-          ? ('dharani' as const)
-          : ('text' as const),
+        kind: classifySanskritLineKind(t),
         text: t,
       }));
     return {
       title,
-      byline: 'Göttingen Register of Electronic Texts in Indian Languages (GRETIL)',
+      byline,
       sourceBadgeZh: ref.sourceBadgeZh || 'GRETIL 梵文原典',
       lang: 'sa-Latn',
       paragraphs: paragraphs.length > 0 ? paragraphs : buildWitnessFallbackParagraphs(entry),
