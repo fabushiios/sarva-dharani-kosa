@@ -45,55 +45,97 @@ import type { AppInitialHandoff } from './App';
 const LazyFullApp = lazyWithRetry(() => import('./App'));
 const LazyTheaterFullRuntime = lazyWithRetry(() => import('./TheaterFullRuntime'));
 
-function shouldBootDirectlyInFullApp(): boolean {
-  if (typeof window === 'undefined') return true;
-  if (typeof document !== 'undefined' && document.getElementById('sdk-ssr-bootstrap')) {
-    return true;
+export type InitialBootDecision =
+  | { target: 'full-app' }
+  | { target: 'theater-home'; replaceUrl?: string }
+  | { target: 'theater-search'; searchQuery: string; replaceUrl?: string };
+
+export function resolveInitialBootTarget(params: {
+  pathname: string;
+  search: string;
+  hasSsrBootstrap: boolean;
+  storedMode: 'theater' | 'scriptorium';
+}): InitialBootDecision {
+  const { pathname, search, hasSsrBootstrap, storedMode } = params;
+  if (hasSsrBootstrap || pathname.startsWith('/dharani/') || pathname.startsWith('/sutra/')) {
+    return { target: 'full-app' };
   }
+  const p = new URLSearchParams(search || '');
+  const tab = (p.get('tab') || '').trim().toLowerCase();
+  const hasNonSearchDeepLink =
+    p.has('dharani') ||
+    p.has('d') ||
+    p.has('custom') ||
+    p.has('sutra') ||
+    p.has('ai') ||
+    p.has('db') ||
+    p.has('merit') ||
+    Boolean(tab && tab !== 'canon-reader' && tab !== 'reader' && tab !== 'dharani');
+  const rawSearch = (p.get('search') || p.get('q') || '').trim().slice(0, 200);
+  const modeParam = (p.get('mode') || '').trim().toLowerCase();
+
+  if (modeParam === 'theater') {
+    if (hasNonSearchDeepLink) return { target: 'full-app' };
+    if (rawSearch) {
+      return {
+        target: 'theater-search',
+        searchQuery: rawSearch,
+        replaceUrl: `/?search=${encodeURIComponent(rawSearch)}`,
+      };
+    }
+    return { target: 'theater-home', replaceUrl: '/' };
+  }
+
+  if (modeParam === 'scriptorium' || hasNonSearchDeepLink) {
+    return { target: 'full-app' };
+  }
+
+  if (rawSearch) {
+    return storedMode === 'theater'
+      ? { target: 'theater-search', searchQuery: rawSearch }
+      : { target: 'full-app' };
+  }
+
+  return storedMode === 'theater' ? { target: 'theater-home' } : { target: 'full-app' };
+}
+
+function evaluateBrowserBootTarget(): InitialBootDecision {
+  if (typeof window === 'undefined') return { target: 'full-app' };
+  const hasSsrBootstrap =
+    typeof document !== 'undefined' && Boolean(document.getElementById('sdk-ssr-bootstrap'));
   const pathname = window.location.pathname || '/';
-  if (pathname.startsWith('/dharani/') || pathname.startsWith('/sutra/')) {
-    return true;
-  }
   const search = window.location.search || '';
-  if (search.length > 1) {
-    const p = new URLSearchParams(search);
-    if (p.get('mode') === 'theater') {
-      saveExperienceMode('theater');
-      try {
-        window.history.replaceState(null, '', '/');
-      } catch {
-        // ignore history error
-      }
-      return false;
-    }
-    if (
-      p.has('dharani') ||
-      p.has('d') ||
-      p.has('custom') ||
-      p.has('sutra') ||
-      p.has('search') ||
-      p.has('q') ||
-      p.has('ai') ||
-      p.has('db') ||
-      p.has('merit')
-    ) {
-      return true;
-    }
-    const tab = (p.get('tab') || '').trim().toLowerCase();
-    if (tab && tab !== 'canon-reader' && tab !== 'reader' && tab !== 'dharani') {
-      return true;
+  const p = new URLSearchParams(search);
+  const modeParam = (p.get('mode') || '').trim().toLowerCase();
+  if (modeParam === 'theater') {
+    saveExperienceMode('theater');
+  }
+  const decision = resolveInitialBootTarget({
+    pathname,
+    search,
+    hasSsrBootstrap,
+    storedMode: loadExperienceMode(),
+  });
+  if ('replaceUrl' in decision && decision.replaceUrl) {
+    try {
+      window.history.replaceState(null, '', decision.replaceUrl);
+    } catch {
+      // ignore history error
     }
   }
-  return loadExperienceMode() !== 'theater';
+  return decision;
 }
 
 const TheaterFastShellInner: React.FC<{
+  initialSearchQuery?: string;
   onHandoffToFullApp: (handoff: AppInitialHandoff) => void;
-}> = ({ onHandoffToFullApp }) => {
+}> = ({ initialSearchQuery = '', onHandoffToFullApp }) => {
   const [theme, setTheme] = useState<'light' | 'dark'>(() => loadTheme());
   const [bookmarkedIds, setBookmarkedIds] = useState<Set<string>>(() => loadBookmarks());
   const [entries, setEntries] = useState<DharaniEntry[]>(() => FIRST_SCREEN_HOME_STUBS);
-  const [fullTheaterRequest, setFullTheaterRequest] = useState<FastHomeHandoffRequest | null>(null);
+  const [fullTheaterRequest, setFullTheaterRequest] = useState<FastHomeHandoffRequest | null>(() =>
+    initialSearchQuery ? { viewMode: 'search', searchQuery: initialSearchQuery } : null
+  );
 
   const activeDatabaseId: DatabaseGroupId | 'all' = entries[0]
     ? resolveEntryDatabaseId(entries[0])
@@ -397,13 +439,16 @@ function prefetchDeepLinkStreamsInParallel(): void {
 }
 
 export const ClientBootstrap: React.FC = () => {
-  const [fullAppHandoff, setFullAppHandoff] = useState<AppInitialHandoff | null>(() => {
-    const bootFull = shouldBootDirectlyInFullApp();
-    if (bootFull) {
+  const [bootDecision] = useState<InitialBootDecision>(() => {
+    const decision = evaluateBrowserBootTarget();
+    if (decision.target === 'full-app' || decision.target === 'theater-search') {
       prefetchDeepLinkStreamsInParallel();
     }
-    return bootFull ? {} : null;
+    return decision;
   });
+  const [fullAppHandoff, setFullAppHandoff] = useState<AppInitialHandoff | null>(() =>
+    bootDecision.target === 'full-app' ? {} : null
+  );
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -441,5 +486,10 @@ export const ClientBootstrap: React.FC = () => {
     );
   }
 
-  return <TheaterFastShellInner onHandoffToFullApp={handleHandoff} />;
+  return (
+    <TheaterFastShellInner
+      initialSearchQuery={bootDecision.target === 'theater-search' ? bootDecision.searchQuery : ''}
+      onHandoffToFullApp={handleHandoff}
+    />
+  );
 };

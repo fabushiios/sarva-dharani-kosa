@@ -49,7 +49,7 @@ import type { FastHomeHandoffRequest } from './components/theater/TheaterHomeFas
 import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { lazyWithRetry } from './core/network/chunkLoadRecovery';
 import { parseShareDeepLinkFromSearch } from './core/share/shareUrlCodec';
-import { parseSpaDeepLinkFromSearch } from './core/seo/spaDeepLink';
+import { parseSpaLocation } from './core/seo/spaDeepLink';
 import { buildSpaRelativeUrl, commitSpaUrl } from './core/seo/spaUrlSync';
 import { useSeoHead } from './core/seo/useSeoHead';
 import type { SearchSuggestionItem } from './core/search/searchEngine';
@@ -222,7 +222,7 @@ const TheaterFullRuntime: React.FC<TheaterFullRuntimeProps> = ({
     const onPopState = () => {
       const search = window.location.search || '';
       const shareDl = parseShareDeepLinkFromSearch(search);
-      const spaDl = parseSpaDeepLinkFromSearch(search);
+      const spaDl = parseSpaLocation(window.location.pathname || '/', search);
 
       if (
         spaDl?.sutraId ||
@@ -242,8 +242,9 @@ const TheaterFullRuntime: React.FC<TheaterFullRuntimeProps> = ({
       theaterSyncNonceRef.current += 1;
       const nonce = theaterSyncNonceRef.current;
 
-      if (shareDl?.entryId) {
-        const found = entryByIdMap.get(shareDl.entryId);
+      const targetDharaniId = shareDl?.entryId || spaDl?.dharaniId || spaDl?.dharaniSlugOrId || '';
+      if (targetDharaniId) {
+        const found = entryByIdMap.get(targetDharaniId);
         if (found) {
           setActiveDatabaseId(resolveEntryDatabaseId(found));
           setSelectedEntryId(found.id);

@@ -3581,6 +3581,14 @@ function resolveQueryPlan(
             break;
           }
         }
+        if (!stemMatches && corpusIdx.extraDirtyDocIds.length > 0) {
+          for (let i = 0; i < corpusIdx.extraDirtyDocIds.length; i++) {
+            if (docCoreIncludes(corpusIdx.docs[corpusIdx.extraDirtyDocIds[i]], stripped.stem)) {
+              stemMatches = true;
+              break;
+            }
+          }
+        }
       } else {
         for (let i = 0; i < corpusIdx.docs.length; i++) {
           if (docCoreIncludes(corpusIdx.docs[i], stripped.stem)) {
@@ -3804,6 +3812,14 @@ function resolveQueryPlan(
             if (docCoreIncludes(corpusIdx.docs[rCand[i]], rq)) {
               found = true;
               break;
+            }
+          }
+          if (!found && corpusIdx.extraDirtyDocIds.length > 0) {
+            for (let i = 0; i < corpusIdx.extraDirtyDocIds.length; i++) {
+              if (docCoreIncludes(corpusIdx.docs[corpusIdx.extraDirtyDocIds[i]], rq)) {
+                found = true;
+                break;
+              }
             }
           }
         } else {
@@ -5460,7 +5476,26 @@ export async function streamSearchAllByDatabase(
       if (matchedEntryIdxSet.has(i)) continue;
       const entry = entries[i];
       if (entry.id.startsWith('canon-scripture-')) continue;
-      const doc = getIndexedMetaOnlyDoc(entry);
+      const metaDoc = getIndexedMetaOnlyDoc(entry);
+      const metaMatch = matchEntryAgainstPlan(entry, metaDoc, activePlan);
+      if (!metaMatch) continue;
+      if (metaMatch.noteOnly && !metaMatch.clusterTier && !metaMatch.relaxedStemHit) {
+        const scoredNote = scoreEntryDocForStream(
+          entry,
+          metaDoc,
+          activePlan,
+          rawLower,
+          canDeferVerseScan
+        );
+        if (scoredNote) {
+          noteOnlyPending.push({ idx: i, hit: scoredNote });
+        }
+        continue;
+      }
+      const doc =
+        entry.verses.length > 0 && !ENTRY_INDEX_CACHE.has(entry)
+          ? getIndexedEntryDoc(entry)
+          : metaDoc;
       const scored = scoreEntryDocForStream(entry, doc, activePlan, rawLower, canDeferVerseScan);
       if (scored) {
         matchedEntryIdxSet.add(i);
@@ -5624,7 +5659,9 @@ export async function streamSearchAllByDatabase(
         if (matchedEntryIdxSet.has(i)) continue;
         const entry = entries[i];
         if (entry.id.startsWith('canon-scripture-')) continue;
-        const doc = ENTRY_INDEX_CACHE.get(entry) ?? getIndexedMetaOnlyDoc(entry);
+        const doc =
+          ENTRY_INDEX_CACHE.get(entry) ??
+          (entry.verses.length > 0 ? getIndexedEntryDoc(entry) : getIndexedMetaOnlyDoc(entry));
         if (!docCoreIncludes(doc, stripped.stem)) continue;
         const scored = scoreEntryDocForStream(entry, doc, relaxedPlan, rawLower, canDeferVerseScan);
         if (scored) {
@@ -5755,8 +5792,10 @@ export async function streamSearchAllByDatabase(
           }
           const entry = entries[i];
           if (entry.id.startsWith('canon-scripture-')) continue;
-          const doc = ENTRY_INDEX_CACHE.get(entry) ?? getIndexedMetaOnlyDoc(entry);
-          if (!doc.litTitle.includes(rq)) continue;
+          const doc =
+            ENTRY_INDEX_CACHE.get(entry) ??
+            (entry.verses.length > 0 ? getIndexedEntryDoc(entry) : getIndexedMetaOnlyDoc(entry));
+          if (!docCoreIncludes(doc, rq)) continue;
           const scored = scoreEntryDocForStream(entry, doc, rqPlan, rawLower, canDeferVerseScan);
           if (scored) {
             matchedEntryIdxSet.add(i);
@@ -5767,6 +5806,11 @@ export async function streamSearchAllByDatabase(
           }
         }
         for (let ci = 0; ci < totalCanon; ci++) {
+          if ((ci & 63) === 63 && nowFn() - sliceStart >= sliceBudgetMs) {
+            await yieldMacrotask();
+            if (signal?.aborted) return emptyResult;
+            sliceStart = nowFn();
+          }
           const c = getIndexedCanonItem(effectiveCanon[ci]);
           if (!c.litTitle.includes(rq)) continue;
           const scored = scoreCanonItemForStream(c, rqPlan, rawLower, cbetaLabelZh);

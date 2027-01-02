@@ -304,6 +304,7 @@ export const App: React.FC<AppProps> = ({ initialHandoff = null }) => {
     return null;
   }, [initialDeepLink, initialSpaDeepLink, dharaniAliasMaps]);
 
+  const hasExplicitHandoff = Boolean(initialHandoff && Object.keys(initialHandoff).length > 0);
   const [theme, setTheme] = useState<'light' | 'dark'>(() => loadTheme());
   const [experienceMode, setExperienceMode] = useState<StoredExperienceMode>(() => {
     if (initialHandoff?.experienceMode) return initialHandoff.experienceMode;
@@ -313,7 +314,6 @@ export const App: React.FC<AppProps> = ({ initialHandoff = null }) => {
       initialSpaDeepLink?.sutraId ||
       initialSpaDeepLink?.dharaniId ||
       initialSpaDeepLink?.dharaniSlugOrId ||
-      initialSpaDeepLink?.searchQuery ||
       initialSpaDeepLink?.aiPrompt ||
       (initialSpaDeepLink?.tab && initialSpaDeepLink.tab !== 'canon-reader')
     ) {
@@ -346,7 +346,7 @@ export const App: React.FC<AppProps> = ({ initialHandoff = null }) => {
 
   // Google-style global search state (decoupled from sidebar directory filtering!)
   const [searchQuery, setSearchQuery] = useState(() => {
-    if (initialHandoff?.searchQuery) return initialHandoff.searchQuery;
+    if (hasExplicitHandoff) return initialHandoff?.searchQuery || '';
     if (!effectiveInitialDeepLink && initialSpaDeepLink?.searchQuery) {
       return initialSpaDeepLink.searchQuery;
     }
@@ -361,7 +361,10 @@ export const App: React.FC<AppProps> = ({ initialHandoff = null }) => {
     return '';
   });
   const [searchResultsViewOpen, setSearchResultsViewOpen] = useState<boolean>(() => {
-    if (initialHandoff?.openSearchResults && initialHandoff?.searchQuery) return true;
+    if (hasExplicitHandoff) {
+      return Boolean(initialHandoff?.openSearchResults && initialHandoff?.searchQuery);
+    }
+    if (experienceMode === 'theater') return false;
     if (!effectiveInitialDeepLink && initialSpaDeepLink?.searchQuery) return true;
     if (
       !effectiveInitialDeepLink &&
@@ -385,21 +388,26 @@ export const App: React.FC<AppProps> = ({ initialHandoff = null }) => {
           ? resolveEntryDatabaseId(FIRST_SCREEN_CORPUS[0])
           : 'db1_fangshan')
   );
+  const initialTheaterSearchQuery =
+    !hasExplicitHandoff &&
+    experienceMode === 'theater' &&
+    !effectiveInitialDeepLink &&
+    initialSpaDeepLink?.searchQuery
+      ? initialSpaDeepLink.searchQuery
+      : '';
+  const initialTheaterViewMode: TheaterStageState['viewMode'] = initialTheaterSearchQuery
+    ? 'search'
+    : Boolean(effectiveInitialDeepLink || initialHandoff?.selectedEntryId || initialHandoff?.wikiTargetEntry)
+      ? 'fullscreen'
+      : 'home';
   const [theaterStageState, setTheaterStageState] = useState<TheaterStageState>(() => ({
-    viewMode:
-      Boolean(effectiveInitialDeepLink || initialHandoff?.selectedEntryId || initialHandoff?.wikiTargetEntry)
-        ? 'fullscreen'
-        : 'home',
+    viewMode: initialTheaterViewMode,
     entry: null,
-    searchQuery: '',
+    searchQuery: initialTheaterSearchQuery,
   }));
   const [theaterSyncSignal, setTheaterSyncSignal] = useState<TheaterSyncSignal | null>(null);
   const theaterSyncNonceRef = useRef<number>(0);
-  const prevTheaterModeRef = useRef<TheaterStageState['viewMode']>(
-    Boolean(effectiveInitialDeepLink || initialHandoff?.selectedEntryId || initialHandoff?.wikiTargetEntry)
-      ? 'fullscreen'
-      : 'home'
-  );
+  const prevTheaterModeRef = useRef<TheaterStageState['viewMode']>(initialTheaterViewMode);
   const isPopstateSyncRef = useRef<boolean>(false);
   const [onlyBookmarked, setOnlyBookmarked] = useState(false);
 
@@ -1892,6 +1900,17 @@ export const App: React.FC<AppProps> = ({ initialHandoff = null }) => {
     sanskritAudioEngine.stop();
     setMobileCatalogOpen(false);
     setMobileDbSheetOpen(false);
+    const activeSearch = searchResultsViewOpen ? searchQuery.trim() : '';
+    if (activeSearch) {
+      setTheaterStageState({ viewMode: 'search', entry: null, searchQuery: activeSearch });
+      prevTheaterModeRef.current = 'search';
+    } else {
+      const nextMode: TheaterStageState['viewMode'] = hasExplicitEntrySelection
+        ? 'fullscreen'
+        : 'home';
+      setTheaterStageState({ viewMode: nextMode, entry: null, searchQuery: '' });
+      prevTheaterModeRef.current = nextMode;
+    }
     setSearchResultsViewOpen(false);
     setActiveTab('canon-reader');
     if (!activeEntry || activeEntry.id.startsWith('canon-scripture-')) {
@@ -1905,7 +1924,7 @@ export const App: React.FC<AppProps> = ({ initialHandoff = null }) => {
     }
     setExperienceMode('theater');
     saveExperienceMode('theater');
-  }, [activeEntry, allEntries]);
+  }, [activeEntry, allEntries, searchResultsViewOpen, searchQuery, hasExplicitEntrySelection]);
 
   const handleSwitchToScriptorium = useCallback(
     (targetTab?: ActiveWorkspaceTab) => {
@@ -1971,7 +1990,8 @@ export const App: React.FC<AppProps> = ({ initialHandoff = null }) => {
             onOpenWikiLinkEntry={handleOpenWikiLinkEntry}
             theme={theme}
             onToggleTheme={handleToggleTheme}
-            initialViewMode={hasExplicitEntrySelection ? 'fullscreen' : 'home'}
+            initialViewMode={theaterStageState.viewMode}
+            initialSearchQuery={theaterStageState.searchQuery}
             onStageStateChange={handleTheaterStageStateChange}
             syncSignal={theaterSyncSignal}
           />

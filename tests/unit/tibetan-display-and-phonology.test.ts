@@ -73,7 +73,7 @@ const RAW_D1109_SAMPLE = `[V:1]
 [4a.1]{D1110}༄༅། །རྒྱ་གར་སྐད་དུ།`;
 
 describe('Tibetan Display, Cleaner, Phonology & 48kHz Audio Parity', () => {
-  it('bundles Noto Serif Tibetan variable WOFF2 webfont and wires CSS tokens + SW v154', () => {
+  it('bundles Noto Serif Tibetan variable WOFF2 webfont and wires CSS tokens + SW v155', () => {
     const fontPath = path.join(ROOT, 'public/fonts/NotoSerifTibetan-Variable.woff2');
     expect(fs.existsSync(fontPath)).toBe(true);
     const buf = fs.readFileSync(fontPath);
@@ -95,7 +95,7 @@ describe('Tibetan Display, Cleaner, Phonology & 48kHz Audio Parity', () => {
     expect(baseCss).toContain('.tibetan-glyph');
 
     const swJs = fs.readFileSync(path.join(ROOT, 'public/sw.js'), 'utf8');
-    expect(swJs).toContain("const SW_VERSION = 'v154';");
+    expect(swJs).toContain("const SW_VERSION = 'v155';");
   });
 
   it('cleans Esukhia/Derge apparatus, slices exact work boundaries, and rejoins broken folio lines', () => {

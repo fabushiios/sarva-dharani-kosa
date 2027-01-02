@@ -917,7 +917,9 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
   const [activeSearchQuery, setActiveSearchQuery] = useState<string>(initialSearchQuery);
   const [searchHistory, setSearchHistory] = useState<string[]>(() => loadTheaterSearchHistory());
   const [lazyCanonCatalog, setLazyCanonCatalog] = useState<CanonCatalogItem[]>([]);
-  const [loadingCanonCatalog, setLoadingCanonCatalog] = useState<boolean>(false);
+  const [loadingCanonCatalog, setLoadingCanonCatalog] = useState<boolean>(
+    () => Boolean(initialViewMode === 'search' && canonCatalog.length === 0)
+  );
   const [canonModalItem, setCanonModalItem] = useState<CanonCatalogItem | null>(null);
   const [hanReconstructTarget, setHanReconstructTarget] = useState<{
     zhText: string;
