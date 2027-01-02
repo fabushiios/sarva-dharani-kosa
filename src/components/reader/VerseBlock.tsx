@@ -1,11 +1,12 @@
 import '../../styles/reader.css';
 import '../../styles/components.css';
 import '../../styles/scriptorium.css';
-import React, { Suspense, lazy, useMemo, useEffect, useRef, useState } from 'react';
+import React, { Suspense, useMemo, useEffect, useRef, useState } from 'react';
 import { Volume2, Sparkles, Share2 } from 'lucide-react';
 import type { DharaniVerse, ScriptVisibilityConfig } from '../../types/kosaTypes';
+import { lazyWithRetry } from '../../core/network/chunkLoadRecovery';
 
-const HanMantraReconstructionStudio = lazy(() =>
+const HanMantraReconstructionStudio = lazyWithRetry(() =>
   import('../sanskrit/HanMantraReconstructionStudio').then((m) => ({
     default: m.HanMantraReconstructionStudio,
   }))

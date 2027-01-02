@@ -189,15 +189,17 @@ describe('Plan 1 + Plan 2 Cloudflare Worker Offloading & Mainland China Optimiza
     expect(zhTtsResp.headers.get('Timing-Allow-Origin')).toBe('*');
 
     const viteCfg = fs.readFileSync(path.join(ROOT, 'vite.config.ts'), 'utf8');
-    expect(viteCfg).toContain('Cache-Control: public, max-age=0, s-maxage=1800, stale-while-revalidate=86400');
+    expect(viteCfg).toContain('Cache-Control: public, max-age=0, must-revalidate');
+    expect(viteCfg).toContain('CDN-Cache-Control: public, max-age=0, must-revalidate');
     expect(viteCfg).toContain('CDN-Cache-Control: public, max-age=1800, stale-while-revalidate=86400');
     expect(viteCfg).toContain("  ! CDN-Cache-Control");
   });
 
-  it('upgrades public/sw.js to v145 with navigationPreload, Cache-First support for /audio/, /ort-static/, /models-static/, and multi-origin hedged failover', () => {
+  it('upgrades public/sw.js to v146 with navigationPreload, Network-First HTML shell, Cache-First support for /audio/, /ort-static/, /models-static/, and multi-origin hedged failover', () => {
     const sw = fs.readFileSync(path.join(ROOT, 'public/sw.js'), 'utf8');
-    expect(sw).toContain("const SW_VERSION = 'v145'");
+    expect(sw).toContain("const SW_VERSION = 'v146'");
     expect(sw).toContain('navigationPreload');
+    expect(sw).toContain('handleNetworkFirstNavigation');
     expect(sw).toContain("pathname.startsWith('/audio/')");
     expect(sw).toContain("pathname.startsWith('/ort-static/')");
     expect(sw).toContain("pathname.startsWith('/models-static/')");

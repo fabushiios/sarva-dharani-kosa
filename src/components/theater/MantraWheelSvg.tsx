@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ZoomIn } from 'lucide-react';
 import type { DharaniEntry } from '../../types/kosaTypes';
 import { extractReaderDisplayTitle } from '../../core/reader/readingPresentation';
@@ -25,11 +25,12 @@ import {
   type WheelOriginalScriptMode,
 } from '../../core/theater/mantraVisualContent';
 import { SIDDHAM_OM_BASE_PATH, SIDDHAM_OM_MARK_PATH } from '../common/BrandSealIcon';
+import { lazyWithRetry } from '../../core/network/chunkLoadRecovery';
 
-const LazyMantraWheelZoomModal = lazy(() =>
+const LazyMantraWheelZoomModal = lazyWithRetry(() =>
   import('./MantraWheelZoomModal').then((m) => ({ default: m.MantraWheelZoomModal }))
 );
-const LazyStageWheelLiveOverlay = lazy(() =>
+const LazyStageWheelLiveOverlay = lazyWithRetry(() =>
   import('./MantraWheelStageLiveOverlay').then((m) => ({ default: m.StageWheelLiveOverlay }))
 );
 

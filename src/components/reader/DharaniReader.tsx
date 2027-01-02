@@ -7,7 +7,6 @@ import React, {
   useDeferredValue,
   startTransition,
   Suspense,
-  lazy,
 } from 'react';
 import {
   Play,
@@ -134,28 +133,29 @@ import {
   saveReaderViewLayout,
   saveReadingMode,
 } from '../../services/storage/storageService';
+import { lazyWithRetry } from '../../core/network/chunkLoadRecovery';
 
-const CbetaSiddhamInterlinearView = lazy(() =>
+const CbetaSiddhamInterlinearView = lazyWithRetry(() =>
   import('./CbetaSiddhamInterlinearView').then((m) => ({
     default: m.CbetaSiddhamInterlinearView,
   }))
 );
-const AuthoritativeSourceModal = lazy(() =>
+const AuthoritativeSourceModal = lazyWithRetry(() =>
   import('./AuthoritativeSourceModal').then((m) => ({
     default: m.AuthoritativeSourceModal,
   }))
 );
-const OriginalFullTextModal = lazy(() =>
+const OriginalFullTextModal = lazyWithRetry(() =>
   import('./OriginalFullTextModal').then((m) => ({
     default: m.OriginalFullTextModal,
   }))
 );
-const InlineOriginalTextPanel = lazy(() =>
+const InlineOriginalTextPanel = lazyWithRetry(() =>
   import('./InlineOriginalTextPanel').then((m) => ({
     default: m.InlineOriginalTextPanel,
   }))
 );
-const DharaniShareModal = lazy(() =>
+const DharaniShareModal = lazyWithRetry(() =>
   import('../share/DharaniShareModal').then((m) => ({
     default: m.DharaniShareModal,
   }))

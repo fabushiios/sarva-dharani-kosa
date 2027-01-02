@@ -10,7 +10,6 @@
 
 import React, {
   Suspense,
-  lazy,
   startTransition,
   useCallback,
   useEffect,
@@ -48,6 +47,7 @@ import {
 } from './components/theater/DouyinMantraTheater';
 import type { FastHomeHandoffRequest } from './components/theater/TheaterHomeFastShell';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
+import { lazyWithRetry } from './core/network/chunkLoadRecovery';
 import { parseShareDeepLinkFromSearch } from './core/share/shareUrlCodec';
 import { parseSpaDeepLinkFromSearch } from './core/seo/spaDeepLink';
 import { buildSpaRelativeUrl, commitSpaUrl } from './core/seo/spaUrlSync';
@@ -55,7 +55,7 @@ import { useSeoHead } from './core/seo/useSeoHead';
 import type { SearchSuggestionItem } from './core/search/searchEngine';
 import type { AppInitialHandoff } from './App';
 
-const DharaniShareModal = lazy(() =>
+const DharaniShareModal = lazyWithRetry(() =>
   import('./components/share/DharaniShareModal').then((m) => ({
     default: m.DharaniShareModal,
   }))

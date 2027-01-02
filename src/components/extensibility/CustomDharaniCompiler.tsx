@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useState, useMemo, useEffect, useRef } from 'react';
+import React, { Suspense, useState, useMemo, useEffect, useRef } from 'react';
 import {
   Code2,
   Play,
@@ -52,8 +52,9 @@ import { ProvenanceBadge } from '../common/ProvenanceBadge';
 import { PhoneticText } from '../common/PhoneticText';
 import { usePlaybackSyllable } from '../audio/usePlaybackSelector';
 import { scrollToReaderElement } from '../../core/dom/scrollUtils';
+import { lazyWithRetry } from '../../core/network/chunkLoadRecovery';
 
-const HanMantraReconstructionStudio = lazy(() =>
+const HanMantraReconstructionStudio = lazyWithRetry(() =>
   import('../sanskrit/HanMantraReconstructionStudio').then((m) => ({
     default: m.HanMantraReconstructionStudio,
   }))

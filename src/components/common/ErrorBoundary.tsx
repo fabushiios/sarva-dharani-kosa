@@ -1,5 +1,6 @@
 import React from 'react';
 import { AlertTriangle, RotateCcw } from 'lucide-react';
+import { isChunkLoadError, recoverFromChunkLoadError } from '../../core/network/chunkLoadRecovery';
 
 interface ErrorBoundaryProps {
   children: React.ReactNode;
@@ -34,17 +35,24 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
     if (typeof console !== 'undefined' && typeof console.error === 'function') {
       console.error('[ErrorBoundary]', this.props.scopeLabel || 'App', error);
     }
+    if (isChunkLoadError(error)) {
+      void recoverFromChunkLoadError(error);
+    }
   }
 
   private handleRetry = (): void => {
+    if (isChunkLoadError(this.state.errorMessage)) {
+      void recoverFromChunkLoadError(new Error(this.state.errorMessage), { force: true });
+      return;
+    }
     this.setState({ hasError: false, errorMessage: '' });
     this.props.onReset?.();
   };
 
   private handleReload = (): void => {
-    if (typeof window !== 'undefined' && window.location) {
-      window.location.reload();
-    }
+    void recoverFromChunkLoadError(new Error(this.state.errorMessage || 'manual-reload'), {
+      force: true,
+    });
   };
 
   render(): React.ReactNode {
@@ -53,9 +61,9 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
     }
 
     const scope = this.props.scopeLabel || '当前模块';
-    const isChunkError = /dynamically imported module|Loading chunk|Failed to fetch/i.test(
-      this.state.errorMessage
-    );
+    const isChunkError =
+      isChunkLoadError(this.state.errorMessage) ||
+      /dynamically imported module|Loading chunk/i.test(this.state.errorMessage);
 
     return (
       <div

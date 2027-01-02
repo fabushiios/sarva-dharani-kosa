@@ -15,7 +15,6 @@
 
 import React, {
   Suspense,
-  lazy,
   startTransition,
   useCallback,
   useEffect,
@@ -40,10 +39,11 @@ import {
   type FastHomeHandoffRequest,
 } from './components/theater/TheaterHomeFastShell';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
+import { lazyWithRetry } from './core/network/chunkLoadRecovery';
 import type { AppInitialHandoff } from './App';
 
-const LazyFullApp = lazy(() => import('./App'));
-const LazyTheaterFullRuntime = lazy(() => import('./TheaterFullRuntime'));
+const LazyFullApp = lazyWithRetry(() => import('./App'));
+const LazyTheaterFullRuntime = lazyWithRetry(() => import('./TheaterFullRuntime'));
 
 function shouldBootDirectlyInFullApp(): boolean {
   if (typeof window === 'undefined') return true;

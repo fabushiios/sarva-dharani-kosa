@@ -8,7 +8,7 @@
  * If the sutra contains extracted dhāraṇī verses, also offers 1-click entry
  * into the Douyin Fullscreen Cinema Player to chant those verses.
  */
-import React, { Suspense, lazy, useEffect, useState } from 'react';
+import React, { Suspense, useEffect, useState } from 'react';
 import { BookOpen, Heart, Loader2, Play, X } from 'lucide-react';
 import type { DharaniEntry } from '../../types/kosaTypes';
 import type { CanonCatalogItem } from '../../core/canon/canonLibraryTypes';
@@ -16,8 +16,9 @@ import {
   buildReaderEntryFromCanonItem,
   loadCanonText,
 } from '../../services/canon/canonLibraryService';
+import { lazyWithRetry } from '../../core/network/chunkLoadRecovery';
 
-const InlineOriginalTextPanel = lazy(() =>
+const InlineOriginalTextPanel = lazyWithRetry(() =>
   import('../reader/InlineOriginalTextPanel').then((m) => ({
     default: m.InlineOriginalTextPanel,
   }))

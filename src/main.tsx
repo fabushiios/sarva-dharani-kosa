@@ -5,6 +5,9 @@ import './styles/base.css';
 import './styles/theater-home.css';
 import { ClientBootstrap } from './TheaterFastBoot';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
+import { installChunkErrorRecovery } from './core/network/chunkLoadRecovery';
+
+installChunkErrorRecovery();
 
 const rootEl = document.getElementById('root');
 if (rootEl) {

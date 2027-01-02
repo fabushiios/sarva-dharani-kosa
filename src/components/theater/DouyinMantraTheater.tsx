@@ -3,7 +3,6 @@ import '../../styles/chanting.css';
 import '../../styles/han-mantra-reconstructor.css';
 import React, {
   Suspense,
-  lazy,
   useCallback,
   useDeferredValue,
   useEffect,
@@ -325,33 +324,34 @@ import {
   type RecitationStageCursor,
   type RecitationStageWindowResult,
 } from '../../core/recitation/recitationStageWindow';
+import { lazyWithRetry } from '../../core/network/chunkLoadRecovery';
 
 const INITIAL_DRAWER_FLOW_LIMIT = 1200;
 const STREAM_DRAWER_FLOW_BATCH = 1200;
 const INITIAL_DRAWER_VERSE_LIMIT = 48;
 const STREAM_DRAWER_VERSE_BATCH = 64;
 
-const InlineOriginalTextPanel = lazy(() =>
+const InlineOriginalTextPanel = lazyWithRetry(() =>
   import('../reader/InlineOriginalTextPanel').then((m) => ({
     default: m.InlineOriginalTextPanel,
   }))
 );
-const FullDharaniSummaryCard = lazy(() =>
+const FullDharaniSummaryCard = lazyWithRetry(() =>
   import('../reader/FullDharaniSummaryCard').then((m) => ({
     default: m.FullDharaniSummaryCard,
   }))
 );
-const VerseBlock = lazy(() =>
+const VerseBlock = lazyWithRetry(() =>
   import('../reader/VerseBlock').then((m) => ({
     default: m.VerseBlock,
   }))
 );
-const InlineCompanionAiPane = lazy(() =>
+const InlineCompanionAiPane = lazyWithRetry(() =>
   import('../reader/ReaderCompanionDrawer').then((m) => ({
     default: m.InlineCompanionAiPane,
   }))
 );
-const TheaterMeritsShowcase = lazy(() =>
+const TheaterMeritsShowcase = lazyWithRetry(() =>
   import('./TheaterMeritsShowcase').then((m) => ({
     default: m.TheaterMeritsShowcase,
   }))
@@ -363,17 +363,17 @@ function prefetchTheaterSearchView(): void {
   void import('./TheaterSearchResultsView').catch(() => {});
 }
 
-const TheaterSearchResultsView = lazy(() =>
+const TheaterSearchResultsView = lazyWithRetry(() =>
   import('./TheaterSearchResultsView').then((m) => ({
     default: m.TheaterSearchResultsView,
   }))
 );
-const TheaterCanonReaderModal = lazy(() =>
+const TheaterCanonReaderModal = lazyWithRetry(() =>
   import('./TheaterCanonReaderModal').then((m) => ({
     default: m.TheaterCanonReaderModal,
   }))
 );
-const HanMantraReconstructionStudio = lazy(() =>
+const HanMantraReconstructionStudio = lazyWithRetry(() =>
   import('../sanskrit/HanMantraReconstructionStudio').then((m) => ({
     default: m.HanMantraReconstructionStudio,
   }))

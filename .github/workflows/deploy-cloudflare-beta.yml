@@ -88,6 +88,7 @@ jobs:
             tests/unit/smart-directory-facets.test.ts \
             tests/unit/canon-library.test.ts \
             tests/unit/seo-geo-architecture.test.ts \
+            tests/unit/chunk-load-recovery.test.ts \
             tests/unit/cf-quota-and-china-opt.test.ts \
             tests/unit/china-three-carrier-routing.test.ts \
             tests/unit/recitation-flashcard.test.ts \

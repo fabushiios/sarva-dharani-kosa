@@ -9,7 +9,6 @@ import React, {
   useMemo,
   useRef,
   Suspense,
-  lazy,
   useCallback,
   startTransition,
 } from 'react';
@@ -110,55 +109,56 @@ import {
   getActiveScrollContainer,
   scrollReaderToTop,
 } from './core/dom/scrollUtils';
+import { lazyWithRetry } from './core/network/chunkLoadRecovery';
 
-const CbetaSearchResultsView = lazy(() =>
+const CbetaSearchResultsView = lazyWithRetry(() =>
   import('./components/search/CbetaSearchResultsView').then((m) => ({
     default: m.CbetaSearchResultsView,
   }))
 );
-const DharaniShareModal = lazy(() =>
+const DharaniShareModal = lazyWithRetry(() =>
   import('./components/share/DharaniShareModal').then((m) => ({
     default: m.DharaniShareModal,
   }))
 );
-const BuddhistAiQaStudio = lazy(() => import('./components/ai/BuddhistAiQaStudio'));
-const TaishoCanonExplorer = lazy(() =>
+const BuddhistAiQaStudio = lazyWithRetry(() => import('./components/ai/BuddhistAiQaStudio'));
+const TaishoCanonExplorer = lazyWithRetry(() =>
   import('./components/catalog/TaishoCanonExplorer').then((m) => ({
     default: m.TaishoCanonExplorer,
   }))
 );
-const CanonLibrary = lazy(() => import('./components/catalog/CanonLibrary'));
-const SanskritPhoneticsAcademy = lazy(() =>
+const CanonLibrary = lazyWithRetry(() => import('./components/catalog/CanonLibrary'));
+const SanskritPhoneticsAcademy = lazyWithRetry(() =>
   import('./components/guide/SanskritPhoneticsAcademy').then((m) => ({
     default: m.SanskritPhoneticsAcademy,
   }))
 );
-const CustomDharaniCompiler = lazy(() =>
+const CustomDharaniCompiler = lazyWithRetry(() =>
   import('./components/extensibility/CustomDharaniCompiler').then((m) => ({
     default: m.CustomDharaniCompiler,
   }))
 );
-const FangshanTaishoInterlinearStudio = lazy(() =>
+const FangshanTaishoInterlinearStudio = lazyWithRetry(() =>
   import('./components/FangshanTaishoInterlinearStudio').then((m) => ({
     default: m.FangshanTaishoInterlinearStudio,
   }))
 );
-const DatabaseHubExplorer = lazy(() =>
+const DatabaseHubExplorer = lazyWithRetry(() =>
   import('./components/DatabaseHubExplorer').then((m) => ({
     default: m.DatabaseHubExplorer,
   }))
 );
-const ConcordanceParallelStudio = lazy(() =>
+const ConcordanceParallelStudio = lazyWithRetry(() =>
   import('./components/ConcordanceParallelStudio').then((m) => ({
     default: m.ConcordanceParallelStudio,
   }))
 );
-const CudlPalmLeafViewer = lazy(() =>
+const CudlPalmLeafViewer = lazyWithRetry(() =>
   import('./components/CudlPalmLeafViewer').then((m) => ({
     default: m.CudlPalmLeafViewer,
   }))
 );
-const SiddhamBijaAcademy = lazy(() =>
+const SiddhamBijaAcademy = lazyWithRetry(() =>
   import('./components/SiddhamBijaAcademy').then((m) => ({
     default: m.SiddhamBijaAcademy,
   }))

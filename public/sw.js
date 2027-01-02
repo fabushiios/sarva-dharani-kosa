@@ -1,12 +1,13 @@
 /**
  * public/sw.js
  *
- * Lightweight Service Worker (v145) for Sarva-Dhāraṇī-Kośa:
+ * Lightweight Service Worker (v146) for Sarva-Dhāraṇī-Kośa:
  * - Cache-First immutable: `/assets/*`, `/fonts/*`, `/audio/*`, `/ort-static/*`, `/models-static/*`, `/ort-cdn/*`,
  *   `/api/syllable/*`, `/api/tts/cache/*` (audio entries capped at 250 to protect mobile quota).
- * - Stale-While-Revalidate: root SPA shell (`/`, `/index.html`, `/sanskrit_phonetic_engine.html`),
- *   `/corpus/*.gz|.json` (including `/corpus/catalog-index-v1.json.gz`, `/corpus/canon-catalog.json.gz`,
- *   and `/corpus/merits-buckets/*`), `/data/*.json`.
+ * - Network-First (with offline/timeout fallback): root SPA shell (`/`, `/index.html`, `/sanskrit_phonetic_engine.html`)
+ *   so deploys never serve stale HTML referencing deleted hashed JS/CSS chunks.
+ * - Stale-While-Revalidate: `/corpus/*.gz|.json` (including `/corpus/catalog-index-v1.json.gz`,
+ *   `/corpus/canon-catalog.json.gz`, and `/corpus/merits-buckets/*`), `/data/*.json`.
  * - Layer-2 Multi-Origin Hedged Failover (Cloudflare `sarvakosa.com` <-> Tencent EdgeOne `cn.sarvakosa.com`):
  *   On production multi-origin hosts, every cache miss & SWR background revalidation rides the user's
  *   real-time fastest origin with staggered hedged failover to the backup origin on slowness or TLS reset.
@@ -19,11 +20,12 @@
  *   IndexNow key, all Edge-SSR routes (`/dharani`, `/sutra`, `/topic`, `/glossary`, `/merits`,
  *   `/canon`, `/databases`, `/ai`, `/phonetics`, `/faq`, `/about`), `?keepalive=`, `/qa-api/*`,
  *   `/source-proxy/*`, `/hf-cdn/*`, `/zh-tts-cdn/*`, `/translations/*`, `/canon/*`, and other `/api/*`;
- *   never caches HTML responses on data/asset routes; never touches app-managed
+ *   never caches HTML responses on data/asset routes (and turns missing `/assets/*.js|css` HTML fallbacks
+ *   into 404 no-store); never touches app-managed
  *   `sarva-dharani-*`, `sarva-han-*`, `sarva-canon-*`, or `sarva-scripture-*` CacheStorage buckets.
  */
 
-const SW_VERSION = 'v145';
+const SW_VERSION = 'v146';
 const STATIC_CACHE = `sarva-sw-static-${SW_VERSION}`;
 const RUNTIME_CACHE = `sarva-sw-runtime-${SW_VERSION}`;
 const MAX_STATIC_AUDIO_ENTRIES = 250;
@@ -230,16 +232,43 @@ function cloneAsSameOriginResponse(resp, chosenOrigin) {
   });
 }
 
+function unwrapRedirectedResponse(resp) {
+  if (!resp || !resp.redirected) {
+    return resp;
+  }
+  const headers = new Headers(resp.headers);
+  if (headers.has('content-encoding')) {
+    headers.delete('content-encoding');
+    headers.delete('content-length');
+  }
+  return new Response(resp.body, {
+    status: resp.status,
+    statusText: resp.statusText,
+    headers,
+  });
+}
+
 async function fetchWithMultiOriginHedge(request, url, expectHtml) {
+  const fetchSameOrigin = (signal) =>
+    expectHtml
+      ? fetch(url.href, {
+          method: 'GET',
+          cache: 'no-cache',
+          credentials: 'same-origin',
+          redirect: 'follow',
+          ...(signal ? { signal } : {}),
+        }).then(unwrapRedirectedResponse)
+      : fetch(request, signal ? { signal } : undefined);
+
   await hydrateEdgeStateOnce();
 
   if (!edgeState.active || request.credentials === 'include') {
-    return fetch(request);
+    return fetchSameOrigin();
   }
 
   const ordered = getOrderedOriginsForFetch();
   if (ordered.length < 2) {
-    return fetch(request);
+    return fetchSameOrigin();
   }
 
   const candidates = ordered.slice(0, 2);
@@ -302,12 +331,13 @@ async function fetchWithMultiOriginHedge(request, url, expectHtml) {
       const targetUrl = `${targetOrigin}${pathWithSearch}`;
 
       const reqPromise = isSameOrigin
-        ? fetch(request, ctrl ? { signal: ctrl.signal } : undefined)
+        ? fetchSameOrigin(ctrl ? ctrl.signal : undefined)
         : fetch(targetUrl, {
             method: 'GET',
             mode: 'cors',
             credentials: 'omit',
             redirect: 'follow',
+            ...(expectHtml ? { cache: 'no-cache' } : {}),
             ...(ctrl ? { signal: ctrl.signal } : {}),
           });
 
@@ -401,6 +431,32 @@ self.addEventListener('message', (event) => {
   if (!data || typeof data !== 'object') return;
   if (data.type === 'SARVA_EDGE_CONFIG' && data.payload) {
     applyEdgeConfig(data.payload, true);
+    return;
+  }
+  if (data.type === 'SARVA_SW_PURGE_SHELL_CACHE') {
+    const replyPort = event.ports && event.ports[0] ? event.ports[0] : null;
+    event.waitUntil(
+      caches
+        .open(RUNTIME_CACHE)
+        .then((cache) => {
+          const origin = self.location.origin;
+          return Promise.all([
+            cache.delete(`${origin}/`),
+            cache.delete(`${origin}/index.html`),
+            cache.delete(`${origin}/sanskrit_phonetic_engine.html`),
+          ]);
+        })
+        .catch(() => {})
+        .finally(() => {
+          if (replyPort) {
+            try {
+              replyPort.postMessage({ type: 'SARVA_SW_PURGE_SHELL_CACHE_DONE', ok: true });
+            } catch {
+              // ignore closed port
+            }
+          }
+        })
+    );
     return;
   }
   if (data.type === 'SARVA_EDGE_GET_STATE') {
@@ -542,6 +598,20 @@ async function handleCacheFirstImmutable(request, url, pathname, event) {
   }
 
   const netResp = await fetchWithMultiOriginHedge(request, url, false);
+  if (
+    pathname.startsWith('/assets/') &&
+    /\.(?:m?js|css)$/i.test(pathname) &&
+    netResp &&
+    isHtmlResponse(netResp)
+  ) {
+    return new Response('Asset not found', {
+      status: 404,
+      headers: {
+        'Content-Type': 'text/plain; charset=utf-8',
+        'Cache-Control': 'no-store',
+      },
+    });
+  }
   if (cache && netResp && netResp.ok && netResp.status === 200 && !isHtmlResponse(netResp)) {
     const clone = netResp.clone();
     const putWork = cache
@@ -592,7 +662,7 @@ async function handleSwrData(request, url, event) {
   return networkPromise;
 }
 
-async function handleSwrNavigation(request, url, event) {
+async function handleNetworkFirstNavigation(request, url, event) {
   const cacheKeyUrl =
     url.pathname === '/sanskrit_phonetic_engine.html'
       ? `${url.origin}/sanskrit_phonetic_engine.html`
@@ -613,28 +683,55 @@ async function handleSwrNavigation(request, url, event) {
 
   const networkPromise = Promise.resolve(event.preloadResponse)
     .then((preloaded) => {
-      if (preloaded && preloaded.ok && preloaded.status === 200 && isHtmlResponse(preloaded)) {
+      if (
+        preloaded &&
+        preloaded.ok &&
+        preloaded.status === 200 &&
+        isHtmlResponse(preloaded) &&
+        !preloaded.redirected
+      ) {
         return preloaded;
       }
       return fetchWithMultiOriginHedge(request, url, true);
     })
     .catch(() => fetchWithMultiOriginHedge(request, url, true))
     .then((netResp) => {
-      if (cache && netResp && netResp.ok && netResp.status === 200 && isHtmlResponse(netResp)) {
-        const clone = netResp.clone();
+      const cleanResp = unwrapRedirectedResponse(netResp);
+      if (
+        cache &&
+        cleanResp &&
+        cleanResp.ok &&
+        cleanResp.status === 200 &&
+        isHtmlResponse(cleanResp)
+      ) {
+        const clone = cleanResp.clone();
         event.waitUntil(cache.put(cacheKey, clone).catch(() => {}));
       }
-      return netResp;
-    })
-    .catch((err) => {
-      if (cached) return cached;
-      throw err;
+      return cleanResp;
     });
 
   if (cached) {
-    edgeState.cacheHits += 1;
+    let timeoutId = null;
+    const timeoutFallback = new Promise((resolve) => {
+      timeoutId = setTimeout(() => {
+        edgeState.cacheHits += 1;
+        resolve(cached);
+      }, 4500);
+    });
     event.waitUntil(networkPromise.catch(() => {}));
-    return cached;
+    return Promise.race([
+      networkPromise
+        .then((resp) => {
+          if (timeoutId !== null) clearTimeout(timeoutId);
+          return resp && resp.ok && isHtmlResponse(resp) ? resp : cached;
+        })
+        .catch(() => {
+          if (timeoutId !== null) clearTimeout(timeoutId);
+          edgeState.cacheHits += 1;
+          return cached;
+        }),
+      timeoutFallback,
+    ]);
   }
   return networkPromise;
 }
@@ -670,6 +767,6 @@ self.addEventListener('fetch', (event) => {
     pathname === '/index.html' ||
     pathname === '/sanskrit_phonetic_engine.html'
   ) {
-    event.respondWith(handleSwrNavigation(request, url, event));
+    event.respondWith(handleNetworkFirstNavigation(request, url, event));
   }
 });

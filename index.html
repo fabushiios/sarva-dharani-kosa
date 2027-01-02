@@ -543,7 +543,7 @@
         location.hostname !== '127.0.0.1'
       ) {
         window.addEventListener('load', function () {
-          navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(function () {});
+          navigator.serviceWorker.register('/sw.js', { scope: '/', updateViaCache: 'none' }).catch(function () {});
         });
       }
     </script>
