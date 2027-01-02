@@ -22,10 +22,14 @@ import { ProvenanceBadge } from '../common/ProvenanceBadge';
 import { PhoneticText } from '../common/PhoneticText';
 import { SiddhamStringRuby } from '../common/SiddhamIastRubyText';
 import { RainbowLineGuide } from '../common/RainbowLineGuide';
+import { StreamSentinel } from '../common/StreamSentinel';
 import {
   flattenMixedSiddhamSegments,
   resolveVerseUnderLayerAnnotations,
 } from './siddhamUnderAlign';
+
+const SUMMARY_CLIENT_INITIAL_VERSES = 48;
+const SUMMARY_CLIENT_STREAM_BATCH = 64;
 
 export type SummaryColumnId =
   | 'combined'
@@ -181,12 +185,15 @@ const FullDharaniSummaryBodyInner: React.FC<FullDharaniSummaryBodyProps> = ({
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [showAllStoneTokens, setShowAllStoneTokens] = useState(false);
   const [xmlDetailsOpen, setXmlDetailsOpen] = useState(false);
+  const isBrowserClient = typeof window !== 'undefined';
+  const [streamVerseLimit, setStreamVerseLimit] = useState<number>(SUMMARY_CLIENT_INITIAL_VERSES);
   const copiedTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     setShowAllStoneTokens(false);
     setXmlDetailsOpen(false);
-  }, [entry.id]);
+    setStreamVerseLimit(SUMMARY_CLIENT_INITIAL_VERSES);
+  }, [entry.id, verseArrayIndexOffset]);
 
   useEffect(() => {
     return () => {
@@ -196,6 +203,29 @@ const FullDharaniSummaryBodyInner: React.FC<FullDharaniSummaryBodyProps> = ({
       }
     };
   }, []);
+
+  // Automatically expand the streamed verse window to include the actively playing/focused verse
+  const activeRelVerseIdx = useMemo(() => {
+    if (activeVerseIndex === null || activeVerseIndex === undefined) return -1;
+    for (let i = 0; i < entry.verses.length; i++) {
+      if (entry.verses[i].index === activeVerseIndex) return i;
+    }
+    return -1;
+  }, [entry.verses, activeVerseIndex]);
+
+  const effectiveStreamLimit = useMemo(() => {
+    if (!isBrowserClient) return entry.verses.length;
+    const minForActive = activeRelVerseIdx >= 0 ? activeRelVerseIdx + 24 : 0;
+    return Math.min(entry.verses.length, Math.max(streamVerseLimit, minForActive));
+  }, [isBrowserClient, entry.verses.length, streamVerseLimit, activeRelVerseIdx]);
+
+  const streamedVerses = useMemo(
+    () =>
+      effectiveStreamLimit >= entry.verses.length
+        ? entry.verses
+        : entry.verses.slice(0, effectiveStreamLimit),
+    [entry.verses, effectiveStreamLimit]
+  );
 
   const chineseOnlyEntry = useMemo(() => isClassicalChineseOnlyEntry(entry), [entry]);
   const isFangshanReconstructed = useMemo(
@@ -256,7 +286,7 @@ const FullDharaniSummaryBodyInner: React.FC<FullDharaniSummaryBodyProps> = ({
       const strictStoneSiddhamItems: StrictStoneSiddhamItem[] = [];
       let strictStoneMatchedTokenCount = 0;
 
-      entry.verses.forEach((v, idx) => {
+      streamedVerses.forEach((v, idx) => {
         const globalIdx = verseArrayIndexOffset + idx;
         const t = v.classicalTranslitZh?.trim() || '';
         if (t) {
@@ -306,7 +336,7 @@ const FullDharaniSummaryBodyInner: React.FC<FullDharaniSummaryBodyProps> = ({
     const meaningZhItems: SummaryVerseItem[] = [];
     const meaningEnItems: SummaryVerseItem[] = [];
 
-    entry.verses.forEach((v, idx) => {
+    streamedVerses.forEach((v, idx) => {
       const globalIdx = verseArrayIndexOffset + idx;
       const eff = resolveEffectiveVerseFields(v, config.showPhoneticIastBracket);
       const pushIfNonEmpty = (arr: SummaryVerseItem[], raw: string) => {
@@ -356,7 +386,7 @@ const FullDharaniSummaryBodyInner: React.FC<FullDharaniSummaryBodyProps> = ({
       meaningEnFull: formatNumberedPlainSummary(meaningEnItems),
     };
   }, [
-    entry.verses,
+    streamedVerses,
     verseArrayIndexOffset,
     showStrictChineseOnlyView,
     config.showFullCombinedSummary,
@@ -424,7 +454,7 @@ const FullDharaniSummaryBodyInner: React.FC<FullDharaniSummaryBodyProps> = ({
   const resolvedColumn: SummaryColumnId = columnTabs.some((t) => t.id === activeColumn)
     ? activeColumn
     : 'combined';
-  const summaryMeasureKey = `${entry.id}|${resolvedColumn}|${verseArrayIndexOffset}|${entry.verses.length}|${config.showPhoneticIastBracket ? 1 : 0}|${config.hideDerivedReference ? 1 : 0}|${showAllStoneTokens ? 1 : 0}`;
+  const summaryMeasureKey = `${entry.id}|${resolvedColumn}|${verseArrayIndexOffset}|${effectiveStreamLimit}|${entry.verses.length}|${config.showPhoneticIastBracket ? 1 : 0}|${config.hideDerivedReference ? 1 : 0}|${showAllStoneTokens ? 1 : 0}`;
 
   // Precompute ONLY visible mixed-origin field rows once per entry/config/column so audio ticks never re-run regex alignment
   const mixedSummaryByField = useMemo(() => {
@@ -451,7 +481,7 @@ const FullDharaniSummaryBodyInner: React.FC<FullDharaniSummaryBodyProps> = ({
     ];
     for (const [field, needed] of fieldNeeded) {
       if (!needed || provSummary.byField[field] !== 'mixed') continue;
-      out[field] = entry.verses
+      out[field] = streamedVerses
         .map((v, idx) => ({
           verse: v,
           idx: verseArrayIndexOffset + idx,
@@ -463,7 +493,7 @@ const FullDharaniSummaryBodyInner: React.FC<FullDharaniSummaryBodyProps> = ({
     }
     return out;
   }, [
-    entry.verses,
+    streamedVerses,
     verseArrayIndexOffset,
     showStrictChineseOnlyView,
     resolvedColumn,
@@ -700,6 +730,74 @@ const FullDharaniSummaryBodyInner: React.FC<FullDharaniSummaryBodyProps> = ({
     return null;
   }
 
+  const isStreamTruncated = isBrowserClient && effectiveStreamLimit < entry.verses.length;
+  const handleStreamMoreVerses = () => {
+    setStreamVerseLimit((prev) =>
+      Math.min(entry.verses.length, Math.max(prev, effectiveStreamLimit) + SUMMARY_CLIENT_STREAM_BATCH)
+    );
+  };
+  const handleStreamAllVerses = () => {
+    setStreamVerseLimit(entry.verses.length);
+  };
+
+  const buildFullFieldCopyText = (
+    field:
+      | 'siddham'
+      | 'modernPhonetic'
+      | 'devanagari'
+      | 'iast'
+      | 'classical'
+      | 'ipa'
+      | 'meaningZh'
+      | 'meaningEn'
+  ): string => {
+    if (!isStreamTruncated) {
+      switch (field) {
+        case 'siddham':
+          return combined.siddhamFull;
+        case 'modernPhonetic':
+          return combined.modernPhoneticFull;
+        case 'devanagari':
+          return combined.devanagariFull;
+        case 'iast':
+          return combined.iastFull;
+        case 'classical':
+          return combined.classicalZhFull;
+        case 'ipa':
+          return combined.ipaFull;
+        case 'meaningZh':
+          return combined.meaningZhFull;
+        case 'meaningEn':
+          return combined.meaningEnFull;
+      }
+    }
+    if (showStrictChineseOnlyView && field === 'classical') {
+      return formatNumberedPlainSummary(
+        entry.verses
+          .map((v) => ({ verseIndex: v.index, text: v.classicalTranslitZh?.trim() || '' }))
+          .filter((item) => Boolean(item.text))
+      );
+    }
+    const items: Array<{ verseIndex: number; text: string }> = [];
+    for (const v of entry.verses) {
+      const eff = resolveEffectiveVerseFields(v, config.showPhoneticIastBracket);
+      let raw = '';
+      if (field === 'siddham') raw = eff.siddhamText;
+      else if (field === 'modernPhonetic') raw = eff.modernPhoneticZh;
+      else if (field === 'devanagari') raw = eff.devanagariText;
+      else if (field === 'iast') raw = eff.iastText;
+      else if (field === 'classical') {
+        raw = eff.classicalTranslitOrigin === 'derived-reference' ? '' : eff.classicalTranslitZh;
+      } else if (field === 'ipa') raw = eff.ipaText;
+      else if (field === 'meaningZh') raw = eff.meaningZh;
+      else if (field === 'meaningEn') raw = eff.meaningEn;
+      const cleaned = raw.trim();
+      if (cleaned) items.push({ verseIndex: v.index, text: cleaned });
+    }
+    const joined = formatNumberedPlainSummary(items);
+    return field === 'ipa' ? (joined ? `/${joined}/` : '') : joined;
+  };
+
   if (showStrictChineseOnlyView) {
     const stoneTokens = entry.provenance.cbetaInterlinearTokens || [];
     const hasStoneTokens = stoneTokens.length > 0;
@@ -710,10 +808,12 @@ const FullDharaniSummaryBodyInner: React.FC<FullDharaniSummaryBodyProps> = ({
       .filter(Boolean)
       .join(' ');
     const iastTokensWithAudio = visibleStoneTokens.filter((t) => Boolean(t.iast));
+    const streamedRatio = entry.verses.length > 0 ? streamedVerses.length / entry.verses.length : 1;
+    const expectedStoneThreshold = Math.max(1, Math.ceil(stoneTokens.length * streamedRatio * 0.5));
     const useNumberedStoneSiddham =
       hasStoneTokens &&
       combined.strictStoneSiddhamItems.length > 0 &&
-      combined.strictStoneMatchedTokenCount >= Math.ceil(stoneTokens.length * 0.5);
+      combined.strictStoneMatchedTokenCount >= expectedStoneThreshold;
 
     const visibleStrictStoneItems: StrictStoneSiddhamItem[] = [];
     let visibleStrictStoneTokenCount = 0;
@@ -787,7 +887,7 @@ const FullDharaniSummaryBodyInner: React.FC<FullDharaniSummaryBodyProps> = ({
               id="copy-all-six-summary-btn"
               type="button"
               className="btn-scholarly"
-              onClick={() => handleCopy('classical-only', combined.classicalZhFull)}
+              onClick={() => handleCopy('classical-only', buildFullFieldCopyText('classical'))}
             >
               {copiedKey === 'classical-only' ? <Check size={13} /> : <Copy size={13} />}
               <span>{copiedKey === 'classical-only' ? '已复制全文' : '复制古汉原文'}</span>
@@ -900,6 +1000,18 @@ const FullDharaniSummaryBodyInner: React.FC<FullDharaniSummaryBodyProps> = ({
           </RainbowLineGuide>
         </div>
 
+        {isStreamTruncated && (
+          <StreamSentinel
+            hasMore={isStreamTruncated}
+            loadedCount={effectiveStreamLimit}
+            totalCount={entry.verses.length}
+            unitLabel="句"
+            batchSize={SUMMARY_CLIENT_STREAM_BATCH}
+            onLoadMore={handleStreamMoreVerses}
+            onLoadAll={handleStreamAllVerses}
+          />
+        )}
+
         {/* Obsidian-style smart wiki-links to authentic Sanskrit dhāraṇīs in other databases */}
         {sanskritLinks.length > 0 && onOpenWikiLinkEntry && (
           <div className="obsidian-wikilink-bar" role="region" aria-label="关联梵文陀罗尼双链">
@@ -981,45 +1093,45 @@ const FullDharaniSummaryBodyInner: React.FC<FullDharaniSummaryBodyProps> = ({
       eff: resolveEffectiveVerseFields(v, config.showPhoneticIastBracket),
     }));
     const siddhamFull =
-      combined.siddhamFull ||
+      (!isStreamTruncated && combined.siddhamFull) ||
       formatNumberedPlainSummary(
         resolvedAll.map((r) => ({ verseIndex: r.verseIndex, text: r.eff.siddhamText }))
       );
     const devanagariFull =
-      combined.devanagariFull ||
+      (!isStreamTruncated && combined.devanagariFull) ||
       formatNumberedPlainSummary(
         resolvedAll.map((r) => ({ verseIndex: r.verseIndex, text: r.eff.devanagariText }))
       );
     const iastFull =
-      combined.iastFull ||
+      (!isStreamTruncated && combined.iastFull) ||
       formatNumberedPlainSummary(
         resolvedAll.map((r) => ({ verseIndex: r.verseIndex, text: r.eff.iastText }))
       );
     const fallbackIpa = formatNumberedPlainSummary(
       resolvedAll.map((r) => ({ verseIndex: r.verseIndex, text: r.eff.ipaText }))
     );
-    const ipaFull = combined.ipaFull || (fallbackIpa ? `/${fallbackIpa}/` : '');
+    const ipaFull = (!isStreamTruncated && combined.ipaFull) || (fallbackIpa ? `/${fallbackIpa}/` : '');
     const modernFull =
-      combined.modernPhoneticFull ||
+      (!isStreamTruncated && combined.modernPhoneticFull) ||
       formatNumberedPlainSummary(
         resolvedAll.map((r) => ({ verseIndex: r.verseIndex, text: r.eff.modernPhoneticZh }))
       );
     const classicalFull =
       provSummary.byField.classicalTranslitZh === 'derived-reference'
         ? ''
-        : combined.classicalZhFull ||
+        : (!isStreamTruncated && combined.classicalZhFull) ||
           formatNumberedPlainSummary(
             resolvedAll
               .filter((r) => r.eff.classicalTranslitOrigin !== 'derived-reference')
               .map((r) => ({ verseIndex: r.verseIndex, text: r.eff.classicalTranslitZh }))
           );
     const meaningZhFull =
-      combined.meaningZhFull ||
+      (!isStreamTruncated && combined.meaningZhFull) ||
       formatNumberedPlainSummary(
         resolvedAll.map((r) => ({ verseIndex: r.verseIndex, text: r.eff.meaningZh }))
       );
     const meaningEnFull =
-      combined.meaningEnFull ||
+      (!isStreamTruncated && combined.meaningEnFull) ||
       formatNumberedPlainSummary(
         resolvedAll.map((r) => ({ verseIndex: r.verseIndex, text: r.eff.meaningEn }))
       );
@@ -1262,7 +1374,7 @@ const FullDharaniSummaryBodyInner: React.FC<FullDharaniSummaryBodyProps> = ({
         key: 'col-siddham',
         idleLabel: '复制悉昙',
         doneLabel: '已复制悉昙',
-        onCopy: () => handleCopy('col-siddham', combined.siddhamFull),
+        onCopy: () => handleCopy('col-siddham', buildFullFieldCopyText('siddham')),
       };
     }
     if (resolvedColumn === 'phonetic') {
@@ -1270,7 +1382,7 @@ const FullDharaniSummaryBodyInner: React.FC<FullDharaniSummaryBodyProps> = ({
         key: 'col-phonetic',
         idleLabel: '复制拼读',
         doneLabel: '已复制拼读',
-        onCopy: () => handleCopy('col-phonetic', combined.modernPhoneticFull),
+        onCopy: () => handleCopy('col-phonetic', buildFullFieldCopyText('modernPhonetic')),
       };
     }
     if (resolvedColumn === 'iast') {
@@ -1278,7 +1390,7 @@ const FullDharaniSummaryBodyInner: React.FC<FullDharaniSummaryBodyProps> = ({
         key: 'col-iast',
         idleLabel: '复制IAST',
         doneLabel: '已复制IAST',
-        onCopy: () => handleCopy('col-iast', combined.iastFull),
+        onCopy: () => handleCopy('col-iast', buildFullFieldCopyText('iast')),
       };
     }
     if (resolvedColumn === 'classical') {
@@ -1286,7 +1398,7 @@ const FullDharaniSummaryBodyInner: React.FC<FullDharaniSummaryBodyProps> = ({
         key: 'col-classical',
         idleLabel: '复制古汉',
         doneLabel: '已复制古汉',
-        onCopy: () => handleCopy('col-classical', combined.classicalZhFull),
+        onCopy: () => handleCopy('col-classical', buildFullFieldCopyText('classical')),
       };
     }
     if (resolvedColumn === 'devanagari') {
@@ -1294,18 +1406,23 @@ const FullDharaniSummaryBodyInner: React.FC<FullDharaniSummaryBodyProps> = ({
         key: 'col-devanagari',
         idleLabel: '复制天城',
         doneLabel: '已复制天城',
-        onCopy: () => handleCopy('col-devanagari', combined.devanagariFull),
+        onCopy: () => handleCopy('col-devanagari', buildFullFieldCopyText('devanagari')),
       };
     }
     if (resolvedColumn === 'meaning') {
-      const meaningFull = [combined.meaningZhFull, combined.meaningEnFull]
-        .filter(Boolean)
-        .join('\n\n');
       return {
         key: 'col-meaning',
         idleLabel: '复制释义',
         doneLabel: '已复制释义',
-        onCopy: () => handleCopy('col-meaning', meaningFull),
+        onCopy: () => {
+          const meaningFull = [
+            buildFullFieldCopyText('meaningZh'),
+            buildFullFieldCopyText('meaningEn'),
+          ]
+            .filter(Boolean)
+            .join('\n\n');
+          handleCopy('col-meaning', meaningFull);
+        },
       };
     }
     if (resolvedColumn === 'ipa') {
@@ -1313,7 +1430,7 @@ const FullDharaniSummaryBodyInner: React.FC<FullDharaniSummaryBodyProps> = ({
         key: 'col-ipa',
         idleLabel: '复制音标',
         doneLabel: '已复制音标',
-        onCopy: () => handleCopy('col-ipa', combined.ipaFull),
+        onCopy: () => handleCopy('col-ipa', buildFullFieldCopyText('ipa')),
       };
     }
     return {
@@ -1831,6 +1948,18 @@ const FullDharaniSummaryBodyInner: React.FC<FullDharaniSummaryBodyProps> = ({
       )}
 
       {resolvedColumn === 'ipa' && combined.ipaItems.length > 0 && renderIpaRow()}
+
+      {isStreamTruncated && (
+        <StreamSentinel
+          hasMore={isStreamTruncated}
+          loadedCount={effectiveStreamLimit}
+          totalCount={entry.verses.length}
+          unitLabel="句"
+          batchSize={SUMMARY_CLIENT_STREAM_BATCH}
+          onLoadMore={handleStreamMoreVerses}
+          onLoadAll={handleStreamAllVerses}
+        />
+      )}
 
       {/* Obsidian-style smart wiki-links to authentic 100%-complete Sanskrit manuscripts in other databases */}
       {isFangshanReconstructed && sanskritLinks.length > 0 && onOpenWikiLinkEntry && (

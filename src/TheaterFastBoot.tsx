@@ -93,18 +93,19 @@ const TheaterFastShellInner: React.FC<{
     saveTheme(theme);
   }, [theme]);
 
-  // Post-Load Background Pipeline (zero contention with FCP / LCP / TTI):
-  // 1) Never fetch heavy background chunks (cloudCorpusService 492 KB, TheaterFullRuntime 777 KB)
-  //    before `window.load` completes, keeping initial cold-load transfer strictly at ~185 KB total.
-  // 2) After `window.load` + idle — OR immediately upon first user pointer/touch/focus intent —
-  //    silently hydrate the 14,522-entry cloud catalog index and warm `TheaterFullRuntime` so
-  //    clicking ANY card transitions to Fullscreen Cinema instantaneously.
+  // Post-First-Paint Streaming Pipeline (zero contention with FCP / LCP):
+  // 1) Immediately on the next animation frame after First Paint, start streaming the
+  //    14,522-entry catalog index via the ultra-thin cloudCorpusService + Dedicated Worker
+  //    so Discovery Home cards & counts stream in without waiting for window.load + 280ms.
+  // 2) Warm `TheaterFullRuntime` during idle time (or immediately on first pointer/key/focus intent)
+  //    so clicking ANY card transitions to Fullscreen Cinema with near-0ms delay.
   useEffect(() => {
     if (fullTheaterRequest !== null) return;
     let disposed = false;
     let cloudStarted = false;
     let runtimePrefetched = false;
     let unsubCloud: (() => void) | null = null;
+    let rafId: number | null = null;
     let cloudTimer: number | null = null;
     let prefetchTimer: number | null = null;
     let idleId: number | null = null;
@@ -155,35 +156,31 @@ const TheaterFastShellInner: React.FC<{
       prefetchFullRuntime();
     };
 
-    const schedulePostLoad = () => {
+    const scheduleAfterFirstPaint = () => {
       if (disposed) return;
       cloudTimer = window.setTimeout(() => {
         if (disposed) return;
         startCloudHydration();
         if (typeof ric.requestIdleCallback === 'function') {
-          idleId = ric.requestIdleCallback(prefetchFullRuntime, { timeout: 2200 });
+          idleId = ric.requestIdleCallback(prefetchFullRuntime, { timeout: 1400 });
         } else {
-          prefetchTimer = window.setTimeout(prefetchFullRuntime, 1100);
+          prefetchTimer = window.setTimeout(prefetchFullRuntime, 650);
         }
-      }, 280);
+      }, 0);
     };
 
     window.addEventListener('pointerdown', onFirstIntent, { once: true, passive: true });
     window.addEventListener('keydown', onFirstIntent, { once: true, passive: true });
     window.addEventListener('focusin', onFirstIntent, { once: true, passive: true });
 
-    if (document.readyState === 'complete') {
-      schedulePostLoad();
-    } else {
-      window.addEventListener('load', schedulePostLoad, { once: true });
-    }
+    rafId = window.requestAnimationFrame(scheduleAfterFirstPaint);
 
     return () => {
       disposed = true;
-      window.removeEventListener('load', schedulePostLoad);
       window.removeEventListener('pointerdown', onFirstIntent);
       window.removeEventListener('keydown', onFirstIntent);
       window.removeEventListener('focusin', onFirstIntent);
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
       if (cloudTimer !== null) window.clearTimeout(cloudTimer);
       if (prefetchTimer !== null) window.clearTimeout(prefetchTimer);
       if (idleId !== null && typeof ric.cancelIdleCallback === 'function') {
@@ -327,10 +324,41 @@ const TheaterFastShellInner: React.FC<{
   );
 };
 
+function prefetchDeepLinkStreamsInParallel(): void {
+  if (typeof window === 'undefined') return;
+  const search = window.location.search || '';
+  if (search.length <= 1) return;
+  const p = new URLSearchParams(search);
+  const dharaniId = (p.get('dharani') || p.get('d') || '').trim();
+  const hasSutraOrSearch = p.has('sutra') || p.has('search') || p.has('q') || p.has('merit');
+
+  if (dharaniId || hasSutraOrSearch || p.has('db') || p.has('ai')) {
+    void import('./services/corpus/cloudCorpusService')
+      .then((mod) =>
+        mod.loadCloudCatalogIndex().then(() => {
+          if (dharaniId && !dharaniId.startsWith('canon-scripture-')) {
+            return mod.ensureEntryHydrated(dharaniId);
+          }
+          return null;
+        })
+      )
+      .catch(() => {});
+  }
+  if (hasSutraOrSearch) {
+    void import('./services/canon/canonCatalogSearchService')
+      .then((mod) => mod.loadCanonCatalog())
+      .catch(() => {});
+  }
+}
+
 export const ClientBootstrap: React.FC = () => {
-  const [fullAppHandoff, setFullAppHandoff] = useState<AppInitialHandoff | null>(() =>
-    shouldBootDirectlyInFullApp() ? {} : null
-  );
+  const [fullAppHandoff, setFullAppHandoff] = useState<AppInitialHandoff | null>(() => {
+    const bootFull = shouldBootDirectlyInFullApp();
+    if (bootFull) {
+      prefetchDeepLinkStreamsInParallel();
+    }
+    return bootFull ? {} : null;
+  });
 
   const handleHandoff = useCallback((handoff: AppInitialHandoff) => {
     setFullAppHandoff(handoff);
@@ -352,7 +380,7 @@ export const ClientBootstrap: React.FC = () => {
               background: 'var(--bg-canvas)',
             }}
           >
-            正在进入藏经阁精读工作台…
+            正在流式加载典籍内容…
           </div>
         }
       >

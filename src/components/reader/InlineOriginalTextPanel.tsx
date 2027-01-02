@@ -144,7 +144,10 @@ export interface InlineOriginalTextPanelProps {
   initialTranslationResult?: ScriptureTranslationLoadResult | null;
 }
 
-const INITIAL_PARA_LIMIT = 1200;
+import { StreamSentinel } from '../common/StreamSentinel';
+
+const INITIAL_PARA_LIMIT = 80;
+const STREAM_PARA_BATCH = 120;
 const URL_TEST_RE = /https?:\/\/[^\s)）\]】》」"']+/i;
 const URL_SPLIT_RE = /(https?:\/\/[^\s)）\]】》」"']+)/gi;
 
@@ -2860,24 +2863,17 @@ const InlineOriginalTextPanelInner: React.FC<InlineOriginalTextPanelProps> = ({
             })
           )}
 
-          {filteredIndexedParagraphs.length > paraLimit && (
-            <div style={{ display: 'flex', gap: '0.5rem', paddingTop: '0.5rem' }} dir="ltr">
-              <button
-                type="button"
-                className="btn-scholarly"
-                onClick={() => setParaLimit((n) => n + 240)}
-              >
-                继续展开 240 段（剩余 {filteredIndexedParagraphs.length - paraLimit} 段）
-              </button>
-              <button
-                type="button"
-                className="btn-scholarly"
-                onClick={() => setParaLimit(filteredIndexedParagraphs.length)}
-              >
-                展开全部 ({filteredIndexedParagraphs.length} 段)
-              </button>
-            </div>
-          )}
+          <StreamSentinel
+            hasMore={filteredIndexedParagraphs.length > paraLimit}
+            loadedCount={paraLimit}
+            totalCount={filteredIndexedParagraphs.length}
+            unitLabel="段"
+            batchSize={STREAM_PARA_BATCH}
+            onLoadMore={() =>
+              setParaLimit((n) => Math.min(filteredIndexedParagraphs.length, n + STREAM_PARA_BATCH))
+            }
+            onLoadAll={() => setParaLimit(filteredIndexedParagraphs.length)}
+          />
         </div>
       )}
     </section>

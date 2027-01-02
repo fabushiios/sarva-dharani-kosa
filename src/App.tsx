@@ -352,9 +352,17 @@ export const App: React.FC<AppProps> = ({ initialHandoff = null }) => {
   const [customEntries, setCustomEntries] = useState<DharaniEntry[]>(() => loadCustomDharanis());
   const [scriptConfig, setScriptConfig] = useState<ScriptVisibilityConfig>(() => loadScriptConfig());
   const [selectedTaishoScriptureId, setSelectedTaishoScriptureId] = useState<string | null>(null);
-  const [cloudCorpusEntries, setCloudCorpusEntries] = useState<DharaniEntry[]>(
-    () => getCloudCorpusSnapshot().entries
-  );
+  const [cloudCorpusEntries, setCloudCorpusEntries] = useState<DharaniEntry[]>(() => {
+    const snap = getCloudCorpusSnapshot().entries;
+    if (snap.length <= FIRST_SCREEN_CORPUS.length) {
+      return FIRST_SCREEN_CORPUS;
+    }
+    const starterById = new Map<string, DharaniEntry>();
+    for (let i = 0; i < FIRST_SCREEN_CORPUS.length; i++) {
+      starterById.set(FIRST_SCREEN_CORPUS[i].id, FIRST_SCREEN_CORPUS[i]);
+    }
+    return snap.map((e) => (e.verses.length === 0 ? starterById.get(e.id) || e : e));
+  });
   const [corpusHydrated, setCorpusHydrated] = useState<boolean>(false);
 
   const [canonCatalog, setCanonCatalog] = useState<CanonCatalogItem[]>([]);
@@ -382,16 +390,23 @@ export const App: React.FC<AppProps> = ({ initialHandoff = null }) => {
   }, [initialDeepLink]);
 
   useEffect(() => {
+    const starterById = new Map<string, DharaniEntry>();
+    for (let i = 0; i < FIRST_SCREEN_CORPUS.length; i++) {
+      starterById.set(FIRST_SCREEN_CORPUS[i].id, FIRST_SCREEN_CORPUS[i]);
+    }
     const unsub = subscribeCloudCorpus((entries, status) => {
+      const merged = entries.map((e) =>
+        e.verses.length === 0 ? starterById.get(e.id) || e : e
+      );
       startTransition(() => {
-        setCloudCorpusEntries(entries);
+        setCloudCorpusEntries(merged);
         if (status.phase === 'ready') {
           setCorpusHydrated(true);
         }
       });
       if (status.phase === 'ready') {
         void import('./core/search/searchEngine')
-          .then((m) => m.scheduleIdleSearchIndexWarmup(entries))
+          .then((m) => m.scheduleIdleSearchIndexWarmup(merged))
           .catch(() => {});
       }
     });

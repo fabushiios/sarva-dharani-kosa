@@ -105,7 +105,10 @@ interface CanonLibraryProps {
 }
 
 const PAGE = 120;
-const CANON_INITIAL_PARA_LIMIT = 240;
+import { StreamSentinel } from '../common/StreamSentinel';
+
+const CANON_INITIAL_PARA_LIMIT = 80;
+const CANON_STREAM_BATCH = 120;
 
 function truncateCodePoints(str: string, maxCp: number, addEllipsis = true): string {
   const cps = Array.from(str);
@@ -2147,29 +2150,20 @@ export const CanonTextView: React.FC<CanonTextViewProps> = ({
                     </p>
                   );
                 })}
-                  {filteredParagraphIndices.length > paraLimit && (
-                    <div
-                      className="canon-para-pagination"
-                      style={{ display: 'flex', gap: '0.5rem', paddingTop: '0.75rem', flexWrap: 'wrap' }}
-                      dir="ltr"
-                    >
-                      <button
-                        type="button"
-                        className="btn-scholarly"
-                        onClick={() => setParaLimit((n) => n + CANON_INITIAL_PARA_LIMIT)}
-                      >
-                        继续展开 {CANON_INITIAL_PARA_LIMIT} 段（剩余{' '}
-                        {filteredParagraphIndices.length - paraLimit} 段）
-                      </button>
-                      <button
-                        type="button"
-                        className="btn-scholarly"
-                        onClick={() => setParaLimit(filteredParagraphIndices.length)}
-                      >
-                        展开全部 ({filteredParagraphIndices.length} 段)
-                      </button>
-                    </div>
-                  )}
+                  <StreamSentinel
+                    hasMore={filteredParagraphIndices.length > paraLimit}
+                    loadedCount={paraLimit}
+                    totalCount={filteredParagraphIndices.length}
+                    unitLabel="段"
+                    batchSize={CANON_STREAM_BATCH}
+                    onLoadMore={() =>
+                      setParaLimit((n) =>
+                        Math.min(filteredParagraphIndices.length, n + CANON_STREAM_BATCH)
+                      )
+                    }
+                    onLoadAll={() => setParaLimit(filteredParagraphIndices.length)}
+                    className="canon-para-pagination"
+                  />
                 </>
               )}
             </div>

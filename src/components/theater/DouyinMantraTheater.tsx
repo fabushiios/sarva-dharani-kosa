@@ -195,9 +195,7 @@ import {
 } from '../../core/theater/theaterInterlinear';
 import {
   buildUnifiedGlyphLineModel,
-  isAlreadyParenthesized,
   groupUnifiedAtomsByWordMeaning,
-  shouldParenthesizePhoneticSub,
 } from '../../core/theater/unifiedGlyphBlocks';
 import {
   buildChapterRainbowRailPlan,
@@ -223,6 +221,7 @@ import {
 } from '../../core/theater/sutraMantraConsolidation';
 import { PhoneticText } from '../common/PhoneticText';
 import { SiddhamAksharaRuby, SiddhamStringRuby } from '../common/SiddhamIastRubyText';
+import { StreamSentinel } from '../common/StreamSentinel';
 import {
   TheaterDiscoveryHome,
   type DiscoveryCategoryId,
@@ -326,6 +325,11 @@ import {
   type RecitationStageCursor,
   type RecitationStageWindowResult,
 } from '../../core/recitation/recitationStageWindow';
+
+const INITIAL_DRAWER_FLOW_LIMIT = 1200;
+const STREAM_DRAWER_FLOW_BATCH = 1200;
+const INITIAL_DRAWER_VERSE_LIMIT = 48;
+const STREAM_DRAWER_VERSE_BATCH = 64;
 
 const InlineOriginalTextPanel = lazy(() =>
   import('../reader/InlineOriginalTextPanel').then((m) => ({
@@ -977,7 +981,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
   const [drawerLayerOverrides, setDrawerLayerOverrides] = useState<
     Partial<ScriptVisibilityConfig>
   >({});
-  const [drawerVerseLimit, setDrawerVerseLimit] = useState<number>(240);
+  const [drawerVerseLimit, setDrawerVerseLimit] = useState<number>(INITIAL_DRAWER_VERSE_LIMIT);
 
   const handleSelectDrawerReadingMode = useCallback((mode: ReadingMode) => {
     setDrawerReadingMode(mode);
@@ -1661,7 +1665,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     setMvDragDeltaY(0);
     setFullTitleExpanded(false);
     setWheelContentSelection(null);
-    setDrawerVerseLimit(240);
+    setDrawerVerseLimit(INITIAL_DRAWER_VERSE_LIMIT);
     setRailHoveredSlotIdx(null);
     setScrubberHoveredSlotIdx(null);
     setIsScrubberDragging(false);
@@ -2993,7 +2997,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
   const [viewedScrollChapterIdx, setViewedScrollChapterIdx] = useState<number | null>(null);
   const [viewedScrollSubSectionIdx, setViewedScrollSubSectionIdx] = useState<number | null>(null);
   const [mantraQuickPopoverOpen, setMantraQuickPopoverOpen] = useState<boolean>(false);
-  const [drawerFlowLimit, setDrawerFlowLimit] = useState<number>(4000);
+  const [drawerFlowLimit, setDrawerFlowLimit] = useState<number>(INITIAL_DRAWER_FLOW_LIMIT);
   const [chapterToast, setChapterToast] = useState<{ label: string; title: string } | null>(null);
   const chapterToastTimerRef = useRef<number | null>(null);
   const drawerSwipeStartYRef = useRef<number | null>(null);
@@ -3002,8 +3006,8 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     setViewedScrollChapterIdx(null);
     setViewedScrollSubSectionIdx(null);
     setMantraQuickPopoverOpen(false);
-    setDrawerFlowLimit(4000);
-    setDrawerVerseLimit(240);
+    setDrawerFlowLimit(INITIAL_DRAWER_FLOW_LIMIT);
+    setDrawerVerseLimit(INITIAL_DRAWER_VERSE_LIMIT);
     setChapterToast(null);
     if (chapterToastTimerRef.current !== null) {
       window.clearTimeout(chapterToastTimerRef.current);
@@ -3091,8 +3095,8 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       setMantraQuickPopoverOpen(false);
       setViewedScrollChapterIdx(null);
       setViewedScrollSubSectionIdx(null);
-      setDrawerFlowLimit(4000);
-      setDrawerVerseLimit(240);
+      setDrawerFlowLimit(INITIAL_DRAWER_FLOW_LIMIT);
+      setDrawerVerseLimit(INITIAL_DRAWER_VERSE_LIMIT);
       handleSeekVerse(verseTarget, 0, {
         wasPlayingWhenDragStarted: options?.wasPlayingWhenDragStarted,
       });
@@ -3166,8 +3170,8 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
   const handleOpenChapterInScroll = useCallback((chapterIdx: number, subSectionIdx?: number) => {
     setViewedScrollChapterIdx(chapterIdx);
     setViewedScrollSubSectionIdx(typeof subSectionIdx === 'number' ? subSectionIdx : null);
-    setDrawerFlowLimit(4000);
-    setDrawerVerseLimit(240);
+    setDrawerFlowLimit(INITIAL_DRAWER_FLOW_LIMIT);
+    setDrawerVerseLimit(INITIAL_DRAWER_VERSE_LIMIT);
     setDrawerTab('scroll');
   }, []);
 
@@ -7827,6 +7831,15 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                                   const hasGhostWordGroups = Boolean(
                                     ghostMeaningGrouping && ghostMeaningGrouping.groups.length > 0
                                   );
+                                  const ghostLineBottomLayers = (() => {
+                                    if (ghostBottomLayers.length === 0) return [];
+                                    const present = ghostBottomLayers.filter((subLayer) =>
+                                      ghostModel.atoms.some((a) =>
+                                        Boolean((a.textByLayer[subLayer] || '').trim())
+                                      )
+                                    );
+                                    return present.length > 0 ? present : [ghostBottomLayers[0]];
+                                  })();
                                   const renderGhostAtomEl = (
                                     atom: (typeof ghostModel.atoms)[number],
                                     suppressWordGap = false
@@ -7872,80 +7885,34 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                                             primaryText || '\u00A0'
                                           )}
                                         </span>
-                                        {ghostBottomLayers.length > 0 && (() => {
-                                          const presentGhostSubs = ghostBottomLayers.filter((subLayer) =>
-                                            Boolean((atom.textByLayer[subLayer] || '').trim())
-                                          );
-                                          const ghostSubsToRender =
-                                            presentGhostSubs.length > 0
-                                              ? presentGhostSubs
-                                              : [ghostBottomLayers[0]];
-                                          const wrapGhostPhoneticInParens = shouldParenthesizePhoneticSub({
-                                            primaryLayer: ghostPrimary,
-                                            bottomLayers: ghostBottomLayers,
-                                          });
-                                          return (
-                                            <span
-                                              className={`theater-ghost-sub-row is-sub-count-${ghostSubsToRender.length}`}
-                                              data-unified-sub-row="true"
-                                            >
-                                              {ghostSubsToRender.map((subLayer, subIdx) => {
-                                                const subText = atom.textByLayer[subLayer] || '';
-                                                const showPhoneticParens =
-                                                  subLayer === 'phonetic' &&
-                                                  wrapGhostPhoneticInParens &&
-                                                  Boolean(subText.trim()) &&
-                                                  !isAlreadyParenthesized(subText);
-                                                const showDotSep = subIdx > 0 && !showPhoneticParens;
-                                                return (
-                                                  <React.Fragment key={subLayer}>
-                                                    {showDotSep && (
-                                                      <span
-                                                        className="theater-unified-sub-sep"
-                                                        aria-hidden="true"
-                                                      >
-                                                        ·
-                                                      </span>
-                                                    )}
-                                                    <span
-                                                      className={`theater-ghost-unified-sub is-ghost-${subLayer} ${showPhoneticParens ? 'has-phonetic-parens' : ''}`}
-                                                      data-layer={subLayer}
-                                                      data-phonetic-parens={showPhoneticParens ? 'true' : undefined}
-                                                    >
-                                                      {subText ? (
-                                                        subLayer === 'phonetic' ? (
-                                                          showPhoneticParens ? (
-                                                            <>
-                                                              <span
-                                                                className="theater-unified-sub-paren is-open"
-                                                                aria-hidden="true"
-                                                              >
-                                                                (
-                                                              </span>
-                                                              <PhoneticText text={subText} />
-                                                              <span
-                                                                className="theater-unified-sub-paren is-close"
-                                                                aria-hidden="true"
-                                                              >
-                                                                )
-                                                              </span>
-                                                            </>
-                                                          ) : (
-                                                            <PhoneticText text={subText} />
-                                                          )
-                                                        ) : (
-                                                          subText
-                                                        )
-                                                      ) : (
-                                                        '\u00A0'
-                                                      )}
-                                                    </span>
-                                                  </React.Fragment>
-                                                );
-                                              })}
-                                            </span>
-                                          );
-                                        })()}
+                                        {ghostLineBottomLayers.length > 0 && (
+                                          <span
+                                            className={`theater-ghost-sub-row is-vertical-stack is-sub-count-${ghostLineBottomLayers.length}`}
+                                            data-unified-sub-row="true"
+                                            data-unified-sub-stack="vertical"
+                                          >
+                                            {ghostLineBottomLayers.map((subLayer) => {
+                                              const subText = atom.textByLayer[subLayer] || '';
+                                              return (
+                                                <span
+                                                  key={subLayer}
+                                                  className={`theater-ghost-unified-sub is-ghost-${subLayer}`}
+                                                  data-layer={subLayer}
+                                                >
+                                                  {subText ? (
+                                                    subLayer === 'phonetic' ? (
+                                                      <PhoneticText text={subText} />
+                                                    ) : (
+                                                      subText
+                                                    )
+                                                  ) : (
+                                                    '\u00A0'
+                                                  )}
+                                                </span>
+                                              );
+                                            })}
+                                          </span>
+                                        )}
                                       </span>
                                     );
                                   };
@@ -10322,8 +10289,8 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                                 const next = Math.max(0, resolvedScrollChapterIdx - 1);
                                 setViewedScrollChapterIdx(next);
                                 setViewedScrollSubSectionIdx(null);
-                                setDrawerFlowLimit(4000);
-                                setDrawerVerseLimit(240);
+                                setDrawerFlowLimit(INITIAL_DRAWER_FLOW_LIMIT);
+                                setDrawerVerseLimit(INITIAL_DRAWER_VERSE_LIMIT);
                               }}
                               aria-label={
                                 isMantraOnlyChapters ? '在全卷中查看上一咒' : '在全卷中查看上一章'
@@ -10367,8 +10334,8 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                                 );
                                 setViewedScrollChapterIdx(next);
                                 setViewedScrollSubSectionIdx(null);
-                                setDrawerFlowLimit(4000);
-                                setDrawerVerseLimit(240);
+                                setDrawerFlowLimit(INITIAL_DRAWER_FLOW_LIMIT);
+                                setDrawerVerseLimit(INITIAL_DRAWER_VERSE_LIMIT);
                               }}
                               aria-label={
                                 isMantraOnlyChapters ? '在全卷中查看下一咒' : '在全卷中查看下一章'
@@ -10408,8 +10375,8 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                                     onClick={() => {
                                       setViewedScrollChapterIdx(null);
                                       setViewedScrollSubSectionIdx(null);
-                                      setDrawerFlowLimit(4000);
-                                      setDrawerVerseLimit(240);
+                                      setDrawerFlowLimit(INITIAL_DRAWER_FLOW_LIMIT);
+                                      setDrawerVerseLimit(INITIAL_DRAWER_VERSE_LIMIT);
                                     }}
                                   >
                                     {isMantraOnlyChapters ? '回到当前咒' : '回到当前章'}
@@ -10499,8 +10466,8 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                                   className={`theater-scroll-sub-pill ${resolvedScrollSubIdx === -1 ? 'is-active' : ''}`}
                                   onClick={() => {
                                     setViewedScrollSubSectionIdx(-1);
-                                    setDrawerFlowLimit(4000);
-                                    setDrawerVerseLimit(240);
+                                    setDrawerFlowLimit(INITIAL_DRAWER_FLOW_LIMIT);
+                                    setDrawerVerseLimit(INITIAL_DRAWER_VERSE_LIMIT);
                                   }}
                                 >
                                   本章全{scrollChapterSubs.length}卷
@@ -10517,8 +10484,8 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                                     className={`theater-scroll-sub-pill ${isSubSelected ? 'is-active' : ''}`}
                                     onClick={() => {
                                       setViewedScrollSubSectionIdx(sub.index);
-                                      setDrawerFlowLimit(4000);
-                                      setDrawerVerseLimit(240);
+                                      setDrawerFlowLimit(INITIAL_DRAWER_FLOW_LIMIT);
+                                      setDrawerVerseLimit(INITIAL_DRAWER_VERSE_LIMIT);
                                     }}
                                     title={`${sub.label}（第 ${sub.startVerseIdx + 1}–${sub.endVerseIdx + 1} 句 · 共 ${sub.verseCount} 句）`}
                                   >
@@ -10733,40 +10700,28 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                                     }}
                                   />
 
-                                  {scrollSlice.visibleFlowCount < scrollSlice.totalInScope && (
-                                    <div className="theater-scroll-loadmore-card">
-                                      <span>
-                                        已展开本节前 {scrollSlice.visibleFlowCount.toLocaleString()} /{' '}
-                                        {scrollSlice.totalInScope.toLocaleString()} 句（剩余{' '}
-                                        {(
-                                          scrollSlice.totalInScope - scrollSlice.visibleFlowCount
-                                        ).toLocaleString()}{' '}
-                                        句）
-                                      </span>
-                                      <div className="theater-scroll-loadmore-actions">
-                                        <button
-                                          type="button"
-                                          className="btn-scholarly"
-                                          onClick={() =>
-                                            setDrawerFlowLimit((cur) =>
-                                              Math.min(scrollSlice.totalInScope, cur + 4000)
-                                            )
-                                          }
-                                        >
-                                          继续展开 4000 句
-                                        </button>
-                                        <button
-                                          type="button"
-                                          className="btn-scholarly primary"
-                                          onClick={() =>
-                                            setDrawerFlowLimit(scrollSlice.totalInScope)
-                                          }
-                                        >
-                                          展开本节全部
-                                        </button>
-                                      </div>
-                                    </div>
-                                  )}
+                                  <StreamSentinel
+                                    className="theater-scroll-loadmore-card"
+                                    hasMore={
+                                      scrollSlice.visibleFlowCount < scrollSlice.totalInScope
+                                    }
+                                    loadedCount={scrollSlice.visibleFlowCount}
+                                    totalCount={scrollSlice.totalInScope}
+                                    unitLabel="句"
+                                    batchSize={STREAM_DRAWER_FLOW_BATCH}
+                                    onLoadMore={() =>
+                                      setDrawerFlowLimit((cur) =>
+                                        Math.min(
+                                          scrollSlice.totalInScope,
+                                          Math.max(cur, scrollSlice.visibleFlowCount) +
+                                            STREAM_DRAWER_FLOW_BATCH
+                                        )
+                                      )
+                                    }
+                                    onLoadAll={() =>
+                                      setDrawerFlowLimit(scrollSlice.totalInScope)
+                                    }
+                                  />
 
                                   {stageEntry.verses.length > 1 && (
                                     <div className="reader-flow-footer-prompt">
@@ -10824,47 +10779,25 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                                     );
                                   })}
 
-                                {scrollSlice.scopeVerses.length > drawerVerseLimit && (
-                                  <div
-                                    className="verse-card"
-                                    style={{
-                                      display: 'flex',
-                                      justifyContent: 'space-between',
-                                      alignItems: 'center',
-                                      flexWrap: 'wrap',
-                                      gap: '0.5rem',
-                                    }}
-                                  >
-                                    <span
-                                      style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}
-                                    >
-                                      已展开前 {drawerVerseLimit} / {scrollSlice.scopeVerses.length}{' '}
-                                      句{hasChapters ? `（全经共 ${stageEntry.verses.length.toLocaleString()} 句）` : ''}
-                                    </span>
-                                    <div style={{ display: 'flex', gap: '0.45rem' }}>
-                                      <button
-                                        type="button"
-                                        className="btn-scholarly"
-                                        onClick={() =>
-                                          setDrawerVerseLimit((cur) =>
-                                            Math.min(scrollSlice.scopeVerses.length, cur + 60)
-                                          )
-                                        }
-                                      >
-                                        继续展开 60 句
-                                      </button>
-                                      <button
-                                        type="button"
-                                        className="btn-scholarly primary"
-                                        onClick={() =>
-                                          setDrawerVerseLimit(scrollSlice.scopeVerses.length)
-                                        }
-                                      >
-                                        展开本章全部
-                                      </button>
-                                    </div>
-                                  </div>
-                                )}
+                                <StreamSentinel
+                                  className="verse-card"
+                                  hasMore={scrollSlice.scopeVerses.length > drawerVerseLimit}
+                                  loadedCount={drawerVerseLimit}
+                                  totalCount={scrollSlice.scopeVerses.length}
+                                  unitLabel="句"
+                                  batchSize={STREAM_DRAWER_VERSE_BATCH}
+                                  onLoadMore={() =>
+                                    setDrawerVerseLimit((cur) =>
+                                      Math.min(
+                                        scrollSlice.scopeVerses.length,
+                                        cur + STREAM_DRAWER_VERSE_BATCH
+                                      )
+                                    )
+                                  }
+                                  onLoadAll={() =>
+                                    setDrawerVerseLimit(scrollSlice.scopeVerses.length)
+                                  }
+                                />
                               </>
                             );
                           })()}
@@ -10902,8 +10835,8 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                                     onClick={() => {
                                       setViewedScrollChapterIdx(prevScrollCh.index);
                                       setViewedScrollSubSectionIdx(null);
-                                      setDrawerFlowLimit(4000);
-                                      setDrawerVerseLimit(240);
+                                      setDrawerFlowLimit(INITIAL_DRAWER_FLOW_LIMIT);
+                                      setDrawerVerseLimit(INITIAL_DRAWER_VERSE_LIMIT);
                                     }}
                                   >
                                     <ChevronLeft size={13} aria-hidden="true" />
@@ -10919,8 +10852,8 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                                     className="theater-scroll-turn-btn is-primary"
                                     onClick={() => {
                                       setViewedScrollSubSectionIdx(nextScrollSub.index);
-                                      setDrawerFlowLimit(4000);
-                                      setDrawerVerseLimit(240);
+                                      setDrawerFlowLimit(INITIAL_DRAWER_FLOW_LIMIT);
+                                      setDrawerVerseLimit(INITIAL_DRAWER_VERSE_LIMIT);
                                     }}
                                   >
                                     <span>下一分卷：{nextScrollSub.shortLabel}</span>
@@ -10934,8 +10867,8 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                                       onClick={() => {
                                         setViewedScrollChapterIdx(nextScrollCh.index);
                                         setViewedScrollSubSectionIdx(null);
-                                        setDrawerFlowLimit(4000);
-                                        setDrawerVerseLimit(240);
+                                        setDrawerFlowLimit(INITIAL_DRAWER_FLOW_LIMIT);
+                                        setDrawerVerseLimit(INITIAL_DRAWER_VERSE_LIMIT);
                                       }}
                                     >
                                       <span>

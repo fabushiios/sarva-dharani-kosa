@@ -2179,80 +2179,48 @@
   font-weight: 600;
 }
 
-/* Single Horizontal Row for Bottom Annotations inside Recitation Tiles (Zero Vertical Column!) */
+/* Vertical Stack for Bottom Annotations inside Recitation Tiles matching 全卷 (`拼读` above, `古汉` below) */
 .recite-unified-bottom-stack {
   position: relative;
   z-index: 2;
   display: inline-flex;
-  flex-direction: row;
-  align-items: baseline;
-  justify-content: center;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
   flex-wrap: nowrap;
-  gap: 0.05em;
-  margin-top: 0;
+  gap: 0.08rem;
+  margin-top: 0.04rem;
   white-space: nowrap !important;
   word-break: keep-all !important;
   writing-mode: horizontal-tb !important;
-}
-
-.recite-unified-sub-sep {
-  display: inline-block;
-  font-family: var(--font-iast), system-ui, -apple-system, sans-serif;
-  font-size: 0.74em;
-  font-weight: 700;
-  opacity: 0.44;
-  line-height: 1;
-  margin: 0 0.04em;
-  flex-shrink: 0;
-}
-
-.recite-unified-sub-paren {
-  display: inline-block;
-  font-family: var(--font-zh-sans), system-ui, -apple-system, sans-serif;
-  font-weight: 400;
-  opacity: 0.72;
-  line-height: 1;
-  transform: translateY(-0.04em);
-  user-select: none;
-}
-
-.recite-unified-sub-paren.is-open {
-  margin-right: 0.02em;
-}
-
-.recite-unified-sub-paren.is-close {
-  margin-left: 0.02em;
 }
 
 .recite-unified-sub {
-  display: inline-block;
-  line-height: 1.18;
+  display: block;
+  line-height: 1.16;
   white-space: nowrap !important;
   word-break: keep-all !important;
   writing-mode: horizontal-tb !important;
-}
-
-.recite-unified-sub.is-sub-classical {
-  font-family: var(--font-zh-serif);
-  font-size: clamp(0.80rem, 1.15vw, 1.08rem);
-  font-weight: 600;
-  opacity: 0.94;
+  text-align: center;
 }
 
 .recite-unified-sub.is-sub-phonetic {
   font-family: var(--font-zh-sans);
   font-size: clamp(0.72rem, 1.0vw, 0.94rem);
   font-weight: 500;
-  opacity: 0.8;
+  opacity: 0.94;
 }
 
-.recite-unified-sub.is-sub-classical + .recite-unified-sub.is-sub-phonetic.has-phonetic-parens {
-  margin-left: 0.06em;
+.recite-unified-sub.is-sub-classical {
+  font-family: var(--font-zh-serif);
+  font-size: clamp(0.76rem, 1.06vw, 1.0rem);
+  font-weight: 600;
+  opacity: 0.88;
 }
 
 .recite-unified-sub.is-sub-devanagari {
   font-family: var(--font-devanagari);
-  font-size: clamp(0.76rem, 1.05vw, 0.98rem);
+  font-size: clamp(0.74rem, 1.02vw, 0.96rem);
   font-weight: 500;
   opacity: 0.84;
 }

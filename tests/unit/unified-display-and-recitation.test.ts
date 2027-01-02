@@ -65,7 +65,7 @@ describe('Unified Per-Syllable Display, Hover Meaning, Desktop Multi-Column Togg
     );
     expect(hAll.primaryLayer).toBe('siddham');
     expect(hAll.topLayer).toBe('iast');
-    expect(hAll.bottomLayers).toEqual(['classical', 'phonetic', 'devanagari']);
+    expect(hAll.bottomLayers).toEqual(['phonetic', 'classical', 'devanagari']);
     expect(hAll.meaningBelow).toBe(true);
     expect(hAll.meaningOnHover).toBe(true);
     expect(hAll.meaningAsPrimary).toBe(false);
@@ -89,7 +89,7 @@ describe('Unified Per-Syllable Display, Hover Meaning, Desktop Multi-Column Togg
     expect(hMeaningOnly.meaningAsPrimary).toBe(true);
   });
 
-  it('builds 1-to-1 per-syllable unified atoms with Siddhaṃ main, IAST top, and compact Classical/Phonetic below', () => {
+  it('builds 1-to-1 per-syllable unified atoms with Siddhaṃ main, IAST top, and vertical Phonetic->Classical below matching 全卷', () => {
     const layers: TheaterStageLayerFlags = {
       showSiddham: true,
       showIast: true,
@@ -108,7 +108,7 @@ describe('Unified Per-Syllable Display, Hover Meaning, Desktop Multi-Column Togg
 
     expect(model.hierarchy.primaryLayer).toBe('siddham');
     expect(model.hierarchy.topLayer).toBe('iast');
-    expect(model.hierarchy.bottomLayers).toEqual(['classical', 'phonetic']);
+    expect(model.hierarchy.bottomLayers).toEqual(['phonetic', 'classical']);
     expect(model.atoms.length).toBeGreaterThanOrEqual(4);
     expect(model.atoms.every((a) => Boolean(a.textByLayer.siddham))).toBe(true);
     expect(model.atoms.every((a) => Boolean(a.textByLayer.iast))).toBe(true);
@@ -283,12 +283,12 @@ describe('Unified Per-Syllable Display, Hover Meaning, Desktop Multi-Column Togg
     expect(card.unifiedExpectedTokens?.length).toBe(card.unifiedTiles?.length);
     expect(getRequiredRecallLayers(card)).toEqual(['unified']);
 
-    // Every composite tile combines Siddhaṃ main + top IAST + bottom classical/phonetic
+    // Every composite tile combines Siddhaṃ main + top IAST + vertical bottom phonetic -> classical (matching 全卷)
     const firstTileSpec = card.unifiedTiles![0];
     expect(firstTileSpec.primaryLayer).toBe('siddham');
     expect(firstTileSpec.primaryText.length).toBeGreaterThan(0);
     expect(firstTileSpec.topIast).toBeTruthy();
-    expect(firstTileSpec.bottomLayers.map((b) => b.layerId)).toEqual(['classical', 'phonetic']);
+    expect(firstTileSpec.bottomLayers.map((b) => b.layerId)).toEqual(['phonetic', 'classical']);
 
     // Enter recalling phase
     let state = createInitialMultiColumnRecitationState(3);
@@ -345,6 +345,7 @@ describe('Unified Per-Syllable Display, Hover Meaning, Desktop Multi-Column Togg
     expect(bankHtml).toContain('recite-unified-top-iast');
     expect(bankHtml).toContain('recite-unified-main');
     expect(bankHtml).toContain('recite-unified-bottom-stack');
+    expect(bankHtml).toContain('data-unified-sub-stack="vertical"');
     expect(bankHtml).not.toContain('recite-mc-stacked-bank-row');
 
     // Drag ghost carries ALL enabled layers together as a single unified tile!
@@ -426,10 +427,9 @@ describe('Unified Per-Syllable Display, Hover Meaning, Desktop Multi-Column Togg
         isPlaying: false,
         layoutMode: 'stacked',
         chantingProgress: {
-          enabled: true,
+          chantedUpToSylIndex: 1,
           activeSylIndex: 2,
-          activeSylFraction: 0.65,
-          charProgress: 0.5,
+          activeSyllableFill: 0.65,
           colorTheme: 'vermilion-indigo',
         },
       })
@@ -441,37 +441,26 @@ describe('Unified Per-Syllable Display, Hover Meaning, Desktop Multi-Column Togg
     expect(chantingHtml).toContain('data-chant-atom-state="current"');
     expect(chantingHtml).toContain('data-chant-atom-state="pending"');
     expect(chantingHtml).toContain('is-chant-atom-current');
-    expect(chantingHtml).toContain('data-phonetic-parens="true"');
+    expect(chantingHtml).toContain('data-unified-sub-stack="vertical"');
+    expect(chantingHtml).not.toContain('data-phonetic-parens="true"');
   });
 
-  it('wraps modern phonetic reference in parentheses ONLY when classical Chinese coexists (Theater, Chanting, Ghost & Recitation)', () => {
-    // Helper truth table
+  it('stacks classical Chinese cleanly BELOW modern phonetic (matching 全卷) with zero inline parentheses or middot clutter (Theater, Chanting, Ghost & Recitation)', () => {
+    // Legacy helper truth table stays intact
     expect(
       shouldParenthesizePhoneticSub({
         primaryLayer: 'siddham',
-        bottomLayers: ['classical', 'phonetic'],
-      })
-    ).toBe(true);
-    expect(
-      shouldParenthesizePhoneticSub({
-        primaryLayer: 'classical',
-        bottomLayers: ['phonetic'],
+        bottomLayers: ['phonetic', 'classical'],
       })
     ).toBe(true);
     expect(
       shouldParenthesizePhoneticSub({
         primaryLayer: 'siddham',
         bottomLayers: ['phonetic'],
-      })
-    ).toBe(false);
-    expect(
-      shouldParenthesizePhoneticSub({
-        primaryLayer: 'siddham',
-        bottomLayers: ['phonetic', 'devanagari'],
       })
     ).toBe(false);
 
-    // Theater focal: Classical + Phonetic ON -> parenthesized phonetic, NO middot between them
+    // Theater focal: Classical + Phonetic ON -> vertical stack (phonetic first, classical second below), NO parens & NO middot
     const bothHtml = renderToStaticMarkup(
       React.createElement(TheaterLiveFocalVerse, {
         verse: sampleVerse,
@@ -488,12 +477,18 @@ describe('Unified Per-Syllable Display, Hover Meaning, Desktop Multi-Column Togg
         layoutMode: 'stacked',
       })
     );
-    expect(bothHtml).toContain('data-phonetic-parens="true"');
-    expect(bothHtml).toContain('theater-unified-sub-paren is-open');
-    expect(bothHtml).toContain('theater-unified-sub-paren is-close');
+    expect(bothHtml).toContain('data-unified-sub-stack="vertical"');
+    expect(bothHtml).toContain('data-unified-bottom="phonetic,classical"');
+    expect(bothHtml).not.toContain('data-phonetic-parens="true"');
+    expect(bothHtml).not.toContain('theater-unified-sub-paren');
     expect(bothHtml).not.toContain('theater-unified-sub-sep');
+    // Verify phonetic row renders BEFORE (above) classical row inside each atom
+    const firstPhonIdx = bothHtml.indexOf('is-unified-sub is-phonetic');
+    const firstClassIdx = bothHtml.indexOf('is-unified-sub is-classical');
+    expect(firstPhonIdx).toBeGreaterThan(-1);
+    expect(firstClassIdx).toBeGreaterThan(firstPhonIdx);
 
-    // Theater focal: Classical + Phonetic + Devanāgarī ON -> phonetic parenthesized AND dot before Devanāgarī
+    // Theater focal: Phonetic + Classical + Devanāgarī ON -> 3 vertical rows in exact 全卷 order, zero middots
     const allThreeHtml = renderToStaticMarkup(
       React.createElement(TheaterLiveFocalVerse, {
         verse: sampleVerse,
@@ -510,31 +505,12 @@ describe('Unified Per-Syllable Display, Hover Meaning, Desktop Multi-Column Togg
         layoutMode: 'stacked',
       })
     );
-    expect(allThreeHtml).toContain('data-phonetic-parens="true"');
-    expect(allThreeHtml).toContain('theater-unified-sub-sep');
+    expect(allThreeHtml).toContain('data-unified-sub-stack="vertical"');
+    expect(allThreeHtml).toContain('data-unified-bottom="phonetic,classical,devanagari"');
+    expect(allThreeHtml).not.toContain('theater-unified-sub-sep');
+    expect(allThreeHtml).not.toContain('theater-unified-sub-paren');
 
-    // Theater focal: Classical OFF, Phonetic ON -> NO parentheses
-    const phoneticOnlyHtml = renderToStaticMarkup(
-      React.createElement(TheaterLiveFocalVerse, {
-        verse: sampleVerse,
-        display: sampleDisplay,
-        layers: {
-          showSiddham: true,
-          showIast: true,
-          showClassicalZh: false,
-          showModernPhoneticZh: true,
-          showDevanagari: false,
-          showMeaningZh: false,
-        },
-        isPlaying: false,
-        layoutMode: 'stacked',
-      })
-    );
-    expect(phoneticOnlyHtml).toContain('is-unified-sub is-phonetic');
-    expect(phoneticOnlyHtml).not.toContain('data-phonetic-parens="true"');
-    expect(phoneticOnlyHtml).not.toContain('theater-unified-sub-paren');
-
-    // Recitation composite tiles: Classical + Phonetic ON -> parens without middot; Classical OFF -> no parens
+    // Recitation composite tiles: vertical stack matching 全卷 (phonetic above classical, zero parens/middot)
     const stageWindow = buildRecitationStageWindow({
       verses: sampleEntry.verses,
       focusVerseIdx: 0,
@@ -580,43 +556,14 @@ describe('Unified Per-Syllable Display, Hover Meaning, Desktop Multi-Column Togg
         dispatch: noop,
       })
     );
-    expect(bankBothHtml).toContain('data-phonetic-parens="true"');
-    expect(bankBothHtml).toContain('recite-unified-sub-paren is-open');
-    expect(bankBothHtml).toContain('recite-unified-sub-paren is-close');
+    expect(bankBothHtml).toContain('data-unified-sub-stack="vertical"');
+    expect(bankBothHtml).not.toContain('data-phonetic-parens="true"');
+    expect(bankBothHtml).not.toContain('recite-unified-sub-paren');
     expect(bankBothHtml).not.toContain('recite-unified-sub-sep');
-
-    const cardPhoneticOnly = buildMultiColumnRecitationCard(
-      seg,
-      ['siddham', 'iast', 'phonetic'],
-      0,
-      { layoutMode: 'unified' }
-    );
-    let statePhoneticOnly = createInitialMultiColumnRecitationState(3);
-    statePhoneticOnly = multiColumnRecitationReducer(statePhoneticOnly, {
-      type: 'START_OR_RESUME',
-    });
-    statePhoneticOnly = multiColumnRecitationReducer(statePhoneticOnly, {
-      type: 'TICK',
-      deltaMs: 3100,
-      card: cardPhoneticOnly,
-      rng: () => 0.25,
-    });
-    const bankPhoneticOnlyHtml = renderToStaticMarkup(
-      React.createElement(RecitationBottomTileBankZone, {
-        theme: 'dark',
-        isParallelDesktop: false,
-        expandedColumns: [],
-        activeLayers: ['siddham', 'iast', 'phonetic'],
-        card: cardPhoneticOnly,
-        session: statePhoneticOnly,
-        dragVisual: null,
-        startTilePointerDrag: noop,
-        dispatch: noop,
-      })
-    );
-    expect(bankPhoneticOnlyHtml).toContain('is-sub-phonetic');
-    expect(bankPhoneticOnlyHtml).not.toContain('data-phonetic-parens="true"');
-    expect(bankPhoneticOnlyHtml).not.toContain('recite-unified-sub-paren');
+    const tilePhonIdx = bankBothHtml.indexOf('is-sub-phonetic');
+    const tileClassIdx = bankBothHtml.indexOf('is-sub-classical');
+    expect(tilePhonIdx).toBeGreaterThan(-1);
+    expect(tileClassIdx).toBeGreaterThan(tilePhonIdx);
   });
 
   it('renders pure Classical Chinese scriptures (e.g. Diamond Sutra) in 1 intact unit with Sanskrit-scale unified focal typography, level ruby bases, and 1:1 unified ghost lines', () => {

@@ -85,26 +85,11 @@ interface CanonSearchBucketDoc {
   sample: string;
 }
 
+import { parseGzipOrJsonResponseOffThread } from '../../core/network/streamingJsonLoader';
+
 async function gunzipJson<T>(resp: Response): Promise<T> {
-  const ct = (resp.headers.get('content-type') || '').toLowerCase();
-  if (ct.includes('text/html') || ct.includes('application/xhtml')) {
-    throw new Error('Received SPA HTML fallback instead of canon JSON/gzip');
-  }
-  const buf = new Uint8Array(await resp.arrayBuffer());
-  if (buf.length < 2) throw new Error('Empty canon payload');
-  if (!(buf[0] === 0x1f && buf[1] === 0x8b)) {
-    const rawStr = new TextDecoder().decode(buf);
-    if (/^<!doctype\s+html\b|^<html\b/i.test(rawStr.trimStart())) {
-      throw new Error('HTML fallback');
-    }
-    return JSON.parse(rawStr) as T;
-  }
-  if (typeof DecompressionStream === 'undefined') {
-    throw new Error('DecompressionStream("gzip") is unavailable in this environment');
-  }
-  const ds = new DecompressionStream('gzip');
-  const stream = new Blob([buf]).stream().pipeThrough(ds);
-  return JSON.parse(await new Response(stream).text()) as T;
+  const { data } = await parseGzipOrJsonResponseOffThread<T>(resp);
+  return data;
 }
 
 async function fetchFromNetworkAndStore<T>(

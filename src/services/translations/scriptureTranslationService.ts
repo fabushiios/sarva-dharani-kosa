@@ -97,7 +97,6 @@ const DANGEROUS_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
  */
 const STRICT_CBETA_CANON_ID_RE = /^([A-Z]{1,3})(\d{2,3})n([A-Za-z]?\d{3,4}[A-Za-z]?)$/;
 const PATH_TRAVERSAL_OR_UNSAFE_RE = /[\/\\.%?#\x00-\x1f\x7f]/;
-const GENUINE_JSON_CT_RE = /\b(?:application\/json|[^;\s]+\+json)\b/i;
 
 export interface ParsedCanonicalScriptureId {
   canonId: string;
@@ -149,20 +148,37 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return Boolean(value && typeof value === 'object' && !Array.isArray(value));
 }
 
-function hasDangerousOwnKey(value: unknown, depth = 0): boolean {
-  if (depth > 12 || !value || typeof value !== 'object') return false;
-  if (Array.isArray(value)) {
-    for (let i = 0; i < value.length; i++) {
-      if (hasDangerousOwnKey(value[i], depth + 1)) return true;
+import {
+  HTML_FALLBACK_ERR_MARKER,
+  parseGzipOrJsonResponseOffThread,
+} from '../../core/network/streamingJsonLoader';
+
+function hasDangerousOwnKey(root: unknown): boolean {
+  if (!root || typeof root !== 'object') return false;
+  const stack: Array<{ val: unknown; depth: number }> = [{ val: root, depth: 0 }];
+  while (stack.length > 0) {
+    const cur = stack.pop()!;
+    const { val, depth } = cur;
+    if (depth > 12 || !val || typeof val !== 'object') continue;
+    if (Array.isArray(val)) {
+      for (let i = 0; i < val.length; i++) {
+        const item = val[i];
+        if (item && typeof item === 'object') {
+          stack.push({ val: item, depth: depth + 1 });
+        }
+      }
+      continue;
     }
-    return false;
-  }
-  const obj = value as Record<string, unknown>;
-  const keys = Object.keys(obj);
-  for (let i = 0; i < keys.length; i++) {
-    const key = keys[i];
-    if (DANGEROUS_KEYS.has(key)) return true;
-    if (hasDangerousOwnKey(obj[key], depth + 1)) return true;
+    const obj = val as Record<string, unknown>;
+    const keys = Object.keys(obj);
+    for (let i = 0; i < keys.length; i++) {
+      const key = keys[i];
+      if (DANGEROUS_KEYS.has(key)) return true;
+      const child = obj[key];
+      if (child && typeof child === 'object') {
+        stack.push({ val: child, depth: depth + 1 });
+      }
+    }
   }
   return false;
 }
@@ -175,38 +191,17 @@ class HtmlSpaFallbackError extends Error {
 }
 
 async function gunzipJsonStrict(resp: Response): Promise<unknown> {
-  const ct = (resp.headers.get('content-type') || '').toLowerCase();
-  if (ct.includes('text/html') || ct.includes('application/xhtml')) {
-    throw new HtmlSpaFallbackError('HTML fallback returned instead of static translation JSON/gzip');
-  }
-  const buf = new Uint8Array(await resp.arrayBuffer());
-  if (buf.length < 2) {
-    throw new Error('Empty static translation payload');
-  }
-
-  // Gzip magic bytes (0x1f 0x8b)
-  if (buf[0] === 0x1f && buf[1] === 0x8b) {
-    if (typeof DecompressionStream === 'undefined') {
-      throw new Error('DecompressionStream is unavailable in this runtime');
+  try {
+    const { data } = await parseGzipOrJsonResponseOffThread<unknown>(resp, {
+      requireJsonContentTypeIfPlain: true,
+    });
+    return data;
+  } catch (err) {
+    if (err instanceof Error && err.message.includes(HTML_FALLBACK_ERR_MARKER)) {
+      throw new HtmlSpaFallbackError(err.message);
     }
-    const ds = new DecompressionStream('gzip');
-    const stream = new Blob([buf]).stream().pipeThrough(ds);
-    const text = await new Response(stream).text();
-    if (text.trimStart().startsWith('<')) {
-      throw new HtmlSpaFallbackError('HTML payload inside gzip response');
-    }
-    return JSON.parse(text) as unknown;
+    throw err;
   }
-
-  // Uncompressed fallback: require genuine JSON Content-Type
-  if (!GENUINE_JSON_CT_RE.test(ct)) {
-    throw new Error(`Unexpected Content-Type for uncompressed translation payload: ${ct || 'none'}`);
-  }
-  const rawStr = new TextDecoder().decode(buf);
-  if (rawStr.trimStart().startsWith('<')) {
-    throw new HtmlSpaFallbackError('HTML markup returned in JSON response');
-  }
-  return JSON.parse(rawStr) as unknown;
 }
 
 function parseAndSanitizeManifest(raw: unknown): TranslationManifest | null {

@@ -35,7 +35,7 @@ import {
   resolveTheaterCardMeta,
 } from '../../core/theater/theaterCardKind';
 import { buildCanonTheaterEntries } from '../../core/theater/theaterFeedPlaylist';
-import { consolidateFeedEntriesToFullSutras } from '../../core/theater/sutraMantraConsolidation';
+import { consolidateFeedEntriesToFullSutras } from '../../core/theater/sutraFeedConsolidation';
 import type * as TheaterSmartFacetsNS from '../../core/theater/theaterSmartFacets';
 import type {
   CbetaCollectionCode,

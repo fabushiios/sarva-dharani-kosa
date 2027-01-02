@@ -18,7 +18,7 @@ import {
   CBETA_THEATER_STARTER_ITEMS,
   buildLightweightCanonCardEntry,
 } from './theaterCardKind';
-import { resolveConsolidatedParentSutra } from './sutraMantraConsolidation';
+import { resolveConsolidatedParentSutra } from './sutraFeedConsolidation';
 
 export type TheaterFeedChannel = 'recommend' | 'database' | 'bookmarks';
 

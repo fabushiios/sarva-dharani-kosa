@@ -22,9 +22,7 @@ import {
 import {
   buildUnifiedGlyphLineModel,
   groupUnifiedAtomsByWordMeaning,
-  isAlreadyParenthesized,
   resolvePlanAksharaPhoneticMap,
-  shouldParenthesizePhoneticSub,
   type UnifiedGlyphAtom,
 } from '../../core/theater/unifiedGlyphBlocks';
 import { usePlaybackSyllable } from '../audio/usePlaybackSelector';
@@ -2606,6 +2604,13 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
   const nonIastStackLayers = unifiedHierarchy.meaningOnHover
     ? stackLayers.filter((l) => l !== 'meaning')
     : stackLayers;
+  const unifiedLineBottomLayers = (() => {
+    if (unifiedHierarchy.bottomLayers.length === 0) return [];
+    const present = unifiedHierarchy.bottomLayers.filter((subLayer) =>
+      unifiedModel.atoms.some((a) => Boolean((a.textByLayer[subLayer] || '').trim()))
+    );
+    return present.length > 0 ? present : [unifiedHierarchy.bottomLayers[0]];
+  })();
 
   const renderUnifiedAtom = (atom: UnifiedGlyphAtom, aIdx: number, suppressWordGap = false) => {
     const primaryLayer = unifiedHierarchy.primaryLayer as TheaterAlignedLayerId;
@@ -2784,98 +2789,63 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
           </span>
         </div>
 
-        {/* Compact Single-Row Horizontal Bottom Sub-Annotations (Classical Han / Phonetic / Devanāgarī) */}
-        {unifiedHierarchy.bottomLayers.length > 0 && (() => {
-          const presentBottomLayers = unifiedHierarchy.bottomLayers.filter((subLayer) =>
-            Boolean((atom.textByLayer[subLayer] || '').trim())
-          );
-          const layersToRender =
-            presentBottomLayers.length > 0 ? presentBottomLayers : [unifiedHierarchy.bottomLayers[0]];
-          const wrapPhoneticInParens = shouldParenthesizePhoneticSub({
-            primaryLayer: unifiedHierarchy.primaryLayer,
-            bottomLayers: unifiedHierarchy.bottomLayers,
-          });
-          return (
-            <div
-              className={`theater-unified-sub-row is-sub-count-${layersToRender.length}`}
-              data-unified-sub-row="true"
-            >
-              {layersToRender.map((subLayer, subIdx) => {
-                const subText = atom.textByLayer[subLayer] || '';
-                const subTokKey = `${atom.key}-sub-${subLayer}`;
-                const isSubOrigin = isHoverOrigin(subTokKey);
-                const showPhoneticParens =
-                  subLayer === 'phonetic' &&
-                  wrapPhoneticInParens &&
-                  Boolean(subText.trim()) &&
-                  !isAlreadyParenthesized(subText);
-                const showDotSep = subIdx > 0 && !showPhoneticParens;
-                return (
-                  <React.Fragment key={subLayer}>
-                    {showDotSep && (
-                      <span className="theater-unified-sub-sep" aria-hidden="true">
-                        ·
-                      </span>
-                    )}
-                    <div
-                      className={`theater-il-cell is-unified-sub is-${subLayer} theater-focal-${subLayer} ${showPhoneticParens ? 'has-phonetic-parens' : ''}`}
-                      data-layer={subLayer}
-                      data-phonetic-parens={showPhoneticParens ? 'true' : undefined}
+        {/* Vertical Stacked Bottom Sub-Annotations matching 全卷 (拼读 -> 古汉 -> 天城) */}
+        {unifiedLineBottomLayers.length > 0 && (
+          <div
+            className={`theater-unified-sub-row is-vertical-stack is-sub-count-${unifiedLineBottomLayers.length}`}
+            data-unified-sub-row="true"
+            data-unified-sub-stack="vertical"
+          >
+            {unifiedLineBottomLayers.map((subLayer) => {
+              const subText = atom.textByLayer[subLayer] || '';
+              const subTokKey = `${atom.key}-sub-${subLayer}`;
+              const isSubOrigin = isHoverOrigin(subTokKey);
+              return (
+                <div
+                  key={subLayer}
+                  className={`theater-il-cell is-unified-sub is-${subLayer} theater-focal-${subLayer}`}
+                  data-layer={subLayer}
+                >
+                  <span className="theater-il-cell-inner">
+                    <span
+                      role={hasLiveSpotlight ? 'button' : undefined}
+                      tabIndex={hasLiveSpotlight ? -1 : undefined}
+                      className={buildTokenClass(
+                        subLayer,
+                        rbIdx,
+                        isSpoken,
+                        isPast,
+                        isLinked,
+                        isSubOrigin
+                      )}
+                      data-syl-index={atom.firstSylIndex}
+                      data-rb-color={rbIdx}
+                      {...bindHoverTarget(atom.firstSylIndex, atom.lastSylIndex, subLayer, subTokKey)}
+                      onClick={(e) => handleTokenAudition(e, atom.iastToSpeak)}
+                      title={
+                        unifiedHierarchy.meaningOnHover && atom.meaningGloss
+                          ? `${atom.meaningWordIast || atom.iastToSpeak}：${atom.meaningGloss}`
+                          : atom.iastToSpeak
+                            ? `点击试听：${atom.iastToSpeak}`
+                            : undefined
+                      }
                     >
-                      <span className="theater-il-cell-inner">
-                        <span
-                          role={hasLiveSpotlight ? 'button' : undefined}
-                          tabIndex={hasLiveSpotlight ? -1 : undefined}
-                          className={buildTokenClass(
-                            subLayer,
-                            rbIdx,
-                            isSpoken,
-                            isPast,
-                            isLinked,
-                            isSubOrigin
-                          )}
-                          data-syl-index={atom.firstSylIndex}
-                          data-rb-color={rbIdx}
-                          {...bindHoverTarget(atom.firstSylIndex, atom.lastSylIndex, subLayer, subTokKey)}
-                          onClick={(e) => handleTokenAudition(e, atom.iastToSpeak)}
-                          title={
-                            unifiedHierarchy.meaningOnHover && atom.meaningGloss
-                              ? `${atom.meaningWordIast || atom.iastToSpeak}：${atom.meaningGloss}`
-                              : atom.iastToSpeak
-                                ? `点击试听：${atom.iastToSpeak}`
-                                : undefined
-                          }
-                        >
-                          {subText ? (
-                            subLayer === 'phonetic' ? (
-                              showPhoneticParens ? (
-                                <>
-                                  <span className="theater-unified-sub-paren is-open" aria-hidden="true">
-                                    (
-                                  </span>
-                                  <PhoneticText text={subText} />
-                                  <span className="theater-unified-sub-paren is-close" aria-hidden="true">
-                                    )
-                                  </span>
-                                </>
-                              ) : (
-                                <PhoneticText text={subText} />
-                              )
-                            ) : (
-                              subText
-                            )
-                          ) : (
-                            '\u00A0'
-                          )}
-                        </span>
-                      </span>
-                    </div>
-                  </React.Fragment>
-                );
-              })}
-            </div>
-          );
-        })()}
+                      {subText ? (
+                        subLayer === 'phonetic' ? (
+                          <PhoneticText text={subText} />
+                        ) : (
+                          subText
+                        )
+                      ) : (
+                        '\u00A0'
+                      )}
+                    </span>
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
     );
   };

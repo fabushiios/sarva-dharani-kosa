@@ -13833,42 +13833,42 @@
      horizontal Chinese annotations hug Siddhaṃ as snugly as top IAST ruby.
    ========================================================================== */
 .theater-stage-card {
-  --uni-siddham-size: clamp(3.65rem, min(6.2vw, 11.8vh), 6.25rem);
+  --uni-siddham-size: clamp(3.55rem, min(6.0vw, 11.2vh), 6.0rem);
   --uni-han-sutra-size: clamp(2.95rem, min(4.9vw, 9.0vh), 4.55rem);
   --uni-primary-other-size: clamp(2.35rem, min(4.2vw, 7.6vh), 3.85rem);
-  --uni-sub-classical-size: clamp(1.12rem, min(1.78vw, 3.35vh), 1.88rem);
-  --uni-sub-phonetic-size: clamp(0.98rem, min(1.52vw, 2.85vh), 1.60rem);
-  --uni-sub-devanagari-size: clamp(1.04rem, min(1.62vw, 3.05vh), 1.70rem);
+  --uni-sub-phonetic-size: clamp(0.96rem, min(1.48vw, 2.75vh), 1.54rem);
+  --uni-sub-classical-size: clamp(1.02rem, min(1.6vw, 2.95vh), 1.66rem);
+  --uni-sub-devanagari-size: clamp(0.98rem, min(1.52vw, 2.8vh), 1.58rem);
   --uni-atom-gap: clamp(0.75rem, 1.8vw, 1.85rem);
   --uni-word-gap: clamp(1.25rem, 2.75vw, 2.85rem);
-  --uni-line-gap: clamp(1.55rem, 3.6vh, 2.85rem);
+  --uni-line-gap: clamp(1.35rem, 3.0vh, 2.4rem);
 }
 
 @media (max-width: 960px) {
   .theater-stage-card {
-    --uni-siddham-size: clamp(2.9rem, min(6.6vw, 8.8vh), 4.4rem);
+    --uni-siddham-size: clamp(2.85rem, min(6.4vw, 8.4vh), 4.25rem);
     --uni-han-sutra-size: clamp(2.35rem, min(5.5vw, 7.0vh), 3.45rem);
     --uni-primary-other-size: clamp(1.95rem, min(4.4vw, 5.8vh), 2.95rem);
-    --uni-sub-classical-size: clamp(0.96rem, 2.0vw, 1.32rem);
-    --uni-sub-phonetic-size: clamp(0.84rem, 1.72vw, 1.14rem);
-    --uni-sub-devanagari-size: clamp(0.88rem, 1.82vw, 1.20rem);
+    --uni-sub-phonetic-size: clamp(0.84rem, 1.72vw, 1.12rem);
+    --uni-sub-classical-size: clamp(0.9rem, 1.88vw, 1.22rem);
+    --uni-sub-devanagari-size: clamp(0.86rem, 1.78vw, 1.16rem);
     --uni-atom-gap: clamp(0.48rem, 1.45vw, 0.95rem);
     --uni-word-gap: clamp(0.82rem, 2.1vw, 1.55rem);
-    --uni-line-gap: clamp(1.3rem, 3.0vh, 2.0rem);
+    --uni-line-gap: clamp(1.15rem, 2.6vh, 1.85rem);
   }
 }
 
 @media (max-width: 767px) {
   .theater-stage-card {
-    --uni-siddham-size: clamp(2.55rem, min(11.4vw, 6.9vh), 3.65rem);
+    --uni-siddham-size: clamp(2.5rem, min(11.0vw, 6.6vh), 3.55rem);
     --uni-han-sutra-size: clamp(2.05rem, min(8.8vw, 5.6vh), 2.95rem);
     --uni-primary-other-size: clamp(1.65rem, 7.0vw, 2.35rem);
-    --uni-sub-classical-size: clamp(0.84rem, 3.45vw, 1.08rem);
-    --uni-sub-phonetic-size: clamp(0.74rem, 3.05vw, 0.96rem);
-    --uni-sub-devanagari-size: clamp(0.78rem, 3.2vw, 1.0rem);
+    --uni-sub-phonetic-size: clamp(0.74rem, 3.0vw, 0.94rem);
+    --uni-sub-classical-size: clamp(0.80rem, 3.25vw, 1.02rem);
+    --uni-sub-devanagari-size: clamp(0.76rem, 3.1vw, 0.98rem);
     --uni-atom-gap: clamp(0.42rem, 1.85vw, 0.72rem);
     --uni-word-gap: clamp(0.65rem, 2.5vw, 1.05rem);
-    --uni-line-gap: clamp(1.15rem, 2.6vh, 1.65rem);
+    --uni-line-gap: clamp(1.0rem, 2.3vh, 1.5rem);
   }
 }
 
@@ -13898,7 +13898,7 @@
 .theater-interlinear-flow.is-unified-glyph-flow {
   display: flex;
   flex-wrap: nowrap;
-  align-items: flex-end;
+  align-items: flex-start;
   justify-content: center;
   column-gap: var(--uni-atom-gap);
   row-gap: 0.85rem;
@@ -13919,7 +13919,7 @@
   display: inline-flex;
   flex-direction: column;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: flex-start;
   gap: 0;
   padding: 0.04rem 0.12rem 0.08rem;
   border-radius: 11px;
@@ -14032,22 +14032,22 @@
   white-space: nowrap;
 }
 
-/* Single Horizontal Row for Bottom Annotations (`古汉(拼读)` — hugging snugly beneath Siddhaṃ!) */
+/* Vertical Stack for Bottom Annotations matching 全卷 (`拼读` above, `古汉` below, `天城` below) */
 .theater-unified-sub-row,
 .theater-ghost-sub-row {
   position: relative;
   z-index: 2;
   display: inline-flex;
-  flex-direction: row;
-  align-items: baseline;
-  justify-content: center;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
   flex-wrap: nowrap;
-  gap: 0.04em;
-  margin-top: 0;
+  gap: 0.14rem;
+  margin-top: 0.06rem;
   white-space: nowrap !important;
   word-break: keep-all !important;
   writing-mode: horizontal-tb !important;
-  line-height: 1.18;
+  line-height: 1.16;
 }
 
 .theater-unified-sub-sep {
@@ -14084,41 +14084,34 @@
 .theater-verse-focal.is-unified-stacked-focal .theater-il-cell.is-unified-sub {
   height: auto !important;
   min-height: 0;
-  line-height: 1.2 !important;
+  line-height: 1.16 !important;
   padding: 0;
   white-space: nowrap !important;
   word-break: keep-all !important;
   writing-mode: horizontal-tb !important;
 }
 
-.theater-verse-focal.is-unified-stacked-focal .theater-il-cell.is-unified-sub.is-classical {
-  font-family: var(--font-zh-serif);
-  font-size: var(--uni-sub-classical-size) !important;
-  font-weight: 600;
-  letter-spacing: 0.01em;
-  opacity: 0.94;
-}
-
 .theater-verse-focal.is-unified-stacked-focal .theater-il-cell.is-unified-sub.is-phonetic {
   font-family: var(--font-zh-sans);
   font-size: var(--uni-sub-phonetic-size) !important;
   font-weight: 500;
-  opacity: 0.78;
+  letter-spacing: 0.01em;
+  opacity: 0.94;
 }
 
-.theater-verse-focal.is-unified-stacked-focal
-  .theater-il-cell.is-unified-sub.is-classical
-  + .theater-il-cell.is-unified-sub.is-phonetic.has-phonetic-parens,
-.theater-ghost-unified-sub.is-ghost-classical
-  + .theater-ghost-unified-sub.is-ghost-phonetic.has-phonetic-parens {
-  margin-left: 0.07em;
+.theater-verse-focal.is-unified-stacked-focal .theater-il-cell.is-unified-sub.is-classical {
+  font-family: var(--font-zh-serif);
+  font-size: var(--uni-sub-classical-size) !important;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  opacity: 0.88;
 }
 
 .theater-verse-focal.is-unified-stacked-focal .theater-il-cell.is-unified-sub.is-devanagari {
   font-family: var(--font-devanagari);
   font-size: var(--uni-sub-devanagari-size) !important;
   font-weight: 500;
-  opacity: 0.84;
+  opacity: 0.86;
 }
 
 /* Unified Ghost Lines: EXACT 1:1 Equal Font Size with Focal Line (Zero Shrinking, Pure Depth Hierarchy!) */
@@ -14166,7 +14159,7 @@
 .theater-ghost-unified-flow {
   display: inline-flex;
   flex-wrap: nowrap;
-  align-items: flex-end;
+  align-items: flex-start;
   justify-content: center;
   column-gap: var(--uni-atom-gap);
   width: auto;
@@ -14179,7 +14172,7 @@
   display: inline-flex;
   flex-direction: column;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: flex-start;
   gap: 0;
   padding: 0.04rem 0.12rem 0.1rem;
   flex: 0 0 auto;
@@ -14245,26 +14238,26 @@
 }
 
 .theater-ghost-unified-sub {
-  display: inline-block;
-  line-height: 1.2;
+  display: block;
+  line-height: 1.16;
   white-space: nowrap !important;
   word-break: keep-all !important;
   writing-mode: horizontal-tb !important;
   text-align: center;
 }
 
-.theater-ghost-unified-sub.is-ghost-classical {
-  font-family: var(--font-zh-serif);
-  font-size: var(--uni-sub-classical-size) !important;
-  font-weight: 600;
-  opacity: 0.92;
-}
-
 .theater-ghost-unified-sub.is-ghost-phonetic {
   font-family: var(--font-zh-sans);
   font-size: var(--uni-sub-phonetic-size) !important;
   font-weight: 500;
-  opacity: 0.78;
+  opacity: 0.92;
+}
+
+.theater-ghost-unified-sub.is-ghost-classical {
+  font-family: var(--font-zh-serif);
+  font-size: var(--uni-sub-classical-size) !important;
+  font-weight: 600;
+  opacity: 0.86;
 }
 
 .theater-ghost-unified-sub.is-ghost-devanagari {
@@ -14294,7 +14287,7 @@
 
 .theater-unified-word-atoms {
   display: inline-flex;
-  align-items: flex-end;
+  align-items: flex-start;
   justify-content: center;
   column-gap: var(--uni-atom-gap);
   flex-wrap: nowrap;

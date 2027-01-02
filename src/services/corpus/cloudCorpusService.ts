@@ -29,16 +29,15 @@ import {
   idbPurgeStaleNamespace,
   idbSet,
 } from '../../core/corpus/idbCache';
-import {
-  FIRST_SCREEN_CORPUS_BASE as FIRST_SCREEN_CORPUS,
-  attachLazyWordsToEntries,
-} from '../../data/firstScreenCorpusData';
+import { FIRST_SCREEN_HOME_STUBS } from '../../data/firstScreenHomeStubs';
+import { attachLazyWordsToEntries } from '../../data/lazyVerseProto';
 import { CORPUS_AUTHORITATIVE_STATS } from '../../data/corpusStats';
 import type {
   CloudSearchIndexPayload,
   SearchSuggestionItem,
 } from '../../core/search/searchEngine';
 import { edgeFetch } from '../../core/network/edgeOriginRouter';
+import { runFrameBudgetedLoop } from '../../core/network/streamingJsonLoader';
 
 export type TaishoEntry = TaishoMikkyoFileEntry;
 
@@ -78,10 +77,35 @@ export interface CloudCorpusStatus {
 
 type CorpusListener = (entries: DharaniEntry[], status: CloudCorpusStatus) => void;
 
-let currentEntries: DharaniEntry[] = FIRST_SCREEN_CORPUS;
+const FIRST_SCREEN_STUB_IDS = new Set<string>(FIRST_SCREEN_HOME_STUBS.map((e) => e.id));
+let loadedStarterCorpusById: Map<string, DharaniEntry> | null = null;
+let starterCorpusLoadPromise: Promise<Map<string, DharaniEntry>> | null = null;
+
+function loadStarterCorpusMap(): Promise<Map<string, DharaniEntry>> {
+  if (loadedStarterCorpusById) return Promise.resolve(loadedStarterCorpusById);
+  if (!starterCorpusLoadPromise) {
+    starterCorpusLoadPromise = import('../../data/firstScreenCorpusData')
+      .then((m) => {
+        const map = new Map<string, DharaniEntry>();
+        for (let i = 0; i < m.FIRST_SCREEN_CORPUS_BASE.length; i++) {
+          const item = m.FIRST_SCREEN_CORPUS_BASE[i];
+          map.set(item.id, item);
+        }
+        loadedStarterCorpusById = map;
+        return map;
+      })
+      .catch(() => {
+        starterCorpusLoadPromise = null;
+        return new Map<string, DharaniEntry>();
+      });
+  }
+  return starterCorpusLoadPromise;
+}
+
+let currentEntries: DharaniEntry[] = FIRST_SCREEN_HOME_STUBS;
 let currentStatus: CloudCorpusStatus = {
   phase: 'first-screen',
-  loadedCount: FIRST_SCREEN_CORPUS.length,
+  loadedCount: FIRST_SCREEN_HOME_STUBS.length,
   totalCount: CORPUS_AUTHORITATIVE_STATS.totalCuratedAndCanonicalEntries,
   searchIndexReady: false,
   source: 'memory',
@@ -96,9 +120,7 @@ const inFlightShardFetches = new Map<
   string,
   Promise<{ data: unknown; fromCache: boolean; source: 'cache-storage' | 'cloud-cdn' | 'local-shard' }>
 >();
-const hydratedEntryIds = new Set<string>(
-  FIRST_SCREEN_CORPUS.length > 0 ? [FIRST_SCREEN_CORPUS[0].id] : []
-);
+const hydratedEntryIds = new Set<string>();
 const entryShardFileById = new Map<string, string>();
 const entryIndexById = new Map<string, number>();
 
@@ -237,7 +259,9 @@ function getOrCreateShardParseWorker(): Worker | null {
     return shardParseWorker;
   }
   try {
+    const maxCachedShards = isMobileConstrainedClient() ? 1 : 2;
     const src = `"use strict";
+const MAX_CACHED_SHARDS = ${maxCachedShards};
 const shardCache = new Map();
 function rememberShard(shardKey, data) {
   if (!shardKey || !Array.isArray(data)) return null;
@@ -248,7 +272,7 @@ function rememberShard(shardKey, data) {
   }
   if (shardCache.has(shardKey)) shardCache.delete(shardKey);
   shardCache.set(shardKey, byId);
-  while (shardCache.size > 5) {
+  while (shardCache.size > MAX_CACHED_SHARDS) {
     const oldest = shardCache.keys().next().value;
     shardCache.delete(oldest);
   }
@@ -261,6 +285,89 @@ function pickFromIndex(byId, pickIds) {
     if (item) out.push(item);
   }
   return out;
+}
+async function streamPickIdsFromStream(byteStream, pickIds) {
+  const want = new Set(pickIds);
+  const need = want.size;
+  const matched = [];
+  let started = false, finished = false, inStr = false, esc = false, depth = 0, buf = "";
+  let checkedPrefix = false, prefixAcc = "";
+  const reader = byteStream.getReader();
+  const dec = new TextDecoder();
+  function processChunk(chunk) {
+    if (finished || !chunk) return !finished;
+    if (!checkedPrefix) {
+      prefixAcc += chunk;
+      const trimmed = prefixAcc.trimStart();
+      if (trimmed.length > 0) {
+        checkedPrefix = true;
+        if (trimmed.startsWith("<")) throw new Error("HTML fallback instead of JSON shard");
+        chunk = prefixAcc;
+        prefixAcc = "";
+      } else {
+        return true;
+      }
+    }
+    let elemStart = depth > 0 ? 0 : -1;
+    for (let i = 0; i < chunk.length; i++) {
+      const ch = chunk.charCodeAt(i);
+      if (!started) { if (ch === 91) started = true; continue; }
+      if (inStr) {
+        if (esc) esc = false;
+        else if (ch === 92) esc = true;
+        else if (ch === 34) inStr = false;
+        continue;
+      }
+      if (ch === 34) { inStr = true; continue; }
+      if (ch === 123) {
+        if (depth === 0) { elemStart = i; buf = ""; }
+        depth++;
+      } else if (ch === 125) {
+        if (depth > 0) {
+          depth--;
+          if (depth === 0) {
+            const rawObj = buf ? buf + chunk.slice(elemStart, i + 1) : chunk.slice(elemStart, i + 1);
+            buf = ""; elemStart = -1;
+            let hit = false;
+            for (const id of want) { if (rawObj.includes(id)) { hit = true; break; } }
+            if (hit) {
+              try {
+                const parsed = JSON.parse(rawObj);
+                if (parsed && typeof parsed.id === "string" && want.has(parsed.id)) {
+                  want.delete(parsed.id);
+                  matched.push(parsed);
+                  if (matched.length >= need) { finished = true; return false; }
+                }
+              } catch (_) {}
+            }
+          }
+        }
+      } else if (ch === 93 && depth === 0) {
+        finished = true; return false;
+      }
+    }
+    if (depth > 0 && elemStart >= 0) buf += chunk.slice(elemStart);
+    return !finished;
+  }
+  try {
+    while (!finished) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value || value.byteLength === 0) continue;
+      const txt = dec.decode(value, { stream: true });
+      if (!processChunk(txt)) {
+        await reader.cancel("early-stop").catch(() => {});
+        break;
+      }
+    }
+    if (!finished) {
+      const tail = dec.decode();
+      if (tail) processChunk(tail);
+    }
+  } finally {
+    try { reader.releaseLock(); } catch (_) {}
+  }
+  return matched;
 }
 self.onmessage = async (ev) => {
   const { id, op, buf, shardKey, pickIds } = ev.data;
@@ -280,15 +387,18 @@ self.onmessage = async (ev) => {
     const u8 = new Uint8Array(buf);
     if (u8.length < 2) throw new Error("Empty shard payload");
     const isGzip = u8[0] === 0x1f && u8[1] === 0x8b;
-    let text;
-    if (!isGzip) {
-      text = new TextDecoder().decode(u8);
-      if (text.trimStart().startsWith("<")) throw new Error("HTML fallback instead of JSON shard");
-    } else {
-      const ds = new DecompressionStream("gzip");
-      const stream = new Blob([u8]).stream().pipeThrough(ds);
-      text = await new Response(stream).text();
+    const rawStream = new Blob([u8]).stream();
+    const decodedStream = isGzip ? rawStream.pipeThrough(new DecompressionStream("gzip")) : rawStream;
+
+    // Zero-OOM streaming pick path for large shards: extracts ONLY requested IDs and stops early!
+    if (Array.isArray(pickIds) && pickIds.length > 0 && u8.byteLength >= 98304) {
+      const picked = await streamPickIdsFromStream(decodedStream, pickIds);
+      self.postMessage({ id, ok: true, data: picked, wasGzip: isGzip, buf }, [buf]);
+      return;
     }
+
+    const text = await new Response(decodedStream).text();
+    if (text.trimStart().startsWith("<")) throw new Error("HTML fallback instead of JSON shard");
     const parsed = JSON.parse(text);
     const byId = shardKey ? rememberShard(shardKey, parsed) : null;
     const resultData =
@@ -823,10 +933,14 @@ export async function queryCloudSearchApi(
   }
 }
 
-function decodeCatalogIndexToEntries(payload: CatalogIndexV1Payload): DharaniEntry[] {
+async function decodeCatalogIndexToEntriesStreaming(
+  payload: CatalogIndexV1Payload
+): Promise<DharaniEntry[]> {
   const existingHydratedById = new Map<string, DharaniEntry>();
-  for (let i = 0; i < FIRST_SCREEN_CORPUS.length; i++) {
-    existingHydratedById.set(FIRST_SCREEN_CORPUS[i].id, FIRST_SCREEN_CORPUS[i]);
+  if (loadedStarterCorpusById) {
+    for (const [id, item] of loadedStarterCorpusById) {
+      existingHydratedById.set(id, item);
+    }
   }
   for (let i = 0; i < currentEntries.length; i++) {
     const e = currentEntries[i];
@@ -847,24 +961,79 @@ function decodeCatalogIndexToEntries(payload: CatalogIndexV1Payload): DharaniEnt
 
   const out: DharaniEntry[] = new Array(rows.length);
 
-  for (let i = 0; i < rows.length; i++) {
-    const r = rows[i];
-    const id = r.i;
-    const shardFile = shardFiles[r.sh] || '';
-    if (shardFile) {
-      entryShardFileById.set(id, shardFile);
-    }
-
-    const existing = existingHydratedById.get(id);
-    if (existing && existing.verses.length >= r.vc) {
-      hydratedEntryIds.add(id);
-      if (r.tc && r.tc > existing.verses.length && !existing.provenance.gretilTotalClauses) {
-        existing.provenance.gretilTotalClauses = r.tc;
+  await runFrameBudgetedLoop(
+    rows.length,
+    (i) => {
+      const r = rows[i];
+      const id = r.i;
+      const shardFile = shardFiles[r.sh] || '';
+      if (shardFile) {
+        entryShardFileById.set(id, shardFile);
       }
-      if (r.im || r.mf || (r.ic && r.ic > 0) || (r.tc && r.tc > r.vc)) {
-        registerCatalogStubHint(existing, {
-          verseCount: Math.max(existing.verses.length, r.vc),
-          totalVerseCount: r.tc && r.tc > r.vc ? r.tc : undefined,
+
+      const existing = existingHydratedById.get(id);
+      if (existing && existing.verses.length >= r.vc) {
+        hydratedEntryIds.add(id);
+        if (r.tc && r.tc > existing.verses.length && !existing.provenance.gretilTotalClauses) {
+          existing.provenance.gretilTotalClauses = r.tc;
+        }
+        if (r.im || r.mf || (r.ic && r.ic > 0) || (r.tc && r.tc > r.vc)) {
+          registerCatalogStubHint(existing, {
+            verseCount: Math.max(existing.verses.length, r.vc),
+            totalVerseCount: r.tc && r.tc > r.vc ? r.tc : undefined,
+            hasSanskrit: r.ch === 1,
+            shardFile: shardFile || undefined,
+            coverImageUrl: r.im,
+            manifestUrl: r.mf,
+            folioCount: r.ic,
+          });
+        }
+        out[i] = existing;
+        return;
+      }
+
+      const p = r.p;
+      const sourceType = (sourceTypes[p[0]] || 'GLOBAL-12DB') as AuthoritativeProvenance['sourceType'];
+      const databaseId = p[1] >= 0 ? dbIds[p[1]] || undefined : undefined;
+      const databaseBadgeZh = p[2] >= 0 ? badges[p[2]] || undefined : undefined;
+      const cbetaId = p[3] || undefined;
+      const gretilFile = p[4] || undefined;
+      const sn = r.sn || '';
+      const fullTotalClauses = r.tc && r.tc > r.vc ? r.tc : undefined;
+
+      // Monomorphic fixed-shape object literal (zero conditional spread hidden-class transitions across 14,522 rows!)
+      const stub: DharaniEntry = {
+        id,
+        titleZh: r.t,
+        titleSanskritIast: r.s || '',
+        titleEnglish: r.e || '',
+        categoryId: (categories[r.cat] || 'global-12db-canon') as DharaniCategoryId,
+        taishoNo: r.no || '',
+        translatorZh: r.tr >= 0 ? translators[r.tr] || '' : '',
+        sutraSourceZh: r.src >= 0 ? sutraSources[r.src] || '' : '',
+        deityZh: r.de >= 0 ? deities[r.de] || '' : '',
+        bijaIast: r.bj || undefined,
+        meritsAndSummaryZh: sn,
+        recitationTipsZh: '',
+        provenance: {
+          sourceType,
+          databaseId,
+          databaseBadgeZh,
+          cbetaId,
+          gretilFile,
+          gretilRawUrl: r.mf || undefined,
+          gretilFullTextHydratable: Boolean(fullTotalClauses && gretilFile) || undefined,
+          gretilTotalClauses: fullTotalClauses,
+          editionCitation: databaseBadgeZh || '',
+          manuscriptNotesZh: '',
+          rawSnippet: sn || undefined,
+        },
+        verses: existing ? existing.verses : [],
+      };
+      if (r.vc > 0 || fullTotalClauses || r.ch === 1 || r.im || r.mf || (r.ic && r.ic > 0)) {
+        registerCatalogStubHint(stub, {
+          verseCount: r.vc,
+          totalVerseCount: fullTotalClauses,
           hasSanskrit: r.ch === 1,
           shardFile: shardFile || undefined,
           coverImageUrl: r.im,
@@ -872,61 +1041,10 @@ function decodeCatalogIndexToEntries(payload: CatalogIndexV1Payload): DharaniEnt
           folioCount: r.ic,
         });
       }
-      out[i] = existing;
-      continue;
-    }
-
-    const p = r.p;
-    const sourceType = (sourceTypes[p[0]] || 'GLOBAL-12DB') as AuthoritativeProvenance['sourceType'];
-    const databaseId = p[1] >= 0 ? dbIds[p[1]] || undefined : undefined;
-    const databaseBadgeZh = p[2] >= 0 ? badges[p[2]] || undefined : undefined;
-    const cbetaId = p[3] || undefined;
-    const gretilFile = p[4] || undefined;
-    const sn = r.sn || '';
-    const fullTotalClauses = r.tc && r.tc > r.vc ? r.tc : undefined;
-
-    // Monomorphic fixed-shape object literal (zero conditional spread hidden-class transitions across 14,522 rows!)
-    const stub: DharaniEntry = {
-      id,
-      titleZh: r.t,
-      titleSanskritIast: r.s || '',
-      titleEnglish: r.e || '',
-      categoryId: (categories[r.cat] || 'global-12db-canon') as DharaniCategoryId,
-      taishoNo: r.no || '',
-      translatorZh: r.tr >= 0 ? translators[r.tr] || '' : '',
-      sutraSourceZh: r.src >= 0 ? sutraSources[r.src] || '' : '',
-      deityZh: r.de >= 0 ? deities[r.de] || '' : '',
-      bijaIast: r.bj || undefined,
-      meritsAndSummaryZh: sn,
-      recitationTipsZh: '',
-      provenance: {
-        sourceType,
-        databaseId,
-        databaseBadgeZh,
-        cbetaId,
-        gretilFile,
-        gretilRawUrl: r.mf || undefined,
-        gretilFullTextHydratable: Boolean(fullTotalClauses && gretilFile) || undefined,
-        gretilTotalClauses: fullTotalClauses,
-        editionCitation: databaseBadgeZh || '',
-        manuscriptNotesZh: '',
-        rawSnippet: sn || undefined,
-      },
-      verses: existing ? existing.verses : [],
-    };
-    if (r.vc > 0 || fullTotalClauses || r.ch === 1 || r.im || r.mf || (r.ic && r.ic > 0)) {
-      registerCatalogStubHint(stub, {
-        verseCount: r.vc,
-        totalVerseCount: fullTotalClauses,
-        hasSanskrit: r.ch === 1,
-        shardFile: shardFile || undefined,
-        coverImageUrl: r.im,
-        manifestUrl: r.mf,
-        folioCount: r.ic,
-      });
-    }
-    out[i] = stub;
-  }
+      out[i] = stub;
+    },
+    { budgetMs: 7, checkInterval: 256 }
+  );
 
   return out;
 }
@@ -1094,51 +1212,67 @@ export async function ensureEntriesHydrated(entryIds: string[]): Promise<void> {
   }
   if (missingIds.length === 0) return;
 
-  // Wait for catalog index shard map once if any requested ID doesn't have a shard pointer yet
-  const needsCatalog = missingIds.some((id) => !entryShardFileById.has(id));
-  if (needsCatalog && catalogIndexPromise) {
-    await catalogIndexPromise.catch(() => {});
-  }
-
-  const byShard = new Map<string, string[]>();
-  for (let i = 0; i < missingIds.length; i++) {
-    const id = missingIds[i];
-    if (hydratedEntryIds.has(id)) continue;
-    const sf = entryShardFileById.get(id);
-    if (!sf) continue;
-    let bucket = byShard.get(sf);
-    if (!bucket) {
-      bucket = [];
-      byShard.set(sf, bucket);
-    }
-    bucket.push(id);
-  }
-  if (byShard.size === 0) return;
-
   const collected: DharaniEntry[] = [];
-  const shardTasks = Array.from(byShard.entries()).map(async ([shardFile, pickIds]) => {
-    try {
-      const picked = await pickEntriesFromShardViaWorker(shardFile, pickIds);
-      if (picked) {
-        for (let i = 0; i < picked.length; i++) collected.push(picked[i]);
-        return;
+  const starterHits = missingIds.filter((id) => FIRST_SCREEN_STUB_IDS.has(id));
+  if (starterHits.length > 0) {
+    const starterMap = await loadStarterCorpusMap();
+    for (let i = 0; i < starterHits.length; i++) {
+      const fullStarter = starterMap.get(starterHits[i]);
+      if (fullStarter && fullStarter.verses.length > 0) {
+        collected.push(fullStarter);
+        hydratedEntryIds.add(fullStarter.id);
       }
-      // Fallback for SSR/Node environments without Dedicated Web Workers
-      const isGz = shardFile.endsWith('.gz');
-      const res = await fetchCachedJsonShard<DharaniEntry[]>(shardFile, { gzOnly: isGz });
-      if (Array.isArray(res.data)) {
-        const want = new Set(pickIds);
-        for (let i = 0; i < res.data.length; i++) {
-          const item = res.data[i];
-          if (item && want.has(item.id)) collected.push(item);
-        }
-      }
-    } catch {
-      // Non-fatal: caller falls back to currently loaded entry
     }
-  });
+  }
 
-  await Promise.all(shardTasks);
+  const remainingMissing = missingIds.filter((id) => !hydratedEntryIds.has(id));
+  if (remainingMissing.length > 0) {
+    // Wait for catalog index shard map once if any requested ID doesn't have a shard pointer yet
+    const needsCatalog = remainingMissing.some((id) => !entryShardFileById.has(id));
+    if (needsCatalog && catalogIndexPromise) {
+      await catalogIndexPromise.catch(() => {});
+    }
+
+    const byShard = new Map<string, string[]>();
+    for (let i = 0; i < remainingMissing.length; i++) {
+      const id = remainingMissing[i];
+      if (hydratedEntryIds.has(id)) continue;
+      const sf = entryShardFileById.get(id);
+      if (!sf) continue;
+      let bucket = byShard.get(sf);
+      if (!bucket) {
+        bucket = [];
+        byShard.set(sf, bucket);
+      }
+      bucket.push(id);
+    }
+
+    if (byShard.size > 0) {
+      const shardTasks = Array.from(byShard.entries()).map(async ([shardFile, pickIds]) => {
+        try {
+          const picked = await pickEntriesFromShardViaWorker(shardFile, pickIds);
+          if (picked) {
+            for (let i = 0; i < picked.length; i++) collected.push(picked[i]);
+            return;
+          }
+          // Fallback for SSR/Node environments without Dedicated Web Workers
+          const isGz = shardFile.endsWith('.gz');
+          const res = await fetchCachedJsonShard<DharaniEntry[]>(shardFile, { gzOnly: isGz });
+          if (Array.isArray(res.data)) {
+            const want = new Set(pickIds);
+            for (let i = 0; i < res.data.length; i++) {
+              const item = res.data[i];
+              if (item && want.has(item.id)) collected.push(item);
+            }
+          }
+        } catch {
+          // Non-fatal: caller falls back to currently loaded entry
+        }
+      });
+
+      await Promise.all(shardTasks);
+    }
+  }
   if (collected.length === 0) return;
 
   const hydratedList = attachLazyWordsToEntries(collected);
@@ -1374,9 +1508,6 @@ async function purgeStaleCorpusCacheAndRefreshCatalog(freshGeneratedAt: string):
       // 2. Remember already-requested entry IDs so active views re-hydrate cleanly with fresh verses
       const previouslyHydratedIds = Array.from(hydratedEntryIds);
       hydratedEntryIds.clear();
-      if (FIRST_SCREEN_CORPUS.length > 0) {
-        hydratedEntryIds.add(FIRST_SCREEN_CORPUS[0].id);
-      }
 
       // 3. Re-fetch fresh catalog-index-v1.json.gz from network
       const freshCatalog = await fetchCachedJsonShard<CatalogIndexV1Payload>('catalog-index-v1.json', {
@@ -1390,7 +1521,7 @@ async function purgeStaleCorpusCacheAndRefreshCatalog(freshGeneratedAt: string):
         freshCatalog.data.entries.length > 0
       ) {
         activeCatalogGeneratedAt = freshCatalog.data.generatedAt || freshGeneratedAt;
-        currentEntries = decodeCatalogIndexToEntries(freshCatalog.data);
+        currentEntries = await decodeCatalogIndexToEntriesStreaming(freshCatalog.data);
         rebuildEntryIndexMap();
         currentStatus = {
           ...currentStatus,
@@ -1490,7 +1621,7 @@ export function loadCloudCatalogIndex(): Promise<{
       loadedCatalog = true;
       activeCatalogGeneratedAt = catalogResult.data.generatedAt || manifestGen || null;
       if (currentStatus.phase !== 'ready') {
-        currentEntries = decodeCatalogIndexToEntries(catalogResult.data);
+        currentEntries = await decodeCatalogIndexToEntriesStreaming(catalogResult.data);
         rebuildEntryIndexMap();
         currentStatus = {
           ...currentStatus,

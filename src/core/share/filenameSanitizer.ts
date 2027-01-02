@@ -13,7 +13,22 @@
  *   3. Private Use Area (PUA), control characters, `U+FFFD`, and OS-illegal path separators.
  */
 
-import { CJK_VARIANT_FOLD } from '../search/cjkVariantTable';
+const CJK_VARIANT_FOLD_GLOBAL_KEY = '__SARVA_CJK_VARIANT_FOLD__';
+
+function getOptionalCjkVariantFold(): ReadonlyMap<string, string> | null {
+  const g = globalThis as Record<string, unknown>;
+  const map = g[CJK_VARIANT_FOLD_GLOBAL_KEY];
+  return map && typeof (map as ReadonlyMap<string, string>).get === 'function'
+    ? (map as ReadonlyMap<string, string>)
+    : null;
+}
+
+/**
+ * Registers the full Unihan variant fold map once `cjk-fold` is lazily loaded by search/app chunks.
+ */
+export function registerFilenameCjkVariantFold(map: ReadonlyMap<string, string>): void {
+  (globalThis as Record<string, unknown>)[CJK_VARIANT_FOLD_GLOBAL_KEY] = map;
+}
 
 /**
  * Authoritative Buddhist / CBETA Fangshan non-BMP (CJK Extension B–I & Compatibility Supplement)
@@ -116,8 +131,8 @@ export function normalizeRareCharsForOsFilename(
         out.push(nfkc);
         continue;
       }
-      // Try Unihan variant fold if it yields a BMP character
-      const folded = CJK_VARIANT_FOLD.get(ch);
+      // Try Unihan variant fold if loaded and it yields a BMP character
+      const folded = getOptionalCjkVariantFold()?.get(ch);
       if (folded && isBmpSafeChar(folded)) {
         out.push(folded);
         continue;
@@ -132,7 +147,7 @@ export function normalizeRareCharsForOsFilename(
         out.push(mappedA);
         continue;
       }
-      const foldedA = CJK_VARIANT_FOLD.get(ch);
+      const foldedA = getOptionalCjkVariantFold()?.get(ch);
       if (foldedA && isBmpSafeChar(foldedA) && (foldedA.codePointAt(0) ?? 0) >= 0x4e00) {
         out.push(foldedA);
         continue;

@@ -97,3 +97,7 @@ export const CJK_VARIANT_FOLD: Map<string, string> = new Proxy(new Map<string, s
     return typeof val === 'function' ? val.bind(real) : val;
   },
 });
+
+if (typeof globalThis !== 'undefined') {
+  (globalThis as Record<string, unknown>).__SARVA_CJK_VARIANT_FOLD__ = CJK_VARIANT_FOLD;
+}

@@ -1601,6 +1601,21 @@ export default defineConfig({
             return 'han-matcha-native';
           }
           if (
+            normId.includes('/src/core/sanskrit/hanMantraReconstructor') ||
+            normId.includes('/src/core/sanskrit/hanPhonologyModel') ||
+            normId.includes('/src/core/sanskrit/sanskritPhoneticBlueprint')
+          ) {
+            return 'han-mantra-reconstructor';
+          }
+          if (
+            normId.includes('/src/core/search/cjkFold') ||
+            normId.includes('/src/core/search/cjkVariantTable') ||
+            normId.includes('/src/core/search/generated/cjkVariantFold') ||
+            normId.includes('/src/core/search/generated/cjkPhoneticFold')
+          ) {
+            return 'core-cjk-fold';
+          }
+          if (
             normId.includes('/src/core/sanskrit/sanskritLexicon') ||
             normId.includes('/src/core/sanskrit/wordGlossBuilder') ||
             normId.endsWith('/src/core/sanskrit/phoneticMapper.ts') ||
@@ -1614,20 +1629,18 @@ export default defineConfig({
           if (normId.includes('/src/core/sanskrit/transliterator')) {
             return 'core-transliterator';
           }
-          if (normId.includes('/src/core/search/cjkFold')) {
-            return 'core-cjk-fold';
-          }
-          if (
-            normId.includes('/src/core/sanskrit/hanMantraReconstructor') ||
-            normId.includes('/src/core/sanskrit/hanPhonologyModel')
-          ) {
-            return 'han-mantra-reconstructor';
-          }
           if (
             normId.includes('/src/core/sanskrit/') ||
-            normId.includes('/src/data/lazyWordGlossRegistry')
+            normId.includes('/src/data/lazyWordGlossRegistry') ||
+            normId.includes('/src/data/lazyVerseProto')
           ) {
             return 'core-sanskrit';
+          }
+          if (
+            normId.includes('/src/data/firstScreenCorpusData') ||
+            normId.endsWith('/src/data/firstScreenCorpus.ts')
+          ) {
+            return 'first-screen-data';
           }
           const isDataModule = normId.includes('/src/data/');
           if (!isDataModule) {

@@ -7,10 +7,6 @@ import {
   type TheaterScriptLayerId,
 } from '../../core/theater/theaterInterlinear';
 import {
-  isAlreadyParenthesized,
-  shouldParenthesizePhoneticSub,
-} from '../../core/theater/unifiedGlyphBlocks';
-import {
   formatRecitationCountdown,
   type RecitationBankTile,
 } from '../../core/recitation/recitationEngine';
@@ -65,29 +61,14 @@ function resolveUnifiedTileSpec(
 function formatUnifiedTileAriaText(
   tile: RecitationBankTile,
   spec: UnifiedRecitationTileContent | null,
-  card?: MultiColumnRecitationCard | null
+  _card?: MultiColumnRecitationCard | null
 ): string {
   if (!spec) return tile.text;
   const parts = [spec.primaryText];
   if (spec.topIast) parts.push(spec.topIast);
-  const wrapPhoneticInParens = shouldParenthesizePhoneticSub({
-    primaryLayer: spec.primaryLayer,
-    bottomLayers: spec.bottomLayers.map((b) => b.layerId),
-    classicalLayerActive: Boolean(
-      card?.activeLayers.includes('classical') && (card.tokensByLayer.classical?.length ?? 0) > 0
-    ),
-  });
   for (const bl of spec.bottomLayers) {
     if (!bl.text) continue;
-    if (
-      bl.layerId === 'phonetic' &&
-      wrapPhoneticInParens &&
-      !isAlreadyParenthesized(bl.text)
-    ) {
-      parts.push(`(${bl.text})`);
-    } else {
-      parts.push(bl.text);
-    }
+    parts.push(bl.text);
   }
   return parts.join(' ');
 }
@@ -100,13 +81,6 @@ const UnifiedReciteTileFace: React.FC<{
   if (!spec) {
     return <span className="recite-unified-main">{tile.text}</span>;
   }
-  const wrapPhoneticInParens = shouldParenthesizePhoneticSub({
-    primaryLayer: spec.primaryLayer,
-    bottomLayers: spec.bottomLayers.map((b) => b.layerId),
-    classicalLayerActive: Boolean(
-      card?.activeLayers.includes('classical') && (card.tokensByLayer.classical?.length ?? 0) > 0
-    ),
-  });
   return (
     <span
       className={`recite-unified-tile-face is-primary-${spec.primaryLayer} is-subs-${spec.bottomLayers.length}`}
@@ -125,43 +99,19 @@ const UnifiedReciteTileFace: React.FC<{
         {renderLayerGlyph(spec.primaryText, spec.primaryLayer)}
       </span>
       {spec.bottomLayers.length > 0 && (
-        <span className="recite-unified-bottom-stack">
-          {spec.bottomLayers.map((bl, blIdx) => {
-            const showPhoneticParens =
-              bl.layerId === 'phonetic' &&
-              wrapPhoneticInParens &&
-              Boolean(bl.text.trim()) &&
-              !isAlreadyParenthesized(bl.text);
-            const showDotSep = blIdx > 0 && !showPhoneticParens;
-            return (
-              <React.Fragment key={bl.layerId}>
-                {showDotSep && (
-                  <span className="recite-unified-sub-sep" aria-hidden="true">
-                    ·
-                  </span>
-                )}
-                <span
-                  className={`recite-unified-sub is-sub-${bl.layerId} ${getLayerGlyphClass(bl.layerId)} ${showPhoneticParens ? 'has-phonetic-parens' : ''}`}
-                  data-layer={bl.layerId}
-                  data-phonetic-parens={showPhoneticParens ? 'true' : undefined}
-                >
-                  {showPhoneticParens ? (
-                    <>
-                      <span className="recite-unified-sub-paren is-open" aria-hidden="true">
-                        (
-                      </span>
-                      {renderLayerGlyph(bl.text, bl.layerId)}
-                      <span className="recite-unified-sub-paren is-close" aria-hidden="true">
-                        )
-                      </span>
-                    </>
-                  ) : (
-                    renderLayerGlyph(bl.text, bl.layerId)
-                  )}
-                </span>
-              </React.Fragment>
-            );
-          })}
+        <span
+          className="recite-unified-bottom-stack is-vertical-stack"
+          data-unified-sub-stack="vertical"
+        >
+          {spec.bottomLayers.map((bl) => (
+            <span
+              key={bl.layerId}
+              className={`recite-unified-sub is-sub-${bl.layerId} ${getLayerGlyphClass(bl.layerId)}`}
+              data-layer={bl.layerId}
+            >
+              {renderLayerGlyph(bl.text, bl.layerId)}
+            </span>
+          ))}
         </span>
       )}
     </span>

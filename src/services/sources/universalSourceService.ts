@@ -142,6 +142,8 @@ function isSpaIndexHtmlFallback(text: string): boolean {
   );
 }
 
+import { parseGzipOrJsonResponseOffThread } from '../../core/network/streamingJsonLoader';
+
 async function fetchJsonOnce<T>(url: string): Promise<T | null> {
   let p = jsonShardMemCache.get(url);
   if (p) {
@@ -153,6 +155,10 @@ async function fetchJsonOnce<T>(url: string): Promise<T | null> {
         if (!r.ok) return null;
         const ct = (r.headers.get('content-type') || '').toLowerCase();
         if (ct.includes('text/html')) return null;
+        if (typeof r.arrayBuffer === 'function') {
+          const { data } = await parseGzipOrJsonResponseOffThread<unknown>(r);
+          return data;
+        }
         return (await r.json()) as unknown;
       })
       .catch(() => null)

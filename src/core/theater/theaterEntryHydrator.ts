@@ -278,6 +278,8 @@ function splitMultilingualLineIntoClauses(rawLine: string, maxChars = 42): strin
   return out;
 }
 
+import { runFrameBudgetedLoop } from '../network/streamingJsonLoader';
+
 /**
  * Converts Classical Chinese scripture paragraphs into crisp 1-line `DharaniVerse[]` rows
  * (`<= 12` spoken Han chars per clause) with ZERO truncation (complete 80-fascicle Avataṃsaka,
@@ -294,6 +296,48 @@ export function buildHanVersesFromParagraphs(
     const c = clauses[idx];
     out[idx] = makeSingleLayerVerse(entryId, idx + 1, c.text, c.kind, c.paraIndex);
   }
+  return out;
+}
+
+/**
+ * Frame-budgeted streaming builder for ultra-large Classical Chinese scriptures (e.g. 80-fascicle
+ * Avataṃsaka or 600-fascicle Mahāprajñāpāramitā): emits the opening batch immediately (<10ms)
+ * via `onPartialVerses` so stage playback starts without blocking, then streams remaining paragraphs
+ * in <= 7ms cooperative slices without ever causing a main-thread Long Task or heap spike.
+ */
+export async function buildHanVersesFromParagraphsStreaming(
+  entryId: string,
+  paragraphs: ReadonlyArray<{ index: number; text: string; kind: 'head' | 'text' | 'dharani' }>,
+  onPartialVerses?: (versesSoFar: DharaniVerse[]) => void
+): Promise<DharaniVerse[]> {
+  if (paragraphs.length <= 160) {
+    return buildHanVersesFromParagraphs(entryId, paragraphs);
+  }
+
+  const out: DharaniVerse[] = [];
+  let nextEmitThreshold = 96;
+  const BATCH_PARAS = 48;
+  const totalBatches = Math.ceil(paragraphs.length / BATCH_PARAS);
+
+  await runFrameBudgetedLoop(
+    totalBatches,
+    (bIdx) => {
+      const start = bIdx * BATCH_PARAS;
+      const end = Math.min(paragraphs.length, start + BATCH_PARAS);
+      const slice = paragraphs.slice(start, end);
+      const clauses = buildTheaterHanClauses(slice);
+      for (let k = 0; k < clauses.length; k++) {
+        const c = clauses[k];
+        out.push(makeSingleLayerVerse(entryId, out.length + 1, c.text, c.kind, c.paraIndex));
+      }
+      if (onPartialVerses && out.length >= nextEmitThreshold && end < paragraphs.length) {
+        onPartialVerses(out.slice());
+        nextEmitThreshold = Math.min(out.length * 4, out.length + 3200);
+      }
+    },
+    { budgetMs: 7, checkInterval: 1 }
+  );
+
   return out;
 }
 
@@ -316,6 +360,36 @@ export function buildSourceTextVersesFromParagraphs(
       out.push(makeSingleLayerVerse(entryId, out.length + 1, clauses[j], kind, i));
     }
   }
+  return out;
+}
+
+export async function buildSourceTextVersesFromParagraphsStreaming(
+  entryId: string,
+  paragraphs: ReadonlyArray<string | { text: string; kind?: 'head' | 'text' | 'dharani' }>,
+  onPartialVerses?: (versesSoFar: DharaniVerse[]) => void
+): Promise<DharaniVerse[]> {
+  if (paragraphs.length <= 160) {
+    return buildSourceTextVersesFromParagraphs(entryId, paragraphs);
+  }
+  const out: DharaniVerse[] = [];
+  let nextEmitThreshold = 96;
+  await runFrameBudgetedLoop(
+    paragraphs.length,
+    (i) => {
+      const item = paragraphs[i];
+      const rawText = typeof item === 'string' ? item : item?.text || '';
+      const kind = typeof item === 'string' ? undefined : item?.kind;
+      const clauses = splitMultilingualLineIntoClauses(rawText);
+      for (let j = 0; j < clauses.length; j++) {
+        out.push(makeSingleLayerVerse(entryId, out.length + 1, clauses[j], kind, i));
+      }
+      if (onPartialVerses && out.length >= nextEmitThreshold && i + 1 < paragraphs.length) {
+        onPartialVerses(out.slice());
+        nextEmitThreshold = Math.min(out.length * 4, out.length + 3200);
+      }
+    },
+    { budgetMs: 7, checkInterval: 16 }
+  );
   return out;
 }
 
@@ -759,7 +833,7 @@ export async function hydrateProgressiveFullSutraVerses(
       const isSanskritIast = !isHan && res.lang === 'sa-Latn';
 
       const verses = isHan
-        ? buildHanVersesFromParagraphs(
+        ? await buildHanVersesFromParagraphsStreaming(
             entry.id,
             typedParas.map((p, idx) => ({ index: idx, text: p.text, kind: p.kind }))
           )
@@ -768,7 +842,7 @@ export async function hydrateProgressiveFullSutraVerses(
               entry,
               typedParas.map((p) => p.text)
             )
-          : buildSourceTextVersesFromParagraphs(entry.id, typedParas);
+          : await buildSourceTextVersesFromParagraphsStreaming(entry.id, typedParas);
 
       const prevChars = entry.verses.reduce(
         (acc, v) => acc + (v.iast || v.classicalTranslitZh || '').length,
@@ -845,13 +919,29 @@ export function buildStarterTheaterVerses(
   return buildSourceTextVersesFromParagraphs(entry.id, [fallbackMeta]);
 }
 
+const STREAM_PARTIAL_LISTENERS = new Map<string, Set<(verses: DharaniVerse[]) => void>>();
+
+function notifyStreamPartialVerses(entryId: string, verses: DharaniVerse[]): void {
+  const subs = STREAM_PARTIAL_LISTENERS.get(entryId);
+  if (!subs || subs.size === 0) return;
+  for (const fn of subs) {
+    try {
+      fn(verses);
+    } catch {
+      // ignore subscriber error
+    }
+  }
+}
+
 /**
  * Asynchronously loads the complete original text for a zero-verse entry (CBETA `.json.gz`
- * or Universal Original Source across all 30 DBs) and compiles it into crisp 1-line verses.
+ * or Universal Original Source across all 30 DBs) and compiles it into crisp 1-line verses
+ * using cooperative frame-budgeted streaming so ultra-long sutras emit opening clauses in <10ms.
  */
 export async function hydrateFullTheaterVerses(
   entry: DharaniEntry,
-  cardKind: TheaterCardKind
+  cardKind: TheaterCardKind,
+  options?: { onPartialVerses?: (versesSoFar: DharaniVerse[]) => void }
 ): Promise<DharaniVerse[]> {
   if (entry.verses.length > 0) {
     return needsExistingHanVersesSegmentation(entry, cardKind)
@@ -862,8 +952,31 @@ export async function hydrateFullTheaterVerses(
   const cached = FULL_VERSES_CACHE.get(entry.id);
   if (cached && cached.length > 0) return cached;
 
+  if (options?.onPartialVerses) {
+    let subs = STREAM_PARTIAL_LISTENERS.get(entry.id);
+    if (!subs) {
+      subs = new Set();
+      STREAM_PARTIAL_LISTENERS.set(entry.id, subs);
+    }
+    subs.add(options.onPartialVerses);
+  }
+
+  const cleanupListener = () => {
+    if (options?.onPartialVerses) {
+      const subs = STREAM_PARTIAL_LISTENERS.get(entry.id);
+      if (subs) {
+        subs.delete(options.onPartialVerses);
+        if (subs.size === 0) STREAM_PARTIAL_LISTENERS.delete(entry.id);
+      }
+    }
+  };
+
   const inflight = INFLIGHT_HYDRATIONS.get(entry.id);
-  if (inflight) return inflight;
+  if (inflight) {
+    return inflight.finally(cleanupListener);
+  }
+
+  const onPartial = (partial: DharaniVerse[]) => notifyStreamPartialVerses(entry.id, partial);
 
   const task = (async (): Promise<DharaniVerse[]> => {
     try {
@@ -887,7 +1000,7 @@ export async function hydrateFullTheaterVerses(
                 | 'text'
                 | 'dharani',
             }));
-          const verses = buildHanVersesFromParagraphs(entry.id, mapped);
+          const verses = await buildHanVersesFromParagraphsStreaming(entry.id, mapped, onPartial);
           if (verses.length > 0) {
             putHydratedCache(entry.id, verses, doc.title || entry.titleZh);
             return verses;
@@ -928,16 +1041,21 @@ export async function hydrateFullTheaterVerses(
               res.lang === 'sa-Latn' &&
               (entry.provenance?.sourceType === 'GRETIL/DSBC' || Boolean(entry.provenance?.gretilRawUrl));
             const verses = isHan
-              ? buildHanVersesFromParagraphs(
+              ? await buildHanVersesFromParagraphsStreaming(
                   entry.id,
-                  typedParas.map((p, idx) => ({ index: idx, text: p.text, kind: p.kind }))
+                  typedParas.map((p, idx) => ({ index: idx, text: p.text, kind: p.kind })),
+                  onPartial
                 )
               : isGretilSanskrit
                 ? buildGretilSanskritVersesFromClauses(
                     entry,
                     typedParas.map((p) => p.text)
                   )
-                : buildSourceTextVersesFromParagraphs(entry.id, typedParas);
+                : await buildSourceTextVersesFromParagraphsStreaming(
+                    entry.id,
+                    typedParas,
+                    onPartial
+                  );
             if (verses.length > 0) {
               putHydratedCache(entry.id, verses, entry.titleZh);
               return verses;
@@ -951,10 +1069,11 @@ export async function hydrateFullTheaterVerses(
     return buildStarterTheaterVerses(entry, cardKind);
   })().finally(() => {
     INFLIGHT_HYDRATIONS.delete(entry.id);
+    STREAM_PARTIAL_LISTENERS.delete(entry.id);
   });
 
   INFLIGHT_HYDRATIONS.set(entry.id, task);
-  return task;
+  return task.finally(cleanupListener);
 }
 
 const EMPTY_CHAPTERS: readonly SutraChapter[] = [];
@@ -1079,7 +1198,18 @@ export function useTheaterHydratedStageEntry(
       }
 
       let cancelled = false;
-      void hydrateFullTheaterVerses(entry, cardKind).then((verses) => {
+      void hydrateFullTheaterVerses(entry, cardKind, {
+        onPartialVerses: (partialVerses) => {
+          if (!cancelled && partialVerses.length > 0) {
+            setHydratedState({
+              entryId: entry.id,
+              verses: partialVerses,
+              settled: false,
+              retryNonce: effectiveRetryNonce,
+            });
+          }
+        },
+      }).then((verses) => {
         if (!cancelled) {
           setHydratedState({
             entryId: entry.id,

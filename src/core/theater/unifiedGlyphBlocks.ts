@@ -108,8 +108,8 @@ const PRIMARY_PRIORITY: readonly TheaterScriptLayerId[] = [
 ] as const;
 
 const BOTTOM_ANNOTATION_ORDER: readonly TheaterAlignedLayerId[] = [
-  'classical',
   'phonetic',
+  'classical',
   'devanagari',
 ] as const;
 
