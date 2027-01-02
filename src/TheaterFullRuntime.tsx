@@ -420,7 +420,7 @@ const TheaterFullRuntime: React.FC<TheaterFullRuntimeProps> = ({
     <>
       <ErrorBoundary
         resetKey={`theater-full:${activeEntry.id}`}
-        scopeLabel="抖音沉浸式刷咒剧场"
+        scopeLabel="梵音沉浸式刷咒剧场"
         onReset={() => handleSwitchToScriptorium('canon-reader')}
       >
         <DouyinMantraTheater
@@ -454,6 +454,7 @@ const TheaterFullRuntime: React.FC<TheaterFullRuntimeProps> = ({
           initialFeedIds={initialRequest.feedIds ?? null}
           initialChantingMode={Boolean(initialRequest.chantingMode)}
           initialRecitationMode={Boolean(initialRequest.recitationMode)}
+          initialStageMediaViewMode={initialRequest.preferFolioStage ? 'folios' : 'auto'}
           onStageStateChange={handleTheaterStageStateChange}
           syncSignal={theaterSyncSignal}
         />

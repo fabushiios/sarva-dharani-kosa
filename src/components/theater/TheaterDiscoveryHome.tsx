@@ -494,12 +494,32 @@ export interface TheaterDiscoveryHomeProps {
   smartFacetsMod?: TheaterSmartFacetsModule | null;
   bookmarkedIds: ReadonlySet<string>;
   onToggleBookmark: (entryId: string) => void;
-  onOpenCardFullscreen: (entry: DharaniEntry, categoryFeed: DharaniEntry[]) => void;
+  onOpenCardFullscreen: (
+    entry: DharaniEntry,
+    categoryFeed: DharaniEntry[],
+    options?: TheaterOpenCardOptions
+  ) => void;
   activeEntryId?: string;
   emptyKind?: 'bookmarks' | 'default';
   onResetToAll?: () => void;
   /** Optional initial Level-1 category drawer expansion state (useful for SSR & tests) */
   initialCatExpanded?: boolean;
+}
+
+export interface TheaterOpenCardOptions {
+  /** True when the clicked card is presented as a 图文 / IIIF folio cover and should open directly in the folio gallery */
+  preferFolioStage?: boolean;
+}
+
+export function isImageCoverPreferredCategory(category: DiscoveryCategoryId): boolean {
+  return (
+    category === 'kind_image_folio' ||
+    category === 'db23_sat_iconography_hbg' ||
+    category === 'db24_jp_iiif_manuscripts' ||
+    category === 'db14_utokyo_skt' ||
+    category === 'db7_cudl_hidas' ||
+    category === 'db27_otdo_dunhuang'
+  );
 }
 
 const PAGE_SIZE = 16;
@@ -642,7 +662,7 @@ const DiscoveryMantraCard: React.FC<{
     : effectiveVisualKind === 'han-sutra'
       ? '48kHz正音'
       : effectiveVisualKind === 'image-folio'
-        ? '抖音图文'
+        ? '梵音图文'
         : effectiveVisualKind === 'source-text'
           ? '原典放映'
           : '48kHz';
@@ -1026,9 +1046,19 @@ export const TheaterDiscoveryHome: React.FC<TheaterDiscoveryHomeProps> = React.m
       onFilteredFeedChange?.(filteredEntries);
     }, [filteredEntries, onFilteredFeedChange]);
 
+    const preferImageCover = isImageCoverPreferredCategory(category);
+    const preferImageCoverRef = useRef(preferImageCover);
+    preferImageCoverRef.current = preferImageCover;
+
     const handleOpenCardStable = React.useCallback(
       (entry: DharaniEntry) => {
-        onOpenCardFullscreen(entry, filteredEntriesRef.current);
+        const shouldPreferFolio =
+          preferImageCoverRef.current && hasAssociatedImageFolios(entry);
+        onOpenCardFullscreen(
+          entry,
+          filteredEntriesRef.current,
+          shouldPreferFolio ? { preferFolioStage: true } : undefined
+        );
       },
       [onOpenCardFullscreen]
     );
@@ -1185,14 +1215,6 @@ export const TheaterDiscoveryHome: React.FC<TheaterDiscoveryHomeProps> = React.m
       window.addEventListener('keydown', onKeyDown);
       return () => window.removeEventListener('keydown', onKeyDown);
     }, [catExpanded]);
-
-    const preferImageCover =
-      category === 'kind_image_folio' ||
-      category === 'db23_sat_iconography_hbg' ||
-      category === 'db24_jp_iiif_manuscripts' ||
-      category === 'db14_utokyo_skt' ||
-      category === 'db7_cudl_hidas' ||
-      category === 'db27_otdo_dunhuang';
 
     const showSubcatBar =
       category !== 'all' &&
@@ -1406,7 +1428,7 @@ export const TheaterDiscoveryHome: React.FC<TheaterDiscoveryHomeProps> = React.m
                     id="th-subcat-play-filtered-btn"
                     type="button"
                     className="th-subcat-play-cta"
-                    onClick={() => onOpenCardFullscreen(filteredEntries[0], filteredEntries)}
+                    onClick={() => handleOpenCardStable(filteredEntries[0])}
                     title={`以当前筛选结果（${filteredEntries.length} 条）进入全屏连播`}
                   >
                     <Play size={11} fill="currentColor" aria-hidden="true" />
@@ -1516,7 +1538,7 @@ export const TheaterDiscoveryHome: React.FC<TheaterDiscoveryHomeProps> = React.m
                       id="th-subcat-play-filtered-btn"
                       type="button"
                       className="th-subcat-play-cta"
-                      onClick={() => onOpenCardFullscreen(filteredEntries[0], filteredEntries)}
+                      onClick={() => handleOpenCardStable(filteredEntries[0])}
                       title={`以当前筛选结果（${filteredEntries.length} 条）进入全屏连播`}
                     >
                       <Play size={11} fill="currentColor" aria-hidden="true" />

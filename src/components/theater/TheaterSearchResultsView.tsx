@@ -90,6 +90,9 @@ import {
 import { BrandSealIcon } from '../common/BrandSealIcon';
 import { MantraWheelSvg } from './MantraWheelSvg';
 
+import type { TheaterOpenCardOptions } from './TheaterDiscoveryHome';
+import { hasAssociatedImageFolios } from '../../core/theater/theaterCardKind';
+
 export interface TheaterSearchResultsViewProps {
   query: string;
   allEntries: DharaniEntry[];
@@ -104,7 +107,8 @@ export interface TheaterSearchResultsViewProps {
     entry: DharaniEntry,
     playlist: DharaniEntry[],
     initialVerseIdx?: number,
-    jumpTarget?: SutraMantraJumpTarget | null
+    jumpTarget?: SutraMantraJumpTarget | null,
+    options?: TheaterOpenCardOptions
   ) => void;
   onOpenCanonScripture: (
     item: CanonCatalogItem,
@@ -1422,15 +1426,18 @@ const TheaterSearchResultsViewInner: React.FC<TheaterSearchResultsViewProps> = (
                 preferMantraOnly: true,
               }
             : null;
+        const preferFolioStage =
+          mediaKindFilter === 'image-folio' && hasAssociatedImageFolios(hit.entry);
         onOpenEntryFullscreen(
           hit.entry,
           feed.length > 0 ? feed : [hit.entry],
           hit.matchedVerseIndex,
-          embeddedJump
+          embeddedJump,
+          preferFolioStage ? { preferFolioStage: true } : undefined
         );
       }
     },
-    [onOpenCanonScripture, onOpenEntryFullscreen, query]
+    [onOpenCanonScripture, onOpenEntryFullscreen, query, mediaKindFilter]
   );
 
   const handlePlayGroup = useCallback(
@@ -1439,9 +1446,17 @@ const TheaterSearchResultsViewInner: React.FC<TheaterSearchResultsViewProps> = (
       if (feed.length === 0) return;
       const firstPlayable = hits.find((h) => h.entry && getHitVerseCount(h) > 0);
       const lead = firstPlayable?.entry || feed[0];
-      onOpenEntryFullscreen(lead, feed, firstPlayable?.matchedVerseIndex);
+      const preferFolioStage =
+        mediaKindFilter === 'image-folio' && hasAssociatedImageFolios(lead);
+      onOpenEntryFullscreen(
+        lead,
+        feed,
+        firstPlayable?.matchedVerseIndex,
+        null,
+        preferFolioStage ? { preferFolioStage: true } : undefined
+      );
     },
-    [onOpenEntryFullscreen]
+    [onOpenEntryFullscreen, mediaKindFilter]
   );
 
   const handleFilterToDatabase = useCallback((dbId: DatabaseGroupId) => {
@@ -1483,7 +1498,7 @@ const TheaterSearchResultsViewInner: React.FC<TheaterSearchResultsViewProps> = (
       id="theater-search-results-view"
       className={`th-search-shell ${isStreamingAny ? 'is-streaming' : ''}`}
       data-search-streaming={isStreamingAny ? 'true' : 'false'}
-      aria-label="抖音式站内搜索结果"
+      aria-label="梵音站内搜索结果"
     >
       {/* Slim Live Streaming Progress Bar (zero layout shift) */}
       <div

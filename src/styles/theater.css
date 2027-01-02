@@ -2046,7 +2046,7 @@
   gap: 0.25rem;
 }
 
-/* Header "抖音剧场" quick-return pill when inside Scriptorium mode */
+/* Header "梵音剧场" quick-return pill when inside Scriptorium mode */
 .header-theater-pill {
   background: var(--accent-vermilion-soft);
   border-color: var(--accent-vermilion-border);
@@ -11277,7 +11277,7 @@
 }
 
 /* ============================================================================
- * Douyin Photo Carousel Mode (抖音图文全屏沉浸画册)
+ * Douyin Photo Carousel Mode (梵音图文全屏沉浸画册)
  * ============================================================================ */
 .th-dy-photo-viewport {
   position: relative;

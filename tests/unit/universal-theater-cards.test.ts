@@ -339,6 +339,8 @@ describe('Universal All-Database Douyin Video Cards (32 Databases: Mantra + Han 
     );
     expect(cardHtml).toContain('th-card-photo-stack-badge');
     expect(cardHtml).toContain('图文');
+    expect(cardHtml).toContain('梵音图文');
+    expect(cardHtml).not.toContain('抖音');
     expect(cardHtml).not.toContain('th-card-hover-play');
 
     const dbCounts = new Map<DatabaseGroupId, number>(
@@ -373,6 +375,73 @@ describe('Universal All-Database Douyin Video Cards (32 Databases: Mantra + Han 
     expect(stageHtml).toContain('data-douyin-photo-carousel="true"');
     expect(stageHtml).toContain('th-dy-photo-viewport');
     expect(stageHtml).toContain('th-dy-top-hud');
+    expect(stageHtml).not.toContain('抖音');
+  });
+
+  it('opens hybrid DB14 UTokyo 图文 cards directly in the IIIF folio gallery when initialStageMediaViewMode="folios" while preserving 返回梵音 toggle and zero 抖音 copy', async () => {
+    const { isImageCoverPreferredCategory } = await import(
+      '../../src/components/theater/TheaterDiscoveryHome'
+    );
+    expect(isImageCoverPreferredCategory('db14_utokyo_skt')).toBe(true);
+    expect(isImageCoverPreferredCategory('kind_image_folio')).toBe(true);
+    expect(isImageCoverPreferredCategory('all')).toBe(false);
+
+    const utokyo = FIRST_SCREEN_CORPUS.find((e) => resolveEntryDatabaseId(e) === 'db14_utokyo_skt')!;
+    expect(utokyo).toBeTruthy();
+
+    // 1. On 东大贝叶经 category grid, hybrid DB14 card displays as 图文 with 梵音图文 (never 抖音图文)
+    const db14HomeHtml = renderToStaticMarkup(
+      React.createElement(TheaterDiscoveryHome, {
+        basePlaylist: [utokyo],
+        allEntries: [utokyo],
+        canonCatalog: [],
+        classicIds: new Set(),
+        category: 'db14_utokyo_skt',
+        onCategoryChange: () => {},
+        bookmarkedIds: new Set(),
+        onToggleBookmark: () => {},
+        onOpenCardFullscreen: () => {},
+      })
+    );
+    expect(db14HomeHtml).toContain('data-card-kind="image-folio"');
+    expect(db14HomeHtml).toContain('梵音图文');
+    expect(db14HomeHtml).not.toContain('抖音');
+
+    // 2. Opening that card with initialStageMediaViewMode="folios" renders the IIIF folio gallery stage (not 梵本 lyrics) with a 返回梵音 toggle
+    const dbCounts = new Map<DatabaseGroupId, number>(
+      DATABASE_CATALOG_LIST.map((d) => [d.id, 10])
+    );
+    const folioOpenedHtml = renderToStaticMarkup(
+      React.createElement(DouyinMantraTheater, {
+        activeEntry: utokyo,
+        allEntries: FIRST_SCREEN_CORPUS,
+        canonCatalog: [...CBETA_THEATER_STARTER_ITEMS],
+        dbCounts,
+        activeDatabaseId: 'db14_utokyo_skt',
+        onSelectDatabaseId: () => {},
+        onSelectEntry: () => {},
+        bookmarkedIds: new Set(),
+        onToggleBookmark: () => {},
+        scriptConfig: DEFAULT_SCRIPTS,
+        onScriptConfigChange: () => {},
+        playbackState: IDLE_PLAYBACK,
+        onStopPlayback: () => {},
+        onPlaySingleSyllable: () => {},
+        onRequestShare: () => {},
+        onSwitchToScriptorium: () => {},
+        onAskBuddhistAiFull: () => {},
+        theme: 'dark',
+        onToggleTheme: () => {},
+        initialViewMode: 'fullscreen',
+        initialCategory: 'db14_utokyo_skt',
+        initialStageMediaViewMode: 'folios',
+      })
+    );
+    expect(folioOpenedHtml).toContain('id="theater-universal-media-stage"');
+    expect(folioOpenedHtml).toContain('data-douyin-photo-carousel="true"');
+    expect(folioOpenedHtml).toContain('返回梵音');
+    expect(folioOpenedHtml).not.toContain('theater-lyrics-stage-pane');
+    expect(folioOpenedHtml).not.toContain('抖音');
   });
 });
 

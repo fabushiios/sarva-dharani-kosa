@@ -619,10 +619,10 @@ const HeaderInner: React.FC<HeaderProps> = ({
               type="button"
               className="header-util-btn header-theater-pill"
               onClick={onEnterTheaterMode}
-              title="切换抖音沉浸式刷咒剧场模式"
+              title="切换梵音沉浸式刷咒剧场模式"
             >
               <Play size={13} fill="currentColor" />
-              <span className="header-util-label-desktop">抖音剧场</span>
+              <span className="header-util-label-desktop">梵音剧场</span>
               <span className="header-util-label-mobile">剧场</span>
             </button>
           )}

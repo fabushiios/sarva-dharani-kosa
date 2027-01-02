@@ -1846,7 +1846,7 @@ export const App: React.FC<AppProps> = ({ initialHandoff = null }) => {
       <>
         <ErrorBoundary
           resetKey={`theater:${activeEntry.id}`}
-          scopeLabel="抖音沉浸式刷咒剧场"
+          scopeLabel="梵音沉浸式刷咒剧场"
           onReset={() => handleSwitchToScriptorium('canon-reader')}
         >
           <DouyinMantraTheater

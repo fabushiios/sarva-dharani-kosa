@@ -44,6 +44,7 @@ import { BrandSealIcon } from '../common/BrandSealIcon';
 import {
   TheaterDiscoveryHome,
   type DiscoveryCategoryId,
+  type TheaterOpenCardOptions,
 } from './TheaterDiscoveryHome';
 
 export interface FastHomeHandoffRequest {
@@ -56,6 +57,7 @@ export interface FastHomeHandoffRequest {
   channel?: TheaterFeedChannel;
   category?: DiscoveryCategoryId;
   smartTagId?: string | null;
+  preferFolioStage?: boolean;
 }
 
 export interface TheaterHomeFastShellProps {
@@ -125,7 +127,11 @@ export const TheaterHomeFastShell: React.FC<TheaterHomeFastShellProps> = ({
 
   const primaryEntry = channelPlaylist[0] || activeEntry;
 
-  const handleOpenFullscreen = (entry?: DharaniEntry, feed?: DharaniEntry[]) => {
+  const handleOpenFullscreen = (
+    entry?: DharaniEntry,
+    feed?: DharaniEntry[],
+    options?: TheaterOpenCardOptions
+  ) => {
     const effectiveFeed =
       feed && feed.length > 0
         ? feed
@@ -139,6 +145,7 @@ export const TheaterHomeFastShell: React.FC<TheaterHomeFastShellProps> = ({
       channel,
       category: discoveryCategory,
       smartTagId: discoverySmartTagId,
+      preferFolioStage: Boolean(options?.preferFolioStage),
     });
   };
 
@@ -462,7 +469,7 @@ export const TheaterHomeFastShell: React.FC<TheaterHomeFastShellProps> = ({
               type="button"
               className="th-home-cta-pill"
               onClick={() => handleOpenFullscreen(primaryEntry)}
-              title="直接进入抖音式全屏沉浸刷咒播放"
+              title="直接进入梵音全屏沉浸刷咒播放"
             >
               <Play size={13} fill="currentColor" aria-hidden="true" />
               <span>沉浸刷咒</span>
@@ -564,7 +571,7 @@ export const TheaterHomeFastShell: React.FC<TheaterHomeFastShellProps> = ({
           }}
           bookmarkedIds={bookmarkedIds}
           onToggleBookmark={onToggleBookmark}
-          onOpenCardFullscreen={(entry, feed) => handleOpenFullscreen(entry, feed)}
+          onOpenCardFullscreen={(entry, feed, options) => handleOpenFullscreen(entry, feed, options)}
           activeEntryId={primaryEntry?.id || activeEntryId}
           emptyKind={channel === 'bookmarks' ? 'bookmarks' : 'default'}
           onResetToAll={() => {

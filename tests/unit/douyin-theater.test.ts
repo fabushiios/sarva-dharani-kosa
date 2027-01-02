@@ -928,7 +928,8 @@ describe('Douyin Immersive Mantra Theater', () => {
       })
     );
     expect(html).toContain('id="header-theater-mode-btn"');
-    expect(html).toContain('抖音剧场');
+    expect(html).toContain('梵音剧场');
+    expect(html).not.toContain('抖音');
     expect(html).toContain('id="header-buddhist-ai-shortcut"');
     expect(html).toContain('id="header-seo-encyclopedia-link"');
     expect(html).toContain('header-tools-popover');

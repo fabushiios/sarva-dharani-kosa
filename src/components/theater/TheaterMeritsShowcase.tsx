@@ -50,6 +50,7 @@ function formatObjectBadge(targetObject?: string): string {
       return '持经功德';
     case 'BUDDHA_NAME':
       return '称名功德';
+    case 'PRACTICE_OFFERING':
     case 'OFFERING':
       return '供养功德';
     case 'RELIC_IMAGE':
@@ -267,7 +268,7 @@ export const TheaterMeritsShowcase: React.FC<TheaterMeritsShowcaseProps> = React
               className={`tm-stage-pin-btn ${stageMeritPinned ? 'is-pinned' : ''}`}
               aria-pressed={stageMeritPinned}
               onClick={onToggleStageMeritPinned}
-              title="在抖音刷咒舞台直接悬浮显示本咒核心功德卡片"
+              title="在梵音刷咒舞台直接悬浮显示本咒核心功德卡片"
             >
               {stageMeritPinned ? <Eye size={13} /> : <EyeOff size={13} />}
               <span>{stageMeritPinned ? '已在舞台展示功德' : '在舞台悬浮展示'}</span>

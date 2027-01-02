@@ -106,6 +106,7 @@ import {
 } from '../../core/theater/theaterFeed';
 import {
   buildLightweightCanonCardEntry,
+  hasAssociatedImageFolios,
   resolveTheaterCardKind,
   resolveTheaterCardMeta,
 } from '../../core/theater/theaterCardKind';
@@ -225,6 +226,7 @@ import { SiddhamAksharaRuby, SiddhamStringRuby } from '../common/SiddhamIastRuby
 import {
   TheaterDiscoveryHome,
   type DiscoveryCategoryId,
+  type TheaterOpenCardOptions,
 } from './TheaterDiscoveryHome';
 import * as theaterSmartFacetsMod from '../../core/theater/theaterSmartFacets';
 import {
@@ -447,6 +449,8 @@ export interface DouyinMantraTheaterProps {
   initialSmartTagId?: string | null;
   initialFeedIds?: string[] | null;
   initialDrawerTab?: TheaterDrawerTab | null;
+  /** Optional initial media stage mode ('folios' opens directly in the IIIF image gallery for hybrid folio entries) */
+  initialStageMediaViewMode?: 'auto' | 'folios';
   /** Emitted whenever theater view mode, focused entry (incl. transient CBETA card), or search query changes */
   onStageStateChange?: (state: TheaterStageState) => void;
   /** External Back/Forward (`popstate`) signal synchronizing theater view mode & query without history loops */
@@ -673,6 +677,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
   initialSmartTagId = null,
   initialFeedIds = null,
   initialDrawerTab = null,
+  initialStageMediaViewMode = 'auto',
   onStageStateChange,
   syncSignal = null,
   overrideStageLayoutMode,
@@ -1342,9 +1347,23 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
   );
   const activeCardKind = useMemo(() => resolveTheaterCardKind(currentEntry), [currentEntry]);
   const activeCardMeta = useMemo(() => resolveTheaterCardMeta(currentEntry), [currentEntry]);
-  const [stageMediaViewMode, setStageMediaViewMode] = useState<'auto' | 'folios'>('auto');
-  // ONLY image-folio cards (and hybrid 高清图卷 toggle on image-bearing mantras) use the IIIF gallery stage;
-  // ALL Classical Chinese sutras & multilingual original text databases render inside the EXACT SAME native Douyin lyrics stage!
+  const [preferFolioFeed, setPreferFolioFeed] = useState<boolean>(
+    () =>
+      initialStageMediaViewMode === 'folios' &&
+      !initialChantingMode &&
+      !initialRecitationMode
+  );
+  const preferFolioFeedRef = useRef<boolean>(preferFolioFeed);
+  preferFolioFeedRef.current = preferFolioFeed;
+  const [stageMediaViewMode, setStageMediaViewMode] = useState<'auto' | 'folios'>(() =>
+    initialStageMediaViewMode === 'folios' &&
+    !initialChantingMode &&
+    !initialRecitationMode
+      ? 'folios'
+      : 'auto'
+  );
+  // ONLY image-folio cards (and hybrid 高清图卷 toggle / 图文 cards with image folios) use the IIIF gallery stage;
+  // ALL Classical Chinese sutras & multilingual original text databases render inside the EXACT SAME native stage!
   const isUniversalMediaStageActive =
     activeCardKind === 'image-folio' ||
     (stageMediaViewMode === 'folios' && activeCardMeta.hasImageFolios);
@@ -1632,7 +1651,9 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       );
     }
     if (!entryChanged) return;
-    setStageMediaViewMode('auto');
+    setStageMediaViewMode(
+      preferFolioFeedRef.current && hasAssociatedImageFolios(currentEntry) ? 'folios' : 'auto'
+    );
     setSourceAutoReadPlaying(false);
     setMvPreviewVerseIdx(null);
     setMvPreviewSegmentIdx(null);
@@ -1745,6 +1766,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
   // If user swiped or opened from search/discovery into a cloud stub or CBETA sutra while actively playing, start reciting once hydrated
   useEffect(() => {
     if (
+      isUniversalMediaStageActive ||
       pendingAutoplayEntryIdRef.current !== currentEntry.id ||
       manualStopRef.current ||
       !audioUnlockedRef.current
@@ -2357,7 +2379,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       if (!target.id.startsWith('canon-scripture-')) {
         onSelectEntry(target.id);
       }
-      if (!shouldAutoplay) {
+      if (!shouldAutoplay || (preferFolioFeedRef.current && hasAssociatedImageFolios(target))) {
         pendingAutoplayEntryIdRef.current = null;
         return;
       }
@@ -2436,7 +2458,8 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       rawEntry: DharaniEntry,
       categoryFeed: DharaniEntry[],
       initialVerseIdx?: number,
-      jumpTarget?: SutraMantraJumpTarget | null
+      jumpTarget?: SutraMantraJumpTarget | null,
+      options?: TheaterOpenCardOptions
     ) => {
       if (viewMode === 'search' || viewMode === 'home') {
         setReturnBrowseMode(viewMode);
@@ -2463,6 +2486,11 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
             )
           : [];
       const isTransientCanon = entry.id.startsWith('canon-scripture-');
+      const preferFolio = Boolean(options?.preferFolioStage);
+      const shouldOpenInFolioStage = preferFolio && hasAssociatedImageFolios(entry);
+      preferFolioFeedRef.current = preferFolio;
+      setPreferFolioFeed(preferFolio);
+      setStageMediaViewMode(shouldOpenInFolioStage ? 'folios' : 'auto');
       setTransientFullscreenEntry(isTransientCanon ? entry : null);
       setFullscreenFeedIds(consolidatedFeed.length > 0 ? consolidatedFeed.map((e) => e.id) : null);
       setCanonModalItem(null);
@@ -2537,7 +2565,12 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
         setFocusPosition({ entryId: entry.id, verseIdx: 0, segmentIdx: 0 });
       }
       const targetKind = resolveTheaterCardKind(entry);
-      if (targetKind === 'mantra' && entry.verses.length > 0) {
+      if (shouldOpenInFolioStage) {
+        pendingAutoplayEntryIdRef.current = null;
+        if (!isTransientCanon) {
+          void ensureEntryHydrated(entry.id);
+        }
+      } else if (targetKind === 'mantra' && entry.verses.length > 0) {
         sanskritAudioEngine.unlockFromUserGesture();
         pendingAutoplayEntryIdRef.current = null;
         const clampedStart = Math.max(0, Math.min(entry.verses.length - 1, safeVerseIdx));
@@ -2571,6 +2604,13 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       isHydratingFullText,
       showMantraJumpNotice,
     ]
+  );
+
+  const handleOpenDiscoveryCardFullscreen = useCallback(
+    (entry: DharaniEntry, categoryFeed: DharaniEntry[], options?: TheaterOpenCardOptions) => {
+      handleOpenCardFullscreen(entry, categoryFeed, undefined, null, options);
+    },
+    [handleOpenCardFullscreen]
   );
 
   const disposeChantingSession = useCallback(() => {
@@ -6635,7 +6675,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                   type="button"
                   className="th-home-cta-pill"
                   onClick={handleEnterFullscreenFromHome}
-                  title="直接进入抖音式全屏沉浸刷咒播放"
+                  title="直接进入梵音全屏沉浸刷咒播放"
                 >
                   <Play size={13} fill="currentColor" aria-hidden="true" />
                   <span>沉浸刷咒</span>
@@ -6791,7 +6831,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                   smartFacetsMod={theaterSmartFacetsMod}
                   bookmarkedIds={bookmarkedIds}
                   onToggleBookmark={onToggleBookmark}
-                  onOpenCardFullscreen={handleOpenCardFullscreen}
+                  onOpenCardFullscreen={handleOpenDiscoveryCardFullscreen}
                   activeEntryId={currentEntry.id}
                   emptyKind={channel === 'bookmarks' ? 'bookmarks' : 'default'}
                   onResetToAll={() => {
@@ -6853,7 +6893,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                     title={
                       returnBrowseMode === 'search' && activeSearchQuery
                         ? `返回「${activeSearchQuery}」搜索结果 (Esc)`
-                        : '返回抖音精选首页 (Esc)'
+                        : '返回梵音精选首页 (Esc)'
                     }
                     aria-label={
                       returnBrowseMode === 'search' && activeSearchQuery
@@ -6978,7 +7018,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
 
                 {/* Top-right serene utility actions */}
                 <div className="theater-fs-top-right">
-                  {activeCardKind === 'mantra' && activeCardMeta.hasImageFolios && (
+                  {activeCardKind !== 'image-folio' && activeCardMeta.hasImageFolios && (
                     <button
                       id="theater-toggle-folio-gallery-btn"
                       type="button"
@@ -6990,7 +7030,13 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                       title="切换查看本条古写本 / 图像部 IIIF 高清图卷"
                     >
                       <ImageIcon size={13} aria-hidden="true" />
-                      <span>{stageMediaViewMode === 'folios' ? '返回梵音' : '高清图卷'}</span>
+                      <span>
+                        {stageMediaViewMode === 'folios'
+                          ? activeCardKind === 'mantra'
+                            ? '返回梵音'
+                            : '返回原典'
+                          : '高清图卷'}
+                      </span>
                     </button>
                   )}
 
@@ -7256,7 +7302,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                     entry={currentEntry}
                     forceKind="image-folio"
                     onReturnToMantraStage={
-                      activeCardKind === 'mantra' && stageMediaViewMode === 'folios'
+                      activeCardKind !== 'image-folio' && stageMediaViewMode === 'folios'
                         ? () => setStageMediaViewMode('auto')
                         : undefined
                     }
@@ -11125,7 +11171,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                       )}
 
                       <div className="theater-lib-section">
-                        <div className="theater-lib-heading">32 大权威佛典数据库（全库抖音卡）</div>
+                        <div className="theater-lib-heading">32 大权威佛典数据库（全库梵音卡）</div>
                         <div className="theater-lib-db-list">
                           {DATABASE_CATALOG_LIST.map((db) => {
                             const cnt =
