@@ -34,8 +34,14 @@ import { buildChantingLineTarget } from '../../src/core/chanting/chantingAlignme
 import { buildMultiColumnRecitationCard } from '../../src/core/recitation/recitationStageWindow';
 import {
   buildSemanticStageWindow,
+  buildTheaterInterlinearPlan,
   DEFAULT_THEATER_STAGE_LAYERS,
+  DEFAULT_TIBETAN_LAYER_ORDER,
 } from '../../src/core/theater/theaterInterlinear';
+import {
+  buildUnifiedGlyphLineModel,
+  resolveUnifiedLayerHierarchy,
+} from '../../src/core/theater/unifiedGlyphBlocks';
 import { extractEntrySiddhamBlocks } from '../../src/services/share/sharePosterRenderer';
 import type { DharaniEntry } from '../../src/types/kosaTypes';
 
@@ -60,7 +66,7 @@ const RAW_D1109_SAMPLE = `[V:1]
 [4a.1]{D1110}༄༅། །རྒྱ་གར་སྐད་དུ།`;
 
 describe('Tibetan Display, Cleaner, Phonology & 48kHz Audio Parity', () => {
-  it('bundles Noto Serif Tibetan variable WOFF2 webfont and wires CSS tokens + SW v151', () => {
+  it('bundles Noto Serif Tibetan variable WOFF2 webfont and wires CSS tokens + SW v152', () => {
     const fontPath = path.join(ROOT, 'public/fonts/NotoSerifTibetan-Variable.woff2');
     expect(fs.existsSync(fontPath)).toBe(true);
     const buf = fs.readFileSync(fontPath);
@@ -82,7 +88,7 @@ describe('Tibetan Display, Cleaner, Phonology & 48kHz Audio Parity', () => {
     expect(baseCss).toContain('.tibetan-glyph');
 
     const swJs = fs.readFileSync(path.join(ROOT, 'public/sw.js'), 'utf8');
-    expect(swJs).toContain("const SW_VERSION = 'v151';");
+    expect(swJs).toContain("const SW_VERSION = 'v152';");
   });
 
   it('cleans Esukhia/Derge apparatus, slices exact work boundaries, and rejoins broken folio lines', () => {
@@ -211,7 +217,8 @@ describe('Tibetan Display, Cleaner, Phonology & 48kHz Audio Parity', () => {
 
     expect(canChantDharaniEntry(entry)).toBe(true);
     const presence = resolveEntryScriptLayerPresence(entry.verses);
-    expect(presence.siddham).toBe(true); // 藏文
+    expect(presence.tibetan).toBe(true); // 藏文原文层
+    expect(presence.siddham).toBe(true); // 可选衍生悉昙转写层（字层中开启）
     expect(presence.iast).toBe(true); // 罗马音
     expect(presence.phonetic).toBe(true); // 藏音拼读
     expect(presence.devanagari).toBe(true); // 威利 EWTS
@@ -220,7 +227,9 @@ describe('Tibetan Display, Cleaner, Phonology & 48kHz Audio Parity', () => {
     const disp = resolveTheaterVerseDisplay(verses[0]);
     expect(disp.tibetan).toBe(verses[0].diplomaticOriginal);
     expect(disp.iast).toBe('');
-    expect(getLayerDisplayText(disp, 'siddham')).toBe(verses[0].diplomaticOriginal);
+    expect(getLayerDisplayText(disp, 'tibetan')).toBe(verses[0].diplomaticOriginal);
+    expect(/[\u{11580}-\u{115FF}]/u.test(disp.siddham)).toBe(true);
+    expect(getLayerDisplayText(disp, 'siddham')).toBe(disp.siddham);
     expect(getLayerDisplayText(disp, 'iast')).toBe(verses[0].tibetanPhoneticLatin);
     expect(getLayerDisplayText(disp, 'phonetic')).toBe(verses[0].modernPhoneticZh);
     expect(getLayerDisplayText(disp, 'devanagari')).toBe(verses[0].tibetanWylie);
@@ -398,5 +407,90 @@ describe('Tibetan Display, Cleaner, Phonology & 48kHz Audio Parity', () => {
     const blocks = extractEntrySiddhamBlocks(mockEntry, [0], false);
     expect(blocks.length).toBe(expectedLen);
     expect(blocks.some((b) => b.siddham.includes('ཥྚ') && b.iast === 'ṣṭa' && b.modernZh === '吒' && b.devanagari === 'Sh+Ta')).toBe(true);
+  });
+
+  it('keeps hybrid Tibetan+Sanskrit entries (D1516) Tibetan-primary by default and supports drag-reordering siddham/classical to #1 with matching pronunciation', () => {
+    const d1516Verse = {
+      id: 'd1516-v0',
+      order: 1,
+      iast: 'oṃ āḥ sthā nāṃ me rakṣa hūṃ',
+      diplomaticOriginal: 'ཨོཾ་ཨཱཿསྠཱ་ནཱཾ་མེ་རཀྵ་ཧཱུཾ',
+      modernPhoneticZh: '嗡 啊 斯塔 南 梅 惹克沙 吽',
+      classicalTranslitZh: '唵 阿 悉他 喃 弭 啰乞叉 吽',
+      meaningZh: '守护我处',
+      words: [],
+    };
+
+    // 1. Both authentic Sanskrit AND Tibetan layers are preserved in display & presence
+    const disp = resolveTheaterVerseDisplay(d1516Verse);
+    expect(disp.tibetan).toBe(d1516Verse.diplomaticOriginal);
+    expect(disp.iast).toBe(d1516Verse.iast);
+    expect(/[\u{11580}-\u{115FF}]/u.test(disp.siddham)).toBe(true);
+    expect(disp.classicalZh).toBe(d1516Verse.classicalTranslitZh);
+    expect(disp.meaningZh).toBe(d1516Verse.meaningZh);
+
+    const presence = resolveEntryScriptLayerPresence([d1516Verse]);
+    expect(presence.tibetan).toBe(true);
+    expect(presence.siddham).toBe(true);
+    expect(presence.iast).toBe(true);
+    expect(presence.phonetic).toBe(true);
+    expect(presence.classical).toBe(true);
+
+    // 2. Default Tibetan-primary hierarchy puts tibetan at #1
+    const tibFirst = resolveUnifiedLayerHierarchy(
+      ['tibetan', 'siddham', 'phonetic', 'iast', 'classical'],
+      false,
+      DEFAULT_TIBETAN_LAYER_ORDER
+    );
+    expect(tibFirst.primaryLayer).toBe('tibetan');
+    expect(tibFirst.topLayer).toBe('iast');
+    expect(tibFirst.bottomLayers).toEqual(['phonetic', 'siddham', 'classical']);
+
+    // 3. Dragging siddham to #1 matches screenshot: huge Siddhaṃ, IAST ruby above, Tibetan/phonetic below
+    const sidFirst = resolveUnifiedLayerHierarchy(
+      ['tibetan', 'siddham', 'phonetic', 'iast', 'classical'],
+      false,
+      ['siddham', 'tibetan', 'phonetic', 'iast', 'devanagari', 'classical', 'meaning']
+    );
+    expect(sidFirst.primaryLayer).toBe('siddham');
+    expect(sidFirst.topLayer).toBe('iast');
+    expect(sidFirst.bottomLayers).toEqual(['tibetan', 'phonetic', 'classical']);
+
+    // 4. Dragging classical Han to #1 clears topLayer so 古汉字 sits huge on top & ALL others stack below
+    const hanFirst = resolveUnifiedLayerHierarchy(
+      ['tibetan', 'siddham', 'phonetic', 'iast', 'classical'],
+      false,
+      ['classical', 'siddham', 'phonetic', 'iast', 'tibetan', 'devanagari', 'meaning']
+    );
+    expect(hanFirst.primaryLayer).toBe('classical');
+    expect(hanFirst.topLayer).toBeNull();
+    expect(hanFirst.bottomLayers).toEqual(['siddham', 'phonetic', 'iast', 'tibetan']);
+
+    // 5. buildUnifiedGlyphLineModel populates Tibetan atoms on hybrid D1516 when showTibetan is ON
+    const layers = {
+      ...DEFAULT_THEATER_STAGE_LAYERS,
+      showTibetan: true,
+      showSiddham: true,
+      showIast: true,
+      showModernPhoneticZh: true,
+    };
+    const plan = buildTheaterInterlinearPlan(d1516Verse, disp, layers);
+    const model = buildUnifiedGlyphLineModel({
+      verse: d1516Verse,
+      display: disp,
+      plan,
+      layers,
+      preferredOrder: DEFAULT_TIBETAN_LAYER_ORDER,
+    });
+    expect(model.hierarchy.primaryLayer).toBe('tibetan');
+    expect(model.atoms.length).toBeGreaterThan(0);
+    expect(model.atoms.some((a) => /[\u0F00-\u0FFF]/.test(a.textByLayer.tibetan || ''))).toBe(true);
+
+    // 6. Audio routing returns Tibetan phonology when preferTibetan=true, Sanskrit IAST when false
+    const tibSpeakable = getVerseSpeakableIast(d1516Verse, true);
+    const sktSpeakable = getVerseSpeakableIast(d1516Verse, false);
+    expect(sktSpeakable).toBe(d1516Verse.iast);
+    expect(tibSpeakable.length).toBeGreaterThan(0);
+    expect(tibSpeakable).not.toBe(sktSpeakable);
   });
 });

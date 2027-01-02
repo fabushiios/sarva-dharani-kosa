@@ -1125,6 +1125,7 @@ export function buildChantingLineTarget(segment: TheaterVerseSegment): ChantingL
         iastRaw: effectiveIast,
         displayByLayer: {
           siddham: (gap && (siddhamBySyl.get(syl.index) || '') ? gap : '') + (siddhamBySyl.get(syl.index) || ''),
+          tibetan: '',
           phonetic: gap + modernRaw,
           iast: gap + (syl.hyphenBefore ? '-' : '') + effectiveIast,
           classical: classicalChars.join(''),
@@ -1176,6 +1177,7 @@ export function buildChantingLineTarget(segment: TheaterVerseSegment): ChantingL
           iastRaw: syl.phoneticLatin || syl.wylie,
           displayByLayer: {
             siddham: `${syl.leadingMark}${syl.tibetan}${syl.trailingMark}`.trim(),
+            tibetan: `${syl.leadingMark}${syl.tibetan}${syl.trailingMark}`.trim(),
             phonetic: syl.phoneticZh,
             iast: syl.phoneticLatin,
             classical: '',
@@ -1249,6 +1251,7 @@ export function buildChantingLineTarget(segment: TheaterVerseSegment): ChantingL
       iastRaw: latin || ch,
       displayByLayer: {
         siddham: primaryLayer === 'siddham' ? ch : '',
+        tibetan: '',
         phonetic: primaryLayer === 'phonetic' ? ch : '',
         iast: '',
         classical: primaryLayer === 'classical' ? ch : '',

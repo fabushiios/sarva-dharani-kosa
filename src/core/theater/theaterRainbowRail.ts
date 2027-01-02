@@ -641,6 +641,7 @@ const PREVIEW_LAYER_ORDER: ReadonlyArray<{
   maxCodePoints: number;
 }> = [
   { id: 'siddham', key: 'showSiddham', label: '悉昙', maxCodePoints: 40 },
+  { id: 'tibetan', key: 'showTibetan', label: '藏文', maxCodePoints: 40 },
   { id: 'phonetic', key: 'showModernPhoneticZh', label: '拼读', maxCodePoints: 48 },
   { id: 'classical', key: 'showClassicalZh', label: '古汉', maxCodePoints: 44 },
   { id: 'iast', key: 'showIast', label: 'IAST', maxCodePoints: 62 },
@@ -655,6 +656,8 @@ function extractDisplayForLayer(
   switch (id) {
     case 'siddham':
       return display.siddham;
+    case 'tibetan':
+      return display.tibetan || '';
     case 'phonetic':
       return display.modernPhoneticZh;
     case 'iast':

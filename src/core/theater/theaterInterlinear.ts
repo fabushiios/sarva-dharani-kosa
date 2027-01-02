@@ -60,10 +60,12 @@ export interface TheaterStageLayerFlags {
   showClassicalZh: boolean;
   showDevanagari: boolean;
   showMeaningZh: boolean;
+  showTibetan?: boolean;
 }
 
 export type TheaterAlignedLayerId =
   | 'siddham'
+  | 'tibetan'
   | 'phonetic'
   | 'iast'
   | 'classical'
@@ -79,6 +81,7 @@ export interface TheaterScriptLayerDef {
 
 export const THEATER_SCRIPT_LAYER_DEFS: readonly TheaterScriptLayerDef[] = [
   { key: 'showSiddham', id: 'siddham', label: '悉昙' },
+  { key: 'showTibetan', id: 'tibetan', label: '藏文' },
   { key: 'showModernPhoneticZh', id: 'phonetic', label: '拼读' },
   { key: 'showIast', id: 'iast', label: 'IAST' },
   { key: 'showClassicalZh', id: 'classical', label: '古汉' },
@@ -88,10 +91,31 @@ export const THEATER_SCRIPT_LAYER_DEFS: readonly TheaterScriptLayerDef[] = [
 
 export const THEATER_ALIGNED_LAYER_IDS: readonly TheaterAlignedLayerId[] = [
   'siddham',
+  'tibetan',
   'phonetic',
   'iast',
   'classical',
   'devanagari',
+] as const;
+
+export const DEFAULT_SANSKRIT_LAYER_ORDER: readonly TheaterScriptLayerId[] = [
+  'siddham',
+  'phonetic',
+  'iast',
+  'classical',
+  'devanagari',
+  'meaning',
+  'tibetan',
+] as const;
+
+export const DEFAULT_TIBETAN_LAYER_ORDER: readonly TheaterScriptLayerId[] = [
+  'tibetan',
+  'phonetic',
+  'iast',
+  'siddham',
+  'devanagari',
+  'classical',
+  'meaning',
 ] as const;
 
 export type EnrichedTheaterSyllable = SyllableAnalysis & { modernZh: string };
@@ -183,6 +207,7 @@ export interface TheaterParallelColumnsLayout {
 
 const PARALLEL_COLUMN_WEIGHTS: Record<TheaterScriptLayerId, number> = {
   siddham: 1.08,
+  tibetan: 1.12,
   phonetic: 1.2,
   iast: 1.18,
   classical: 0.92,
@@ -495,10 +520,12 @@ export function getLayerDisplayText(
   display: TheaterVerseDisplay,
   layerId: TheaterScriptLayerId
 ): string {
-  const isTibetanOnly = Boolean(display.tibetan && !display.siddham && !display.iast);
+  const isTibetanOnly = Boolean(display.tibetan && !display.iast);
   switch (layerId) {
+    case 'tibetan':
+      return (display.tibetan || '').trim();
     case 'siddham':
-      return isTibetanOnly ? (display.tibetan || '') : display.siddham;
+      return (display.siddham || '').trim();
     case 'phonetic':
       return display.modernPhoneticZh;
     case 'iast':
@@ -565,7 +592,7 @@ export function resolveActiveLayersForDisplay(
 ): TheaterScriptLayerId[] {
   const out: TheaterScriptLayerId[] = [];
   for (const def of THEATER_SCRIPT_LAYER_DEFS) {
-    if (layers[def.key] && getLayerDisplayText(display, def.id).trim()) {
+    if (Boolean(layers[def.key]) && getLayerDisplayText(display, def.id).trim()) {
       out.push(def.id);
     }
   }
@@ -604,6 +631,7 @@ export function resolveParallelWindowLayerPresence(
 ): Record<TheaterScriptLayerId, boolean> {
   const presence: Record<TheaterScriptLayerId, boolean> = {
     siddham: false,
+    tibetan: false,
     phonetic: false,
     iast: false,
     classical: false,
@@ -627,15 +655,28 @@ export function resolveParallelWindowLayerPresence(
  */
 export function buildTheaterParallelColumnsLayout(
   layers: TheaterStageLayerFlags,
-  presence: Readonly<Record<TheaterScriptLayerId, boolean>>,
-  opts?: { allowInlineIastRuby?: boolean }
+  presence: Readonly<Partial<Record<TheaterScriptLayerId, boolean>>>,
+  opts?: { allowInlineIastRuby?: boolean; preferredOrder?: readonly TheaterScriptLayerId[] }
 ): TheaterParallelColumnsLayout {
   let activeCount = 0;
   const rubyInlineActive =
     opts?.allowInlineIastRuby !== false &&
     isIastRubyOverSiddhamActive(layers, Boolean(presence.siddham));
 
-  const columns: TheaterParallelColumnSpec[] = THEATER_SCRIPT_LAYER_DEFS.map((def) => {
+  const baseDefs = opts?.preferredOrder
+    ? [
+        ...opts.preferredOrder
+          .map((id) => THEATER_SCRIPT_LAYER_DEFS.find((d) => d.id === id))
+          .filter((d): d is TheaterScriptLayerDef => Boolean(d)),
+        ...THEATER_SCRIPT_LAYER_DEFS.filter((d) => !opts.preferredOrder!.includes(d.id)),
+      ]
+    : THEATER_SCRIPT_LAYER_DEFS;
+
+  const orderedDefs = presence.tibetan
+    ? baseDefs
+    : baseDefs.filter((d) => d.id !== 'tibetan');
+
+  const columns: TheaterParallelColumnSpec[] = orderedDefs.map((def) => {
     const isOn = Boolean(layers[def.key]);
     const hasContent = Boolean(presence[def.id]);
     const isRubyMergedIntoSiddham = Boolean(rubyInlineActive && def.id === 'iast' && isOn);
@@ -1678,7 +1719,7 @@ function splitPlainVerseIntoClauseTexts(
   if (!primaryLayer) return { primaryLayer: null, clauses: [] };
 
   const primaryText = getLayerDisplayText(display, primaryLayer).trim();
-  const isTibetanOnly = Boolean(display.tibetan && !display.siddham && !display.iast);
+  const isTibetanOnly = Boolean(display.tibetan && !display.iast);
   if (isTibetanOnly) {
     return { primaryLayer, clauses: [primaryText] };
   }
@@ -2096,7 +2137,7 @@ export function buildCustomSizedTheaterVerseSegments(params: {
 
   // Case A2: Pure Tibetan verse — chunk by exact analyzed Tibetan syllable boundaries
   // so `display.tibetan`, romanization, Wylie, Chinese phonetics, and TTS stay 1-to-1 aligned.
-  if (display.tibetan && !display.siddham && !display.iast) {
+  if (display.tibetan && !display.iast) {
     const tibSyls = analyzeTibetanSyllables(display.tibetan);
     if (tibSyls.length > 0) {
       const chunks: (typeof tibSyls)[] = [];

@@ -21,6 +21,7 @@ import type { DharaniVerse, WordGloss } from '../../types/kosaTypes';
 import type { TheaterVerseDisplay } from './theaterFeed';
 import {
   splitMeaningIntoClauses,
+  THEATER_ALIGNED_LAYER_IDS,
   type EnrichedTheaterSyllable,
   type TheaterAlignedLayerId,
   type TheaterInterlinearPlan,
@@ -38,6 +39,7 @@ import {
   mapAksharaIastSequenceToPhonetics,
   type AksharaPhoneticInput,
 } from '../sanskrit/phoneticMapper';
+import { analyzeTibetanSyllables } from '../tibetan/tibetanPhonology';
 
 export interface UnifiedLayerHierarchy {
   /** Primary largest center script layer, or null if no layer has content */
@@ -100,6 +102,7 @@ export interface UnifiedGlyphLineModel {
 
 const PRIMARY_PRIORITY: readonly TheaterScriptLayerId[] = [
   'siddham',
+  'tibetan',
   'devanagari',
   'classical',
   'phonetic',
@@ -111,6 +114,7 @@ const BOTTOM_ANNOTATION_ORDER: readonly TheaterAlignedLayerId[] = [
   'phonetic',
   'classical',
   'devanagari',
+  'tibetan',
 ] as const;
 
 const PURE_PUNCT_OR_SPACE_RE =
@@ -280,15 +284,38 @@ export function groupUnifiedAtomsByWordMeaning(
  */
 export function resolveUnifiedLayerHierarchy(
   activeLayers: readonly TheaterScriptLayerId[],
-  hasMeaningContent = false
+  hasMeaningContent = false,
+  preferredOrder?: readonly TheaterScriptLayerId[]
 ): UnifiedLayerHierarchy {
   const activeSet = new Set<TheaterScriptLayerId>(activeLayers);
+  const useCustomOrder = Boolean(preferredOrder && preferredOrder.length > 0);
 
   let primaryLayer: TheaterScriptLayerId | null = null;
-  for (const candidate of PRIMARY_PRIORITY) {
-    if (activeSet.has(candidate)) {
-      primaryLayer = candidate;
-      break;
+  if (useCustomOrder) {
+    const order = preferredOrder!;
+    for (const candidate of order) {
+      if (candidate !== 'meaning' && activeSet.has(candidate)) {
+        primaryLayer = candidate;
+        break;
+      }
+    }
+    if (!primaryLayer && activeSet.has('meaning')) {
+      primaryLayer = 'meaning';
+    }
+    if (!primaryLayer) {
+      for (const candidate of PRIMARY_PRIORITY) {
+        if (activeSet.has(candidate)) {
+          primaryLayer = candidate;
+          break;
+        }
+      }
+    }
+  } else {
+    for (const candidate of PRIMARY_PRIORITY) {
+      if (activeSet.has(candidate)) {
+        primaryLayer = candidate;
+        break;
+      }
     }
   }
 
@@ -309,13 +336,46 @@ export function resolveUnifiedLayerHierarchy(
     };
   }
 
+  // When 古汉字 (classical) is explicitly dragged to #1 primary, keep it clean & large on top and
+  // stack ALL other active layers (including IAST, Siddhaṃ, phonetic, etc.) neatly below!
   const topLayer: 'iast' | null =
-    activeSet.has('iast') && primaryLayer !== 'iast' ? 'iast' : null;
+    !(useCustomOrder && preferredOrder![0] === 'classical') &&
+    activeSet.has('iast') &&
+    primaryLayer !== 'iast'
+      ? 'iast'
+      : null;
 
   const bottomLayers: TheaterAlignedLayerId[] = [];
-  for (const candidate of BOTTOM_ANNOTATION_ORDER) {
-    if (candidate !== primaryLayer && activeSet.has(candidate)) {
-      bottomLayers.push(candidate);
+  if (useCustomOrder) {
+    const seen = new Set<TheaterScriptLayerId>();
+    for (const candidate of preferredOrder!) {
+      if (
+        candidate !== 'meaning' &&
+        candidate !== primaryLayer &&
+        candidate !== topLayer &&
+        activeSet.has(candidate) &&
+        !seen.has(candidate)
+      ) {
+        seen.add(candidate);
+        bottomLayers.push(candidate as TheaterAlignedLayerId);
+      }
+    }
+    for (const candidate of THEATER_ALIGNED_LAYER_IDS) {
+      if (
+        candidate !== primaryLayer &&
+        candidate !== topLayer &&
+        activeSet.has(candidate) &&
+        !seen.has(candidate)
+      ) {
+        seen.add(candidate);
+        bottomLayers.push(candidate);
+      }
+    }
+  } else {
+    for (const candidate of BOTTOM_ANNOTATION_ORDER) {
+      if (candidate !== primaryLayer && activeSet.has(candidate)) {
+        bottomLayers.push(candidate);
+      }
     }
   }
 
@@ -874,11 +934,13 @@ export function buildUnifiedGlyphLineModel(params: {
   display: TheaterVerseDisplay;
   plan: TheaterInterlinearPlan;
   layers: TheaterStageLayerFlags;
+  preferredOrder?: readonly TheaterScriptLayerId[];
 }): UnifiedGlyphLineModel {
-  const { verse, display, plan, layers } = params;
+  const { verse, display, plan, layers, preferredOrder } = params;
 
   const activeLayers: TheaterScriptLayerId[] = [];
   if (layers.showSiddham && display.siddham.trim()) activeLayers.push('siddham');
+  if (layers.showTibetan && display.tibetan?.trim()) activeLayers.push('tibetan');
   if (layers.showModernPhoneticZh && display.modernPhoneticZh.trim()) activeLayers.push('phonetic');
   if (layers.showIast && display.iast.trim()) activeLayers.push('iast');
   if (layers.showClassicalZh && display.classicalZh.trim()) activeLayers.push('classical');
@@ -888,7 +950,7 @@ export function buildUnifiedGlyphLineModel(params: {
   const hasMeaningContent = Boolean(display.meaningZh.trim()) || hasWordGlosses;
   if (layers.showMeaningZh && hasMeaningContent) activeLayers.push('meaning');
 
-  const hierarchy = resolveUnifiedLayerHierarchy(activeLayers, hasMeaningContent);
+  const hierarchy = resolveUnifiedLayerHierarchy(activeLayers, hasMeaningContent, preferredOrder);
   const fallbackLineMeaning = display.meaningZh.trim() || undefined;
 
   const syls = plan.enrichedSyllables;
@@ -923,6 +985,57 @@ export function buildUnifiedGlyphLineModel(params: {
 
   const spansByLayer = new Map<TheaterAlignedLayerId, PositionedSpan[]>();
   for (const layerId of layersToAlign) {
+    if (layerId === 'tibetan') {
+      const tibRaw = (display.tibetan || '').trim();
+      if (tibRaw) {
+        const tibSyls = analyzeTibetanSyllables(tibRaw);
+        if (tibSyls.length > 0) {
+          const tibSpans: PositionedSpan[] = [];
+          if (tibSyls.length === n) {
+            for (let i = 0; i < n; i++) {
+              const s = tibSyls[i];
+              tibSpans.push({
+                text: `${s.leadingMark}${s.tibetan}${s.trailingMark}`.trim() || s.tibetan,
+                startPos: i,
+                endPos: i,
+                iastToSpeak: s.ttsIast,
+              });
+            }
+          } else {
+            // Proportional monotonic mapping when hybrid Tibetan & Sanskrit syllable counts differ slightly
+            for (let ti = 0; ti < tibSyls.length; ti++) {
+              const s = tibSyls[ti];
+              const mappedStart = Math.min(n - 1, Math.floor((ti * n) / tibSyls.length));
+              const mappedEnd = Math.min(
+                n - 1,
+                Math.max(mappedStart, Math.ceil(((ti + 1) * n) / tibSyls.length) - 1)
+              );
+              const text = `${s.leadingMark}${s.tibetan}${s.trailingMark}`.trim() || s.tibetan;
+              if (
+                tibSpans.length > 0 &&
+                tibSpans[tibSpans.length - 1].startPos === mappedStart &&
+                tibSpans[tibSpans.length - 1].endPos === mappedEnd
+              ) {
+                const prev = tibSpans[tibSpans.length - 1];
+                prev.text = `${prev.text}${text}`;
+                prev.iastToSpeak = `${prev.iastToSpeak || ''} ${s.ttsIast}`.trim();
+              } else {
+                tibSpans.push({
+                  text,
+                  startPos: mappedStart,
+                  endPos: mappedEnd,
+                  iastToSpeak: s.ttsIast,
+                });
+              }
+            }
+          }
+          if (tibSpans.length > 0) {
+            spansByLayer.set('tibetan', tibSpans);
+          }
+        }
+      }
+      continue;
+    }
     const spans = extractAlignedSpansForLayer(plan, layerId, sylPosByIndex);
     if (spans.length > 0) {
       spansByLayer.set(layerId, spans);

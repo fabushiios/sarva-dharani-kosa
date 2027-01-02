@@ -363,9 +363,9 @@ describe('chunkLoadRecovery & stale-chunk defenses', () => {
       }
     });
 
-    it('configures sw.js v151 as Network-First for HTML navigation with missing-asset 404 guard', () => {
+    it('configures sw.js v152 as Network-First for HTML navigation with missing-asset 404 guard', () => {
       const sw = fs.readFileSync(path.join(ROOT, 'public/sw.js'), 'utf8');
-      expect(sw).toContain("const SW_VERSION = 'v151'");
+      expect(sw).toContain("const SW_VERSION = 'v152'");
       expect(sw).toContain('handleNetworkFirstNavigation');
       expect(sw).not.toContain('handleSwrNavigation');
       expect(sw).toContain('navigationPreload');

@@ -1762,6 +1762,11 @@ function tokenizeLayerFor3DRing(
       if (!raw) return [];
       return splitScriptGraphemes(raw).filter((g) => g.trim().length > 0);
     }
+    case 'tibetan': {
+      const raw = (display.tibetan || '').trim();
+      if (!raw) return [];
+      return splitScriptGraphemes(raw).filter((g) => g.trim().length > 0);
+    }
     case 'phonetic': {
       const clean = display.modernPhoneticZh
         .replace(/\([^)]*\)/g, '')

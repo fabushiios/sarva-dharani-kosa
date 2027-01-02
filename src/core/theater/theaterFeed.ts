@@ -5,6 +5,7 @@ import {
   resolveVerseFieldOrigin,
 } from '../provenance/fieldProvenanceCore';
 import { isTibetanDominantText } from '../tibetan/tibetanTextCleaner';
+import { iastToSiddham } from '../sanskrit/transliterator';
 export {
   THEATER_CHANNELS,
   accumulateWheelMantraDelta,
@@ -31,20 +32,24 @@ export function resolveTheaterVerseDisplay(
   verse: DharaniVerse,
   showBracketIast = false
 ): TheaterVerseDisplay {
+  const rawTibDip =
+    verse.diplomaticOriginal && isTibetanDominantText(verse.diplomaticOriginal)
+      ? verse.diplomaticOriginal.trim()
+      : '';
+
   // Pure Tibetan primary verse (diplomaticOriginal contains Tibetan, no Sanskrit iast)
-  if (
-    !(verse.iast && verse.iast.trim()) &&
-    verse.diplomaticOriginal &&
-    isTibetanDominantText(verse.diplomaticOriginal)
-  ) {
+  if (!(verse.iast && verse.iast.trim()) && rawTibDip) {
+    const derivedSiddham = verse.tibetanTtsIast?.trim()
+      ? iastToSiddham(verse.tibetanTtsIast.trim())
+      : '';
     return {
-      siddham: '',
+      siddham: derivedSiddham,
       devanagari: '',
       iast: '',
       modernPhoneticZh: (verse.modernPhoneticZh || '').trim(),
       classicalZh: '',
       meaningZh: (verse.meaningZh || '').trim(),
-      tibetan: verse.diplomaticOriginal.trim(),
+      tibetan: rawTibDip,
       tibetanPhoneticLatin: (verse.tibetanPhoneticLatin || '').trim(),
       tibetanWylie: (verse.tibetanWylie || '').trim(),
     };
@@ -67,6 +72,7 @@ export function resolveTheaterVerseDisplay(
       modernPhoneticZh: '',
       classicalZh: (verse.classicalTranslitZh || '').trim(),
       meaningZh: origMeaning,
+      ...(rawTibDip ? { tibetan: rawTibDip } : {}),
     };
   }
   const eff = resolveLightVerseDisplayFields(verse, showBracketIast);
@@ -80,6 +86,13 @@ export function resolveTheaterVerseDisplay(
         ? eff.classicalTranslitZh.trim()
         : '',
     meaningZh: (verse.meaningZh || '').trim(),
+    ...(rawTibDip
+      ? {
+          tibetan: rawTibDip,
+          tibetanPhoneticLatin: (verse.tibetanPhoneticLatin || '').trim(),
+          tibetanWylie: (verse.tibetanWylie || '').trim(),
+        }
+      : {}),
   };
 }
 

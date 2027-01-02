@@ -37,6 +37,8 @@ import {
   mapSyllableToChinesePhonetics,
 } from '../../core/sanskrit/phoneticMapperCore';
 import type { DharaniVerse } from '../../types/kosaTypes';
+import { buildTibetanVerseEnrichment } from '../../core/tibetan/tibetanPhonology';
+import { isTibetanDominantText } from '../../core/tibetan/tibetanTextCleaner';
 import {
   HF_TTS_API_BASE_URL,
   cancelLowPriorityBrowserOnnxTasks,
@@ -157,13 +159,32 @@ export function getNeuralResonanceVariant(mode: AudioEngineMode): NeuralResonanc
   return null;
 }
 
+const TIBETAN_TTS_CACHE = new WeakMap<DharaniVerse, string>();
+
 /**
- * Returns the speakable IAST phonetic sequence for a verse: authentic Sanskrit `verse.iast`
- * when present, or the strict 1-to-1 single-nucleus `verse.tibetanTtsIast` sequence for pure
- * Tibetan scriptures/mantras.
+ * Returns the speakable IAST phonetic sequence for a verse:
+ * - When `preferTibetan` is true (e.g. `藏文` is the #1 active layer on hybrid `D1516` or pure Tibetan),
+ *   returns `verse.tibetanTtsIast` or lazily computes it from `verse.diplomaticOriginal`.
+ * - Otherwise returns authentic Sanskrit `verse.iast`, falling back to `verse.tibetanTtsIast` for pure Tibetan.
  */
-export function getVerseSpeakableIast(verse: DharaniVerse | null | undefined): string {
-  return (verse?.iast || '').trim() || (verse?.tibetanTtsIast || '').trim();
+export function getVerseSpeakableIast(
+  verse: DharaniVerse | null | undefined,
+  preferTibetan = false
+): string {
+  if (!verse) return '';
+  if (preferTibetan) {
+    const explicit = (verse.tibetanTtsIast || '').trim();
+    if (explicit) return explicit;
+    const dip = (verse.diplomaticOriginal || '').trim();
+    if (dip && isTibetanDominantText(dip)) {
+      const cached = TIBETAN_TTS_CACHE.get(verse);
+      if (cached !== undefined) return cached;
+      const computed = buildTibetanVerseEnrichment(dip).tibetanTtsIast.trim();
+      TIBETAN_TTS_CACHE.set(verse, computed);
+      return computed;
+    }
+  }
+  return (verse.iast || '').trim() || (verse.tibetanTtsIast || '').trim();
 }
 
 export type SanskritVoiceGender = 'male' | 'female';
@@ -1257,6 +1278,7 @@ class SanskritAudioEngine {
   }
 
   private mediaSessionUnlocked = false;
+  private preferTibetanPronunciation = false;
 
   /**
    * Switches iOS Safari into Media Playback audio session so 48kHz Web Audio plays audibly
@@ -2036,7 +2058,14 @@ class SanskritAudioEngine {
    * in the background Worker (without touching AudioContext prior to user gesture) so clicking
    * "Start" begins playback in < 5ms with zero cold-synthesis lag.
    */
-  public prewarmVerses(verses: DharaniVerse[], maxCount = 3) {
+  public prewarmVerses(
+    verses: DharaniVerse[],
+    maxCount = 3,
+    options?: { preferTibetan?: boolean }
+  ) {
+    if (options && 'preferTibetan' in options) {
+      this.preferTibetanPronunciation = Boolean(options.preferTibetan);
+    }
     this.pendingPrewarmVerses = verses;
     if (
       typeof window === 'undefined' ||
@@ -2087,7 +2116,7 @@ class SanskritAudioEngine {
     ) {
       return;
     }
-    const speakIast = getVerseSpeakableIast(verse);
+    const speakIast = getVerseSpeakableIast(verse, this.preferTibetanPronunciation);
     const cacheKey = `${speakIast}|${this.state.voice}|${this.state.rate.toFixed(2)}`;
     if (this.neuralVerseCache.has(cacheKey) || this.neuralInflightRequests.has(cacheKey)) {
       return;
@@ -2141,13 +2170,13 @@ class SanskritAudioEngine {
 
     const voice = this.state.voice;
     const rate = this.state.rate;
-    const sig = `${slice.map((v) => getVerseSpeakableIast(v)).join('||')}|${voice}|${rate.toFixed(2)}`;
+    const sig = `${slice.map((v) => getVerseSpeakableIast(v, this.preferTibetanPronunciation)).join('||')}|${voice}|${rate.toFixed(2)}`;
     if (sig === this.lastPrewarmSignature) {
       return;
     }
     this.lastPrewarmSignature = sig;
 
-    const keepKeys = new Set(slice.map((v) => `${getVerseSpeakableIast(v)}|${voice}|${rate.toFixed(2)}`));
+    const keepKeys = new Set(slice.map((v) => `${getVerseSpeakableIast(v, this.preferTibetanPronunciation)}|${voice}|${rate.toFixed(2)}`));
     this.abortPrewarmRequests(keepKeys);
     if (this.prewarmVerseControllers.size === 0) {
       cancelLowPriorityBrowserOnnxTasks();
@@ -2170,16 +2199,16 @@ class SanskritAudioEngine {
         while (cursor < slice.length) {
           if (ctrl.signal.aborted || this.state.isPlaying) break;
           const v = slice[cursor++];
-          const key = `${getVerseSpeakableIast(v)}|${voice}|${rate.toFixed(2)}`;
+          const key = `${getVerseSpeakableIast(v, this.preferTibetanPronunciation)}|${voice}|${rate.toFixed(2)}`;
           if (this.neuralVerseCache.has(key) || this.neuralInflightRequests.has(key)) continue;
-          const syls = analyzeSanskritProsody(getVerseSpeakableIast(v));
+          const syls = analyzeSanskritProsody(getVerseSpeakableIast(v, this.preferTibetanPronunciation));
           if (syls.length === 0) continue;
           const verseCtrl = new AbortController();
           this.prewarmVerseControllers.set(key, verseCtrl);
           try {
             const entry = await this.fetchNeuralVitsVerseBuffer(
               this.audioCtx,
-              getVerseSpeakableIast(v),
+              getVerseSpeakableIast(v, this.preferTibetanPronunciation),
               syls,
               verseCtrl.signal,
               'low',
@@ -2807,13 +2836,14 @@ class SanskritAudioEngine {
     verses: DharaniVerse[],
     startVerseArrayIdx = 0,
     singleVerseOnly = false,
-    options?: { fromAutoplay?: boolean; entryId?: string | null }
+    options?: { fromAutoplay?: boolean; entryId?: string | null; preferTibetan?: boolean }
   ) {
     if (!options?.fromAutoplay) {
       this.hasUserAudioInteraction = true;
       this.activateMobilePlaybackAudioSession(true);
     }
     this.stop();
+    this.preferTibetanPronunciation = Boolean(options?.preferTibetan);
 
     // Synchronously initialize/resume AudioContext within the caller's gesture stack (critical for Safari/iOS/WeChat)
     if (
@@ -2835,14 +2865,14 @@ class SanskritAudioEngine {
       const keepEnd = Math.min(verses.length, startVerseArrayIdx + keepCount);
       for (let k = startVerseArrayIdx; k < keepEnd; k++) {
         preservePrewarmKeys.add(
-          `${verses[k].iast.trim()}|${this.state.voice}|${this.state.rate.toFixed(2)}`
+          `${getVerseSpeakableIast(verses[k], this.preferTibetanPronunciation)}|${this.state.voice}|${this.state.rate.toFixed(2)}`
         );
       }
     }
     this.abortPrewarmRequests(preservePrewarmKeys);
 
     if (firstTarget && isNeuralEngineMode(this.state.mode)) {
-      const firstKey = `${firstTarget.iast.trim()}|${this.state.voice}|${this.state.rate.toFixed(2)}`;
+      const firstKey = `${getVerseSpeakableIast(firstTarget, this.preferTibetanPronunciation)}|${this.state.voice}|${this.state.rate.toFixed(2)}`;
       const existingInflight = this.neuralInflightRequests.get(firstKey);
       if (existingInflight?.signal?.aborted) {
         this.neuralInflightRequests.delete(firstKey);
@@ -2917,12 +2947,12 @@ class SanskritAudioEngine {
       while (idx < getLiveVerses().length && !controller.signal.aborted) {
         const liveVerses = getLiveVerses();
         const verse = liveVerses[idx];
-        const verseSyls = analyzeSanskritProsody(getVerseSpeakableIast(verse));
+        const verseSyls = analyzeSanskritProsody(getVerseSpeakableIast(verse, this.preferTibetanPronunciation));
         if (verseSyls.length === 0) {
           // Never spin rapidly through silent/empty verses or trigger spurious auto-advance
           const hasNextPlayable = liveVerses
             .slice(idx + 1)
-            .some((v) => analyzeSanskritProsody(getVerseSpeakableIast(v)).length > 0);
+            .some((v) => analyzeSanskritProsody(getVerseSpeakableIast(v, this.preferTibetanPronunciation)).length > 0);
           if (!hasNextPlayable) {
             break;
           }
@@ -3750,7 +3780,7 @@ class SanskritAudioEngine {
 
       const cacheFullStitchedVerse = () => {
         if (resolvedSegments.length !== segments.length) return;
-        const fullKey = `${getVerseSpeakableIast(verse)}|${streamVoice}|${streamRate.toFixed(2)}`;
+        const fullKey = `${getVerseSpeakableIast(verse, this.preferTibetanPronunciation)}|${streamVoice}|${streamRate.toFixed(2)}`;
         if (this.neuralVerseCache.has(fullKey)) return;
 
         // Stitch segments tightly with uniform interSegGapSec so cached replays never bake in network stalls
@@ -3978,7 +4008,7 @@ class SanskritAudioEngine {
       throw new Error('Aborted');
     }
 
-    const syllables = analyzeSanskritProsody(getVerseSpeakableIast(verse));
+    const syllables = analyzeSanskritProsody(getVerseSpeakableIast(verse, this.preferTibetanPronunciation));
     if (syllables.length === 0) {
       return;
     }
@@ -3997,7 +4027,7 @@ class SanskritAudioEngine {
     const ctx = this.getAudioContext();
     const voice = this.state.voice;
     const rate = this.state.rate;
-    const cacheKey = `${getVerseSpeakableIast(verse)}|${voice}|${rate.toFixed(2)}`;
+    const cacheKey = `${getVerseSpeakableIast(verse, this.preferTibetanPronunciation)}|${voice}|${rate.toFixed(2)}`;
 
     // 1. Instant < 2ms playback if full verse is already cached in RAM or persistent CacheStorage
     const cachedVerse =
@@ -4047,7 +4077,7 @@ class SanskritAudioEngine {
     // so the FDN reverb and Tanpura bed never reset mid-verse.
     const isResonanceMode = getNeuralResonanceVariant(this.state.mode) !== null;
     if (!this.neuralInflightRequests.has(cacheKey)) {
-      const segments = this.splitVerseIntoStreamingSegments(getVerseSpeakableIast(verse), syllables);
+      const segments = this.splitVerseIntoStreamingSegments(getVerseSpeakableIast(verse, this.preferTibetanPronunciation), syllables);
       const readyOnnxWorkers = onnxReadyNow ? getReadyBrowserOnnxWorkerCount(voice) : 0;
       const observedRtf = onnxReadyNow ? getObservedBrowserOnnxRtf() : 0;
       const onnxCanStreamSmoothly =
@@ -4074,7 +4104,7 @@ class SanskritAudioEngine {
       this.notify();
       const neural = await this.fetchNeuralVitsVerseBuffer(
         ctx,
-        getVerseSpeakableIast(verse),
+        getVerseSpeakableIast(verse, this.preferTibetanPronunciation),
         syllables,
         signal,
         'high',
@@ -4239,7 +4269,7 @@ class SanskritAudioEngine {
     if (signal.aborted) {
       throw new Error('Aborted');
     }
-    const syllables = analyzeSanskritProsody(getVerseSpeakableIast(verse));
+    const syllables = analyzeSanskritProsody(getVerseSpeakableIast(verse, this.preferTibetanPronunciation));
     if (syllables.length === 0) {
       return;
     }
@@ -4248,7 +4278,7 @@ class SanskritAudioEngine {
     const voice = this.state.voice;
     const rate = this.state.rate;
     const mode = this.state.mode;
-    const cacheKey = this.getProgrammaticCacheKey(getVerseSpeakableIast(verse), voice, rate, mode);
+    const cacheKey = this.getProgrammaticCacheKey(getVerseSpeakableIast(verse, this.preferTibetanPronunciation), voice, rate, mode);
     const wasCached = this.programmaticVerseCache.has(cacheKey);
 
     if (!wasCached) {
@@ -4264,7 +4294,7 @@ class SanskritAudioEngine {
     try {
       rendered = await this.renderProgrammaticVerseEntryAsync(
         ctx,
-        getVerseSpeakableIast(verse),
+        getVerseSpeakableIast(verse, this.preferTibetanPronunciation),
         syllables,
         voice,
         rate,
@@ -4317,7 +4347,7 @@ class SanskritAudioEngine {
       throw new Error('Aborted');
     }
 
-    const syllables = analyzeSanskritProsody(getVerseSpeakableIast(verse));
+    const syllables = analyzeSanskritProsody(getVerseSpeakableIast(verse, this.preferTibetanPronunciation));
     if (syllables.length === 0) {
       return;
     }
@@ -4800,7 +4830,7 @@ class SanskritAudioEngine {
           : resonanceVariant === 'vedic-chant'
             ? 'neural-vedic'
             : 'neural';
-    const versesSig = verses.map((v) => getVerseSpeakableIast(v)).join('||');
+    const versesSig = verses.map((v) => getVerseSpeakableIast(v, this.preferTibetanPronunciation)).join('||');
     const pcmCacheKey = `${modeBucket}|${voice}|${effRate.toFixed(2)}|${versesSig}`;
     const dryPcmCacheKey = `neural|${voice}|${effRate.toFixed(2)}|${versesSig}`;
 
@@ -4819,7 +4849,7 @@ class SanskritAudioEngine {
     if (useProgrammatic) {
       streamingMp3?.abort();
       const prosodyStyle = getProgrammaticProsodyStyle(effMode) ?? 'natural';
-      const playableVerses = verses.filter((v) => analyzeSanskritProsody(getVerseSpeakableIast(v)).length > 0);
+      const playableVerses = verses.filter((v) => analyzeSanskritProsody(getVerseSpeakableIast(v, this.preferTibetanPronunciation)).length > 0);
       const list = playableVerses.length > 0 ? playableVerses : [{ index: 1, iast: 'oṃ svāhā' } as DharaniVerse];
       const gapSamples = Math.round(Math.max(0.16, Math.min(0.38, 0.24 / effRate)) * SAMPLE_RATE);
       const verseResults: Float32Array[][] = [];
@@ -4831,7 +4861,7 @@ class SanskritAudioEngine {
         }
         const v = list[vi];
         const synth = await synthesizeProgrammaticSanskritAsync(
-          getVerseSpeakableIast(v),
+          getVerseSpeakableIast(v, this.preferTibetanPronunciation),
           {
             voice,
             rate: effRate,
@@ -4840,7 +4870,7 @@ class SanskritAudioEngine {
             isSingleSyllable: false,
             includeOpeningBell: prosodyStyle === 'hall' && vi === 0,
           },
-          `exp|${this.getProgrammaticCacheKey(getVerseSpeakableIast(v), voice, effRate, effMode)}|${vi === 0 ? 1 : 0}`,
+          `exp|${this.getProgrammaticCacheKey(getVerseSpeakableIast(v, this.preferTibetanPronunciation), voice, effRate, effMode)}|${vi === 0 ? 1 : 0}`,
           'high'
         );
         verseResults.push(synth.channels);
@@ -4881,7 +4911,7 @@ class SanskritAudioEngine {
       const allSyllables: SyllableAnalysis[] = [];
       let runningIdx = 1;
       for (const v of verses) {
-        const syls = analyzeSanskritProsody(getVerseSpeakableIast(v));
+        const syls = analyzeSanskritProsody(getVerseSpeakableIast(v, this.preferTibetanPronunciation));
         for (const s of syls) {
           allSyllables.push({ ...s, index: runningIdx++ });
         }
@@ -5284,7 +5314,7 @@ class SanskritAudioEngine {
     const allSyllables: SyllableAnalysis[] = [];
     let runningIdx = 1;
     for (const v of verses) {
-      const syls = analyzeSanskritProsody(getVerseSpeakableIast(v));
+      const syls = analyzeSanskritProsody(getVerseSpeakableIast(v, this.preferTibetanPronunciation));
       for (const s of syls) {
         allSyllables.push({ ...s, index: runningIdx++ });
       }
@@ -5329,7 +5359,7 @@ class SanskritAudioEngine {
 
     // Spin up streaming WASM MP3 worker session up-front for uncached dry neural MP3 exports
     // so encoding runs in parallel WITH ONNX synthesis (near-0ms post-synthesis encoding wait!).
-    const versesSig = options.verses.map((v) => getVerseSpeakableIast(v)).join('||');
+    const versesSig = options.verses.map((v) => getVerseSpeakableIast(v, this.preferTibetanPronunciation)).join('||');
     const dryPcmKey = `neural|${effVoice}|${Math.max(0.5, Math.min(2.0, effRate || 1.0)).toFixed(2)}|${versesSig}`;
     const canStreamDryMp3 =
       format === 'mp3' &&

@@ -323,6 +323,7 @@ export interface EntryScriptLayerPresence {
   classical: boolean;
   devanagari: boolean;
   meaning: boolean;
+  tibetan?: boolean;
 }
 
 /**
@@ -350,6 +351,7 @@ export function resolveEntryScriptLayerPresence(
 
     if (
       presence.siddham &&
+      presence.tibetan &&
       presence.phonetic &&
       presence.iast &&
       presence.classical &&
@@ -359,11 +361,17 @@ export function resolveEntryScriptLayerPresence(
       break;
     }
 
-    const isPureTibetan =
-      !(v.iast && v.iast.trim()) &&
-      Boolean(v.diplomaticOriginal && /[\u0F00-\u0FFF]/.test(v.diplomaticOriginal));
+    const hasTibDip = Boolean(v.diplomaticOriginal && /[\u0F00-\u0FFF]/.test(v.diplomaticOriginal));
+    if (hasTibDip) {
+      presence.tibetan = true;
+    }
+
+    const isPureTibetan = !(v.iast && v.iast.trim()) && hasTibDip;
     if (isPureTibetan) {
-      presence.siddham = true; // primary Tibetan Uchen script toggle (labeled '藏文')
+      presence.tibetan = true;
+      if (v.tibetanTtsIast && v.tibetanTtsIast.trim().length > 0) {
+        presence.siddham = true; // optional derived Siddhaṃ transliteration toggle
+      }
       if (v.tibetanPhoneticLatin && v.tibetanPhoneticLatin.trim().length > 0) {
         presence.iast = true; // top romanization ruby toggle (labeled '罗马音')
       }

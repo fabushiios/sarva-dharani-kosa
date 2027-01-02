@@ -33,6 +33,7 @@ import {
   Flame,
   Globe,
   GraduationCap,
+  GripVertical,
   Heart,
   Image as ImageIcon,
   Layers,
@@ -59,6 +60,8 @@ import {
   Volume2,
   X,
 } from 'lucide-react';
+import { iastToSiddham } from '../../core/sanskrit/transliterator';
+import { isTibetanDominantText } from '../../core/tibetan/tibetanTextCleaner';
 import type {
   ActiveWorkspaceTab,
   DharaniEntry,
@@ -181,6 +184,8 @@ import {
   type TheaterStageLayoutMode,
 } from './TheaterLiveFocalVerse';
 import {
+  DEFAULT_SANSKRIT_LAYER_ORDER,
+  DEFAULT_TIBETAN_LAYER_ORDER,
   buildSemanticStageWindow,
   buildSemanticTheaterVerseSegments,
   buildTheaterLayerFullCopyText,
@@ -195,6 +200,7 @@ import {
 import {
   buildUnifiedGlyphLineModel,
   groupUnifiedAtomsByWordMeaning,
+  resolveUnifiedLayerHierarchy,
 } from '../../core/theater/unifiedGlyphBlocks';
 import {
   buildChapterRainbowRailPlan,
@@ -954,13 +960,17 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     });
   }, []);
 
-  // Local visibility overrides for the clean theater stage (default: Siddhaṃ + Phonetic + IAST; Classical Han OFF by default)
+  // Local visibility overrides for the clean theater stage (default: Siddhaṃ + Phonetic + IAST; Tibetan entries default to Tibetan + Phonetic + Roman)
   const hasExplicitClassicalLayerProp = Boolean(
     initialStageLayers && 'showClassicalZh' in initialStageLayers
+  );
+  const hasExplicitInitialLayersProp = Boolean(
+    initialStageLayers && Object.keys(initialStageLayers).length > 0
   );
   const [userToggledClassicalZh, setUserToggledClassicalZh] = useState<boolean>(false);
   const [stageLayers, setStageLayers] = useState<TheaterStageLayerFlags>({
     showSiddham: true,
+    showTibetan: false,
     showModernPhoneticZh: true,
     showIast: true,
     showClassicalZh: false,
@@ -968,6 +978,21 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     showMeaningZh: false,
     ...initialStageLayers,
   });
+  const [sanskritLayerOrder, setSanskritLayerOrder] = useState<TheaterScriptLayerId[]>(() => [
+    ...DEFAULT_SANSKRIT_LAYER_ORDER,
+  ]);
+  const [tibetanLayerOrder, setTibetanLayerOrder] = useState<TheaterScriptLayerId[]>(() => [
+    ...DEFAULT_TIBETAN_LAYER_ORDER,
+  ]);
+  const [draggingLayerId, setDraggingLayerId] = useState<TheaterScriptLayerId | null>(null);
+  const [dragOverLayerId, setDragOverLayerId] = useState<TheaterScriptLayerId | null>(null);
+  const prevIsTibetanPrimaryRef = useRef<boolean | null>(null);
+  const layerListGridRef = useRef<HTMLDivElement | null>(null);
+  const pointerDragLayerRef = useRef<{
+    fromId: TheaterScriptLayerId;
+    pointerId: number;
+    active: boolean;
+  } | null>(null);
 
   const handleToggleStageLayer = useCallback((key: keyof TheaterStageLayerFlags) => {
     if (key === 'showClassicalZh') setUserToggledClassicalZh(true);
@@ -1488,16 +1513,92 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     }
   }, [hanExportingWav, stageEntry.verses, focusVerseIdx, displayTitle.shortTitle]);
 
+  const isTibetanPrimaryEntry = useMemo(() => {
+    if (isUniversalMediaStageActive) return false;
+    if (dbMeta.primaryLanguage === 'tibetan') return true;
+    return stageEntry.verses
+      .slice(0, 6)
+      .some((v) =>
+        Boolean(v.diplomaticOriginal && isTibetanDominantText(v.diplomaticOriginal))
+      );
+  }, [isUniversalMediaStageActive, dbMeta.primaryLanguage, stageEntry.verses]);
+
+  const isPureTibetanNoSanskrit = useMemo(() => {
+    if (!isTibetanPrimaryEntry) return false;
+    return !stageEntry.verses
+      .slice(0, 6)
+      .some((v) => Boolean(v.iast && v.iast.trim()));
+  }, [isTibetanPrimaryEntry, stageEntry.verses]);
+
+  const activeLayerOrder = isTibetanPrimaryEntry ? tibetanLayerOrder : sanskritLayerOrder;
+
+  useEffect(() => {
+    if (hasExplicitInitialLayersProp) return;
+    if (prevIsTibetanPrimaryRef.current === isTibetanPrimaryEntry) return;
+    prevIsTibetanPrimaryRef.current = isTibetanPrimaryEntry;
+    if (isTibetanPrimaryEntry) {
+      setStageLayers({
+        showSiddham: false,
+        showTibetan: true,
+        showModernPhoneticZh: true,
+        showIast: true,
+        showClassicalZh: false,
+        showDevanagari: false,
+        showMeaningZh: false,
+      });
+    } else {
+      setStageLayers({
+        showSiddham: true,
+        showTibetan: false,
+        showModernPhoneticZh: true,
+        showIast: true,
+        showClassicalZh: false,
+        showDevanagari: false,
+        showMeaningZh: false,
+      });
+    }
+  }, [isTibetanPrimaryEntry, hasExplicitInitialLayersProp]);
+
+  const entryLayerPresence = useMemo(
+    () =>
+      resolveEntryScriptLayerPresence(stageEntry.verses, {
+        includeLexiconMeaningFallback: true,
+      }),
+    [stageEntry.verses]
+  );
+
+  const primaryActiveLayer = useMemo<TheaterScriptLayerId | null>(() => {
+    const orderedPresentDefs = activeLayerOrder
+      .map((id) => THEATER_SCRIPT_LAYER_DEFS.find((def) => def.id === id))
+      .filter((def): def is (typeof THEATER_SCRIPT_LAYER_DEFS)[number] =>
+        Boolean(def && entryLayerPresence[def.id])
+      );
+    const enabledNonMeaning = orderedPresentDefs.find(
+      (def) => def.id !== 'meaning' && Boolean(stageLayers[def.key])
+    );
+    if (enabledNonMeaning) return enabledNonMeaning.id;
+    const anyEnabled = orderedPresentDefs.find((def) => Boolean(stageLayers[def.key]));
+    return anyEnabled?.id ?? null;
+  }, [activeLayerOrder, entryLayerPresence, stageLayers]);
+
+  const isHanPrimaryOverride = useMemo(() => {
+    if (isUniversalMediaStageActive || primaryActiveLayer !== 'classical') return false;
+    return stageEntry.verses
+      .slice(0, 6)
+      .some((v) => /[\u3400-\u9FFF\uF900-\uFAFF]/.test(v.classicalTranslitZh || ''));
+  }, [isUniversalMediaStageActive, primaryActiveLayer, stageEntry.verses]);
+
   const isHanAudioCard = useMemo(() => {
     if (isUniversalMediaStageActive) return false;
     if (activeCardKind === 'han-sutra') return true;
+    if (isHanPrimaryOverride) return true;
     if (activeCardKind === 'source-text') {
       return stageEntry.verses
         .slice(0, 6)
         .some((v) => /[\u3400-\u9FFF\uF900-\uFAFF]/.test(v.classicalTranslitZh || ''));
     }
     return false;
-  }, [isUniversalMediaStageActive, activeCardKind, stageEntry.verses]);
+  }, [isUniversalMediaStageActive, activeCardKind, isHanPrimaryOverride, stageEntry.verses]);
 
   const hasPureHanStageVerses = useMemo(() => {
     if (isUniversalMediaStageActive) return false;
@@ -1513,10 +1614,10 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
 
   const isTibetanAudioCard = useMemo(() => {
     if (isUniversalMediaStageActive || isHanAudioCard) return false;
-    return stageEntry.verses
-      .slice(0, 6)
-      .some((v) => !(v.iast && v.iast.trim()) && Boolean(v.tibetanTtsIast?.trim()));
-  }, [isUniversalMediaStageActive, isHanAudioCard, stageEntry.verses]);
+    if (primaryActiveLayer === 'tibetan') return true;
+    if (primaryActiveLayer === 'siddham') return false;
+    return isPureTibetanNoSanskrit;
+  }, [isUniversalMediaStageActive, isHanAudioCard, primaryActiveLayer, isPureTibetanNoSanskrit]);
 
   const isSourceAutoReadCard =
     !isUniversalMediaStageActive &&
@@ -1807,6 +1908,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       setFocusPosition({ entryId: currentEntry.id, verseIdx: startIdx, segmentIdx: 0 });
       void sanskritAudioEngine.playVerses(stageEntry.verses, startIdx, false, {
         entryId: currentEntry.id,
+        preferTibetan: isTibetanAudioCard,
       });
       return;
     }
@@ -2309,6 +2411,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       setSourceAutoReadPlaying(false);
       void sanskritAudioEngine.playVerses(entry.verses, clamped, false, {
         entryId: entry.id,
+        preferTibetan: isTibetanAudioCard,
       });
     },
     [
@@ -2316,6 +2419,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       stageEntry.verses,
       hanAudioClauses,
       isHanAudioCard,
+      isTibetanAudioCard,
       isHydratingFullText,
       isSourceAutoReadCard,
       onStopPlayback,
@@ -2323,6 +2427,25 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       autoAdvance,
     ]
   );
+
+  // Live audio switch: if the user drags a different script layer to #1 while audio is actively
+  // playing on the current card, immediately restart from the current verse in the new voice mode.
+  const audioModeKey = isHanAudioCard ? 'han' : isTibetanAudioCard ? 'tibetan' : 'sanskrit';
+  const prevAudioModeSwitchRef = useRef<{ entryId: string; mode: string } | null>(null);
+  useEffect(() => {
+    const prev = prevAudioModeSwitchRef.current;
+    prevAudioModeSwitchRef.current = { entryId: stageEntry.id, mode: audioModeKey };
+    if (!prev || prev.entryId !== stageEntry.id || prev.mode === audioModeKey) return;
+    if (!effectiveIsPlaying || isUniversalMediaStageActive || stageEntry.verses.length === 0) return;
+    startChantingFromVerse(stageEntry, focusVerseIdx);
+  }, [
+    stageEntry,
+    audioModeKey,
+    effectiveIsPlaying,
+    isUniversalMediaStageActive,
+    focusVerseIdx,
+    startChantingFromVerse,
+  ]);
 
   const togglePlayPause = useCallback(() => {
     if (effectiveIsPlaying) {
@@ -2408,6 +2531,11 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
           pendingAutoplayEntryIdRef.current = null;
           void sanskritAudioEngine.playVerses(target.verses, 0, false, {
             entryId: target.id,
+            preferTibetan: target.verses
+              .slice(0, 6)
+              .some((v) =>
+                Boolean(v.diplomaticOriginal && isTibetanDominantText(v.diplomaticOriginal))
+              ),
           });
         } else {
           pendingAutoplayEntryIdRef.current = target.id;
@@ -2594,6 +2722,11 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
         manualStopRef.current = false;
         void sanskritAudioEngine.playVerses(entry.verses, clampedStart, false, {
           entryId: entry.id,
+          preferTibetan: entry.verses
+            .slice(0, 6)
+            .some((v) =>
+              Boolean(v.diplomaticOriginal && isTibetanDominantText(v.diplomaticOriginal))
+            ),
         });
       } else if (targetKind === 'han-sutra') {
         hanSutraAudioEngine.unlockFromUserGesture();
@@ -4088,30 +4221,73 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     return list;
   }, [stageEntry.verses, effectiveDisplayVerseIdx]);
 
-  const entryLayerPresence = useMemo(
-    () =>
-      resolveEntryScriptLayerPresence(stageEntry.verses, {
-        includeLexiconMeaningFallback: true,
-      }),
-    [stageEntry.verses]
-  );
-
   const parallelWindowPresence = useMemo(
     () => resolveParallelWindowLayerPresence(mvVerseWindow.map((item) => item.display)),
     [mvVerseWindow]
   );
 
-  const visibleStackedLayerDefs = useMemo(
-    () =>
-      THEATER_SCRIPT_LAYER_DEFS.filter((def) => parallelWindowPresence[def.id]).map((def) => {
-        if (!isTibetanAudioCard) return def;
-        if (def.id === 'siddham') return { ...def, label: '藏文' };
-        if (def.id === 'phonetic') return { ...def, label: '拼读' };
-        if (def.id === 'iast') return { ...def, label: '罗马音' };
-        if (def.id === 'devanagari') return { ...def, label: '威利' };
-        return def;
-      }),
-    [parallelWindowPresence, isTibetanAudioCard]
+  const visibleStackedLayerDefs = useMemo(() => {
+    const byId = new Map(THEATER_SCRIPT_LAYER_DEFS.map((def) => [def.id, def]));
+    const ordered: Array<(typeof THEATER_SCRIPT_LAYER_DEFS)[number]> = [];
+    const seen = new Set<TheaterScriptLayerId>();
+    for (const id of activeLayerOrder) {
+      const def = byId.get(id);
+      if (def && parallelWindowPresence[def.id] && !seen.has(def.id)) {
+        seen.add(def.id);
+        ordered.push(def);
+      }
+    }
+    for (const def of THEATER_SCRIPT_LAYER_DEFS) {
+      if (parallelWindowPresence[def.id] && !seen.has(def.id)) {
+        seen.add(def.id);
+        ordered.push(def);
+      }
+    }
+    return ordered.map((def) => {
+      if (!isPureTibetanNoSanskrit) return def;
+      if (def.id === 'tibetan') return { ...def, label: '藏文' };
+      if (def.id === 'siddham') return { ...def, label: '悉昙' };
+      if (def.id === 'phonetic') return { ...def, label: '拼读' };
+      if (def.id === 'iast') return { ...def, label: '罗马音' };
+      if (def.id === 'devanagari') return { ...def, label: '威利' };
+      return def;
+    });
+  }, [activeLayerOrder, parallelWindowPresence, isPureTibetanNoSanskrit]);
+
+  const handleReorderStageLayer = useCallback(
+    (fromId: TheaterScriptLayerId, toVisibleIndex: number) => {
+      const visibleIds = visibleStackedLayerDefs.map((d) => d.id);
+      const fromVisibleIdx = visibleIds.indexOf(fromId);
+      if (fromVisibleIdx === -1) return;
+      const clampedTo = Math.max(0, Math.min(visibleIds.length - 1, toVisibleIndex));
+      if (fromVisibleIdx === clampedTo) return;
+      const nextVisible = [...visibleIds];
+      const [moved] = nextVisible.splice(fromVisibleIdx, 1);
+      nextVisible.splice(clampedTo, 0, moved);
+
+      const updateOrder = (prev: TheaterScriptLayerId[]) => {
+        const visibleSet = new Set(nextVisible);
+        const hiddenTail = prev.filter((id) => !visibleSet.has(id));
+        return [...nextVisible, ...hiddenTail];
+      };
+      if (isTibetanPrimaryEntry) {
+        setTibetanLayerOrder(updateOrder);
+      } else {
+        setSanskritLayerOrder(updateOrder);
+      }
+
+      // Auto-enable a layer when dragged directly to #1 primary position
+      if (clampedTo === 0) {
+        const targetDef = THEATER_SCRIPT_LAYER_DEFS.find((d) => d.id === fromId);
+        if (targetDef) {
+          if (fromId === 'classical') setUserToggledClassicalZh(true);
+          setStageLayers((prev) =>
+            prev[targetDef.key] ? prev : { ...prev, [targetDef.key]: true }
+          );
+        }
+      }
+    },
+    [visibleStackedLayerDefs, isTibetanPrimaryEntry]
   );
 
   // When an entry only possesses ONE script layer (e.g. pure Classical Chinese CBETA / Koryo sutra
@@ -4149,13 +4325,18 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
 
   useEffect(() => {
     chantingControllerRef.current?.updateVisibleSources({
-      iast: Boolean(effectiveStageLayers.showIast || effectiveStageLayers.showSiddham),
+      iast: Boolean(
+        effectiveStageLayers.showIast ||
+          effectiveStageLayers.showSiddham ||
+          effectiveStageLayers.showTibetan
+      ),
       phonetic: Boolean(effectiveStageLayers.showModernPhoneticZh),
       classical: Boolean(effectiveStageLayers.showClassicalZh),
     });
   }, [
     effectiveStageLayers.showIast,
     effectiveStageLayers.showSiddham,
+    effectiveStageLayers.showTibetan,
     effectiveStageLayers.showModernPhoneticZh,
     effectiveStageLayers.showClassicalZh,
   ]);
@@ -4163,10 +4344,12 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
   const parallelColumnsLayout = useMemo(() => {
     const raw = buildTheaterParallelColumnsLayout(effectiveStageLayers, parallelWindowPresence, {
       allowInlineIastRuby: !recitationMode,
+      preferredOrder: activeLayerOrder,
     });
-    if (!isTibetanAudioCard) return raw;
+    if (!isPureTibetanNoSanskrit) return raw;
     const relabel = (col: (typeof raw.columns)[number]) => {
-      if (col.id === 'siddham') return { ...col, label: '藏文' };
+      if (col.id === 'tibetan') return { ...col, label: '藏文' };
+      if (col.id === 'siddham') return { ...col, label: '悉昙' };
       if (col.id === 'phonetic') return { ...col, label: '拼读' };
       if (col.id === 'iast') return { ...col, label: '罗马音' };
       if (col.id === 'devanagari') return { ...col, label: '威利' };
@@ -4180,7 +4363,13 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       collapsedColumns: raw.collapsedColumns.map(relabel),
       rubyMergedColumn: raw.rubyMergedColumn ? relabel(raw.rubyMergedColumn) : null,
     };
-  }, [effectiveStageLayers, parallelWindowPresence, recitationMode, isTibetanAudioCard]);
+  }, [
+    effectiveStageLayers,
+    parallelWindowPresence,
+    recitationMode,
+    activeLayerOrder,
+    isPureTibetanNoSanskrit,
+  ]);
 
   // Semantic single-line phrase window: splits long prose sūtra sentences strictly by
   // Buddhist Sanskrit phrasing (independent of viewport width or active column count)
@@ -4871,7 +5060,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       practiceMode: chantingSettings.practiceMode ?? 'flow',
       noiseDefense: chantingSettings.noiseDefense ?? 'auto',
       visibleSources: {
-        iast: Boolean(curLayers.showIast || curLayers.showSiddham),
+        iast: Boolean(curLayers.showIast || curLayers.showSiddham || curLayers.showTibetan),
         phonetic: Boolean(curLayers.showModernPhoneticZh),
         classical: Boolean(curLayers.showClassicalZh),
       },
@@ -5641,7 +5830,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     };
   }, []);
 
-  const entryLayerCopyable = useMemo<Record<TheaterScriptLayerId, boolean>>(
+  const entryLayerCopyable = useMemo<Partial<Record<TheaterScriptLayerId, boolean>>>(
     () => resolveEntryScriptLayerPresence(stageEntry.verses),
     [stageEntry.verses]
   );
@@ -6387,7 +6576,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                     stageEntry.verses,
                     effectiveDisplayVerseIdx,
                     true,
-                    { entryId: stageEntry.id }
+                    { entryId: stageEntry.id, preferTibetan: isTibetanAudioCard }
                   );
                 }}
               >
@@ -7237,16 +7426,131 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                       <X size={14} />
                     </button>
                   </div>
-                  <div className="theater-layer-sheet-grid">
-                    {visibleStackedLayerDefs.map((def) => {
+                  <p className="theater-layer-sheet-hint">拖动排序 · 第一项为主字体与发音</p>
+                  <div ref={layerListGridRef} className="theater-layer-sheet-grid">
+                    {visibleStackedLayerDefs.map((def, idx) => {
                       const isOn = effectiveStageLayers[def.key];
                       const canCopy = entryLayerCopyable[def.id];
                       const isCopied = copiedLayerNotice?.layerId === def.id;
+                      const isPrimaryRow = Boolean(isOn && primaryActiveLayer === def.id);
+                      const primaryBadgeText =
+                        def.id === 'tibetan'
+                          ? '主 · 藏音'
+                          : def.id === 'classical' && isHanAudioCard
+                            ? '主 · 汉音'
+                            : '主 · 梵音';
+                      const isDragging = draggingLayerId === def.id;
+                      const isDragOver = dragOverLayerId === def.id && draggingLayerId !== def.id;
                       return (
                         <div
                           key={def.id}
-                          className={`theater-switch-with-copy is-mobile-rail-pair is-layer-${def.id} ${isOn ? 'is-on' : 'is-off'}`}
+                          draggable
+                          data-layer-row-id={def.id}
+                          data-layer-row-idx={idx}
+                          className={`theater-switch-with-copy is-mobile-rail-pair is-layer-${def.id} ${isOn ? 'is-on' : 'is-off'} ${isPrimaryRow ? 'is-primary-layer' : ''} ${isDragging ? 'is-dragging' : ''} ${isDragOver ? 'is-drag-over' : ''}`}
+                          onDragStart={(e) => {
+                            setDraggingLayerId(def.id);
+                            setDragOverLayerId(def.id);
+                            try {
+                              e.dataTransfer.effectAllowed = 'move';
+                              e.dataTransfer.setData('text/plain', def.id);
+                            } catch {
+                              // ignore in restricted environments
+                            }
+                          }}
+                          onDragOver={(e) => {
+                            e.preventDefault();
+                            if (dragOverLayerId !== def.id) {
+                              setDragOverLayerId(def.id);
+                            }
+                          }}
+                          onDrop={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            const droppedId = (draggingLayerId ||
+                              e.dataTransfer.getData('text/plain')) as TheaterScriptLayerId;
+                            if (droppedId) {
+                              handleReorderStageLayer(droppedId, idx);
+                            }
+                            setDraggingLayerId(null);
+                            setDragOverLayerId(null);
+                          }}
+                          onDragEnd={() => {
+                            setDraggingLayerId(null);
+                            setDragOverLayerId(null);
+                          }}
                         >
+                          <button
+                            type="button"
+                            className="theater-layer-drag-handle"
+                            aria-label={`拖动排序${def.label}文字层`}
+                            title="按住上下拖动调整顺序，拖到第一项设为默认主字体与发音"
+                            onPointerDown={(e) => {
+                              e.stopPropagation();
+                              pointerDragLayerRef.current = {
+                                fromId: def.id,
+                                pointerId: e.pointerId,
+                                active: true,
+                              };
+                              setDraggingLayerId(def.id);
+                              setDragOverLayerId(def.id);
+                              try {
+                                e.currentTarget.setPointerCapture(e.pointerId);
+                              } catch {
+                                // ignore if unsupported
+                              }
+                            }}
+                            onPointerMove={(e) => {
+                              const drag = pointerDragLayerRef.current;
+                              if (!drag || !drag.active || drag.pointerId !== e.pointerId) return;
+                              e.stopPropagation();
+                              const grid = layerListGridRef.current;
+                              if (!grid) return;
+                              const rows = Array.from(
+                                grid.querySelectorAll<HTMLElement>('[data-layer-row-id]')
+                              );
+                              for (const row of rows) {
+                                const rect = row.getBoundingClientRect();
+                                if (e.clientY >= rect.top && e.clientY <= rect.bottom) {
+                                  const hoverId = row.dataset.layerRowId as TheaterScriptLayerId | undefined;
+                                  if (hoverId && hoverId !== dragOverLayerId) {
+                                    setDragOverLayerId(hoverId);
+                                  }
+                                  break;
+                                }
+                              }
+                            }}
+                            onPointerUp={(e) => {
+                              const drag = pointerDragLayerRef.current;
+                              if (!drag || !drag.active || drag.pointerId !== e.pointerId) return;
+                              e.stopPropagation();
+                              const grid = layerListGridRef.current;
+                              let targetIdx = idx;
+                              if (grid) {
+                                const rows = Array.from(
+                                  grid.querySelectorAll<HTMLElement>('[data-layer-row-id]')
+                                );
+                                for (let rIdx = 0; rIdx < rows.length; rIdx++) {
+                                  const rect = rows[rIdx].getBoundingClientRect();
+                                  if (e.clientY <= rect.bottom || rIdx === rows.length - 1) {
+                                    targetIdx = rIdx;
+                                    break;
+                                  }
+                                }
+                              }
+                              handleReorderStageLayer(drag.fromId, targetIdx);
+                              pointerDragLayerRef.current = null;
+                              setDraggingLayerId(null);
+                              setDragOverLayerId(null);
+                            }}
+                            onPointerCancel={() => {
+                              pointerDragLayerRef.current = null;
+                              setDraggingLayerId(null);
+                              setDragOverLayerId(null);
+                            }}
+                          >
+                            <GripVertical size={13} aria-hidden="true" />
+                          </button>
                           <button
                             id={`theater-layer-toggle-${def.id}`}
                             type="button"
@@ -7263,6 +7567,9 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                           >
                             <span className="theater-layer-ink-dot" aria-hidden="true" />
                             <span className="theater-layer-switch-label">{def.label}</span>
+                            {isPrimaryRow && (
+                              <span className="theater-layer-primary-badge">{primaryBadgeText}</span>
+                            )}
                           </button>
                           {canCopy && (
                             <button
@@ -7864,6 +8171,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                               display: seg.display,
                               plan: seg.plan,
                               layers: effectiveStageLayers,
+                              preferredOrder: activeLayerOrder,
                             });
                             const useUnifiedGhost =
                               ghostModel.hasSyllableAlignment &&
@@ -7877,7 +8185,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                               : ghostLines;
                             const useUnifiedTibetanGhost =
                               !useUnifiedGhost &&
-                              Boolean(seg.display.tibetan && !seg.display.siddham && !seg.display.iast);
+                              Boolean(seg.display.tibetan && !seg.display.iast);
                             const useUnifiedHanGhost =
                               !useUnifiedGhost &&
                               !useUnifiedTibetanGhost &&
@@ -7944,7 +8252,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                                         className={`theater-ghost-unified-atom ${!suppressWordGap && atom.needsWordGapBefore ? 'has-word-gap-before' : ''}`}
                                       >
                                         <span
-                                          className={`theater-ghost-unified-main is-layer-${ghostPrimary} ${ghostPrimary === 'siddham' ? `siddham-glyph theater-ghost-siddham${ghostTopIsIast ? ' has-iast-ruby' : ''}` : ''}`}
+                                          className={`theater-ghost-unified-main is-layer-${ghostPrimary} ${ghostPrimary === 'siddham' ? `siddham-glyph theater-ghost-siddham${ghostTopIsIast ? ' has-iast-ruby' : ''}` : ghostPrimary === 'tibetan' ? 'tibetan-glyph' : ''}`}
                                           data-layer={ghostPrimary}
                                         >
                                           {ghostPrimary !== 'siddham' && ghostTopIsIast && topIast && (
@@ -8051,14 +8359,34 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                                   );
                                 })() : useUnifiedTibetanGhost && seg.display.tibetan ? (() => {
                                   const ghostTibSyls = analyzeTibetanSyllables(seg.display.tibetan);
-                                  const showTop = Boolean(effectiveStageLayers.showIast);
-                                  const showMain = Boolean(effectiveStageLayers.showSiddham);
-                                  const showPh = Boolean(effectiveStageLayers.showModernPhoneticZh);
-                                  const showWy = Boolean(effectiveStageLayers.showDevanagari);
+                                  const activeGhostTibLayers: TheaterScriptLayerId[] = [];
+                                  if (effectiveStageLayers.showTibetan) activeGhostTibLayers.push('tibetan');
+                                  if (effectiveStageLayers.showSiddham) activeGhostTibLayers.push('siddham');
+                                  if (effectiveStageLayers.showIast) activeGhostTibLayers.push('iast');
+                                  if (effectiveStageLayers.showModernPhoneticZh) activeGhostTibLayers.push('phonetic');
+                                  if (effectiveStageLayers.showDevanagari) activeGhostTibLayers.push('devanagari');
+                                  const ghostTibH = resolveUnifiedLayerHierarchy(
+                                    activeGhostTibLayers,
+                                    false,
+                                    activeLayerOrder
+                                  );
+                                  const ghostTibPrimary = ghostTibH.primaryLayer;
+                                  const showTop = ghostTibH.topLayer === 'iast';
+                                  const getGhostTibText = (
+                                    syl: (typeof ghostTibSyls)[number],
+                                    layerId: TheaterScriptLayerId
+                                  ) => {
+                                    if (layerId === 'tibetan') return `${syl.leadingMark}${syl.tibetan}${syl.trailingMark}`;
+                                    if (layerId === 'siddham') return iastToSiddham(syl.ttsIast);
+                                    if (layerId === 'iast') return syl.phoneticLatin;
+                                    if (layerId === 'phonetic') return syl.phoneticZh;
+                                    if (layerId === 'devanagari') return syl.wylie;
+                                    return '';
+                                  };
                                   return (
                                     <div
-                                      className={`theater-ghost-unified-flow is-tibetan-unified-ghost-flow is-unified-subs-${(showPh ? 1 : 0) + (showWy ? 1 : 0)}`}
-                                      data-unified-primary="tibetan"
+                                      className={`theater-ghost-unified-flow is-tibetan-unified-ghost-flow is-unified-subs-${ghostTibH.bottomLayers.length}`}
+                                      data-unified-primary={ghostTibPrimary ?? 'tibetan'}
                                     >
                                       {ghostTibSyls.map((syl, sIdx) => {
                                         const isAfterShad =
@@ -8073,26 +8401,24 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                                                 {syl.phoneticLatin}
                                               </span>
                                             )}
-                                            {showMain && (
+                                            {ghostTibPrimary && (
                                               <span
-                                                className="theater-ghost-unified-main is-layer-tibetan tibetan-glyph"
-                                                data-layer="siddham"
+                                                className={`theater-ghost-unified-main is-layer-${ghostTibPrimary} ${ghostTibPrimary === 'tibetan' ? 'tibetan-glyph' : ghostTibPrimary === 'siddham' ? 'siddham-glyph' : ''}`}
+                                                data-layer={ghostTibPrimary}
                                               >
-                                                {`${syl.leadingMark}${syl.tibetan}${syl.trailingMark}`}
+                                                {getGhostTibText(syl, ghostTibPrimary)}
                                               </span>
                                             )}
-                                            {(showPh || showWy) && (
-                                              <span className="theater-ghost-sub-row">
-                                                {showPh && (
-                                                  <span className="theater-ghost-unified-sub is-ghost-phonetic">
-                                                    {syl.phoneticZh}
+                                            {ghostTibH.bottomLayers.length > 0 && (
+                                              <span className="theater-ghost-sub-row is-vertical-stack">
+                                                {ghostTibH.bottomLayers.map((subLayer) => (
+                                                  <span
+                                                    key={subLayer}
+                                                    className={`theater-ghost-unified-sub ${subLayer === 'devanagari' ? 'is-ghost-wylie' : `is-ghost-${subLayer}`}${subLayer === 'tibetan' ? ' tibetan-glyph' : subLayer === 'siddham' ? ' siddham-glyph' : ''}`}
+                                                  >
+                                                    {getGhostTibText(syl, subLayer)}
                                                   </span>
-                                                )}
-                                                {showWy && (
-                                                  <span className="theater-ghost-unified-sub is-ghost-wylie">
-                                                    {syl.wylie}
-                                                  </span>
-                                                )}
+                                                ))}
                                               </span>
                                             )}
                                           </span>
@@ -8410,6 +8736,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                                     display={item.segment.display}
                                     segment={item.segment}
                                     layers={effectiveStageLayers}
+                                    layerOrder={activeLayerOrder}
                                     isPlaying={false}
                                     onPlaySingleSyllable={onPlaySingleSyllable}
                                     layoutMode={stageLayoutMode}
@@ -8458,6 +8785,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                               display={focalItem.segment.display}
                               segment={focalItem.segment}
                               layers={effectiveStageLayers}
+                              layerOrder={activeLayerOrder}
                               isPlaying={
                                 effectiveIsPlaying &&
                                 !isMvDragging &&
@@ -9751,7 +10079,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                             stageEntry.verses,
                             effectiveDisplayVerseIdx,
                             true,
-                            { entryId: stageEntry.id }
+                            { entryId: stageEntry.id, preferTibetan: isTibetanAudioCard }
                           );
                         }
                       : undefined
@@ -9872,7 +10200,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                             stageEntry.verses,
                             effectiveDisplayVerseIdx,
                             true,
-                            { entryId: stageEntry.id }
+                            { entryId: stageEntry.id, preferTibetan: isTibetanAudioCard }
                           );
                         }
                       : undefined
@@ -10721,8 +11049,13 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                           stageEntry.verses.length > 1 &&
                           (() => {
                             const visibleDrawerLayers = THEATER_SCRIPT_LAYER_DEFS.filter(
-                              (layer) =>
-                                stageEntry.verses.length === 0 || entryLayerPresence[layer.id]
+                              (
+                                layer
+                              ): layer is (typeof THEATER_SCRIPT_LAYER_DEFS)[number] & {
+                                key: keyof ScriptVisibilityConfig;
+                              } =>
+                                layer.key !== 'showTibetan' &&
+                                (stageEntry.verses.length === 0 || Boolean(entryLayerPresence[layer.id]))
                             );
                             if (visibleDrawerLayers.length <= 1) return null;
                             return (
@@ -10806,8 +11139,13 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
 
                             if (drawerViewLayout === 'flow' || stageEntry.verses.length <= 1) {
                               const visibleDrawerLayers = THEATER_SCRIPT_LAYER_DEFS.filter(
-                                (layer) =>
-                                  stageEntry.verses.length === 0 || entryLayerPresence[layer.id]
+                                (
+                                  layer
+                                ): layer is (typeof THEATER_SCRIPT_LAYER_DEFS)[number] & {
+                                  key: keyof ScriptVisibilityConfig;
+                                } =>
+                                  layer.key !== 'showTibetan' &&
+                                  (stageEntry.verses.length === 0 || Boolean(entryLayerPresence[layer.id]))
                               );
                               return (
                                 <>

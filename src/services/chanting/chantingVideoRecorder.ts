@@ -107,6 +107,8 @@ function getFontStackForLayer(layer: TheaterScriptLayerId): string {
   switch (layer) {
     case 'siddham':
       return "'Noto Sans Siddham', 'Noto Serif Devanagari', 'Noto Serif SC', serif";
+    case 'tibetan':
+      return "'Noto Serif Tibetan', 'Jomolhari', 'Kailasa', serif";
     case 'devanagari':
       return "'Noto Serif Devanagari', 'Noto Sans Devanagari', 'Noto Serif SC', serif";
     case 'iast':
@@ -124,6 +126,8 @@ function getLayerTitleZh(layer: TheaterScriptLayerId): string {
   switch (layer) {
     case 'siddham':
       return '悉昙';
+    case 'tibetan':
+      return '藏文';
     case 'phonetic':
       return '拼读';
     case 'iast':
