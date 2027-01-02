@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -344,5 +346,87 @@ describe('FullDharaniSummaryCard — Parallel Columns, 3-Tier Playback-Style Sum
     expect(combinedHtml).toContain('拿');
     expect(combinedHtml).toContain('摩');
     expect(combinedHtml).toContain('class="summary-verse-num is-active is-playable" data-verse-index="2"');
+  });
+
+  it('prevents mixed-provenance Siddhaṃ & IAST cells from turning white during active recitation playback', () => {
+    const fangshanEntry = TWELVE_DATABASES_ADAPTED_DHARANIS.find((e) =>
+      e.id.includes('pF28p0113a1901')
+    )!;
+    expect(fangshanEntry).toBeDefined();
+
+    // Pick a verse that carries genuine mixed-provenance segments
+    const mixedVerse = fangshanEntry.verses.find(
+      (v) => v.siddhamOrigin === 'mixed' || v.fieldSources?.siddham === 'mixed'
+    );
+    const targetVerseIndex = mixedVerse ? mixedVerse.index : fangshanEntry.verses[0].index;
+
+    const combinedHtml = renderToStaticMarkup(
+      React.createElement(FullDharaniSummaryCard, {
+        entry: fangshanEntry,
+        config: ALL_LAYERS_ON,
+        activeVerseIndex: targetVerseIndex,
+        onToggleBracketIast: () => {},
+        onPlayVerse: () => {},
+      })
+    );
+
+    // Active summary verse carries both inline-syl-token and active-spoken, and contains mixed provenance cells
+    expect(combinedHtml).toMatch(
+      new RegExp(
+        `data-summary-verse="${targetVerseIndex}"[^>]*class="summary-verse-text inline-syl-token active-spoken`
+      )
+    );
+    expect(combinedHtml).toMatch(/siddham-ruby-cell[^"]*prov-seg-orig/);
+    expect(combinedHtml).toMatch(/siddham-ruby-cell[^"]*prov-seg-ref/);
+
+    const readerCss = fs.readFileSync(
+      path.resolve(__dirname, '../../src/styles/reader.css'),
+      'utf8'
+    );
+
+    const whiteRuleIdx = readerCss.indexOf(
+      '.inline-syl-token.active-spoken .prov-seg-orig,'
+    );
+    expect(whiteRuleIdx).toBeGreaterThan(-1);
+
+    const lightOverrideSelector =
+      '.script-content-siddham.has-under-stack .summary-verse-text.active-spoken .prov-seg-ref';
+    const lightOverrideIdx = readerCss.indexOf(lightOverrideSelector);
+    expect(lightOverrideIdx).toBeGreaterThan(whiteRuleIdx);
+    expect(readerCss.slice(lightOverrideIdx, lightOverrideIdx + 220)).toContain(
+      'color: var(--accent-vermilion) !important;'
+    );
+
+    const lightCellBgSelector =
+      '.script-content-siddham.has-under-stack .summary-verse-text.active-spoken .siddham-ruby-cell';
+    const lightCellBgIdx = readerCss.indexOf(lightCellBgSelector);
+    expect(lightCellBgIdx).toBeGreaterThan(whiteRuleIdx);
+    expect(readerCss.slice(lightCellBgIdx, lightCellBgIdx + 240)).toContain(
+      'background: var(--accent-vermilion-soft) !important;'
+    );
+
+    const darkOverrideSelector =
+      "[data-theme='dark'] .script-content-siddham.has-under-stack .summary-verse-text.active-spoken .prov-seg-ref";
+    const darkOverrideIdx = readerCss.indexOf(darkOverrideSelector);
+    expect(darkOverrideIdx).toBeGreaterThan(whiteRuleIdx);
+    expect(readerCss.slice(darkOverrideIdx, darkOverrideIdx + 220)).toContain(
+      'color: var(--accent-gold) !important;'
+    );
+
+    const darkCellBgSelector =
+      "[data-theme='dark'] .script-content-siddham.has-under-stack .summary-verse-text.active-spoken .siddham-ruby-cell";
+    const darkCellBgIdx = readerCss.indexOf(darkCellBgSelector);
+    expect(darkCellBgIdx).toBeGreaterThan(whiteRuleIdx);
+    expect(readerCss.slice(darkCellBgIdx, darkCellBgIdx + 240)).toContain(
+      'background: var(--accent-gold-soft) !important;'
+    );
+
+    // Inner word-stack cells must remain transparent !important so they don't double-tint
+    expect(readerCss).toMatch(
+      /\.script-content-siddham\.has-under-stack \.summary-verse-text\.active-spoken \.siddham-word-stack \.siddham-ruby-cell\s*\{[^}]*background:\s*transparent\s*!important;/
+    );
+    expect(readerCss).toMatch(
+      /\[data-theme='dark'\] \.script-content-siddham\.has-under-stack \.summary-verse-text\.active-spoken \.siddham-word-stack \.siddham-ruby-cell\s*\{[^}]*background:\s*transparent\s*!important;/
+    );
   });
 });

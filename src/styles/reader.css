@@ -2360,16 +2360,24 @@
   color: var(--accent-vermilion) !important;
 }
 
+.script-content-siddham.has-phonetic-sub .summary-verse-text.active-spoken .prov-seg-orig,
+.script-content-siddham.has-phonetic-sub .summary-verse-text.active-spoken .prov-seg-ref,
+.script-content-siddham.has-under-stack .summary-verse-text.active-spoken .prov-seg-orig,
+.script-content-siddham.has-under-stack .summary-verse-text.active-spoken .prov-seg-ref {
+  color: var(--accent-vermilion) !important;
+  text-decoration-color: var(--accent-vermilion-border) !important;
+}
+
 .script-content-siddham.has-phonetic-sub .summary-verse-text.active-spoken .siddham-ruby-cell,
 .script-content-siddham.has-under-stack .summary-verse-text.active-spoken .siddham-word-stack,
 .script-content-siddham.has-under-stack .summary-verse-text.active-spoken .siddham-ruby-cell {
-  background: var(--accent-vermilion-soft);
+  background: var(--accent-vermilion-soft) !important;
   border-radius: 5px;
   box-shadow: inset 0 0 0 1px var(--accent-vermilion-border);
 }
 
 .script-content-siddham.has-under-stack .summary-verse-text.active-spoken .siddham-word-stack .siddham-ruby-cell {
-  background: transparent;
+  background: transparent !important;
   box-shadow: none;
 }
 
@@ -2380,15 +2388,23 @@
   color: var(--accent-gold) !important;
 }
 
+[data-theme='dark'] .script-content-siddham.has-phonetic-sub .summary-verse-text.active-spoken .prov-seg-orig,
+[data-theme='dark'] .script-content-siddham.has-phonetic-sub .summary-verse-text.active-spoken .prov-seg-ref,
+[data-theme='dark'] .script-content-siddham.has-under-stack .summary-verse-text.active-spoken .prov-seg-orig,
+[data-theme='dark'] .script-content-siddham.has-under-stack .summary-verse-text.active-spoken .prov-seg-ref {
+  color: var(--accent-gold) !important;
+  text-decoration-color: var(--accent-gold-border) !important;
+}
+
 [data-theme='dark'] .script-content-siddham.has-phonetic-sub .summary-verse-text.active-spoken .siddham-ruby-cell,
 [data-theme='dark'] .script-content-siddham.has-under-stack .summary-verse-text.active-spoken .siddham-word-stack,
 [data-theme='dark'] .script-content-siddham.has-under-stack .summary-verse-text.active-spoken .siddham-ruby-cell {
-  background: var(--accent-gold-soft);
+  background: var(--accent-gold-soft) !important;
   box-shadow: inset 0 0 0 1px var(--accent-gold-border);
 }
 
 [data-theme='dark'] .script-content-siddham.has-under-stack .summary-verse-text.active-spoken .siddham-word-stack .siddham-ruby-cell {
-  background: transparent;
+  background: transparent !important;
   box-shadow: none;
 }
 
@@ -2402,7 +2418,9 @@
 }
 
 .script-content-siddham.has-phonetic-sub .inline-syl-token.active-spoken .siddham-phonetic-sub .phon-sub,
-.script-content-siddham.has-under-stack .inline-syl-token.active-spoken .siddham-phonetic-sub .phon-sub {
+.script-content-siddham.has-phonetic-sub .inline-syl-token.hover-synced .siddham-phonetic-sub .phon-sub,
+.script-content-siddham.has-under-stack .inline-syl-token.active-spoken .siddham-phonetic-sub .phon-sub,
+.script-content-siddham.has-under-stack .inline-syl-token.hover-synced .siddham-phonetic-sub .phon-sub {
   color: inherit !important;
 }
 
