@@ -15,6 +15,7 @@
 
 import '../../styles/han-mantra-reconstructor.css';
 import React, { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
   Check,
@@ -288,7 +289,7 @@ export const HanMantraReconstructionStudio: React.FC<HanMantraReconstructionStud
     }
   };
 
-  return (
+  const modalContent = (
     <div
       className="hmr-backdrop"
       role="dialog"
@@ -652,4 +653,9 @@ export const HanMantraReconstructionStudio: React.FC<HanMantraReconstructionStud
       </div>
     </div>
   );
+
+  if (typeof document !== 'undefined' && document.body) {
+    return createPortal(modalContent, document.body);
+  }
+  return modalContent;
 };
