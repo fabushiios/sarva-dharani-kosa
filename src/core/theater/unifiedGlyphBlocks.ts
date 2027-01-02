@@ -40,6 +40,7 @@ import {
   type AksharaPhoneticInput,
 } from '../sanskrit/phoneticMapper';
 import { analyzeTibetanSyllables } from '../tibetan/tibetanPhonology';
+import { analyzeBuddhistChineseG2p } from '../chinese/buddhistG2p';
 
 export interface UnifiedLayerHierarchy {
   /** Primary largest center script layer, or null if no layer has content */
@@ -1233,4 +1234,194 @@ export function buildUnifiedGlyphLineModel(params: {
     hasSyllableAlignment: atoms.length > 0,
     fallbackLineMeaning,
   };
+}
+
+/**
+ * Counts non-gloss Han characters in a Classical Chinese clause or segment using Buddhist G2P
+ * so gloss annotations like `(二合)` are excluded identically between display and TTS.
+ */
+export function countNonGlossHanChars(text: string, isMantraContext = false): number {
+  const trimmed = (text || '').trim();
+  if (!trimmed) return 0;
+  const tokens = analyzeBuddhistChineseG2p(
+    trimmed,
+    isMantraContext ? { isMantraContext: true } : undefined
+  ).tokens;
+  let count = 0;
+  for (let i = 0; i < tokens.length; i++) {
+    if (tokens[i].isHan && !tokens[i].isGloss) count++;
+  }
+  return count;
+}
+
+/**
+ * Maps a 0-based `g2p.tokens` index emitted by `hanSutraAudioEngine` onto the 0-based ordinal
+ * among non-gloss Han characters in `fullClassicalText`.
+ */
+export function resolveHanActiveOrdinal(
+  fullClassicalText: string,
+  hanActiveCharIndex: number | null,
+  isMantraContext = false
+): { ordinal: number; totalHan: number } | null {
+  if (hanActiveCharIndex === null || hanActiveCharIndex < 0) return null;
+  const trimmed = (fullClassicalText || '').trim();
+  if (!trimmed) return null;
+  const tokens = analyzeBuddhistChineseG2p(
+    trimmed,
+    isMantraContext ? { isMantraContext: true } : undefined
+  ).tokens;
+  let totalHan = 0;
+  let ordinalAtOrBefore = -1;
+  for (let i = 0; i < tokens.length; i++) {
+    if (tokens[i].isHan && !tokens[i].isGloss) {
+      if (i <= hanActiveCharIndex) {
+        ordinalAtOrBefore = totalHan;
+      }
+      totalHan++;
+    }
+  }
+  if (totalHan === 0) return null;
+  const ordinal =
+    ordinalAtOrBefore < 0 ? 0 : Math.min(totalHan - 1, Math.max(0, ordinalAtOrBefore));
+  return { ordinal, totalHan };
+}
+
+function extractNonGlossHanString(text: string, isMantraContext = false): string {
+  const trimmed = (text || '').trim();
+  if (!trimmed) return '';
+  const tokens = analyzeBuddhistChineseG2p(
+    trimmed,
+    isMantraContext ? { isMantraContext: true } : undefined
+  ).tokens;
+  let out = '';
+  for (let i = 0; i < tokens.length; i++) {
+    const t = tokens[i];
+    if (t.isHan && !t.isGloss) out += t.char;
+  }
+  return out;
+}
+
+/**
+ * Maps a live `hanSutraAudioEngine` token index (`g2p.tokens`) onto the matching unified-atom
+ * `firstSylIndex` so multi-script mantras in 古汉字-primary mode highlight character-by-character.
+ */
+export function mapHanCharIndexToUnifiedSyllableIndex(params: {
+  fullClassicalText: string;
+  hanActiveCharIndex: number | null;
+  atoms: readonly UnifiedGlyphAtom[];
+  segmentHanOffset?: number;
+  segmentClassicalText?: string;
+  segmentIdx?: number;
+  segmentCount?: number;
+  isMantraContext?: boolean;
+}): number | null {
+  const {
+    fullClassicalText,
+    hanActiveCharIndex,
+    atoms,
+    segmentHanOffset,
+    segmentClassicalText,
+    segmentIdx,
+    segmentCount,
+    isMantraContext = false,
+  } = params;
+  if (atoms.length === 0) return null;
+  const ordInfo = resolveHanActiveOrdinal(fullClassicalText, hanActiveCharIndex, isMantraContext);
+  if (!ordInfo) return null;
+  const { ordinal, totalHan } = ordInfo;
+
+  let segStartOrd = 0;
+  if (typeof segmentHanOffset === 'number' && segmentHanOffset >= 0) {
+    segStartOrd = segmentHanOffset;
+  } else if (
+    segmentCount &&
+    segmentCount > 1 &&
+    segmentIdx &&
+    segmentIdx > 0 &&
+    segmentClassicalText
+  ) {
+    const fullHanStr = extractNonGlossHanString(fullClassicalText, isMantraContext);
+    const segHanStr = extractNonGlossHanString(segmentClassicalText, isMantraContext);
+    if (segHanStr) {
+      const approxStart = Math.max(
+        0,
+        Math.min(
+          Math.max(0, fullHanStr.length - segHanStr.length),
+          Math.floor((segmentIdx / segmentCount) * totalHan) - 2
+        )
+      );
+      const found = fullHanStr.indexOf(segHanStr, approxStart);
+      if (found >= 0) {
+        segStartOrd = found;
+      } else {
+        const fallbackFound = fullHanStr.indexOf(segHanStr);
+        segStartOrd =
+          fallbackFound >= 0 ? fallbackFound : Math.floor((segmentIdx / segmentCount) * totalHan);
+      }
+    } else {
+      segStartOrd = Math.floor((segmentIdx / segmentCount) * totalHan);
+    }
+  }
+
+  const atomHanCounts = atoms.map((a) =>
+    countNonGlossHanChars(a.textByLayer.classical || '', isMantraContext)
+  );
+  let segAtomTotal = 0;
+  for (let i = 0; i < atomHanCounts.length; i++) {
+    segAtomTotal += atomHanCounts[i];
+  }
+
+  if (ordinal < segStartOrd) return 0;
+
+  const segSpan =
+    segAtomTotal > 0
+      ? segAtomTotal
+      : Math.max(1, countNonGlossHanChars(segmentClassicalText || '', isMantraContext));
+  if (ordinal >= segStartOrd + segSpan) {
+    return atoms[atoms.length - 1].lastSylIndex + 1;
+  }
+
+  const localOrd = ordinal - segStartOrd;
+  if (segAtomTotal > 0) {
+    let cursor = 0;
+    for (let i = 0; i < atoms.length; i++) {
+      const cnt = atomHanCounts[i];
+      if (cnt <= 0) continue;
+      if (localOrd < cursor + cnt) {
+        return atoms[i].firstSylIndex;
+      }
+      cursor += cnt;
+    }
+    return atoms[atoms.length - 1].firstSylIndex;
+  }
+
+  const propIdx = Math.min(atoms.length - 1, Math.floor((localOrd / segSpan) * atoms.length));
+  return atoms[propIdx].firstSylIndex;
+}
+
+/**
+ * Resolves which display segment index (`0..segments.length-1`) contains the currently spoken
+ * Han character ordinal during live `hanSutraAudioEngine` playback.
+ */
+export function resolveHanSegmentIndexForCharIndex(params: {
+  fullClassicalText: string;
+  hanActiveCharIndex: number | null;
+  segments: readonly { display: { classicalZh: string } }[];
+  isMantraContext?: boolean;
+}): number {
+  const { fullClassicalText, hanActiveCharIndex, segments, isMantraContext = false } = params;
+  if (segments.length <= 1) return -1;
+  const ordInfo = resolveHanActiveOrdinal(fullClassicalText, hanActiveCharIndex, isMantraContext);
+  if (!ordInfo) return -1;
+  const { ordinal } = ordInfo;
+  let cumulative = 0;
+  for (let i = 0; i < segments.length; i++) {
+    const segCount = Math.max(
+      1,
+      countNonGlossHanChars(segments[i].display.classicalZh, isMantraContext)
+    );
+    cumulative += segCount;
+    if (ordinal < cumulative) return i;
+  }
+  return segments.length - 1;
 }

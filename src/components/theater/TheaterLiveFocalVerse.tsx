@@ -22,6 +22,7 @@ import {
 import {
   buildUnifiedGlyphLineModel,
   groupUnifiedAtomsByWordMeaning,
+  mapHanCharIndexToUnifiedSyllableIndex,
   resolvePlanAksharaPhoneticMap,
   resolveUnifiedLayerHierarchy,
   type UnifiedGlyphAtom,
@@ -120,6 +121,10 @@ export interface TheaterLiveFocalVerseProps {
   hanRubyMode?: 'off' | 'overrides' | 'all';
   /** Recompute token ruby once the 44,692-char Unihan table finishes lazy loading */
   hanUnihanReady?: boolean;
+  /** Optional full parent clause Classical Han text for segment-relative live highlighting */
+  hanFullClauseText?: string | null;
+  /** Optional 0-based Han ordinal offset of this segment within its parent clause */
+  hanSegmentHanOffset?: number;
   /** Optional user-defined drag-reordered script layer priority (first enabled non-meaning layer is primary hero) */
   layerOrder?: readonly TheaterScriptLayerId[];
 }
@@ -183,6 +188,8 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
   hanClauseIndex = null,
   hanRubyMode = 'off',
   hanUnihanReady = false,
+  hanFullClauseText = null,
+  hanSegmentHanOffset,
   layerOrder,
 }) => {
   const isChantingFollow = Boolean(chantingProgress);
@@ -322,11 +329,58 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
     (plan.enrichedSyllables.length > 0 || hasTibetanSyllables) &&
     effectiveHoverRange.firstSylIndex > 0;
 
+  const hanMappedActiveSylIndex = useMemo<number | null>(() => {
+    if (
+      isChantingFollow ||
+      overrideActiveSylIndex !== undefined ||
+      (!hanScriptureId && hanActiveCharIndex === undefined) ||
+      plan.enrichedSyllables.length === 0 ||
+      resolvedHanActiveCharIndex === null
+    ) {
+      return null;
+    }
+    const fullClassicalText = (
+      hanFullClauseText ||
+      verse.classicalTranslitZh ||
+      display.classicalZh ||
+      ''
+    ).trim();
+    if (!fullClassicalText) return null;
+    return mapHanCharIndexToUnifiedSyllableIndex({
+      fullClassicalText,
+      hanActiveCharIndex: resolvedHanActiveCharIndex,
+      atoms: unifiedModel.atoms,
+      segmentHanOffset: hanSegmentHanOffset,
+      segmentClassicalText: display.classicalZh,
+      segmentIdx: segment?.segmentIdx,
+      segmentCount: segment?.segmentCount,
+      isMantraContext: verse.hanClauseKind === 'dharani' || Boolean(verse.iast?.trim()),
+    });
+  }, [
+    isChantingFollow,
+    overrideActiveSylIndex,
+    hanScriptureId,
+    hanActiveCharIndex,
+    plan.enrichedSyllables.length,
+    resolvedHanActiveCharIndex,
+    hanFullClauseText,
+    verse.classicalTranslitZh,
+    verse.hanClauseKind,
+    verse.iast,
+    display.classicalZh,
+    unifiedModel.atoms,
+    hanSegmentHanOffset,
+    segment?.segmentIdx,
+    segment?.segmentCount,
+  ]);
+
   const rawActiveIdx = isChantingFollow
     ? (chantingProgress?.activeSylIndex ?? null)
     : overrideActiveSylIndex !== undefined
       ? overrideActiveSylIndex
-      : live.currentSyllableIndex;
+      : hanMappedActiveSylIndex !== null
+        ? hanMappedActiveSylIndex
+        : live.currentSyllableIndex;
   const activeSylIndex = isChantingFollow
     ? rawActiveIdx
     : hasLiveSpotlight && (plan.enrichedSyllables.length > 0 || hasTibetanSyllables)

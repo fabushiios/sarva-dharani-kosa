@@ -38,10 +38,15 @@ import {
   DEFAULT_THEATER_STAGE_LAYERS,
   DEFAULT_TIBETAN_LAYER_ORDER,
 } from '../../src/core/theater/theaterInterlinear';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import {
   buildUnifiedGlyphLineModel,
+  mapHanCharIndexToUnifiedSyllableIndex,
+  resolveHanSegmentIndexForCharIndex,
   resolveUnifiedLayerHierarchy,
 } from '../../src/core/theater/unifiedGlyphBlocks';
+import { TheaterLiveFocalVerse } from '../../src/components/theater/TheaterLiveFocalVerse';
 import { extractEntrySiddhamBlocks } from '../../src/services/share/sharePosterRenderer';
 import type { DharaniEntry } from '../../src/types/kosaTypes';
 
@@ -66,7 +71,7 @@ const RAW_D1109_SAMPLE = `[V:1]
 [4a.1]{D1110}༄༅། །རྒྱ་གར་སྐད་དུ།`;
 
 describe('Tibetan Display, Cleaner, Phonology & 48kHz Audio Parity', () => {
-  it('bundles Noto Serif Tibetan variable WOFF2 webfont and wires CSS tokens + SW v152', () => {
+  it('bundles Noto Serif Tibetan variable WOFF2 webfont and wires CSS tokens + SW v153', () => {
     const fontPath = path.join(ROOT, 'public/fonts/NotoSerifTibetan-Variable.woff2');
     expect(fs.existsSync(fontPath)).toBe(true);
     const buf = fs.readFileSync(fontPath);
@@ -88,7 +93,7 @@ describe('Tibetan Display, Cleaner, Phonology & 48kHz Audio Parity', () => {
     expect(baseCss).toContain('.tibetan-glyph');
 
     const swJs = fs.readFileSync(path.join(ROOT, 'public/sw.js'), 'utf8');
-    expect(swJs).toContain("const SW_VERSION = 'v152';");
+    expect(swJs).toContain("const SW_VERSION = 'v153';");
   });
 
   it('cleans Esukhia/Derge apparatus, slices exact work boundaries, and rejoins broken folio lines', () => {
@@ -492,5 +497,100 @@ describe('Tibetan Display, Cleaner, Phonology & 48kHz Audio Parity', () => {
     expect(sktSpeakable).toBe(d1516Verse.iast);
     expect(tibSpeakable.length).toBeGreaterThan(0);
     expect(tibSpeakable).not.toBe(sktSpeakable);
+  });
+
+  it('advances 古汉字 unified-atom highlight and segment index in sync with hanActiveCharIndex (incl. 二合 glosses)', () => {
+    // 1. 大白伞盖 single-segment verse: 曩莫阿曩誐弭南 (7 Han chars -> 7 atoms)
+    const usnisaVerse = {
+      id: 'usnisa-v9',
+      order: 9,
+      iast: 'namaḥ anāgaminām',
+      modernPhoneticZh: '拿 玛赫 阿 拿 嘎 米 南',
+      classicalTranslitZh: '曩莫阿曩誐弭南',
+      meaningZh: '',
+      words: [],
+    };
+    const uLayers = {
+      ...DEFAULT_THEATER_STAGE_LAYERS,
+      showClassicalZh: true,
+      showSiddham: true,
+      showModernPhoneticZh: true,
+      showIast: true,
+    };
+    const uDisplay = resolveTheaterVerseDisplay(usnisaVerse);
+    const uPlan = buildTheaterInterlinearPlan(usnisaVerse, uDisplay, uLayers);
+    const uModel = buildUnifiedGlyphLineModel({
+      verse: usnisaVerse,
+      display: uDisplay,
+      plan: uPlan,
+      layers: uLayers,
+      preferredOrder: ['classical', 'siddham', 'phonetic', 'iast'],
+    });
+    const walkedSyls = [0, 1, 2, 3, 4, 5, 6].map((charIdx) =>
+      mapHanCharIndexToUnifiedSyllableIndex({
+        fullClassicalText: usnisaVerse.classicalTranslitZh,
+        hanActiveCharIndex: charIdx,
+        atoms: uModel.atoms,
+        isMantraContext: true,
+      })
+    );
+    expect(walkedSyls.length).toBe(7);
+    expect(new Set(walkedSyls).size).toBeGreaterThanOrEqual(5);
+    expect(walkedSyls[0]).toBe(uModel.atoms[0].firstSylIndex);
+    expect(walkedSyls[6]).toBe(uModel.atoms[uModel.atoms.length - 1].firstSylIndex);
+
+    // 2. Render TheaterLiveFocalVerse with hanActiveCharIndex = 0, 1, 2 -> spoken 古汉字 advances
+    const renderAt = (charIdx: number) =>
+      renderToStaticMarkup(
+        React.createElement(TheaterLiveFocalVerse, {
+          verse: usnisaVerse,
+          display: uDisplay,
+          layers: uLayers,
+          layerOrder: ['classical', 'siddham', 'phonetic', 'iast'],
+          isPlaying: true,
+          hanScriptureId: 'usnisa-test',
+          hanClauseIndex: 0,
+          hanActiveCharIndex: charIdx,
+          hanFullClauseText: usnisaVerse.classicalTranslitZh,
+          onPlaySingleSyllable: () => {},
+        })
+      );
+    const html0 = renderAt(0);
+    const html1 = renderAt(1);
+    const html2 = renderAt(2);
+    expect(html0).toMatch(/theater-k-tok is-classical is-spoken[^>]*>[\s\S]*?曩/);
+    expect(html1).toMatch(/theater-k-tok is-classical is-spoken[^>]*>[\s\S]*?莫/);
+    expect(html2).toMatch(/theater-k-tok is-classical is-spoken[^>]*>[\s\S]*?阿/);
+
+    // 3. Multi-segment 大悲咒 with (二合) gloss: seg 0 = 曩謨囉怛曩, seg 1 = 怛囉夜野
+    const dabeizhouFull = '曩謨囉怛曩(二合)怛囉(二合)夜野';
+    const segs = [
+      { display: { classicalZh: '曩謨囉怛曩(二合)' } },
+      { display: { classicalZh: '怛囉(二合)夜野' } },
+    ];
+    expect(
+      resolveHanSegmentIndexForCharIndex({
+        fullClassicalText: dabeizhouFull,
+        hanActiveCharIndex: 0,
+        segments: segs,
+        isMantraContext: true,
+      })
+    ).toBe(0);
+    expect(
+      resolveHanSegmentIndexForCharIndex({
+        fullClassicalText: dabeizhouFull,
+        hanActiveCharIndex: 4,
+        segments: segs,
+        isMantraContext: true,
+      })
+    ).toBe(0);
+    expect(
+      resolveHanSegmentIndexForCharIndex({
+        fullClassicalText: dabeizhouFull,
+        hanActiveCharIndex: 9,
+        segments: segs,
+        isMantraContext: true,
+      })
+    ).toBe(1);
   });
 });

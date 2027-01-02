@@ -136,7 +136,7 @@ import {
   isProgrammaticHanMode,
   type HanSutraAudioMode,
 } from '../../services/audio/hanSutraAudioEngine';
-import { useHanPlaybackCoarseMeta } from '../audio/useHanPlaybackSelector';
+import { useHanActiveChar, useHanPlaybackCoarseMeta } from '../audio/useHanPlaybackSelector';
 import { hasCachedProgrammaticHanModel } from '../../services/audio/programmaticHanClient';
 import {
   ensureUnihanPinyinLoaded,
@@ -199,7 +199,9 @@ import {
 } from '../../core/theater/theaterInterlinear';
 import {
   buildUnifiedGlyphLineModel,
+  countNonGlossHanChars,
   groupUnifiedAtomsByWordMeaning,
+  resolveHanSegmentIndexForCharIndex,
   resolveUnifiedLayerHierarchy,
 } from '../../core/theater/unifiedGlyphBlocks';
 import {
@@ -1056,6 +1058,10 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
   const recitePhaseRef = useRef<RecitationPhase>('idle');
   const stageLayersRef = useRef<TheaterStageLayerFlags>(stageLayers);
   stageLayersRef.current = stageLayers;
+  const sanskritLayerOrderRef = useRef<TheaterScriptLayerId[]>(sanskritLayerOrder);
+  sanskritLayerOrderRef.current = sanskritLayerOrder;
+  const tibetanLayerOrderRef = useRef<TheaterScriptLayerId[]>(tibetanLayerOrder);
+  tibetanLayerOrderRef.current = tibetanLayerOrder;
 
   useEffect(() => {
     if (overrideStageLayoutMode || typeof window === 'undefined') return;
@@ -1459,10 +1465,84 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     () =>
       stageEntry.verses.map((v, idx) => ({
         text: v.classicalTranslitZh || '',
-        kind: v.hanClauseKind,
+        kind: v.hanClauseKind ?? (v.iast?.trim() ? 'dharani' : undefined),
         paraIndex: idx,
       })),
     [stageEntry.verses]
+  );
+
+  const shouldPlayEntryAsHan = useCallback(
+    (entry: DharaniEntry): boolean => {
+      const targetKind = resolveTheaterCardKind(entry);
+      if (targetKind === 'image-folio') return false;
+      if (targetKind === 'han-sutra') return true;
+      const sample = entry.verses.slice(0, 6);
+      const hasHanClassical = sample.some((v) =>
+        /[\u3400-\u9FFF\uF900-\uFAFF]/.test(v.classicalTranslitZh || '')
+      );
+      if (targetKind === 'source-text') return hasHanClassical;
+      if (!hasHanClassical) return false;
+      const isTargetTibetanPrimary =
+        getDatabaseMeta(resolveEntryDatabaseId(entry)).primaryLanguage === 'tibetan' ||
+        sample.some((v) =>
+          Boolean(v.diplomaticOriginal && isTibetanDominantText(v.diplomaticOriginal))
+        );
+      if (
+        !hasExplicitInitialLayersProp &&
+        prevIsTibetanPrimaryRef.current !== null &&
+        prevIsTibetanPrimaryRef.current !== isTargetTibetanPrimary
+      ) {
+        return false;
+      }
+      const order = isTargetTibetanPrimary
+        ? tibetanLayerOrderRef.current
+        : sanskritLayerOrderRef.current;
+      const presence = resolveEntryScriptLayerPresence(entry.verses, {
+        includeLexiconMeaningFallback: true,
+      });
+      const layers = stageLayersRef.current;
+      const firstEnabled = order
+        .map((id) => THEATER_SCRIPT_LAYER_DEFS.find((d) => d.id === id))
+        .find(
+          (def): def is (typeof THEATER_SCRIPT_LAYER_DEFS)[number] =>
+            Boolean(def && def.id !== 'meaning' && presence[def.id] && layers[def.key])
+        );
+      return firstEnabled?.id === 'classical';
+    },
+    [hasExplicitInitialLayersProp]
+  );
+
+  const shouldPlayEntryAsTibetan = useCallback(
+    (entry: DharaniEntry): boolean => {
+      if (shouldPlayEntryAsHan(entry)) return false;
+      const sample = entry.verses.slice(0, 6);
+      const isTargetTibetanPrimary =
+        getDatabaseMeta(resolveEntryDatabaseId(entry)).primaryLanguage === 'tibetan' ||
+        sample.some((v) =>
+          Boolean(v.diplomaticOriginal && isTibetanDominantText(v.diplomaticOriginal))
+        );
+      if (!isTargetTibetanPrimary) return false;
+      if (
+        !hasExplicitInitialLayersProp &&
+        prevIsTibetanPrimaryRef.current !== true
+      ) {
+        return true;
+      }
+      const presence = resolveEntryScriptLayerPresence(entry.verses, {
+        includeLexiconMeaningFallback: true,
+      });
+      const layers = stageLayersRef.current;
+      const firstEnabled = tibetanLayerOrderRef.current
+        .map((id) => THEATER_SCRIPT_LAYER_DEFS.find((d) => d.id === id))
+        .find(
+          (def): def is (typeof THEATER_SCRIPT_LAYER_DEFS)[number] =>
+            Boolean(def && def.id !== 'meaning' && presence[def.id] && layers[def.key])
+        );
+      if (firstEnabled?.id === 'tibetan') return true;
+      if (firstEnabled?.id === 'siddham') return false;
+      return !sample.some((v) => Boolean(v.iast && v.iast.trim()));
+    },
+    [shouldPlayEntryAsHan, hasExplicitInitialLayersProp]
   );
 
   // Coarse Classical Chinese Matcha-Vocos recitation metadata (0 re-renders on per-char / progress ticks!)
@@ -1857,14 +1937,19 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     if (!currentEntry.id.startsWith('canon-scripture-') && !isEntryHydrated(currentEntry.id)) {
       void ensureEntryHydrated(currentEntry.id);
     }
-    if ((activeCardKind === 'mantra' || isTibetanAudioCard) && stageEntry.verses[0]) {
+    if (!isHanAudioCard && (activeCardKind === 'mantra' || isTibetanAudioCard) && stageEntry.verses[0]) {
       sanskritAudioEngine.prewarmSingleVerse(stageEntry.verses[0]);
     }
     const timer = window.setTimeout(() => {
       if (nextEntry && !nextEntry.id.startsWith('canon-scripture-') && !isEntryHydrated(nextEntry.id)) {
         void ensureEntryHydrated(nextEntry.id);
       }
-      if (nextEntry && resolveTheaterCardKind(nextEntry) === 'mantra' && nextEntry.verses[0]) {
+      if (
+        nextEntry &&
+        resolveTheaterCardKind(nextEntry) === 'mantra' &&
+        !shouldPlayEntryAsHan(nextEntry) &&
+        nextEntry.verses[0]
+      ) {
         sanskritAudioEngine.prewarmSingleVerse(nextEntry.verses[0]);
       }
       const nextCollectionEp = chantingMode && autoAdvance ? nextCollectionEpisodeInfo?.episode : null;
@@ -1878,7 +1963,26 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       }
     }, 2800);
     return () => window.clearTimeout(timer);
-  }, [viewMode, currentEntry, nextEntry, activeCardKind, isTibetanAudioCard, stageEntry.verses, chantingMode, autoAdvance, nextCollectionEpisodeInfo]);
+  }, [
+    viewMode,
+    currentEntry,
+    nextEntry,
+    activeCardKind,
+    isHanAudioCard,
+    isTibetanAudioCard,
+    shouldPlayEntryAsHan,
+    stageEntry.verses,
+    chantingMode,
+    autoAdvance,
+    nextCollectionEpisodeInfo,
+  ]);
+
+  // Safety guard: never allow background Sanskrit audio to leak while 古汉字 is the primary mode
+  useEffect(() => {
+    if (isHanAudioCard && playbackState.isPlaying) {
+      onStopPlayback();
+    }
+  }, [isHanAudioCard, playbackState.isPlaying, onStopPlayback]);
 
   // If user swiped or opened from search/discovery into a cloud stub or CBETA sutra while actively playing, start reciting once hydrated
   useEffect(() => {
@@ -1890,7 +1994,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     ) {
       return;
     }
-    if ((activeCardKind === 'mantra' || isTibetanAudioCard) && stageEntry.verses.length > 0) {
+    if (!isHanAudioCard && (activeCardKind === 'mantra' || isTibetanAudioCard) && stageEntry.verses.length > 0) {
       pendingAutoplayEntryIdRef.current = null;
       const jumpedIdx = resolvePendingMantraJumpNow();
       const pending = pendingInitialVerseIdxRef.current;
@@ -2386,7 +2490,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
               ? hanAudioClauses
               : entry.verses.map((v, idx) => ({
                   text: v.classicalTranslitZh || '',
-                  kind: v.hanClauseKind,
+                  kind: v.hanClauseKind ?? (v.iast?.trim() ? 'dharani' : undefined),
                   paraIndex: idx,
                 })),
           startClauseIndex: clamped,
@@ -2524,18 +2628,39 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
         return;
       }
       const targetKind = resolveTheaterCardKind(target);
-      if (targetKind === 'mantra') {
+      const playTargetAsHan = shouldPlayEntryAsHan(target);
+      if (playTargetAsHan) {
+        hanSutraAudioEngine.unlockFromUserGesture();
+        manualStopRef.current = false;
+        if (targetKind === 'mantra' && target.verses.length > 0 && !effectiveJump) {
+          pendingAutoplayEntryIdRef.current = null;
+          void hanSutraAudioEngine.playClauses({
+            scriptureId: target.id,
+            scriptureTitle: extractReaderDisplayTitle(target.titleZh).shortTitle,
+            clauses: target.verses.map((v, idx) => ({
+              text: v.classicalTranslitZh || '',
+              kind: v.hanClauseKind ?? (v.iast?.trim() ? 'dharani' : undefined),
+              paraIndex: idx,
+            })),
+            startClauseIndex: 0,
+            loopSingleClause: hanPlaybackState.loopParagraph,
+            onNaturalComplete: () => {
+              if (autoAdvance && !manualStopRef.current) {
+                goNextRef.current({ autoplayMode: 'force' });
+              }
+            },
+          });
+        } else {
+          pendingAutoplayEntryIdRef.current = target.id;
+        }
+      } else if (targetKind === 'mantra') {
         sanskritAudioEngine.unlockFromUserGesture();
         manualStopRef.current = false;
         if (target.verses.length > 0 && !effectiveJump) {
           pendingAutoplayEntryIdRef.current = null;
           void sanskritAudioEngine.playVerses(target.verses, 0, false, {
             entryId: target.id,
-            preferTibetan: target.verses
-              .slice(0, 6)
-              .some((v) =>
-                Boolean(v.diplomaticOriginal && isTibetanDominantText(v.diplomaticOriginal))
-              ),
+            preferTibetan: shouldPlayEntryAsTibetan(target),
           });
         } else {
           pendingAutoplayEntryIdRef.current = target.id;
@@ -2563,6 +2688,10 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       resolvePendingMantraJumpNow,
       startChantingFromVerse,
       stageEntry,
+      shouldPlayEntryAsHan,
+      shouldPlayEntryAsTibetan,
+      hanPlaybackState.loopParagraph,
+      autoAdvance,
     ]
   );
 
@@ -2710,10 +2839,39 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
         setFocusPosition({ entryId: entry.id, verseIdx: 0, segmentIdx: 0 });
       }
       const targetKind = resolveTheaterCardKind(entry);
+      const playEntryAsHan = shouldPlayEntryAsHan(entry);
       if (shouldOpenInFolioStage) {
         pendingAutoplayEntryIdRef.current = null;
         if (!isTransientCanon) {
           void ensureEntryHydrated(entry.id);
+        }
+      } else if (playEntryAsHan) {
+        hanSutraAudioEngine.unlockFromUserGesture();
+        manualStopRef.current = false;
+        if (targetKind === 'mantra' && entry.verses.length > 0) {
+          pendingAutoplayEntryIdRef.current = null;
+          const clampedStart = Math.max(0, Math.min(entry.verses.length - 1, safeVerseIdx));
+          void hanSutraAudioEngine.playClauses({
+            scriptureId: entry.id,
+            scriptureTitle: extractReaderDisplayTitle(entry.titleZh).shortTitle,
+            clauses: entry.verses.map((v, idx) => ({
+              text: v.classicalTranslitZh || '',
+              kind: v.hanClauseKind ?? (v.iast?.trim() ? 'dharani' : undefined),
+              paraIndex: idx,
+            })),
+            startClauseIndex: clampedStart,
+            loopSingleClause: hanPlaybackState.loopParagraph,
+            onNaturalComplete: () => {
+              if (autoAdvance && !manualStopRef.current) {
+                goNextRef.current({ autoplayMode: 'force' });
+              }
+            },
+          });
+        } else {
+          pendingAutoplayEntryIdRef.current = entry.id;
+          if (!isTransientCanon) {
+            void ensureEntryHydrated(entry.id);
+          }
         }
       } else if (targetKind === 'mantra' && entry.verses.length > 0) {
         sanskritAudioEngine.unlockFromUserGesture();
@@ -2722,11 +2880,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
         manualStopRef.current = false;
         void sanskritAudioEngine.playVerses(entry.verses, clampedStart, false, {
           entryId: entry.id,
-          preferTibetan: entry.verses
-            .slice(0, 6)
-            .some((v) =>
-              Boolean(v.diplomaticOriginal && isTibetanDominantText(v.diplomaticOriginal))
-            ),
+          preferTibetan: shouldPlayEntryAsTibetan(entry),
         });
       } else if (targetKind === 'han-sutra') {
         hanSutraAudioEngine.unlockFromUserGesture();
@@ -2753,6 +2907,10 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       stageChapters,
       isHydratingFullText,
       showMantraJumpNotice,
+      shouldPlayEntryAsHan,
+      shouldPlayEntryAsTibetan,
+      hanPlaybackState.loopParagraph,
+      autoAdvance,
     ]
   );
 
@@ -5806,6 +5964,40 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     }
   }, [playbackSegmentIdx, playbackState.isPlaying, isMvDragging]);
 
+  // Live Han audio auto-advance across semantic single-line segments inside a multi-segment verse
+  const liveHanCharForSegment = useHanActiveChar(
+    isHanPlayingThis && !isMvDragging && focalSegmentCount > 1,
+    stageEntry.id,
+    focusVerseIdx
+  );
+  const hanPlaybackSegmentIdx = useMemo(() => {
+    if (!isHanPlayingThis || isMvDragging || focalSegmentCount <= 1 || liveHanCharForSegment === null) {
+      return -1;
+    }
+    const curVerse = stageEntry.verses[focusVerseIdx];
+    const fullClassicalText = curVerse?.classicalTranslitZh || '';
+    if (!fullClassicalText) return -1;
+    return resolveHanSegmentIndexForCharIndex({
+      fullClassicalText,
+      hanActiveCharIndex: liveHanCharForSegment,
+      segments: focalSegments,
+      isMantraContext: curVerse?.hanClauseKind === 'dharani' || Boolean(curVerse?.iast?.trim()),
+    });
+  }, [
+    isHanPlayingThis,
+    isMvDragging,
+    focalSegmentCount,
+    liveHanCharForSegment,
+    stageEntry.verses,
+    focusVerseIdx,
+    focalSegments,
+  ]);
+  useEffect(() => {
+    if (isHanPlayingThis && !isMvDragging && hanPlaybackSegmentIdx >= 0) {
+      setFocusSegmentIdx((prev) => (prev === hanPlaybackSegmentIdx ? prev : hanPlaybackSegmentIdx));
+    }
+  }, [isHanPlayingThis, isMvDragging, hanPlaybackSegmentIdx]);
+
   const [copiedLayerNotice, setCopiedLayerNotice] = useState<{
     layerId: TheaterScriptLayerId;
     label: string;
@@ -8800,6 +8992,32 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                               chantingProgress={chantingFocalProgressProp}
                               hanScriptureId={isHanAudioCard ? stageEntry.id : null}
                               hanClauseIndex={isHanAudioCard ? focusVerseIdx : null}
+                              hanFullClauseText={
+                                isHanAudioCard
+                                  ? (stageEntry.verses[focusVerseIdx]?.classicalTranslitZh || '')
+                                  : null
+                              }
+                              hanSegmentHanOffset={
+                                isHanAudioCard && focalItem.segment.segmentIdx > 0
+                                  ? (() => {
+                                      const curVerse = stageEntry.verses[focusVerseIdx];
+                                      const isMantraCtx =
+                                        curVerse?.hanClauseKind === 'dharani' ||
+                                        Boolean(curVerse?.iast?.trim());
+                                      let offset = 0;
+                                      for (let i = 0; i < focalItem.segment.segmentIdx; i++) {
+                                        const seg = focalSegments[i];
+                                        if (seg) {
+                                          offset += countNonGlossHanChars(
+                                            seg.display.classicalZh,
+                                            isMantraCtx
+                                          );
+                                        }
+                                      }
+                                      return offset;
+                                    })()
+                                  : 0
+                              }
                               hanRubyMode={hasPureHanStageVerses ? hanRubyMode : 'off'}
                               hanUnihanReady={hanUnihanReady}
                             />
