@@ -13,6 +13,7 @@ import type {
   ExportedDharaniAudio,
 } from './audioExportEncoder';
 import {
+  getVerseSpeakableIast,
   sanskritAudioEngine,
   type AudioEngineMode,
   type SanskritVoiceGender,

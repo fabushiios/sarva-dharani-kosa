@@ -1072,6 +1072,28 @@ export function ensureWheelFontsLoaded(): Promise<void> {
   return wheelFontsPromise;
 }
 
+let tibetanWheelFontPromise: Promise<void> | null = null;
+
+export function ensureTibetanWheelFontLoaded(): Promise<void> {
+  if (typeof document === 'undefined' || !('fonts' in document)) {
+    return Promise.resolve();
+  }
+  if (document.fonts.check('400 18px "Noto Serif Tibetan"')) {
+    return Promise.resolve();
+  }
+  if (!tibetanWheelFontPromise) {
+    const loadP = document.fonts
+      .load('400 18px "Noto Serif Tibetan"')
+      .then(() => {})
+      .catch(() => {});
+    tibetanWheelFontPromise = Promise.race([
+      loadP,
+      new Promise<void>((resolve) => setTimeout(resolve, 1200)),
+    ]);
+  }
+  return tibetanWheelFontPromise;
+}
+
 function getOmPath2D(): { base: Path2D; mark: Path2D } | null {
   if (typeof Path2D === 'undefined') return null;
   if (!cachedOmPaths) {
@@ -1892,7 +1914,15 @@ const ClientCanvasMantraWheel: React.FC<{
 
       const startProgressiveRingPaint = () => {
         if (cancelled) return;
-        void ensureWheelFontsLoaded().then(() => {
+        const needsTibetanFont =
+          Boolean(
+            stageModel?.fullRings?.some((r) => r.scriptClass === 'mw-ring-tibetan') ||
+              contentPlan.originalScriptMode === 'diplomatic'
+          );
+        const fontWait = needsTibetanFont
+          ? Promise.all([ensureWheelFontsLoaded(), ensureTibetanWheelFontLoaded()]).then(() => {})
+          : ensureWheelFontsLoaded();
+        void fontWait.then(() => {
           if (cancelled) return;
           const lateHit = CANVAS_WHEEL_BITMAP_CACHE.get(fullCacheKey);
           if (lateHit) {

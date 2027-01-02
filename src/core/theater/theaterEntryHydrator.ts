@@ -35,6 +35,14 @@ import {
   type TheaterCardKind,
 } from './theaterCardKind';
 import { extractSutraChapters, type SutraChapter } from './sutraChapters';
+import {
+  cleanEsukhiaTibetanSource,
+  extractCleanTibetanFromRawSnippet,
+  extractWorkIdFromEntryId,
+  isTibetanDominantText,
+  segmentTibetanIntoClauses,
+} from '../tibetan/tibetanTextCleaner';
+import { buildTibetanVerseEnrichment } from '../tibetan/tibetanPhonology';
 
 const HAN_CHAR_RE = /[\u3400-\u9FFF\uF900-\uFAFF\u{20000}-\u{323AF}]/u;
 const HAN_CHAR_GLOBAL_RE = /[\u3400-\u9FFF\uF900-\uFAFF\u{20000}-\u{323AF}]/gu;
@@ -218,6 +226,100 @@ function makeSingleLayerVerse(
       meaningZh: 'derived-reference',
     },
   };
+}
+
+/**
+ * Builds a pure Tibetan `DharaniVerse` keeping `iast: ''` (zero fabricated Sanskrit)
+ * while populating authentic `diplomaticOriginal` Tibetan script plus derived
+ * `tibetanPhoneticLatin`, `tibetanWylie`, `modernPhoneticZh`, and 1-to-1 `tibetanTtsIast`.
+ */
+export function makeTibetanLayerVerse(
+  entryId: string,
+  index1Based: number,
+  cleanTibetanClause: string,
+  kind?: 'head' | 'text' | 'dharani',
+  sourceParaIndex?: number
+): DharaniVerse {
+  const enr = buildTibetanVerseEnrichment(cleanTibetanClause);
+  return {
+    id: `${entryId}-bo-v${index1Based}`,
+    index: index1Based,
+    iast: '',
+    siddhamOriginal: '',
+    devanagariOriginal: '',
+    classicalTranslitZh: '',
+    diplomaticOriginal: enr.diplomaticOriginal,
+    tibetanPhoneticLatin: enr.tibetanPhoneticLatin,
+    tibetanWylie: enr.tibetanWylie,
+    tibetanTtsIast: enr.tibetanTtsIast,
+    modernPhoneticZh: enr.modernPhoneticZh,
+    meaningZh: '',
+    meaningEn: '',
+    words: [],
+    ...(kind ? { hanClauseKind: kind } : {}),
+    ...(typeof sourceParaIndex === 'number' ? { sourceParaIndex } : {}),
+    fieldSources: {
+      iast: 'derived-reference',
+      siddham: 'derived-reference',
+      devanagari: 'derived-reference',
+      modernPhoneticZh: 'derived-reference',
+      classicalTranslitZh: 'derived-reference',
+      meaningZh: 'derived-reference',
+    },
+  };
+}
+
+export function buildTibetanVersesFromParagraphs(
+  entryId: string,
+  paragraphs: ReadonlyArray<string | { text: string; kind?: 'head' | 'text' | 'dharani' }>,
+  workIdHint?: string | null
+): DharaniVerse[] {
+  const out: DharaniVerse[] = [];
+  for (let i = 0; i < paragraphs.length; i++) {
+    const item = paragraphs[i];
+    const rawText = typeof item === 'string' ? item : item?.text || '';
+    const kind = typeof item === 'string' ? undefined : item?.kind;
+    const cleaned = cleanEsukhiaTibetanSource(rawText, workIdHint);
+    if (!cleaned) continue;
+    const clauses = segmentTibetanIntoClauses(cleaned, 11);
+    for (let j = 0; j < clauses.length; j++) {
+      out.push(makeTibetanLayerVerse(entryId, out.length + 1, clauses[j], kind, i));
+    }
+  }
+  return out;
+}
+
+export async function buildTibetanVersesFromParagraphsStreaming(
+  entryId: string,
+  paragraphs: ReadonlyArray<string | { text: string; kind?: 'head' | 'text' | 'dharani' }>,
+  workIdHint?: string | null,
+  onPartialVerses?: (versesSoFar: DharaniVerse[]) => void
+): Promise<DharaniVerse[]> {
+  if (paragraphs.length <= 80) {
+    return buildTibetanVersesFromParagraphs(entryId, paragraphs, workIdHint);
+  }
+  const out: DharaniVerse[] = [];
+  let nextEmitThreshold = 48;
+  await runFrameBudgetedLoop(
+    paragraphs.length,
+    (i) => {
+      const item = paragraphs[i];
+      const rawText = typeof item === 'string' ? item : item?.text || '';
+      const kind = typeof item === 'string' ? undefined : item?.kind;
+      const cleaned = cleanEsukhiaTibetanSource(rawText, workIdHint);
+      if (!cleaned) return;
+      const clauses = segmentTibetanIntoClauses(cleaned, 11);
+      for (let j = 0; j < clauses.length; j++) {
+        out.push(makeTibetanLayerVerse(entryId, out.length + 1, clauses[j], kind, i));
+      }
+      if (onPartialVerses && out.length >= nextEmitThreshold && i + 1 < paragraphs.length) {
+        onPartialVerses(out.slice());
+        nextEmitThreshold = Math.min(out.length * 4, out.length + 1600);
+      }
+    },
+    { budgetMs: 7, checkInterval: 12 }
+  );
+  return out;
 }
 
 const PURE_PUNCT_ONLY_RE = /^[\s\p{P}⋯⋮─═~～|`^°○●◎■□◆◇★☆※▲△▼▽\u200B-\u200D\uFEFF]+$/u;
@@ -896,6 +998,25 @@ export function buildStarterTheaterVerses(
     '';
 
   if (authenticSnippet) {
+    const dbId = entry.provenance?.databaseId || '';
+    const isTibetanEntry =
+      dbId === 'db26_bdrc_openpecha' ||
+      dbId === 'db27_otdo_dunhuang' ||
+      dbId === 'db9_rkts';
+    if (isTibetanEntry || isTibetanDominantText(authenticSnippet)) {
+      const cleanTib = extractCleanTibetanFromRawSnippet(
+        authenticSnippet,
+        extractWorkIdFromEntryId(entry.id)
+      );
+      if (cleanTib) {
+        const tibVerses = buildTibetanVersesFromParagraphs(
+          entry.id,
+          [cleanTib],
+          extractWorkIdFromEntryId(entry.id)
+        );
+        if (tibVerses.length > 0) return tibVerses;
+      }
+    }
     if (cardKind === 'han-sutra' || HAN_CHAR_RE.test(authenticSnippet)) {
       const hanVerses = buildHanVersesFromParagraphs(entry.id, [
         { index: 0, text: authenticSnippet, kind: 'text' },
@@ -1036,8 +1157,11 @@ export async function hydrateFullTheaterVerses(
               .map((p) => p.text)
               .join('');
             const isHan = cardKind === 'han-sutra' || HAN_CHAR_RE.test(sample);
+            const isTibetan =
+              !isHan && (res.lang === 'bo' || isTibetanDominantText(sample));
             const isGretilSanskrit =
               !isHan &&
+              !isTibetan &&
               res.lang === 'sa-Latn' &&
               (entry.provenance?.sourceType === 'GRETIL/DSBC' || Boolean(entry.provenance?.gretilRawUrl));
             const verses = isHan
@@ -1046,16 +1170,23 @@ export async function hydrateFullTheaterVerses(
                   typedParas.map((p, idx) => ({ index: idx, text: p.text, kind: p.kind })),
                   onPartial
                 )
-              : isGretilSanskrit
-                ? buildGretilSanskritVersesFromClauses(
-                    entry,
-                    typedParas.map((p) => p.text)
-                  )
-                : await buildSourceTextVersesFromParagraphsStreaming(
+              : isTibetan
+                ? await buildTibetanVersesFromParagraphsStreaming(
                     entry.id,
                     typedParas,
+                    extractWorkIdFromEntryId(entry.id),
                     onPartial
-                  );
+                  )
+                : isGretilSanskrit
+                  ? buildGretilSanskritVersesFromClauses(
+                      entry,
+                      typedParas.map((p) => p.text)
+                    )
+                  : await buildSourceTextVersesFromParagraphsStreaming(
+                      entry.id,
+                      typedParas,
+                      onPartial
+                    );
             if (verses.length > 0) {
               putHydratedCache(entry.id, verses, entry.titleZh);
               return verses;

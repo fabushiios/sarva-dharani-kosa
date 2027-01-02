@@ -958,25 +958,64 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
         </>
       )}
 
-      {verse.diplomaticOriginal && (
-        <div className="script-row is-original-row">
-          <span className="script-label" style={{ color: 'var(--accent-lapis)' }}>
-            <span>写本原貌</span>
-            <ProvenanceBadge state="db-original" compact />
-          </span>
-          <div
-            className="script-content-iast"
-            style={{
-              padding: '0.28rem 0.62rem',
-              background: 'var(--accent-lapis-soft)',
-              borderRadius: 'var(--radius-xs)',
-              borderLeft: '3px solid var(--accent-lapis)',
-            }}
-          >
-            {verse.diplomaticOriginal}
-          </div>
-        </div>
-      )}
+      {verse.diplomaticOriginal && (() => {
+        const isTibDip = /[\u0F00-\u0FFF]/.test(verse.diplomaticOriginal);
+        const isPureTibVerse = isTibDip && !(verse.iast && verse.iast.trim());
+        return (
+          <>
+            <div className="script-row is-original-row">
+              <span className="script-label" style={{ color: 'var(--accent-lapis)' }}>
+                <span>{isTibDip ? '藏文原典' : '写本原貌'}</span>
+                <ProvenanceBadge state="db-original" compact />
+              </span>
+              <div
+                className={isTibDip ? 'tibetan-glyph' : 'script-content-iast'}
+                style={{
+                  padding: isTibDip ? '0.4rem 0.72rem' : '0.28rem 0.62rem',
+                  fontSize: isTibDip ? '1.35rem' : undefined,
+                  background: 'var(--accent-lapis-soft)',
+                  borderRadius: 'var(--radius-xs)',
+                  borderLeft: '3px solid var(--accent-lapis)',
+                }}
+              >
+                {verse.diplomaticOriginal}
+              </div>
+            </div>
+            {isPureTibVerse && verse.tibetanPhoneticLatin && (
+              <div className="script-row is-reference-row">
+                <span className="script-label">
+                  <span>藏音罗马音</span>
+                  <ProvenanceBadge state="derived-reference" compact />
+                </span>
+                <div className="script-content-iast">{verse.tibetanPhoneticLatin}</div>
+              </div>
+            )}
+            {isPureTibVerse && verse.modernPhoneticZh && (
+              <div className="script-row is-reference-row">
+                <span className="script-label">
+                  <span>藏音拼读</span>
+                  <ProvenanceBadge state="derived-reference" compact />
+                </span>
+                <div className="script-content-phonetic">{verse.modernPhoneticZh}</div>
+              </div>
+            )}
+            {isPureTibVerse && verse.tibetanWylie && (
+              <div className="script-row is-reference-row">
+                <span className="script-label">
+                  <span>威利转写</span>
+                  <ProvenanceBadge state="derived-reference" compact />
+                </span>
+                <div
+                  className="script-content-iast"
+                  style={{ fontFamily: 'var(--font-mono), var(--font-iast), monospace', fontSize: '0.88rem' }}
+                >
+                  {verse.tibetanWylie}
+                </div>
+              </div>
+            )}
+          </>
+        );
+      })()}
 
       {shouldShowLayer(config.showSiddham, effective.siddhamOrigin) && (
         <div className={`script-row ${rowClassForOrigin(effective.siddhamOrigin)}`}>

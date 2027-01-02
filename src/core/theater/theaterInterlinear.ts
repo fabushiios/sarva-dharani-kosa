@@ -494,17 +494,18 @@ export function getLayerDisplayText(
   display: TheaterVerseDisplay,
   layerId: TheaterScriptLayerId
 ): string {
+  const isTibetanOnly = Boolean(display.tibetan && !display.siddham && !display.iast);
   switch (layerId) {
     case 'siddham':
-      return display.siddham;
+      return isTibetanOnly ? (display.tibetan || '') : display.siddham;
     case 'phonetic':
       return display.modernPhoneticZh;
     case 'iast':
-      return display.iast;
+      return isTibetanOnly ? (display.tibetanPhoneticLatin || '') : display.iast;
     case 'classical':
       return display.classicalZh;
     case 'devanagari':
-      return display.devanagari;
+      return isTibetanOnly ? (display.tibetanWylie || '') : display.devanagari;
     case 'meaning':
       return display.meaningZh;
   }

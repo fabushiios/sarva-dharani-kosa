@@ -110,7 +110,8 @@ jobs:
             tests/unit/han-mantra-reconstructor.test.ts \
             tests/unit/akshara-phonetic-alignment.test.ts \
             tests/unit/gretil-completeness-and-titles.test.ts \
-            tests/unit/cbeta-rare-han-rendering-and-g2p.test.ts
+            tests/unit/cbeta-rare-han-rendering-and-g2p.test.ts \
+            tests/unit/tibetan-display-and-phonology.test.ts
 
       - name: Sync on-device ASR model (ZIPA int8) to HF CDN (idempotent)
         env:

@@ -2457,6 +2457,7 @@ const InlineOriginalTextPanelInner: React.FC<InlineOriginalTextPanelProps> = ({
                 range ? 'inline-orig-located' : '',
                 isFlashedMerit ? 'orig-merit-para-focus' : '',
                 loaded.lang === 'sa-Latn' && !isShowingTranslation ? 'is-latin-para' : '',
+                loaded.lang === 'bo' && !isShowingTranslation ? 'is-tibetan-para' : '',
               ]
                 .filter(Boolean)
                 .join(' ');
@@ -2466,6 +2467,7 @@ const InlineOriginalTextPanelInner: React.FC<InlineOriginalTextPanelProps> = ({
                 p.kind === 'dharani' ? 'inline-orig-dharani' : '',
                 range ? 'inline-orig-located' : '',
                 loaded.lang === 'sa-Latn' && !isShowingTranslation ? 'is-latin-para' : '',
+                loaded.lang === 'bo' && !isShowingTranslation ? 'is-tibetan-para' : '',
               ]
                 .filter(Boolean)
                 .join(' ');
@@ -2550,7 +2552,11 @@ const InlineOriginalTextPanelInner: React.FC<InlineOriginalTextPanelProps> = ({
                     );
                   }
                   return (
-                    <h3 key={idx} data-orig-para={idx} className="inline-orig-h">
+                    <h3
+                      key={idx}
+                      data-orig-para={idx}
+                      className={`inline-orig-h${loaded.lang === 'bo' && !isShowingTranslation ? ' is-tibetan-para' : ''}`}
+                    >
                       {renderTextWithQueryHighlight(aligned.displayText, inTextQuery)}
                     </h3>
                   );
@@ -2712,7 +2718,7 @@ const InlineOriginalTextPanelInner: React.FC<InlineOriginalTextPanelProps> = ({
                   <h3
                     key={idx}
                     data-orig-para={idx}
-                    className={`inline-orig-h${isReciteActive ? ' han-recite-para-active' : ''}`}
+                    className={`inline-orig-h${isReciteActive ? ' han-recite-para-active' : ''}${loaded.lang === 'bo' ? ' is-tibetan-para' : ''}`}
                   >
                     {paraPlayTrigger}
                     {useRuby && hanRecite.rubyMode !== 'off' ? (

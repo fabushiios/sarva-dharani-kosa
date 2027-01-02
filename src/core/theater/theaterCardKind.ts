@@ -22,6 +22,7 @@ import {
   isStrictClassicalChineseOnlyStub,
 } from '../provenance/chantabilityCheck';
 import { getCatalogStubHint } from '../corpus/catalogIndexTypes';
+import { extractWorkIdFromEntryId } from '../tibetan/tibetanTextCleaner';
 
 export type TheaterCardKind = 'mantra' | 'han-sutra' | 'image-folio' | 'source-text';
 
@@ -277,9 +278,13 @@ export function resolveTheaterCardKind(entry: DharaniEntry): TheaterCardKind {
   }
 
   // 2. Pure image/manuscript/iconography records without structured mantra verses -> 'image-folio'
+  //    Derge Kangyur/Tengyur texts (db26_bdrc_openpecha + work ID) stay on the Tibetan chanting stage
+  //    with their BDRC IIIF folios accessible via the 高清图卷 toggle.
+  const isDergeTibetanText =
+    dbId === 'db26_bdrc_openpecha' && Boolean(extractWorkIdFromEntryId(entry.id));
   const chantable = isChantableMantraCard(entry);
   const hasFolios = hasAssociatedImageFolios(entry);
-  if (hasFolios && !chantable) {
+  if (hasFolios && !chantable && !isDergeTibetanText) {
     return 'image-folio';
   }
 
@@ -353,7 +358,7 @@ export function resolveTheaterCardMeta(entry: DharaniEntry): TheaterCardKindMeta
   }
 
   const langBadgeMap: Record<typeof dbMeta.primaryLanguage, string> = {
-    tibetan: '藏文原典 · 逐段放映',
+    tibetan: hasImageFolios ? '藏文原典 · 附高清图卷' : '藏文原典 · 48kHz 藏音',
     pali: '巴利圣典 · 原文放映',
     gandhari: '犍陀罗语 · 桦树皮原典',
     sanskrit: '梵文原典 · 文献放映',

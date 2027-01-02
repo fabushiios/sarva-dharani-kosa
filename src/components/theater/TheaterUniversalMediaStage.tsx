@@ -866,7 +866,7 @@ export const TheaterUniversalMediaStage: React.FC<TheaterUniversalMediaStageProp
                   onClick={onReturnToMantraStage}
                 >
                   <Volume2 size={12} aria-hidden="true" />
-                  <span>返回梵音</span>
+                  <span>{textLangAttr === 'bo' ? '返回藏音' : '返回梵音'}</span>
                 </button>
               )}
 
@@ -1154,7 +1154,7 @@ export const TheaterUniversalMediaStage: React.FC<TheaterUniversalMediaStageProp
                   onClick={onReturnToMantraStage}
                 >
                   <Volume2 size={12} aria-hidden="true" />
-                  <span>返回梵音持诵</span>
+                  <span>{textLangAttr === 'bo' ? '返回藏音持诵' : '返回梵音持诵'}</span>
                 </button>
               )}
 

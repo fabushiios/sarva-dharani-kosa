@@ -68,6 +68,12 @@ export interface DharaniVerse {
   sourceParaIndex?: number;
   /** 若原数据库收录藏文/尼瓦尔/婆罗谜等外交原貌文本，保留备查 */
   diplomaticOriginal?: string;
+  /** 藏文拉萨/传承诵读罗马音转写（供藏文舞台上方 Ruby 与并行对照） */
+  tibetanPhoneticLatin?: string;
+  /** 藏文威利转写 EWTS（供学术核校与悬停卡片） */
+  tibetanWylie?: string;
+  /** 严格 1-to-1 单音节核映射的 IAST 发音序列（驱动 48kHz 神经 TTS 与逐字卡拉OK同步） */
+  tibetanTtsIast?: string;
   /** 当字段为 mixed（部分原载+部分参考）时，记录原典原载对应的梵文音节/词块列表，供界面精确双色标示 */
   originalIastTokens?: string[];
   /** 当字段为 mixed 时，记录原典原刻对应的悉昙字块（如 CBETA #SD-* 原字），供界面精确双色标示 */

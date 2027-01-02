@@ -292,7 +292,11 @@ export function isFangshanReconstructedChantableVerse(verse: DharaniVerse): bool
 }
 
 export function canChantDharaniEntry(entry: DharaniEntry): boolean {
-  return hasEntryCompleteOriginalSanskrit(entry) || isFangshanReconstructedChantableEntry(entry);
+  return (
+    hasEntryCompleteOriginalSanskrit(entry) ||
+    isFangshanReconstructedChantableEntry(entry) ||
+    Boolean(entry.verses?.some((v) => Boolean(v.tibetanTtsIast && v.tibetanTtsIast.trim().length > 0)))
+  );
 }
 
 export function isStrictClassicalChineseOnlyVerse(verse: DharaniVerse): boolean {
@@ -353,6 +357,26 @@ export function resolveEntryScriptLayerPresence(
       presence.meaning
     ) {
       break;
+    }
+
+    const isPureTibetan =
+      !(v.iast && v.iast.trim()) &&
+      Boolean(v.diplomaticOriginal && /[\u0F00-\u0FFF]/.test(v.diplomaticOriginal));
+    if (isPureTibetan) {
+      presence.siddham = true; // primary Tibetan Uchen script toggle (labeled '藏文')
+      if (v.tibetanPhoneticLatin && v.tibetanPhoneticLatin.trim().length > 0) {
+        presence.iast = true; // top romanization ruby toggle (labeled '罗马音')
+      }
+      if (v.modernPhoneticZh && v.modernPhoneticZh.trim().length > 0) {
+        presence.phonetic = true; // bottom Chinese phonetic guide (labeled '拼读')
+      }
+      if (v.tibetanWylie && v.tibetanWylie.trim().length > 0) {
+        presence.devanagari = true; // optional EWTS Wylie toggle (labeled '威利')
+      }
+      if (v.meaningZh && v.meaningZh.trim().length > 0) {
+        presence.meaning = true;
+      }
+      continue;
     }
 
     const strictChineseOnly = isStrictClassicalChineseOnlyVerse(v);

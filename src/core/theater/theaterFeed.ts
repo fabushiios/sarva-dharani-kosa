@@ -4,6 +4,7 @@ import {
   resolveLightVerseDisplayFields,
   resolveVerseFieldOrigin,
 } from '../provenance/fieldProvenanceCore';
+import { isTibetanDominantText } from '../tibetan/tibetanTextCleaner';
 export {
   THEATER_CHANNELS,
   accumulateWheelMantraDelta,
@@ -21,12 +22,33 @@ export interface TheaterVerseDisplay {
   modernPhoneticZh: string;
   classicalZh: string;
   meaningZh: string;
+  tibetan?: string;
+  tibetanPhoneticLatin?: string;
+  tibetanWylie?: string;
 }
 
 export function resolveTheaterVerseDisplay(
   verse: DharaniVerse,
   showBracketIast = false
 ): TheaterVerseDisplay {
+  // Pure Tibetan primary verse (diplomaticOriginal contains Tibetan, no Sanskrit iast)
+  if (
+    !(verse.iast && verse.iast.trim()) &&
+    verse.diplomaticOriginal &&
+    isTibetanDominantText(verse.diplomaticOriginal)
+  ) {
+    return {
+      siddham: '',
+      devanagari: '',
+      iast: '',
+      modernPhoneticZh: (verse.modernPhoneticZh || '').trim(),
+      classicalZh: '',
+      meaningZh: (verse.meaningZh || '').trim(),
+      tibetan: verse.diplomaticOriginal.trim(),
+      tibetanPhoneticLatin: (verse.tibetanPhoneticLatin || '').trim(),
+      tibetanWylie: (verse.tibetanWylie || '').trim(),
+    };
+  }
   if (isStrictClassicalChineseOnlyVerse(verse)) {
     const rawSiddhamOrigin = resolveVerseFieldOrigin(verse, 'siddham');
     const origSiddham =

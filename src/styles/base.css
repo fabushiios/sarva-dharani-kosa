@@ -113,6 +113,14 @@ a:hover {
   line-height: 1.5;
 }
 
+.tibetan-glyph,
+.tibetan-script {
+  font-family: var(--font-tibetan);
+  font-weight: 400;
+  line-height: 1.85;
+  font-feature-settings: "ccmp" 1, "abvs" 1, "blws" 1;
+}
+
 .iast-text {
   font-family: var(--font-iast);
 }

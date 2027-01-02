@@ -33,6 +33,15 @@ import { iastToSiddham } from '../../core/sanskrit/transliterator';
 import { foldCjkVariant } from '../../core/search/cjkFold';
 import { edgeFetch } from '../../core/network/edgeOriginRouter';
 import { classifySanskritLineKind } from '../../core/theater/sutraChapterMantras';
+import {
+  cleanEsukhiaTibetanSource,
+  extractCleanTibetanFromRawSnippet,
+  extractWorkIdFromEntryId,
+  groupTibetanClausesIntoParagraphs,
+  isTibetanDominantText,
+  resolveDergeCorpusTextUrl,
+  segmentTibetanIntoClauses,
+} from '../../core/tibetan/tibetanTextCleaner';
 
 const LOCAL_BASELINE_GRETIL_FILES = new Set([
   'amoghapu.htm',
@@ -2374,26 +2383,72 @@ async function loadSpecificSource(
       (ref.kind === 'openpecha-text' || ref.kind === 'turfan-dta' || ref.kind === 'titus-html')
     ) {
       try {
-        const rawText = await fetchTextWithProxyFallback(ref.url);
-        const stripped = /<html|<body|<p\b/i.test(rawText) ? htmlToText(rawText) : rawText;
-        const lines = stripped
-          .split('\n')
-          .map((l) => l.trim())
-          .filter(Boolean);
-        if (lines.length > 0) {
+        const workIdHint = extractWorkIdFromEntryId(entry.id);
+        const isIiifManifestUrl = /iiifpres\.bdrc\.io|\/manifest(?:$|[?#])/i.test(ref.url);
+        const textFetchUrl =
+          ref.kind === 'openpecha-text' && workIdHint && isIiifManifestUrl
+            ? resolveDergeCorpusTextUrl(workIdHint)
+            : ref.kind === 'openpecha-text' && workIdHint && !/\.txt(?:$|[?#])/i.test(ref.url)
+              ? resolveDergeCorpusTextUrl(workIdHint)
+              : ref.url;
+
+        const [rawText, folios] = await Promise.all([
+          fetchTextWithProxyFallback(textFetchUrl).catch(() => ''),
+          ref.kind === 'openpecha-text' && isIiifManifestUrl
+            ? loadIiifManifestFolios(ref.url, entry.provenance.cbetaOnlineUrl || ref.onlineUrl, 24).catch(() => [])
+            : Promise.resolve([] as FolioPreviewItem[]),
+        ]);
+
+        const trimmedRaw = rawText.trim();
+        const isJsonPayload = trimmedRaw.startsWith('{') && trimmedRaw.includes('@context');
+        if (trimmedRaw && !isJsonPayload) {
+          const stripped = /<html|<body|<p\b/i.test(trimmedRaw) ? htmlToText(trimmedRaw) : trimmedRaw;
+          if (resolvedLang === 'bo' || isTibetanDominantText(stripped)) {
+            const cleanedTib = cleanEsukhiaTibetanSource(stripped, workIdHint);
+            if (cleanedTib) {
+              const clauses = segmentTibetanIntoClauses(cleanedTib, 11);
+              const paragraphs = groupTibetanClausesIntoParagraphs(clauses, 4);
+              if (paragraphs.length > 0) {
+                return {
+                  title: entry.titleSanskritIast || entry.titleZh,
+                  byline: entry.translatorZh,
+                  sourceBadgeZh: ref.sourceBadgeZh || entry.provenance.databaseBadgeZh,
+                  lang: 'bo',
+                  folios: folios.length > 0 ? folios : undefined,
+                  paragraphs,
+                };
+              }
+            }
+          }
+          const lines = stripped
+            .split('\n')
+            .map((l) => l.trim())
+            .filter(Boolean);
+          if (lines.length > 0) {
+            return {
+              title: entry.titleSanskritIast || entry.titleZh,
+              byline: entry.translatorZh,
+              sourceBadgeZh: ref.sourceBadgeZh || entry.provenance.databaseBadgeZh,
+              lang: resolvedLang,
+              folios: folios.length > 0 ? folios : undefined,
+              paragraphs: lines.map((line) => ({
+                kind: /[\u0F00-\u0FFF]/.test(line)
+                  ? /ཨོཾ|ཨོྃ|སྭཱཧཱ|ཧཱུྃ|ཕཊ/.test(line)
+                    ? ('dharani' as const)
+                    : ('text' as const)
+                  : classifySanskritLineKind(line),
+                text: line,
+              })),
+            };
+          }
+        } else if (folios.length > 0) {
           return {
-            title: entry.titleSanskritIast || entry.titleZh,
+            title: entry.titleZh,
             byline: entry.translatorZh,
             sourceBadgeZh: ref.sourceBadgeZh || entry.provenance.databaseBadgeZh,
             lang: resolvedLang,
-            paragraphs: lines.map((line) => ({
-              kind: /[\u0F00-\u0FFF]/.test(line)
-                ? /ཨོཾ|ཨོྃ|སྭཱཧཱ|ཧཱུྃ|ཕཊ/.test(line)
-                  ? ('dharani' as const)
-                  : ('text' as const)
-                : classifySanskritLineKind(line),
-              text: line,
-            })),
+            folios,
+            paragraphs: buildWitnessFallbackParagraphs(entry),
           };
         }
       } catch {

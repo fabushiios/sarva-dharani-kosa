@@ -246,6 +246,7 @@ import {
   type MantraContentSelection,
 } from './MantraWheelSvg';
 import { MantraWheelZoomModal } from './MantraWheelZoomModal';
+import { analyzeTibetanSyllables } from '../../core/tibetan/tibetanPhonology';
 import { TheaterBottomRainbowScrubber } from './TheaterBottomRainbowScrubber';
 import { TheaterLeftRainbowVerseRail } from './TheaterLeftRainbowVerseRail';
 import { TheaterChaptersPanel } from './TheaterChaptersPanel';
@@ -1510,8 +1511,18 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       );
   }, [isUniversalMediaStageActive, isHanAudioCard, stageEntry.verses]);
 
+  const isTibetanAudioCard = useMemo(() => {
+    if (isUniversalMediaStageActive || isHanAudioCard) return false;
+    return stageEntry.verses
+      .slice(0, 6)
+      .some((v) => !(v.iast && v.iast.trim()) && Boolean(v.tibetanTtsIast?.trim()));
+  }, [isUniversalMediaStageActive, isHanAudioCard, stageEntry.verses]);
+
   const isSourceAutoReadCard =
-    !isUniversalMediaStageActive && activeCardKind === 'source-text' && !isHanAudioCard;
+    !isUniversalMediaStageActive &&
+    activeCardKind === 'source-text' &&
+    !isHanAudioCard &&
+    !isTibetanAudioCard;
 
   const isHanPlayingThis =
     isHanAudioCard && hanPlaybackState.scriptureId === stageEntry.id && hanPlaybackState.isPlaying;
@@ -1745,8 +1756,8 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     if (!currentEntry.id.startsWith('canon-scripture-') && !isEntryHydrated(currentEntry.id)) {
       void ensureEntryHydrated(currentEntry.id);
     }
-    if (activeCardKind === 'mantra' && currentEntry.verses[0]) {
-      sanskritAudioEngine.prewarmSingleVerse(currentEntry.verses[0]);
+    if ((activeCardKind === 'mantra' || isTibetanAudioCard) && stageEntry.verses[0]) {
+      sanskritAudioEngine.prewarmSingleVerse(stageEntry.verses[0]);
     }
     const timer = window.setTimeout(() => {
       if (nextEntry && !nextEntry.id.startsWith('canon-scripture-') && !isEntryHydrated(nextEntry.id)) {
@@ -1766,7 +1777,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       }
     }, 2800);
     return () => window.clearTimeout(timer);
-  }, [viewMode, currentEntry, nextEntry, activeCardKind, chantingMode, autoAdvance, nextCollectionEpisodeInfo]);
+  }, [viewMode, currentEntry, nextEntry, activeCardKind, isTibetanAudioCard, stageEntry.verses, chantingMode, autoAdvance, nextCollectionEpisodeInfo]);
 
   // If user swiped or opened from search/discovery into a cloud stub or CBETA sutra while actively playing, start reciting once hydrated
   useEffect(() => {
@@ -1778,7 +1789,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     ) {
       return;
     }
-    if (activeCardKind === 'mantra' && stageEntry.verses.length > 0) {
+    if ((activeCardKind === 'mantra' || isTibetanAudioCard) && stageEntry.verses.length > 0) {
       pendingAutoplayEntryIdRef.current = null;
       const jumpedIdx = resolvePendingMantraJumpNow();
       const pending = pendingInitialVerseIdxRef.current;
@@ -1839,6 +1850,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     currentEntry.id,
     currentEntry.verses,
     activeCardKind,
+    isTibetanAudioCard,
     isHanAudioCard,
     isSourceAutoReadCard,
     isHydratingFullText,
@@ -4090,8 +4102,16 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
   );
 
   const visibleStackedLayerDefs = useMemo(
-    () => THEATER_SCRIPT_LAYER_DEFS.filter((def) => parallelWindowPresence[def.id]),
-    [parallelWindowPresence]
+    () =>
+      THEATER_SCRIPT_LAYER_DEFS.filter((def) => parallelWindowPresence[def.id]).map((def) => {
+        if (!isTibetanAudioCard) return def;
+        if (def.id === 'siddham') return { ...def, label: '藏文' };
+        if (def.id === 'phonetic') return { ...def, label: '拼读' };
+        if (def.id === 'iast') return { ...def, label: '罗马音' };
+        if (def.id === 'devanagari') return { ...def, label: '威利' };
+        return def;
+      }),
+    [parallelWindowPresence, isTibetanAudioCard]
   );
 
   // When an entry only possesses ONE script layer (e.g. pure Classical Chinese CBETA / Koryo sutra
@@ -4140,13 +4160,27 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     effectiveStageLayers.showClassicalZh,
   ]);
 
-  const parallelColumnsLayout = useMemo(
-    () =>
-      buildTheaterParallelColumnsLayout(effectiveStageLayers, parallelWindowPresence, {
-        allowInlineIastRuby: !recitationMode,
-      }),
-    [effectiveStageLayers, parallelWindowPresence, recitationMode]
-  );
+  const parallelColumnsLayout = useMemo(() => {
+    const raw = buildTheaterParallelColumnsLayout(effectiveStageLayers, parallelWindowPresence, {
+      allowInlineIastRuby: !recitationMode,
+    });
+    if (!isTibetanAudioCard) return raw;
+    const relabel = (col: (typeof raw.columns)[number]) => {
+      if (col.id === 'siddham') return { ...col, label: '藏文' };
+      if (col.id === 'phonetic') return { ...col, label: '拼读' };
+      if (col.id === 'iast') return { ...col, label: '罗马音' };
+      if (col.id === 'devanagari') return { ...col, label: '威利' };
+      return col;
+    };
+    return {
+      ...raw,
+      columns: raw.columns.map(relabel),
+      availableColumns: raw.availableColumns.map(relabel),
+      expandedColumns: raw.expandedColumns.map(relabel),
+      collapsedColumns: raw.collapsedColumns.map(relabel),
+      rubyMergedColumn: raw.rubyMergedColumn ? relabel(raw.rubyMergedColumn) : null,
+    };
+  }, [effectiveStageLayers, parallelWindowPresence, recitationMode, isTibetanAudioCard]);
 
   // Semantic single-line phrase window: splits long prose sūtra sentences strictly by
   // Buddhist Sanskrit phrasing (independent of viewport width or active column count)
@@ -7438,9 +7472,11 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                                   ? stageEntry.verses.length > 1
                                     ? '轻触开启 48kHz 古汉正音 · 拖动词幕选句 · 滚轮/上下滑换经'
                                     : '轻触开启 48kHz 古汉正音 · 滚轮/上下滑切换经典'
-                                  : isSourceAutoReadCard
-                                    ? '轻触开启自动翻句 · 拖动词幕选句 · 滚轮/上下滑切换原典'
-                                    : undefined
+                                  : isTibetanAudioCard
+                                    ? '轻触开启 48kHz 藏音持诵 · 拖动词幕选句 · 滚轮/上下滑换经'
+                                    : isSourceAutoReadCard
+                                      ? '轻触开启自动翻句 · 拖动词幕选句 · 滚轮/上下滑切换原典'
+                                      : undefined
                               }
                             />
                           )
@@ -7763,11 +7799,13 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                               idleText={
                                 isHanAudioCard
                                   ? '轻触开启 48kHz 古汉正音 · 上下滑换经'
-                                  : isSourceAutoReadCard
-                                    ? '轻触开启自动翻句 · 上下滑切换原典'
-                                    : audioUnlocked
-                                      ? '轻触继续持诵 · 上下滑换咒 · 左右滑换句'
-                                      : '轻触开启 48kHz 梵音 · 上下滑换咒'
+                                  : isTibetanAudioCard
+                                    ? '轻触开启 48kHz 藏音持诵 · 上下滑换经'
+                                    : isSourceAutoReadCard
+                                      ? '轻触开启自动翻句 · 上下滑切换原典'
+                                      : audioUnlocked
+                                        ? '轻触继续持诵 · 上下滑换咒 · 左右滑换句'
+                                        : '轻触开启 48kHz 梵音 · 上下滑换咒'
                               }
                             />
                           ))}
@@ -7837,22 +7875,28 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                             const fallbackGhostLines = ghostModel.hierarchy.meaningOnHover
                               ? ghostLines.filter((l) => l.layerId !== 'meaning')
                               : ghostLines;
+                            const useUnifiedTibetanGhost =
+                              !useUnifiedGhost &&
+                              Boolean(seg.display.tibetan && !seg.display.siddham && !seg.display.iast);
                             const useUnifiedHanGhost =
                               !useUnifiedGhost &&
+                              !useUnifiedTibetanGhost &&
                               !ghostModel.hierarchy.meaningAsPrimary &&
                               fallbackGhostLines.length === 1 &&
                               fallbackGhostLines[0].layerId === 'classical' &&
                               /[\u3400-\u9FFF\uF900-\uFAFF]/.test(fallbackGhostLines[0].text);
-                            const isUnifiedAnyGhost = useUnifiedGhost || useUnifiedHanGhost;
+                            const isUnifiedAnyGhost =
+                              useUnifiedGhost || useUnifiedHanGhost || useUnifiedTibetanGhost;
 
                             return (
                               <button
                                 key={`${currentEntry.id}-ghost-${seg.key}`}
                                 type="button"
-                                className={`theater-verse-ghost ${isUnifiedAnyGhost ? 'is-unified-ghost' : ''} ${useUnifiedHanGhost ? 'is-han-unified-ghost' : ''} ${item.distance < 0 ? 'is-prev' : 'is-next'} is-dist-${Math.min(3, absDist)} ${isSameVerse ? 'is-same-verse-seg' : ''} ${isReciteDone ? 'is-recite-completed' : ''}`}
+                                className={`theater-verse-ghost ${isUnifiedAnyGhost ? 'is-unified-ghost' : ''} ${useUnifiedHanGhost ? 'is-han-unified-ghost' : ''} ${useUnifiedTibetanGhost ? 'is-tibetan-unified-ghost' : ''} ${item.distance < 0 ? 'is-prev' : 'is-next'} is-dist-${Math.min(3, absDist)} ${isSameVerse ? 'is-same-verse-seg' : ''} ${isReciteDone ? 'is-recite-completed' : ''}`}
                                 data-ghost-layers={ghostLines.map((l) => l.layerId).join(',')}
                                 data-unified-ghost={isUnifiedAnyGhost ? 'true' : undefined}
                                 data-han-unified-ghost={useUnifiedHanGhost ? 'true' : undefined}
+                                data-tibetan-unified-ghost={useUnifiedTibetanGhost ? 'true' : undefined}
                                 data-verse-idx={seg.verseIdx}
                                 data-segment-idx={seg.segmentIdx}
                                 data-segment-count={seg.segmentCount}
@@ -8004,6 +8048,57 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                                           </span>
                                         )}
                                     </>
+                                  );
+                                })() : useUnifiedTibetanGhost && seg.display.tibetan ? (() => {
+                                  const ghostTibSyls = analyzeTibetanSyllables(seg.display.tibetan);
+                                  const showTop = Boolean(effectiveStageLayers.showIast);
+                                  const showMain = Boolean(effectiveStageLayers.showSiddham);
+                                  const showPh = Boolean(effectiveStageLayers.showModernPhoneticZh);
+                                  const showWy = Boolean(effectiveStageLayers.showDevanagari);
+                                  return (
+                                    <div
+                                      className={`theater-ghost-unified-flow is-tibetan-unified-ghost-flow is-unified-subs-${(showPh ? 1 : 0) + (showWy ? 1 : 0)}`}
+                                      data-unified-primary="tibetan"
+                                    >
+                                      {ghostTibSyls.map((syl, sIdx) => {
+                                        const isAfterShad =
+                                          sIdx > 0 && /།/.test(ghostTibSyls[sIdx - 1].trailingMark || '');
+                                        return (
+                                          <span
+                                            key={`${seg.key}-gtib-${syl.index}`}
+                                            className={`theater-ghost-unified-atom is-tibetan-atom ${isAfterShad ? 'has-word-gap-before' : ''}`}
+                                          >
+                                            {showTop && (
+                                              <span className="theater-ghost-top-iast">
+                                                {syl.phoneticLatin}
+                                              </span>
+                                            )}
+                                            {showMain && (
+                                              <span
+                                                className="theater-ghost-unified-main is-layer-tibetan tibetan-glyph"
+                                                data-layer="siddham"
+                                              >
+                                                {`${syl.leadingMark}${syl.tibetan}${syl.trailingMark}`}
+                                              </span>
+                                            )}
+                                            {(showPh || showWy) && (
+                                              <span className="theater-ghost-sub-row">
+                                                {showPh && (
+                                                  <span className="theater-ghost-unified-sub is-ghost-phonetic">
+                                                    {syl.phoneticZh}
+                                                  </span>
+                                                )}
+                                                {showWy && (
+                                                  <span className="theater-ghost-unified-sub is-ghost-wylie">
+                                                    {syl.wylie}
+                                                  </span>
+                                                )}
+                                              </span>
+                                            )}
+                                          </span>
+                                        );
+                                      })}
+                                    </div>
                                   );
                                 })() : useUnifiedHanGhost ? (
                                   <>

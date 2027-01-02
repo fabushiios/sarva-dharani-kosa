@@ -34,6 +34,11 @@ import {
   analyzeBuddhistChineseG2p,
   type HanSyllableToken,
 } from '../../core/chinese/buddhistG2p';
+import {
+  analyzeTibetanSyllables,
+  type TibetanSyllableAnalysis,
+} from '../../core/tibetan/tibetanPhonology';
+import { isTibetanDominantText } from '../../core/tibetan/tibetanTextCleaner';
 
 const HAN_CHAR_LOCAL_RE = /[\u3400-\u9FFF\uF900-\uFAFF\u{20000}-\u{323AF}]/u;
 const RARE_HAN_CHAR_RE = /[\u3400-\u4DBF\u{20000}-\u{323AF}]/u;
@@ -248,6 +253,21 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
     ).tokens;
   }, [plan.enrichedSyllables.length, display.classicalZh, verse.hanClauseKind, hanUnihanReady]);
 
+  // For pure Tibetan clauses (no Sanskrit iast), compute 1-to-1 Tibetan syllable analysis so
+  // they render with full Sanskrit parity: Noto Serif Tibetan + top romanization Ruby +
+  // bottom 藏音拼读 + 16-color rainbow correspondence + live karaoke glow + click-to-audition.
+  const tibetanRawText = (
+    display.tibetan ||
+    (!(verse.iast && verse.iast.trim()) && verse.diplomaticOriginal && isTibetanDominantText(verse.diplomaticOriginal)
+      ? verse.diplomaticOriginal
+      : '')
+  ).trim();
+  const tibetanSyllables = useMemo<TibetanSyllableAnalysis[] | null>(() => {
+    if (plan.enrichedSyllables.length > 0 || !tibetanRawText) return null;
+    const syls = analyzeTibetanSyllables(tibetanRawText);
+    return syls.length > 0 ? syls : null;
+  }, [plan.enrichedSyllables.length, tibetanRawText]);
+
   // If a pure-Han verse was split into multiple display segments, compute the token offset of
   // this segment inside the full verse's `g2p.tokens` so segment 2+ still highlights accurately.
   const hanSegmentTokenOffset = useMemo<number>(() => {
@@ -292,9 +312,10 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
 
   const effectiveHoverRange =
     overrideHoveredRange !== undefined ? overrideHoveredRange : hoveredTarget;
+  const hasTibetanSyllables = Boolean(tibetanSyllables && tibetanSyllables.length > 0);
   const hasHoverSpotlight =
     effectiveHoverRange !== null &&
-    plan.enrichedSyllables.length > 0 &&
+    (plan.enrichedSyllables.length > 0 || hasTibetanSyllables) &&
     effectiveHoverRange.firstSylIndex > 0;
 
   const rawActiveIdx = isChantingFollow
@@ -304,8 +325,8 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
       : live.currentSyllableIndex;
   const activeSylIndex = isChantingFollow
     ? rawActiveIdx
-    : hasLiveSpotlight && plan.enrichedSyllables.length > 0
-      ? (rawActiveIdx ?? plan.enrichedSyllables[0]?.index ?? 1)
+    : hasLiveSpotlight && (plan.enrichedSyllables.length > 0 || hasTibetanSyllables)
+      ? (rawActiveIdx ?? plan.enrichedSyllables[0]?.index ?? tibetanSyllables?.[0]?.index ?? 1)
       : null;
 
   const chantingAllDoneFlash =
@@ -1703,7 +1724,138 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
     0
   );
 
+  const renderTibetanCalloutBadge = (syl: TibetanSyllableAnalysis) => (
+    <span
+      className="theater-syl-callout is-tibetan-callout"
+      role="status"
+      aria-live="off"
+      onClick={(e) => e.stopPropagation()}
+    >
+      <span className="theater-callout-phonetics-row">
+        <span
+          className="theater-callout-meter"
+          data-weight={syl.tone === 'high' ? 'guru' : 'laghu'}
+        >
+          {syl.tone === 'high' ? '— 高调' : '⏑ 低调'}
+        </span>
+        <span className="theater-callout-sep" aria-hidden="true">
+          ·
+        </span>
+        <span className="theater-callout-iast">{syl.phoneticLatin}</span>
+        {syl.wylie && (
+          <>
+            <span className="theater-callout-sep" aria-hidden="true">
+              ·
+            </span>
+            <span className="theater-callout-feat">EWTS {syl.wylie}</span>
+          </>
+        )}
+        {syl.ipa && (
+          <>
+            <span className="theater-callout-sep" aria-hidden="true">
+              ·
+            </span>
+            <span className="theater-callout-ipa">/{syl.ipa}/</span>
+          </>
+        )}
+      </span>
+    </span>
+  );
+
+  const renderTibetanParallelFlow = (
+    layerId: 'siddham' | 'phonetic' | 'iast' | 'devanagari'
+  ) => {
+    if (!tibetanSyllables || tibetanSyllables.length === 0) return null;
+    const flowClass =
+      layerId === 'siddham'
+        ? 'is-tibetan-flow tibetan-glyph'
+        : layerId === 'phonetic'
+          ? 'is-phonetic-flow'
+          : layerId === 'iast'
+            ? 'is-iast-flow'
+            : 'is-wylie-flow';
+    return (
+      <span
+        className={`theater-parallel-flow is-rainbow-flow ${hasLiveSpotlight ? 'theater-karaoke-flow ' : ''}${flowClass}`}
+      >
+        {tibetanSyllables.map((syl, sIdx) => {
+          const rbIdx = resolveRainbowColorIndex(syl.index);
+          const isSpoken = hasLiveSpotlight && activeSylIndex === syl.index;
+          const isPast =
+            hasLiveSpotlight && activeSylIndex !== null && syl.index < activeSylIndex;
+          const isLinked = isSylRangeHovered(syl.index, syl.index);
+          const tokKey = `${verse.id}-ptib-${layerId}-${syl.index}`;
+          const isOrigin = isHoverOrigin(tokKey);
+          const showCallout =
+            layerId === 'siddham' &&
+            (hoveredDirectTokenKey !== null
+              ? hoveredDirectTokenKey === tokKey
+              : (hasHoverSpotlight
+                  ? effectiveHoverRange?.firstSylIndex === syl.index
+                  : activeSylIndex === syl.index));
+          const text =
+            layerId === 'siddham'
+              ? `${syl.leadingMark}${syl.tibetan}${syl.trailingMark}`
+              : layerId === 'phonetic'
+                ? syl.phoneticZh
+                : layerId === 'iast'
+                  ? syl.phoneticLatin
+                  : syl.wylie;
+          return (
+            <React.Fragment key={tokKey}>
+              {layerId !== 'siddham' && sIdx > 0 && (
+                <span className="theater-k-wordgap" aria-hidden="true">
+                  {' '}
+                </span>
+              )}
+              <span
+                role={hasLiveSpotlight ? 'button' : undefined}
+                tabIndex={hasLiveSpotlight ? -1 : undefined}
+                className={buildTokenClass(
+                  layerId,
+                  rbIdx,
+                  isSpoken,
+                  isPast,
+                  isLinked,
+                  isOrigin
+                )}
+                data-syl-index={syl.index}
+                data-rb-color={rbIdx}
+                {...bindHoverTarget(syl.index, syl.index, layerId, tokKey)}
+                onClick={(e) => handleTokenAudition(e, syl.ttsIast)}
+                title={`${syl.phoneticLatin} · EWTS ${syl.wylie} · /${syl.ipa}/`}
+              >
+                {showCallout && renderTibetanCalloutBadge(syl)}
+                {text}
+              </span>
+            </React.Fragment>
+          );
+        })}
+      </span>
+    );
+  };
+
   const renderParallelLayerContent = (layerId: TheaterScriptLayerId) => {
+    if (hasTibetanSyllables) {
+      if (
+        layerId === 'siddham' ||
+        layerId === 'phonetic' ||
+        layerId === 'iast' ||
+        layerId === 'devanagari'
+      ) {
+        return renderTibetanParallelFlow(layerId);
+      }
+      if (layerId === 'meaning') {
+        return display.meaningZh ? (
+          <span className="theater-parallel-static-text is-meaning-prose">
+            {display.meaningZh}
+          </span>
+        ) : (
+          <span className="theater-parallel-empty-dash" aria-hidden="true">—</span>
+        );
+      }
+      return <span className="theater-parallel-empty-dash" aria-hidden="true">—</span>;
+    }
     if (layerId === 'siddham') {
       if (!display.siddham.trim()) {
         return <span className="theater-parallel-empty-dash" aria-hidden="true">—</span>;
@@ -2405,9 +2557,10 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
     Boolean(hanClassicalTokens && hanClassicalTokens.length > 0) &&
     stackLayers.length === 1 &&
     stackLayers[0] === 'classical';
+  const isPureTibetanStackedCandidate = hasTibetanSyllables;
 
   useIsomorphicLayoutEffect(() => {
-    if (!isSingleLinePhrase && !isPureHanStackedCandidate) return;
+    if (!isSingleLinePhrase && !isPureHanStackedCandidate && !isPureTibetanStackedCandidate) return;
     let rafId = 0;
     let disposed = false;
 
@@ -2452,7 +2605,11 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
         : 0;
       const needed = Math.max(flow.scrollWidth, childWidth);
       if (needed > avail + 1) {
-        const minScale = flow.classList.contains('is-han-unified-flow') ? 0.28 : 0.58;
+        const minScale =
+          flow.classList.contains('is-han-unified-flow') ||
+          flow.classList.contains('is-tibetan-unified-flow')
+            ? 0.34
+            : 0.58;
         const ratio = Math.max(minScale, (avail / needed) * 0.96);
         flow.style.setProperty('--th-stacked-fit', ratio.toFixed(3));
       }
@@ -2494,6 +2651,7 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
   }, [
     isSingleLinePhrase,
     isPureHanStackedCandidate,
+    isPureTibetanStackedCandidate,
     layoutMode,
     verse.id,
     segment?.key,
@@ -2506,9 +2664,12 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
     unifiedModel.atoms.length,
     unifiedModel.hierarchy.bottomLayers.join(','),
     unifiedModel.hierarchy.meaningBelow,
+    tibetanSyllables?.length,
+    layers.showIast,
+    layers.showModernPhoneticZh,
   ]);
 
-  const hasRainbowVisual = hasAlignedSyllables || Boolean(hanClassicalTokens);
+  const hasRainbowVisual = hasAlignedSyllables || Boolean(hanClassicalTokens) || hasTibetanSyllables;
   const hasKaraokeVisual = hasLiveSpotlight || hasHanKaraokeSpotlight;
 
   if (layoutMode === 'parallel') {
@@ -2850,13 +3011,15 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
     );
   };
 
+  const useUnifiedTibetan = !useUnifiedAtoms && hasTibetanSyllables;
   const useUnifiedHan =
     !useUnifiedAtoms &&
+    !useUnifiedTibetan &&
     !unifiedHierarchy.meaningAsPrimary &&
     Boolean(hanClassicalTokens && hanClassicalTokens.length > 0) &&
     nonIastStackLayers.length === 1 &&
     nonIastStackLayers[0] === 'classical';
-  const isUnifiedVisualStage = useUnifiedAtoms || useUnifiedHan;
+  const isUnifiedVisualStage = useUnifiedAtoms || useUnifiedHan || useUnifiedTibetan;
 
   const unifiedMeaningGrouping =
     useUnifiedAtoms && unifiedHierarchy.meaningBelow
@@ -2866,14 +3029,187 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
     unifiedMeaningGrouping && unifiedMeaningGrouping.groups.length > 0
   );
 
+  const renderUnifiedTibetanFlow = () => {
+    if (!tibetanSyllables || tibetanSyllables.length === 0) return null;
+    const showTopRuby = Boolean(layers.showIast);
+    const showMainTib = Boolean(layers.showSiddham);
+    const showSubPhonetic = Boolean(layers.showModernPhoneticZh);
+    const showSubWylie = Boolean(layers.showDevanagari);
+    const hasSubRow = showSubPhonetic || showSubWylie;
+    const activeSubsCount = (showSubPhonetic ? 1 : 0) + (showSubWylie ? 1 : 0);
+
+    return (
+      <div
+        ref={stackedFlowRef}
+        className={`theater-interlinear-flow is-unified-glyph-flow is-tibetan-unified-flow is-stack-${Math.min(4, (showMainTib ? 1 : 0) + (showTopRuby ? 1 : 0) + activeSubsCount)} is-unified-subs-${activeSubsCount}`}
+        data-tibetan-unified="true"
+        data-stack-depth={(showMainTib ? 1 : 0) + (showTopRuby ? 1 : 0) + activeSubsCount}
+      >
+        {tibetanSyllables.map((syl, aIdx) => {
+          const rbIdx = resolveRainbowColorIndex(syl.index);
+          const isSpoken = hasLiveSpotlight && activeSylIndex === syl.index;
+          const isPast =
+            hasLiveSpotlight && activeSylIndex !== null && syl.index < activeSylIndex;
+          const isLinked = isSylRangeHovered(syl.index, syl.index);
+          const mainTokKey = `${verse.id}-utib-main-${syl.index}`;
+          const topTokKey = `${verse.id}-utib-top-${syl.index}`;
+          const phTokKey = `${verse.id}-utib-ph-${syl.index}`;
+          const wyTokKey = `${verse.id}-utib-wy-${syl.index}`;
+          const isMainOrigin = isHoverOrigin(mainTokKey);
+          const isTopOrigin = isHoverOrigin(topTokKey);
+          const isPhOrigin = isHoverOrigin(phTokKey);
+          const isWyOrigin = isHoverOrigin(wyTokKey);
+          const showCallout =
+            !isChantingFollow &&
+            (hoveredDirectTokenKey !== null
+              ? hoveredDirectTokenKey === mainTokKey ||
+                hoveredDirectTokenKey === topTokKey ||
+                hoveredDirectTokenKey === phTokKey ||
+                hoveredDirectTokenKey === wyTokKey
+              : hasHoverSpotlight
+                ? effectiveHoverRange?.firstSylIndex === syl.index
+                : activeSylIndex === syl.index);
+          const isAfterShad =
+            aIdx > 0 && /།/.test(tibetanSyllables[aIdx - 1].trailingMark || '');
+
+          return (
+            <div
+              key={`${verse.id}-utib-atom-${syl.index}`}
+              className={`theater-unified-atom is-tibetan-atom ${isAfterShad ? 'has-word-gap-before' : ''} ${isSpoken ? 'is-atom-active' : ''} ${isLinked ? 'is-atom-hovered' : ''}`}
+              data-syl-index={syl.index}
+              data-rb-color={rbIdx}
+            >
+              {showTopRuby && (
+                <div className="theater-il-cell is-unified-top is-iast is-tibetan-ruby" data-layer="iast">
+                  <span className="theater-il-cell-inner">
+                    <span
+                      role={hasLiveSpotlight ? 'button' : undefined}
+                      tabIndex={hasLiveSpotlight ? -1 : undefined}
+                      className={`unified-top-iast is-tibetan-ruby-tok ${buildTokenClass('iast', rbIdx, isSpoken, isPast, isLinked, isTopOrigin)}`}
+                      data-syl-index={syl.index}
+                      data-rb-color={rbIdx}
+                      {...bindHoverTarget(syl.index, syl.index, 'iast', topTokKey)}
+                      onClick={(e) => handleTokenAudition(e, syl.ttsIast)}
+                      title={`${syl.phoneticLatin} · EWTS ${syl.wylie} · 点击试听`}
+                    >
+                      {!showMainTib && showCallout && renderTibetanCalloutBadge(syl)}
+                      {syl.phoneticLatin}
+                    </span>
+                  </span>
+                </div>
+              )}
+              {showMainTib && (
+                <div
+                  className="theater-il-cell is-unified-main is-tibetan tibetan-glyph"
+                  data-layer="siddham"
+                >
+                  <span className="theater-il-cell-inner">
+                    <span
+                      role={hasLiveSpotlight ? 'button' : undefined}
+                      tabIndex={hasLiveSpotlight ? -1 : undefined}
+                      className={buildTokenClass(
+                        'siddham',
+                        rbIdx,
+                        isSpoken,
+                        isPast,
+                        isLinked,
+                        isMainOrigin
+                      )}
+                      data-syl-index={syl.index}
+                      data-rb-color={rbIdx}
+                      {...bindHoverTarget(syl.index, syl.index, 'siddham', mainTokKey)}
+                      onClick={(e) => handleTokenAudition(e, syl.ttsIast)}
+                      title={`${syl.phoneticLatin} · EWTS ${syl.wylie} · /${syl.ipa}/ · 点击试听`}
+                    >
+                      {showCallout && renderTibetanCalloutBadge(syl)}
+                      {`${syl.leadingMark}${syl.tibetan}${syl.trailingMark}`}
+                    </span>
+                  </span>
+                </div>
+              )}
+              {hasSubRow && (
+                <div className="theater-unified-sub-row">
+                  {showSubPhonetic && (
+                    <div
+                      className="theater-il-cell is-unified-sub is-phonetic"
+                      data-layer="phonetic"
+                    >
+                      <span className="theater-il-cell-inner">
+                        <span
+                          role={hasLiveSpotlight ? 'button' : undefined}
+                          tabIndex={hasLiveSpotlight ? -1 : undefined}
+                          className={buildTokenClass(
+                            'phonetic',
+                            rbIdx,
+                            isSpoken,
+                            isPast,
+                            isLinked,
+                            isPhOrigin
+                          )}
+                          data-syl-index={syl.index}
+                          data-rb-color={rbIdx}
+                          {...bindHoverTarget(syl.index, syl.index, 'phonetic', phTokKey)}
+                          onClick={(e) => handleTokenAudition(e, syl.ttsIast)}
+                          title={`${syl.phoneticZh} (${syl.phoneticLatin}) · 点击试听`}
+                        >
+                          {!showMainTib && !showTopRuby && showCallout && renderTibetanCalloutBadge(syl)}
+                          {syl.phoneticZh}
+                        </span>
+                      </span>
+                    </div>
+                  )}
+                  {showSubWylie && (
+                    <div
+                      className="theater-il-cell is-unified-sub is-wylie"
+                      data-layer="devanagari"
+                    >
+                      <span className="theater-il-cell-inner">
+                        <span
+                          role={hasLiveSpotlight ? 'button' : undefined}
+                          tabIndex={hasLiveSpotlight ? -1 : undefined}
+                          className={buildTokenClass(
+                            'devanagari',
+                            rbIdx,
+                            isSpoken,
+                            isPast,
+                            isLinked,
+                            isWyOrigin
+                          )}
+                          data-syl-index={syl.index}
+                          data-rb-color={rbIdx}
+                          {...bindHoverTarget(syl.index, syl.index, 'devanagari', wyTokKey)}
+                          onClick={(e) => handleTokenAudition(e, syl.ttsIast)}
+                          title={`EWTS ${syl.wylie} · 点击试听`}
+                        >
+                          {syl.wylie}
+                        </span>
+                      </span>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    );
+  };
+
   return (
     <div
-      className={`theater-verse-focal ${isSingleLinePhrase ? 'is-single-line-phrase' : ''} ${hasRainbowVisual ? 'is-rainbow-correspondence' : ''} ${hasKaraokeVisual ? 'is-live-karaoke' : ''} ${isChantingFollow ? 'is-chanting-follow' : ''} is-interlinear-focal ${isUnifiedVisualStage ? 'is-unified-stacked-focal' : ''} ${useUnifiedHan ? 'is-han-unified-focal' : ''} ${unifiedHierarchy.meaningBelow ? 'has-inline-meaning-below' : ''} is-density-${plan.density}`}
+      className={`theater-verse-focal ${isSingleLinePhrase ? 'is-single-line-phrase' : ''} ${hasRainbowVisual ? 'is-rainbow-correspondence' : ''} ${hasKaraokeVisual ? 'is-live-karaoke' : ''} ${isChantingFollow ? 'is-chanting-follow' : ''} is-interlinear-focal ${isUnifiedVisualStage ? 'is-unified-stacked-focal' : ''} ${useUnifiedHan ? 'is-han-unified-focal' : ''} ${useUnifiedTibetan ? 'is-tibetan-unified-focal' : ''} ${unifiedHierarchy.meaningBelow ? 'has-inline-meaning-below' : ''} is-density-${plan.density}`}
       data-verse-id={verse.id}
       data-layout-mode="stacked"
       data-unified-mode={isUnifiedVisualStage ? 'true' : undefined}
       data-han-unified={useUnifiedHan ? 'true' : undefined}
-      data-unified-primary={useUnifiedHan ? 'classical' : (unifiedHierarchy.primaryLayer ?? undefined)}
+      data-tibetan-unified={useUnifiedTibetan ? 'true' : undefined}
+      data-unified-primary={
+        useUnifiedTibetan
+          ? 'tibetan'
+          : useUnifiedHan
+            ? 'classical'
+            : (unifiedHierarchy.primaryLayer ?? undefined)
+      }
       data-inline-meaning-below={unifiedHierarchy.meaningBelow ? 'true' : undefined}
       data-meaning-on-hover={unifiedHierarchy.meaningOnHover ? 'true' : undefined}
       data-density={plan.density}
@@ -2896,7 +3232,9 @@ const TheaterLiveFocalVerseInner: React.FC<TheaterLiveFocalVerseProps> = ({
       onPointerLeave={handleFocalPointerLeave}
     >
       <div className="theater-focal-interlinear-body">
-        {useUnifiedAtoms ? (
+        {useUnifiedTibetan ? (
+          renderUnifiedTibetanFlow()
+        ) : useUnifiedAtoms ? (
           <>
             <div
               ref={stackedFlowRef}

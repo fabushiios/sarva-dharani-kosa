@@ -157,6 +157,15 @@ export function getNeuralResonanceVariant(mode: AudioEngineMode): NeuralResonanc
   return null;
 }
 
+/**
+ * Returns the speakable IAST phonetic sequence for a verse: authentic Sanskrit `verse.iast`
+ * when present, or the strict 1-to-1 single-nucleus `verse.tibetanTtsIast` sequence for pure
+ * Tibetan scriptures/mantras.
+ */
+export function getVerseSpeakableIast(verse: DharaniVerse | null | undefined): string {
+  return (verse?.iast || '').trim() || (verse?.tibetanTtsIast || '').trim();
+}
+
 export type SanskritVoiceGender = 'male' | 'female';
 
 export interface PlaybackSyllableTiming {
@@ -2078,13 +2087,14 @@ class SanskritAudioEngine {
     ) {
       return;
     }
-    const cacheKey = `${verse.iast.trim()}|${this.state.voice}|${this.state.rate.toFixed(2)}`;
+    const speakIast = getVerseSpeakableIast(verse);
+    const cacheKey = `${speakIast}|${this.state.voice}|${this.state.rate.toFixed(2)}`;
     if (this.neuralVerseCache.has(cacheKey) || this.neuralInflightRequests.has(cacheKey)) {
       return;
     }
-    const syls = analyzeSanskritProsody(verse.iast);
+    const syls = analyzeSanskritProsody(speakIast);
     if (syls.length === 0) return;
-    void this.fetchNeuralVitsVerseBuffer(this.audioCtx, verse.iast, syls, undefined, 'low').catch(
+    void this.fetchNeuralVitsVerseBuffer(this.audioCtx, speakIast, syls, undefined, 'low').catch(
       () => {}
     );
   }
@@ -2131,13 +2141,13 @@ class SanskritAudioEngine {
 
     const voice = this.state.voice;
     const rate = this.state.rate;
-    const sig = `${slice.map((v) => v.iast.trim()).join('||')}|${voice}|${rate.toFixed(2)}`;
+    const sig = `${slice.map((v) => getVerseSpeakableIast(v)).join('||')}|${voice}|${rate.toFixed(2)}`;
     if (sig === this.lastPrewarmSignature) {
       return;
     }
     this.lastPrewarmSignature = sig;
 
-    const keepKeys = new Set(slice.map((v) => `${v.iast.trim()}|${voice}|${rate.toFixed(2)}`));
+    const keepKeys = new Set(slice.map((v) => `${getVerseSpeakableIast(v)}|${voice}|${rate.toFixed(2)}`));
     this.abortPrewarmRequests(keepKeys);
     if (this.prewarmVerseControllers.size === 0) {
       cancelLowPriorityBrowserOnnxTasks();
@@ -2160,16 +2170,16 @@ class SanskritAudioEngine {
         while (cursor < slice.length) {
           if (ctrl.signal.aborted || this.state.isPlaying) break;
           const v = slice[cursor++];
-          const key = `${v.iast.trim()}|${voice}|${rate.toFixed(2)}`;
+          const key = `${getVerseSpeakableIast(v)}|${voice}|${rate.toFixed(2)}`;
           if (this.neuralVerseCache.has(key) || this.neuralInflightRequests.has(key)) continue;
-          const syls = analyzeSanskritProsody(v.iast);
+          const syls = analyzeSanskritProsody(getVerseSpeakableIast(v));
           if (syls.length === 0) continue;
           const verseCtrl = new AbortController();
           this.prewarmVerseControllers.set(key, verseCtrl);
           try {
             const entry = await this.fetchNeuralVitsVerseBuffer(
               this.audioCtx,
-              v.iast,
+              getVerseSpeakableIast(v),
               syls,
               verseCtrl.signal,
               'low',
@@ -2907,12 +2917,12 @@ class SanskritAudioEngine {
       while (idx < getLiveVerses().length && !controller.signal.aborted) {
         const liveVerses = getLiveVerses();
         const verse = liveVerses[idx];
-        const verseSyls = analyzeSanskritProsody(verse.iast);
+        const verseSyls = analyzeSanskritProsody(getVerseSpeakableIast(verse));
         if (verseSyls.length === 0) {
           // Never spin rapidly through silent/empty verses or trigger spurious auto-advance
           const hasNextPlayable = liveVerses
             .slice(idx + 1)
-            .some((v) => analyzeSanskritProsody(v.iast).length > 0);
+            .some((v) => analyzeSanskritProsody(getVerseSpeakableIast(v)).length > 0);
           if (!hasNextPlayable) {
             break;
           }
@@ -3740,7 +3750,7 @@ class SanskritAudioEngine {
 
       const cacheFullStitchedVerse = () => {
         if (resolvedSegments.length !== segments.length) return;
-        const fullKey = `${verse.iast.trim()}|${streamVoice}|${streamRate.toFixed(2)}`;
+        const fullKey = `${getVerseSpeakableIast(verse)}|${streamVoice}|${streamRate.toFixed(2)}`;
         if (this.neuralVerseCache.has(fullKey)) return;
 
         // Stitch segments tightly with uniform interSegGapSec so cached replays never bake in network stalls
@@ -3968,7 +3978,7 @@ class SanskritAudioEngine {
       throw new Error('Aborted');
     }
 
-    const syllables = analyzeSanskritProsody(verse.iast);
+    const syllables = analyzeSanskritProsody(getVerseSpeakableIast(verse));
     if (syllables.length === 0) {
       return;
     }
@@ -3987,7 +3997,7 @@ class SanskritAudioEngine {
     const ctx = this.getAudioContext();
     const voice = this.state.voice;
     const rate = this.state.rate;
-    const cacheKey = `${verse.iast.trim()}|${voice}|${rate.toFixed(2)}`;
+    const cacheKey = `${getVerseSpeakableIast(verse)}|${voice}|${rate.toFixed(2)}`;
 
     // 1. Instant < 2ms playback if full verse is already cached in RAM or persistent CacheStorage
     const cachedVerse =
@@ -4037,7 +4047,7 @@ class SanskritAudioEngine {
     // so the FDN reverb and Tanpura bed never reset mid-verse.
     const isResonanceMode = getNeuralResonanceVariant(this.state.mode) !== null;
     if (!this.neuralInflightRequests.has(cacheKey)) {
-      const segments = this.splitVerseIntoStreamingSegments(verse.iast, syllables);
+      const segments = this.splitVerseIntoStreamingSegments(getVerseSpeakableIast(verse), syllables);
       const readyOnnxWorkers = onnxReadyNow ? getReadyBrowserOnnxWorkerCount(voice) : 0;
       const observedRtf = onnxReadyNow ? getObservedBrowserOnnxRtf() : 0;
       const onnxCanStreamSmoothly =
@@ -4064,7 +4074,7 @@ class SanskritAudioEngine {
       this.notify();
       const neural = await this.fetchNeuralVitsVerseBuffer(
         ctx,
-        verse.iast,
+        getVerseSpeakableIast(verse),
         syllables,
         signal,
         'high',
@@ -4229,7 +4239,7 @@ class SanskritAudioEngine {
     if (signal.aborted) {
       throw new Error('Aborted');
     }
-    const syllables = analyzeSanskritProsody(verse.iast);
+    const syllables = analyzeSanskritProsody(getVerseSpeakableIast(verse));
     if (syllables.length === 0) {
       return;
     }
@@ -4238,7 +4248,7 @@ class SanskritAudioEngine {
     const voice = this.state.voice;
     const rate = this.state.rate;
     const mode = this.state.mode;
-    const cacheKey = this.getProgrammaticCacheKey(verse.iast, voice, rate, mode);
+    const cacheKey = this.getProgrammaticCacheKey(getVerseSpeakableIast(verse), voice, rate, mode);
     const wasCached = this.programmaticVerseCache.has(cacheKey);
 
     if (!wasCached) {
@@ -4254,7 +4264,7 @@ class SanskritAudioEngine {
     try {
       rendered = await this.renderProgrammaticVerseEntryAsync(
         ctx,
-        verse.iast,
+        getVerseSpeakableIast(verse),
         syllables,
         voice,
         rate,
@@ -4307,7 +4317,7 @@ class SanskritAudioEngine {
       throw new Error('Aborted');
     }
 
-    const syllables = analyzeSanskritProsody(verse.iast);
+    const syllables = analyzeSanskritProsody(getVerseSpeakableIast(verse));
     if (syllables.length === 0) {
       return;
     }
@@ -4790,7 +4800,7 @@ class SanskritAudioEngine {
           : resonanceVariant === 'vedic-chant'
             ? 'neural-vedic'
             : 'neural';
-    const versesSig = verses.map((v) => (v.iast || '').trim()).join('||');
+    const versesSig = verses.map((v) => getVerseSpeakableIast(v)).join('||');
     const pcmCacheKey = `${modeBucket}|${voice}|${effRate.toFixed(2)}|${versesSig}`;
     const dryPcmCacheKey = `neural|${voice}|${effRate.toFixed(2)}|${versesSig}`;
 
@@ -4809,7 +4819,7 @@ class SanskritAudioEngine {
     if (useProgrammatic) {
       streamingMp3?.abort();
       const prosodyStyle = getProgrammaticProsodyStyle(effMode) ?? 'natural';
-      const playableVerses = verses.filter((v) => analyzeSanskritProsody(v.iast).length > 0);
+      const playableVerses = verses.filter((v) => analyzeSanskritProsody(getVerseSpeakableIast(v)).length > 0);
       const list = playableVerses.length > 0 ? playableVerses : [{ index: 1, iast: 'oṃ svāhā' } as DharaniVerse];
       const gapSamples = Math.round(Math.max(0.16, Math.min(0.38, 0.24 / effRate)) * SAMPLE_RATE);
       const verseResults: Float32Array[][] = [];
@@ -4821,7 +4831,7 @@ class SanskritAudioEngine {
         }
         const v = list[vi];
         const synth = await synthesizeProgrammaticSanskritAsync(
-          v.iast,
+          getVerseSpeakableIast(v),
           {
             voice,
             rate: effRate,
@@ -4830,7 +4840,7 @@ class SanskritAudioEngine {
             isSingleSyllable: false,
             includeOpeningBell: prosodyStyle === 'hall' && vi === 0,
           },
-          `exp|${this.getProgrammaticCacheKey(v.iast, voice, effRate, effMode)}|${vi === 0 ? 1 : 0}`,
+          `exp|${this.getProgrammaticCacheKey(getVerseSpeakableIast(v), voice, effRate, effMode)}|${vi === 0 ? 1 : 0}`,
           'high'
         );
         verseResults.push(synth.channels);
@@ -4871,7 +4881,7 @@ class SanskritAudioEngine {
       const allSyllables: SyllableAnalysis[] = [];
       let runningIdx = 1;
       for (const v of verses) {
-        const syls = analyzeSanskritProsody(v.iast);
+        const syls = analyzeSanskritProsody(getVerseSpeakableIast(v));
         for (const s of syls) {
           allSyllables.push({ ...s, index: runningIdx++ });
         }
@@ -5274,7 +5284,7 @@ class SanskritAudioEngine {
     const allSyllables: SyllableAnalysis[] = [];
     let runningIdx = 1;
     for (const v of verses) {
-      const syls = analyzeSanskritProsody(v.iast);
+      const syls = analyzeSanskritProsody(getVerseSpeakableIast(v));
       for (const s of syls) {
         allSyllables.push({ ...s, index: runningIdx++ });
       }
@@ -5319,7 +5329,7 @@ class SanskritAudioEngine {
 
     // Spin up streaming WASM MP3 worker session up-front for uncached dry neural MP3 exports
     // so encoding runs in parallel WITH ONNX synthesis (near-0ms post-synthesis encoding wait!).
-    const versesSig = options.verses.map((v) => (v.iast || '').trim()).join('||');
+    const versesSig = options.verses.map((v) => getVerseSpeakableIast(v)).join('||');
     const dryPcmKey = `neural|${effVoice}|${Math.max(0.5, Math.min(2.0, effRate || 1.0)).toFixed(2)}|${versesSig}`;
     const canStreamDryMp3 =
       format === 'mp3' &&
@@ -5576,7 +5586,7 @@ class SanskritAudioEngine {
     langMode: 'zh-CN' | 'hi-IN',
     signal: AbortSignal
   ) {
-    const syllables = analyzeSanskritProsody(verse.iast);
+    const syllables = analyzeSanskritProsody(getVerseSpeakableIast(verse));
     if (syllables.length === 0) return;
     const enriched = enrichSyllablesWithPhonetics(syllables);
 

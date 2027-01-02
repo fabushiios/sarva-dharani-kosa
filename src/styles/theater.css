@@ -10920,6 +10920,19 @@
   font-size: clamp(1.36rem, 2.6vw, 1.92rem);
 }
 
+.th-univ-text-viewport[lang='bo'] .th-univ-focal-text,
+.th-univ-text-viewport[lang='bo'] .th-univ-ghost-para {
+  font-family: var(--font-tibetan);
+  font-weight: 400;
+  letter-spacing: 0;
+  font-feature-settings: "ccmp" 1, "abvs" 1, "blws" 1;
+}
+
+.th-univ-text-viewport[lang='bo'] .th-univ-focal-text {
+  font-size: clamp(1.38rem, 2.6vw, 1.98rem);
+  line-height: 2.25;
+}
+
 .theater-root[data-theme-mode='light'] .th-univ-focal-text {
   color: #1f160f;
 }
@@ -18550,3 +18563,123 @@
   background: rgba(196, 60, 46, 0.12);
   color: #9e261b;
 }
+
+/* ==========================================================================
+   Tibetan Unified Stage & Ghost Parity (Noto Serif Tibetan + Top Roman Ruby +
+   Bottom 藏音拼读 / Optional 威利 EWTS + 16-Color Rainbow Sync)
+   ========================================================================== */
+.theater-verse-focal.is-tibetan-unified-focal,
+.theater-verse-ghost.is-tibetan-unified-ghost {
+  --uni-tibetan-size: clamp(2.05rem, 3.2vw, 2.9rem);
+  --uni-tibetan-ruby-size: clamp(0.76rem, 1.08vw, 0.96rem);
+  --uni-tibetan-sub-zh-size: clamp(0.74rem, 1.04vw, 0.9rem);
+  --uni-tibetan-sub-wylie-size: clamp(0.68rem, 0.92vw, 0.82rem);
+}
+
+.theater-interlinear-flow.is-unified-glyph-flow.is-tibetan-unified-flow,
+.theater-ghost-unified-flow.is-tibetan-unified-ghost-flow {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  justify-content: center;
+  column-gap: clamp(0.28rem, 0.72vw, 0.58rem);
+  padding: 0.24rem 0.5rem 0.28rem;
+  max-width: none;
+  overflow: visible;
+}
+
+.theater-unified-atom.is-tibetan-atom,
+.theater-ghost-unified-atom.is-tibetan-atom {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.1rem;
+  padding: 0.08rem 0.12rem 0.12rem;
+  flex: 0 0 auto;
+}
+
+.theater-unified-atom.is-tibetan-atom.has-word-gap-before,
+.theater-ghost-unified-atom.is-tibetan-atom.has-word-gap-before {
+  margin-left: clamp(0.55rem, 1.3vw, 1.05rem);
+}
+
+.theater-il-cell.is-unified-top.is-tibetan-ruby {
+  height: auto;
+  min-height: 0;
+  line-height: 1.18;
+  overflow: visible;
+}
+
+.unified-top-iast.is-tibetan-ruby-tok {
+  font-family: var(--font-iast);
+  font-size: var(--uni-tibetan-ruby-size);
+  font-weight: 600;
+  line-height: 1.16;
+  margin-bottom: 0.06rem;
+  opacity: 0.92;
+  white-space: nowrap;
+}
+
+.theater-verse-focal.is-tibetan-unified-focal .theater-il-cell.is-unified-main.is-tibetan,
+.theater-ghost-unified-main.is-layer-tibetan {
+  font-family: var(--font-tibetan);
+  font-size: var(--uni-tibetan-size);
+  font-weight: 400;
+  line-height: 1.58;
+  padding-block: 0.14em 0.12em;
+  overflow: visible;
+  white-space: nowrap;
+  font-feature-settings: "ccmp" 1, "abvs" 1, "blws" 1;
+}
+
+.theater-parallel-focal-cell.is-layer-siddham .is-tibetan-flow {
+  font-family: var(--font-tibetan);
+  font-size: clamp(1.65rem, 2.55vw, 2.45rem);
+  line-height: 1.72;
+  font-feature-settings: "ccmp" 1, "abvs" 1, "blws" 1;
+}
+
+.theater-parallel-focal-cell.is-layer-devanagari .is-wylie-flow,
+.theater-verse-focal.is-tibetan-unified-focal .theater-il-cell.is-unified-sub.is-wylie,
+.theater-ghost-unified-sub.is-ghost-wylie {
+  font-family: var(--font-mono), var(--font-iast), monospace;
+  font-size: var(--uni-tibetan-sub-wylie-size);
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  opacity: 0.78;
+}
+
+.theater-verse-focal.is-tibetan-unified-focal .theater-il-cell.is-unified-sub.is-phonetic {
+  font-family: var(--font-zh-sans);
+  font-size: var(--uni-tibetan-sub-zh-size) !important;
+  font-weight: 500;
+}
+
+.theater-syl-callout.is-tibetan-callout {
+  white-space: nowrap;
+}
+
+@media (max-width: 767px) {
+  .theater-verse-focal.is-tibetan-unified-focal,
+  .theater-verse-ghost.is-tibetan-unified-ghost {
+    --uni-tibetan-size: clamp(1.52rem, 6.2vw, 2.08rem);
+    --uni-tibetan-ruby-size: clamp(0.64rem, 2.6vw, 0.78rem);
+    --uni-tibetan-sub-zh-size: clamp(0.64rem, 2.5vw, 0.76rem);
+    --uni-tibetan-sub-wylie-size: clamp(0.58rem, 2.2vw, 0.7rem);
+  }
+}
+
+.theater-root[data-theme-mode='light'] .theater-verse-focal.is-tibetan-unified-focal .theater-il-cell.is-unified-main.is-tibetan {
+  color: #24190e;
+}
+
+.theater-root[data-theme-mode='light'] .theater-ghost-unified-main.is-layer-tibetan {
+  color: rgba(44, 30, 16, 0.78);
+}
+
+.theater-root[data-theme-mode='light'] .theater-verse-focal.is-tibetan-unified-focal .theater-il-cell.is-unified-sub.is-wylie,
+.theater-root[data-theme-mode='light'] .theater-ghost-unified-sub.is-ghost-wylie {
+  color: rgba(66, 52, 34, 0.74);
+}
+

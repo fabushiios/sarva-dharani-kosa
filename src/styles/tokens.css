@@ -163,6 +163,7 @@
   --font-zh-sans: 'Noto Sans SC', 'Noto Sans CJK SC', 'PingFang SC', 'Hiragino Sans GB', 'Source Han Sans SC', 'HarmonyOS Sans SC', 'MiSans', 'Microsoft YaHei', 'Heiti SC', 'WenQuanYi Micro Hei', -apple-system, BlinkMacSystemFont, 'Sarva Rare Han', 'SimSun-ExtB', 'Noto Sans Siddham', 'Noto Serif Devanagari', sans-serif;
   --font-devanagari: 'Noto Serif Devanagari', 'Noto Sans Devanagari', 'Kohinoor Devanagari', 'Devanagari Sangam MN', 'Nirmala UI', 'Mangal', 'Lohit Devanagari', 'Siddhanta', 'Noto Serif SC', 'Sarva Rare Han', serif;
   --font-siddham: 'Noto Sans Siddham', 'Noto Serif Devanagari', 'Noto Serif SC', 'Sarva Rare Han', serif;
+  --font-tibetan: 'Noto Serif Tibetan', 'Kailasa', 'Microsoft Himalaya', 'Noto Sans Tibetan', serif;
   --font-iast: 'Gentium Plus', 'Charis SIL', 'Doulos SIL', 'Cambria', 'Lucida Grande', 'Segoe UI', 'DejaVu Sans', 'Noto Sans', 'Arial Unicode MS', Georgia, 'Noto Serif SC', 'Songti SC', 'Sarva Rare Han', 'Noto Sans Siddham', serif;
   --font-ipa: var(--font-iast);
   --font-mono: 'JetBrains Mono', 'Fira Code', 'Noto Sans SC', 'PingFang SC', 'Sarva Rare Han', 'Noto Sans Siddham', monospace;

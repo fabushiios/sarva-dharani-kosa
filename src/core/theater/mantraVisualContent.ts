@@ -437,8 +437,26 @@ export function buildFallbackStubStreamItemForScript(
       if (LATIN_SANSKRIT_RE.test(rawSnip)) chosen = rawSnip;
     } else if (scriptId === 'devanagari') {
       if (DEVANAGARI_RANGE_RE.test(rawSnip)) chosen = rawSnip;
+    } else if (scriptId === 'diplomatic' && TIBETAN_RANGE_RE.test(rawSnip)) {
+      chosen = rawSnip
+        .replace(/\[V:\d+\]|\[\d+[abrv](?:\.\d+)?\]|\{D\d+(?:-\d+)?\}/gi, ' ')
+        .replace(/【[^】]+】/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
     } else {
       chosen = rawSnip;
+    }
+  } else if (scriptId === 'diplomatic' && TIBETAN_RANGE_RE.test(entry.provenance?.rawSnippet || '')) {
+    const rawFull = (entry.provenance?.rawSnippet || '').replace(/\r\n?/g, '\n');
+    const tibLines = rawFull
+      .split('\n')
+      .map((l) => l.replace(/^【(?:藏文经题|藏文题名|德格藏文原典节录|BDRC\s*Etext\s*藏文原貌)】\s*/, '').trim())
+      .filter((l) => TIBETAN_RANGE_RE.test(l) && !/^【/.test(l));
+    if (tibLines.length > 0) {
+      chosen = tibLines[0]
+        .replace(/\[V:\d+\]|\[\d+[abrv](?:\.\d+)?\]|\{D\d+(?:-\d+)?\}/gi, '')
+        .replace(/\{[^,{}]+,([^}]+)\}/g, '$1')
+        .trim();
     }
   }
 

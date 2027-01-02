@@ -2119,6 +2119,108 @@ const FullDharaniSummaryCardWrapper: React.FC<FullDharaniSummaryCardProps> = (pr
   // Preserve identical SSR static markup (`renderToStaticMarkup` tests) while keeping browser body static across verse changes
   const bodyActiveVerseIndex = typeof window === 'undefined' ? activeVerseIndex : null;
 
+  const isPureTibetanSummary =
+    entry.verses.length > 0 &&
+    entry.verses.slice(0, 8).every(
+      (v) =>
+        !(v.iast && v.iast.trim()) &&
+        Boolean(v.diplomaticOriginal && /[\u0F00-\u0FFF]/.test(v.diplomaticOriginal))
+    );
+
+  if (isPureTibetanSummary) {
+    const showTib = Boolean(config.showSiddham || !config.showModernPhoneticZh);
+    const showRom = Boolean(config.showIast);
+    const showZh = Boolean(config.showModernPhoneticZh);
+    const showWy = Boolean(config.showDevanagari);
+    return (
+      <section
+        ref={sectionRef}
+        id="full-dharani-combined-summary"
+        className="verse-card is-tibetan-summary-card"
+        data-summary-column="tibetan"
+        style={{ border: '1px solid var(--border-subtle)', background: 'var(--bg-surface)', padding: '0.95rem 1.05rem' }}
+        aria-label="藏文原典全卷汇总"
+      >
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            marginBottom: '0.7rem',
+            paddingBottom: '0.45rem',
+            borderBottom: '1px solid var(--border-subtle)',
+          }}
+        >
+          <strong style={{ fontSize: '0.9rem', display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
+            <Layers size={14} aria-hidden="true" />
+            <span>{props.summaryTitleOverride || '藏文全卷总览'}</span>
+          </strong>
+          <span style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>
+            共 {entry.verses.length} 句
+          </span>
+        </div>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.62rem' }}>
+          {entry.verses.map((v, idx) => {
+            const globalIdx = (props.verseArrayIndexOffset ?? 0) + idx;
+            const isActive = activeVerseIndex !== null && activeVerseIndex === v.index;
+            return (
+              <div
+                key={v.id}
+                data-summary-verse-index={v.index}
+                role={props.onPlayVerse ? 'button' : undefined}
+                tabIndex={props.onPlayVerse ? 0 : undefined}
+                onClick={() => props.onPlayVerse?.(globalIdx)}
+                onKeyDown={(e) => {
+                  if (props.onPlayVerse && (e.key === 'Enter' || e.key === ' ')) {
+                    e.preventDefault();
+                    props.onPlayVerse(globalIdx);
+                  }
+                }}
+                style={{
+                  cursor: props.onPlayVerse ? 'pointer' : undefined,
+                  padding: '0.48rem 0.65rem',
+                  borderRadius: 'var(--radius-xs)',
+                  background: isActive ? 'var(--accent-gold-soft)' : 'transparent',
+                  borderLeft: isActive ? '3px solid var(--accent-gold)' : '3px solid transparent',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'baseline', gap: '0.45rem' }}>
+                  <span className="summary-verse-num" style={{ fontSize: '0.74rem', fontWeight: 700, flexShrink: 0 }}>
+                    {v.index}
+                  </span>
+                  {showTib && (
+                    <span className="tibetan-glyph" style={{ fontSize: '1.28rem', lineHeight: 1.9 }}>
+                      {v.diplomaticOriginal}
+                    </span>
+                  )}
+                </div>
+                {(showRom || showZh || showWy) && (
+                  <div style={{ paddingLeft: '1.35rem', marginTop: '0.18rem', display: 'flex', flexDirection: 'column', gap: '0.14rem' }}>
+                    {showRom && v.tibetanPhoneticLatin && (
+                      <div style={{ fontFamily: 'var(--font-iast)', fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
+                        {v.tibetanPhoneticLatin}
+                      </div>
+                    )}
+                    {showZh && v.modernPhoneticZh && (
+                      <div style={{ fontFamily: 'var(--font-zh-sans)', fontSize: '0.82rem', color: 'var(--text-muted)' }}>
+                        {v.modernPhoneticZh}
+                      </div>
+                    )}
+                    {showWy && v.tibetanWylie && (
+                      <div style={{ fontFamily: 'var(--font-mono), monospace', fontSize: '0.76rem', color: 'var(--text-muted)' }}>
+                        {v.tibetanWylie}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </section>
+    );
+  }
+
   return (
     <FullDharaniSummaryBody
       {...props}
