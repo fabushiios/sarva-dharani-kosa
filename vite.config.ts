@@ -1614,6 +1614,15 @@ export default defineConfig({
           if (normId.includes('/src/core/sanskrit/transliterator')) {
             return 'core-transliterator';
           }
+          if (normId.includes('/src/core/search/cjkFold')) {
+            return 'core-cjk-fold';
+          }
+          if (
+            normId.includes('/src/core/sanskrit/hanMantraReconstructor') ||
+            normId.includes('/src/core/sanskrit/hanPhonologyModel')
+          ) {
+            return 'han-mantra-reconstructor';
+          }
           if (
             normId.includes('/src/core/sanskrit/') ||
             normId.includes('/src/data/lazyWordGlossRegistry')

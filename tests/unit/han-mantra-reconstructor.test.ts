@@ -164,4 +164,18 @@ describe('6-Layer Sanskrit Phonetic Reconstruction Engine (Option B Reference St
     expect(looksLikeChineseMantraInput('oṃ maṇi padme hūṃ')).toBe(false);
     expect(looksLikeChineseMantraInput('ॐ मणि पद्मे हूँ')).toBe(false);
   });
+
+  it('isolates hanMantraReconstructor into its own lazy Rollup chunk before core-sanskrit (no circular core-sanskrit <-> core-lexicon cycle)', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const viteCfg = fs.readFileSync(
+      path.resolve(path.dirname(new URL(import.meta.url).pathname), '../../vite.config.ts'),
+      'utf8'
+    );
+    const isoIdx = viteCfg.indexOf("return 'han-mantra-reconstructor'");
+    const coreIdx = viteCfg.indexOf("return 'core-sanskrit'");
+    expect(isoIdx).toBeGreaterThan(-1);
+    expect(coreIdx).toBeGreaterThan(-1);
+    expect(isoIdx).toBeLessThan(coreIdx);
+  });
 });
