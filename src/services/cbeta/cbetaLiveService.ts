@@ -11,6 +11,7 @@
 
 import { iastToSiddham } from '../../core/sanskrit/transliterator';
 import { normalizeCbetaRareHanText } from '../../core/chinese/cbetaRareHanNormalizer';
+import { normalizeCbetaLacunaAndCjkSpacing } from '../../core/chinese/cbetaOriginalDisplay';
 
 export interface LiveParsedDharaniBlock {
   index: number;
@@ -609,13 +610,16 @@ export function extractFullParagraphs(
         : 'text';
     const ttMeta = extractParagraphTtMetadata(rawLine, resolveChars, sdCharIastMap);
     const strippedSidd = rawLine.replace(/<cb:t[^>]*xml:lang="sa-Sidd"[^>]*>[\s\S]*?<\/cb:t>/g, '');
-    const cleanRaw = resolveChars(strippedSidd)
-      .replace(/<[^>]+>/g, '')
-      .replace(/[\u0001\u0003]/g, '')
-      .replace(/\(\s*\)/g, '')
-      .replace(/\s+/g, ' ')
-      .replace(/(?<=\p{Script=Han})\s+(?=\p{Script=Han})/gu, '')
-      .trim();
+    const cleanRaw = normalizeCbetaLacunaAndCjkSpacing(
+      resolveChars(strippedSidd)
+        .replace(/<[^>]+>/g, '')
+        .replace(/[\u0001\u0003]/g, '')
+        .replace(/\(\s*\)/g, '')
+        .replace(/\s+/g, ' ')
+        .replace(/(?<=\p{Script=Han})\s+(?=\p{Script=Han})/gu, '')
+        .trim(),
+      { isDharani: kind === 'dharani' }
+    );
     const clean = kind === 'dharani' ? cleanRaw : normalizeCbetaRareHanText(cleanRaw);
     if (!clean) continue;
     out.push(ttMeta ? { kind, text: clean, ...ttMeta } : { kind, text: clean });

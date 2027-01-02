@@ -1356,9 +1356,117 @@ mark.cbeta-hit-mark {
 
 .inline-orig-p {
   margin: 0;
-  text-align: justify;
+  text-align: start;
   word-break: break-word;
+  overflow-wrap: break-word;
   white-space: pre-line;
+}
+
+/* CBETA Dunhuang / ancient manuscript lacuna (`□`) collation notice & compact chips */
+.orig-lacuna-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.45rem 0.7rem;
+  padding: 0.46rem 0.72rem;
+  border-radius: 7px;
+  background: rgba(161, 98, 7, 0.08);
+  border: 1px solid rgba(161, 98, 7, 0.24);
+  font-size: 0.78rem;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.orig-lacuna-notice-text strong {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.orig-lacuna-toggle-btn {
+  border: 1px solid rgba(161, 98, 7, 0.34);
+  background: rgba(255, 255, 255, 0.72);
+  color: #92400e;
+  font-size: 0.73rem;
+  font-weight: 600;
+  padding: 0.2rem 0.56rem;
+  border-radius: 5px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.orig-lacuna-toggle-btn:hover {
+  background: rgba(161, 98, 7, 0.14);
+  border-color: rgba(161, 98, 7, 0.48);
+}
+
+.orig-lacuna-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: baseline;
+  margin: 0 0.14em;
+  padding: 0.02em 0.38em;
+  border-radius: 4px;
+  font-size: 0.74em;
+  font-family: var(--font-zh-sans, system-ui, -apple-system, sans-serif);
+  font-weight: 500;
+  line-height: 1.35;
+  letter-spacing: 0.01em;
+  color: #7c6f64;
+  background: rgba(120, 113, 108, 0.1);
+  border: 1px dashed rgba(120, 113, 108, 0.34);
+  white-space: nowrap;
+}
+
+.orig-lacuna-chip.is-single {
+  padding: 0.02em 0.26em;
+  margin: 0 0.08em;
+}
+
+.orig-lacuna-raw {
+  color: rgba(120, 113, 108, 0.78);
+  letter-spacing: 0;
+  word-break: break-all;
+  overflow-wrap: anywhere;
+}
+
+[data-theme='dark'] .orig-lacuna-notice,
+.theater-root[data-theme-mode='dark'] .orig-lacuna-notice {
+  background: rgba(217, 169, 98, 0.09);
+  border-color: rgba(217, 169, 98, 0.25);
+  color: rgba(228, 222, 212, 0.86);
+}
+
+[data-theme='dark'] .orig-lacuna-notice-text strong,
+.theater-root[data-theme-mode='dark'] .orig-lacuna-notice-text strong {
+  color: #f3eadc;
+}
+
+[data-theme='dark'] .orig-lacuna-toggle-btn,
+.theater-root[data-theme-mode='dark'] .orig-lacuna-toggle-btn {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(217, 169, 98, 0.34);
+  color: #e6c687;
+}
+
+[data-theme='dark'] .orig-lacuna-toggle-btn:hover,
+.theater-root[data-theme-mode='dark'] .orig-lacuna-toggle-btn:hover {
+  background: rgba(217, 169, 98, 0.16);
+  border-color: rgba(217, 169, 98, 0.5);
+}
+
+[data-theme='dark'] .orig-lacuna-chip,
+.theater-root[data-theme-mode='dark'] .orig-lacuna-chip {
+  color: rgba(214, 206, 194, 0.78);
+  background: rgba(255, 255, 255, 0.055);
+  border-color: rgba(214, 206, 194, 0.22);
+}
+
+[data-theme='dark'] .orig-lacuna-raw,
+.theater-root[data-theme-mode='dark'] .orig-lacuna-raw {
+  color: rgba(214, 206, 194, 0.52);
 }
 
 .inline-orig-dharani {
@@ -3651,7 +3759,7 @@ mark.google-suggest-mark {
   padding-right: 0.85rem;
   border-right: 1px solid var(--border-subtle);
   direction: ltr;
-  text-align: justify;
+  text-align: start;
 }
 
 .scripture-bilingual-col.is-trans {

@@ -22,6 +22,7 @@ import {
   type SearchCanonFullTextOptions,
 } from './canonCatalogSearchService';
 import { normalizeCbetaRareHanText } from '../../core/chinese/cbetaRareHanNormalizer';
+import { normalizeCbetaLacunaAndCjkSpacing } from '../../core/chinese/cbetaOriginalDisplay';
 
 export {
   CANON_CDN_BASE,
@@ -61,8 +62,9 @@ function normalizeCanonTextFile(doc: CanonTextFile): CanonTextFile {
   let parasChanged = false;
   const normParagraphs = doc.paragraphs.map((pair): [string, string] => {
     const [kind, text] = pair;
-    if (kind === 'd' || typeof text !== 'string') return pair;
-    const next = normalizeCbetaRareHanText(text);
+    if (typeof text !== 'string') return pair;
+    const spacingNorm = normalizeCbetaLacunaAndCjkSpacing(text, { isDharani: kind === 'd' });
+    const next = kind === 'd' ? spacingNorm : normalizeCbetaRareHanText(spacingNorm);
     if (next !== text) {
       parasChanged = true;
       return [kind, next];

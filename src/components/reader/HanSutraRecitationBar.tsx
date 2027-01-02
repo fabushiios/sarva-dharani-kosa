@@ -41,6 +41,8 @@ import {
   isUnihanPinyinLoaded,
   type HanSyllableToken,
 } from '../../core/chinese/buddhistG2p';
+import type { LacunaDisplayMode } from '../../core/chinese/cbetaOriginalDisplay';
+import { renderLacunaDecoratedSegment } from './OriginalLacunaText';
 import {
   HAN_ARTICULATION_PRESETS,
   type HanArticulationPresetId,
@@ -918,7 +920,8 @@ export const HanRubyParagraphText: React.FC<{
   mode: Exclude<HanRubyMode, 'off'>;
   unihanReady: boolean;
   isMantraContext?: boolean;
-}> = React.memo(({ text, mode, unihanReady, isMantraContext }) => {
+  lacunaDisplayMode?: LacunaDisplayMode;
+}> = React.memo(({ text, mode, unihanReady, isMantraContext, lacunaDisplayMode = 'compact' }) => {
   const tokens: HanSyllableToken[] = useMemo(() => {
     void unihanReady; // recompute once Unihan table finishes lazy hydration
     return analyzeBuddhistChineseG2p(
@@ -927,40 +930,61 @@ export const HanRubyParagraphText: React.FC<{
     ).tokens;
   }, [text, unihanReady, isMantraContext]);
 
-  return (
-    <>
-      {tokens.map((tok, i) => {
-        if (tok.isGloss) {
-          return (
-            <span
-              key={i}
-              className={`han-ruby-gloss is-gloss-${tok.glossKind || 'editorial'}`}
-              data-gloss-kind={tok.glossKind || 'editorial'}
-              title={tok.glossTipZh}
-            >
-              {tok.glossLabel || tok.char}
-            </span>
-          );
-        }
-        if (!tok.isHan || !tok.pinyinMarked) {
-          return <React.Fragment key={i}>{tok.char}</React.Fragment>;
-        }
-        const shouldAnnotate =
-          mode === 'all' || tok.isBuddhistOverride || RARE_CJK_RE.test(tok.char);
-        if (!shouldAnnotate) {
-          return <React.Fragment key={i}>{tok.char}</React.Fragment>;
-        }
-        return (
-          <ruby
-            key={i}
-            className={tok.isBuddhistOverride ? 'han-ruby is-override' : 'han-ruby'}
-            title={tok.overrideNote || tok.pinyinMarked}
-          >
-            {tok.char}
-            <rt>{tok.pinyinMarked}</rt>
-          </ruby>
-        );
-      })}
-    </>
-  );
+  const nodes: React.ReactNode[] = [];
+  for (let i = 0; i < tokens.length; ) {
+    const tok = tokens[i];
+    if (tok.isGloss) {
+      nodes.push(
+        <span
+          key={i}
+          className={`han-ruby-gloss is-gloss-${tok.glossKind || 'editorial'}`}
+          data-gloss-kind={tok.glossKind || 'editorial'}
+          title={tok.glossTipZh}
+        >
+          {tok.glossLabel || tok.char}
+        </span>
+      );
+      i++;
+      continue;
+    }
+    if (!tok.isHan && tok.char === '□') {
+      let j = i + 1;
+      while (j < tokens.length && !tokens[j].isGloss && !tokens[j].isHan && tokens[j].char === '□') {
+        j++;
+      }
+      const rawRun = '□'.repeat(j - i);
+      nodes.push(
+        <React.Fragment key={`lac-${i}`}>
+          {renderLacunaDecoratedSegment(rawRun, `ruby-lac-${i}`, lacunaDisplayMode)}
+        </React.Fragment>
+      );
+      i = j;
+      continue;
+    }
+    if (!tok.isHan || !tok.pinyinMarked) {
+      nodes.push(<React.Fragment key={i}>{tok.char}</React.Fragment>);
+      i++;
+      continue;
+    }
+    const shouldAnnotate =
+      mode === 'all' || tok.isBuddhistOverride || RARE_CJK_RE.test(tok.char);
+    if (!shouldAnnotate) {
+      nodes.push(<React.Fragment key={i}>{tok.char}</React.Fragment>);
+      i++;
+      continue;
+    }
+    nodes.push(
+      <ruby
+        key={i}
+        className={tok.isBuddhistOverride ? 'han-ruby is-override' : 'han-ruby'}
+        title={tok.overrideNote || tok.pinyinMarked}
+      >
+        {tok.char}
+        <rt>{tok.pinyinMarked}</rt>
+      </ruby>
+    );
+    i++;
+  }
+
+  return <>{nodes}</>;
 });

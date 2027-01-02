@@ -94,6 +94,14 @@ import {
   HanSutraRecitationToolbarTrigger,
   useHanSutraRecitation,
 } from '../reader/HanSutraRecitationBar';
+import {
+  countCbetaLacunaStats,
+  type LacunaDisplayMode,
+} from '../../core/chinese/cbetaOriginalDisplay';
+import {
+  OriginalLacunaNoticeBanner,
+  renderLacunaDecoratedSegment,
+} from '../reader/OriginalLacunaText';
 
 interface CanonLibraryProps {
   allEntries: DharaniEntry[];
@@ -576,19 +584,26 @@ interface MappedCanonMeritSpan extends MeritHighlightSpan {
   canonicalStart?: number;
 }
 
-function renderCanonTextWithQueryHighlight(text: string, query: string): React.ReactNode {
+function renderCanonTextWithQueryHighlight(
+  text: string,
+  query: string,
+  lacunaMode: LacunaDisplayMode = 'compact'
+): React.ReactNode {
   const q = query.trim();
-  if (!q) return text;
+  const effectiveLacunaMode: LacunaDisplayMode = q.includes('□') ? 'raw' : lacunaMode;
+  if (!q) return renderLacunaDecoratedSegment(text, 'cp', effectiveLacunaMode);
   const escaped = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const parts = text.split(new RegExp(`(${escaped})`, 'gi'));
-  if (parts.length <= 1) return text;
+  if (parts.length <= 1) return renderLacunaDecoratedSegment(text, 'cp', effectiveLacunaMode);
   return parts.map((part, idx) =>
     part.toLowerCase() === q.toLowerCase() ? (
       <mark key={idx} className="orig-query-mark">
         {part}
       </mark>
     ) : (
-      <React.Fragment key={idx}>{part}</React.Fragment>
+      <React.Fragment key={idx}>
+        {renderLacunaDecoratedSegment(part, `cp-${idx}`, effectiveLacunaMode)}
+      </React.Fragment>
     )
   );
 }
@@ -599,16 +614,23 @@ function renderCanonParaWithMerits(
   spans: MappedCanonMeritSpan[] | undefined,
   enabled: boolean,
   summaryTooltip?: string,
-  focusedTarget?: { paraIndex: number; start?: number; end?: number; canonicalStart?: number } | null
+  focusedTarget?: { paraIndex: number; start?: number; end?: number; canonicalStart?: number } | null,
+  lacunaMode: LacunaDisplayMode = 'compact'
 ): React.ReactNode {
-  if (!enabled || !spans || spans.length === 0) return text;
+  if (!enabled || !spans || spans.length === 0) {
+    return renderLacunaDecoratedSegment(text, `cm-${paraIdx}`, lacunaMode);
+  }
   const nodes: React.ReactNode[] = [];
   let cursor = 0;
   spans.forEach((sp, idx) => {
     const s = Math.max(cursor, Math.min(text.length, sp.start));
     const e = Math.max(s, Math.min(text.length, sp.end));
     if (s > cursor) {
-      nodes.push(<React.Fragment key={`t-${idx}`}>{text.slice(cursor, s)}</React.Fragment>);
+      nodes.push(
+        <React.Fragment key={`t-${idx}`}>
+          {renderLacunaDecoratedSegment(text.slice(cursor, s), `cm-${paraIdx}-t-${idx}`, lacunaMode)}
+        </React.Fragment>
+      );
     }
     if (e > s) {
       const isVerified = sp.kind === 'verified';
@@ -645,14 +667,18 @@ function renderCanonParaWithMerits(
           {(isVerified || isFocused) && (
             <span className="orig-merit-badge-inline">{inlineBadgeText}</span>
           )}
-          {text.slice(s, e)}
+          {renderLacunaDecoratedSegment(text.slice(s, e), `cm-${paraIdx}-s-${idx}`, lacunaMode)}
         </mark>
       );
     }
     cursor = e;
   });
   if (cursor < text.length) {
-    nodes.push(<React.Fragment key="t-end">{text.slice(cursor)}</React.Fragment>);
+    nodes.push(
+      <React.Fragment key="t-end">
+        {renderLacunaDecoratedSegment(text.slice(cursor), `cm-${paraIdx}-end`, lacunaMode)}
+      </React.Fragment>
+    );
   }
   return nodes;
 }
@@ -736,6 +762,7 @@ export const CanonTextView: React.FC<CanonTextViewProps> = ({
   const [inModalQuery, setInModalQuery] = useState('');
   const [paraLimit, setParaLimit] = useState<number>(CANON_INITIAL_PARA_LIMIT);
   const [copied, setCopied] = useState<boolean>(false);
+  const [lacunaDisplayMode, setLacunaDisplayMode] = useState<LacunaDisplayMode>('compact');
   const bodyRef = useRef<HTMLDivElement>(null);
   const copiedTimerRef = useRef<number | null>(null);
   const jumpTimerRef = useRef<number | null>(null);
@@ -833,6 +860,7 @@ export const CanonTextView: React.FC<CanonTextViewProps> = ({
     let cancelled = false;
     setText(null);
     setError(null);
+    setLacunaDisplayMode('compact');
     setInModalQuery('');
     setParaLimit(CANON_INITIAL_PARA_LIMIT);
     setHighlightedPara(null);
@@ -857,6 +885,14 @@ export const CanonTextView: React.FC<CanonTextViewProps> = ({
       cancelled = true;
     };
   }, [item, initialMeritIndex]);
+
+  const lacunaStats = useMemo(
+    () =>
+      text
+        ? countCbetaLacunaStats(text.paragraphs.map(([, pText]) => ({ text: pText })))
+        : { runCount: 0, charCount: 0, maxRunLength: 0 },
+    [text]
+  );
 
   // Load static pre-built translation manifest once (unless preloaded)
   useEffect(() => {
@@ -1857,6 +1893,16 @@ export const CanonTextView: React.FC<CanonTextViewProps> = ({
                     : 'original'
               }
             >
+              {lacunaStats.charCount > 0 && (!isShowingTranslation || bilingual) && (
+                <OriginalLacunaNoticeBanner
+                  stats={lacunaStats}
+                  mode={lacunaDisplayMode}
+                  onToggleMode={() =>
+                    setLacunaDisplayMode((m) => (m === 'compact' ? 'raw' : 'compact'))
+                  }
+                />
+              )}
+
               {filteredParagraphIndices.length === 0 ? (
                 <div className="meta-box" dir="ltr">
                   未在当前{isShowingTranslation ? '译文' : '原文'}中找到匹配「{qRaw}」的段落。
@@ -1885,7 +1931,11 @@ export const CanonTextView: React.FC<CanonTextViewProps> = ({
                             dir="ltr"
                           >
                             <span className="scripture-dharani-tag">陀罗尼原文 · 五不翻保留</span>
-                            {renderCanonTextWithQueryHighlight(aligned.displayText, qRaw)}
+                            {renderCanonTextWithQueryHighlight(
+                              aligned.displayText,
+                              qRaw,
+                              lacunaDisplayMode
+                            )}
                           </p>
                           {renderDharaniPhoneticsBlock(i)}
                         </React.Fragment>
@@ -1902,7 +1952,9 @@ export const CanonTextView: React.FC<CanonTextViewProps> = ({
                             dir="ltr"
                           >
                             <div className="scripture-bilingual-col is-orig" lang="zh-Hant" dir="ltr">
-                              <h4>{renderCanonTextWithQueryHighlight(origText, qRaw)}</h4>
+                              <h4>
+                                {renderCanonTextWithQueryHighlight(origText, qRaw, lacunaDisplayMode)}
+                              </h4>
                             </div>
                             <div
                               className="scripture-bilingual-col is-trans"
@@ -1945,14 +1997,19 @@ export const CanonTextView: React.FC<CanonTextViewProps> = ({
                             <div className="scripture-bilingual-col is-orig" lang="zh-Hant" dir="ltr">
                               <p>
                                 {qRaw
-                                  ? renderCanonTextWithQueryHighlight(origText, qRaw)
+                                  ? renderCanonTextWithQueryHighlight(
+                                      origText,
+                                      qRaw,
+                                      lacunaDisplayMode
+                                    )
                                   : renderCanonParaWithMerits(
                                       i,
                                       origText,
                                       mSpans,
                                       showMeritMarks,
                                       meritSummaryZh,
-                                      focusedMeritTarget
+                                      focusedMeritTarget,
+                                      lacunaDisplayMode
                                     )}
                               </p>
                             </div>
@@ -2056,9 +2113,10 @@ export const CanonTextView: React.FC<CanonTextViewProps> = ({
                             text={displayText}
                             mode={hanRecite.rubyMode}
                             unihanReady={hanRecite.unihanReady}
+                            lacunaDisplayMode={lacunaDisplayMode}
                           />
                         ) : (
-                          renderCanonTextWithQueryHighlight(displayText, qRaw)
+                          renderCanonTextWithQueryHighlight(displayText, qRaw, lacunaDisplayMode)
                         )}
                       </h4>
                     );
@@ -2083,9 +2141,10 @@ export const CanonTextView: React.FC<CanonTextViewProps> = ({
                             mode={hanRecite.rubyMode}
                             unihanReady={hanRecite.unihanReady}
                             isMantraContext
+                            lacunaDisplayMode={lacunaDisplayMode}
                           />
                         ) : (
-                          renderCanonTextWithQueryHighlight(displayText, qRaw)
+                          renderCanonTextWithQueryHighlight(displayText, qRaw, lacunaDisplayMode)
                         )}
                       </p>
                     );
@@ -2134,9 +2193,10 @@ export const CanonTextView: React.FC<CanonTextViewProps> = ({
                           text={displayText}
                           mode={hanRecite.rubyMode}
                           unihanReady={hanRecite.unihanReady}
+                          lacunaDisplayMode={lacunaDisplayMode}
                         />
                       ) : qRaw ? (
-                        renderCanonTextWithQueryHighlight(displayText, qRaw)
+                        renderCanonTextWithQueryHighlight(displayText, qRaw, lacunaDisplayMode)
                       ) : (
                         renderCanonParaWithMerits(
                           i,
@@ -2144,7 +2204,8 @@ export const CanonTextView: React.FC<CanonTextViewProps> = ({
                           mappedSpans,
                           showMeritMarks,
                           meritSummaryZh,
-                          mappedFocusedTarget
+                          mappedFocusedTarget,
+                          lacunaDisplayMode
                         )
                       )}
                     </p>

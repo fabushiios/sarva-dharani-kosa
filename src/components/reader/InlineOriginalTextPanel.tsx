@@ -113,6 +113,14 @@ import {
   HanSutraRecitationToolbarTrigger,
   useHanSutraRecitation,
 } from './HanSutraRecitationBar';
+import {
+  countCbetaLacunaStats,
+  type LacunaDisplayMode,
+} from '../../core/chinese/cbetaOriginalDisplay';
+import {
+  OriginalLacunaNoticeBanner,
+  renderLacunaDecoratedSegment,
+} from './OriginalLacunaText';
 
 export interface InlineOriginalHeaderMeta {
   title: string;
@@ -372,23 +380,31 @@ function buildQueryRegex(query: string): RegExp | null {
 function renderTextWithQueryHighlight(
   text: string,
   query: string,
-  precompiledQueryRe?: RegExp | null
+  precompiledQueryRe?: RegExp | null,
+  lacunaMode: LacunaDisplayMode = 'compact'
 ): React.ReactNode {
   const q = query.trim();
+  const effectiveLacunaMode: LacunaDisplayMode = q.includes('□') ? 'raw' : lacunaMode;
   const qLower = q ? q.toLowerCase() : '';
   const queryRe = q ? (precompiledQueryRe ?? buildQueryRegex(q)) : null;
 
   const renderPlain = (seg: string, keyPrefix: string): React.ReactNode => {
-    if (!q || !queryRe) return seg;
+    if (!q || !queryRe) {
+      return renderLacunaDecoratedSegment(seg, keyPrefix, effectiveLacunaMode);
+    }
     const parts = seg.split(queryRe);
-    if (parts.length <= 1) return seg;
+    if (parts.length <= 1) {
+      return renderLacunaDecoratedSegment(seg, keyPrefix, effectiveLacunaMode);
+    }
     return parts.map((part, idx) =>
       part.toLowerCase() === qLower ? (
         <mark key={`${keyPrefix}-${idx}`} className="orig-query-mark">
           {part}
         </mark>
       ) : (
-        <React.Fragment key={`${keyPrefix}-${idx}`}>{part}</React.Fragment>
+        <React.Fragment key={`${keyPrefix}-${idx}`}>
+          {renderLacunaDecoratedSegment(part, `${keyPrefix}-${idx}`, effectiveLacunaMode)}
+        </React.Fragment>
       )
     );
   };
@@ -428,10 +444,11 @@ function renderTextWithMeritHighlights(
   meritSpans: MappedMeritHighlightSpan[] | undefined,
   showMeritMarks: boolean,
   meritSummaryTooltip?: string,
-  focusedTarget?: { paraIndex: number; start?: number; end?: number; canonicalStart?: number } | null
+  focusedTarget?: { paraIndex: number; start?: number; end?: number; canonicalStart?: number } | null,
+  lacunaMode: LacunaDisplayMode = 'compact'
 ): React.ReactNode {
   if (query.trim() || !showMeritMarks) {
-    return renderTextWithQueryHighlight(text, query);
+    return renderTextWithQueryHighlight(text, query, null, lacunaMode);
   }
   const effectiveSpans: MappedMeritHighlightSpan[] = meritSpans ? [...meritSpans] : [];
   // Ensure explicitly jumped-to span is always highlighted even if not in heuristic set
@@ -456,7 +473,7 @@ function renderTextWithMeritHighlights(
     }
   }
   if (effectiveSpans.length === 0) {
-    return renderTextWithQueryHighlight(text, query);
+    return renderTextWithQueryHighlight(text, query, null, lacunaMode);
   }
   const nodes: React.ReactNode[] = [];
   let cursor = 0;
@@ -464,7 +481,11 @@ function renderTextWithMeritHighlights(
     const s = Math.max(cursor, Math.min(text.length, sp.start));
     const e = Math.max(s, Math.min(text.length, sp.end));
     if (s > cursor) {
-      nodes.push(<React.Fragment key={`t-${i}`}>{text.slice(cursor, s)}</React.Fragment>);
+      nodes.push(
+        <React.Fragment key={`t-${i}`}>
+          {renderLacunaDecoratedSegment(text.slice(cursor, s), `m-${paraIdx}-t-${i}`, lacunaMode)}
+        </React.Fragment>
+      );
     }
     if (e > s) {
       const isVerified = sp.kind === 'verified';
@@ -501,14 +522,18 @@ function renderTextWithMeritHighlights(
           {(isVerified || isFocused) && (
             <span className="orig-merit-badge-inline">{inlineBadgeText}</span>
           )}
-          {text.slice(s, e)}
+          {renderLacunaDecoratedSegment(text.slice(s, e), `m-${paraIdx}-s-${i}`, lacunaMode)}
         </mark>
       );
     }
     cursor = e;
   });
   if (cursor < text.length) {
-    nodes.push(<React.Fragment key="t-end">{text.slice(cursor)}</React.Fragment>);
+    nodes.push(
+      <React.Fragment key="t-end">
+        {renderLacunaDecoratedSegment(text.slice(cursor), `m-${paraIdx}-end`, lacunaMode)}
+      </React.Fragment>
+    );
   }
   return nodes;
 }
@@ -570,7 +595,8 @@ function renderTextWithMantraRangeAndMerits(
     | { paraIndex: number; start?: number; end?: number; canonicalStart?: number }
     | null
     | undefined,
-  markRefCallback?: (el: HTMLElement | null) => void
+  markRefCallback?: (el: HTMLElement | null) => void,
+  lacunaMode: LacunaDisplayMode = 'compact'
 ): React.ReactNode {
   const rStart = Math.max(0, Math.min(text.length, range[0]));
   const rEnd = Math.max(rStart, Math.min(text.length, range[1]));
@@ -588,7 +614,8 @@ function renderTextWithMantraRangeAndMerits(
           sliceMeritSpansForSubrange(meritSpans, 0, rStart),
           showMeritMarks,
           meritSummaryTooltip,
-          sliceFocusedTargetForSubrange(focusedTarget, paraIdx, 0, rStart)
+          sliceFocusedTargetForSubrange(focusedTarget, paraIdx, 0, rStart),
+          lacunaMode
         )}
       <mark className="orig-mantra-mark" ref={markRefCallback}>
         {renderTextWithMeritHighlights(
@@ -598,7 +625,8 @@ function renderTextWithMantraRangeAndMerits(
           sliceMeritSpansForSubrange(meritSpans, rStart, rEnd),
           showMeritMarks,
           meritSummaryTooltip,
-          sliceFocusedTargetForSubrange(focusedTarget, paraIdx, rStart, rEnd)
+          sliceFocusedTargetForSubrange(focusedTarget, paraIdx, rStart, rEnd),
+          lacunaMode
         )}
       </mark>
       {after &&
@@ -609,7 +637,8 @@ function renderTextWithMantraRangeAndMerits(
           sliceMeritSpansForSubrange(meritSpans, rEnd, text.length),
           showMeritMarks,
           meritSummaryTooltip,
-          sliceFocusedTargetForSubrange(focusedTarget, paraIdx, rEnd, text.length)
+          sliceFocusedTargetForSubrange(focusedTarget, paraIdx, rEnd, text.length),
+          lacunaMode
         )}
     </>
   );
@@ -694,6 +723,7 @@ const InlineOriginalTextPanelInner: React.FC<InlineOriginalTextPanelProps> = ({
   const [fontScale, setFontScale] = useState<'sm' | 'md' | 'lg'>('md');
   const [paraLimit, setParaLimit] = useState<number>(INITIAL_PARA_LIMIT);
   const [copied, setCopied] = useState<boolean>(false);
+  const [lacunaDisplayMode, setLacunaDisplayMode] = useState<LacunaDisplayMode>('compact');
   const [localMeritState, setLocalMeritState] = useState<{
     entryId: string;
     profile: ScriptureMeritProfile | null;
@@ -933,6 +963,7 @@ const InlineOriginalTextPanelInner: React.FC<InlineOriginalTextPanelProps> = ({
     let cancelled = false;
     setLoaded(null);
     setError(null);
+    setLacunaDisplayMode('compact');
     setMeritCursor(0);
     setFocusedMeritTarget(null);
     setPendingMeritScroll(null);
@@ -1194,6 +1225,14 @@ const InlineOriginalTextPanelInner: React.FC<InlineOriginalTextPanelProps> = ({
   const located = useMemo(
     () => (loaded && ref ? locateEntrySectionInParagraphs(entry, ref, loaded.paragraphs) : null),
     [loaded, ref, entry]
+  );
+
+  const lacunaStats = useMemo(
+    () =>
+      loaded
+        ? countCbetaLacunaStats(loaded.paragraphs)
+        : { runCount: 0, charCount: 0, maxRunLength: 0 },
+    [loaded]
   );
 
   const liveOriginalMeritRecognition = useMemo(() => {
@@ -2344,6 +2383,16 @@ const InlineOriginalTextPanelInner: React.FC<InlineOriginalTextPanelProps> = ({
             </div>
           )}
 
+          {lacunaStats.charCount > 0 && (!isShowingTranslation || bilingual) && (
+            <OriginalLacunaNoticeBanner
+              stats={lacunaStats}
+              mode={lacunaDisplayMode}
+              onToggleMode={() =>
+                setLacunaDisplayMode((m) => (m === 'compact' ? 'raw' : 'compact'))
+              }
+            />
+          )}
+
           {filteredIndexedParagraphs.length === 0 ? (
             <div className="meta-box" dir="ltr">
               未在当前{isShowingTranslation ? '译文' : '原文'}中找到匹配「{inTextQuery}」的段落。
@@ -2479,10 +2528,14 @@ const InlineOriginalTextPanelInner: React.FC<InlineOriginalTextPanelProps> = ({
                   const dharaniText = aligned.displayText; // Strictly === p.text
                   const dharaniBody =
                     !range || inTextQuery.trim() ? (
-                      renderTextWithQueryHighlight(dharaniText, inTextQuery)
+                      renderTextWithQueryHighlight(dharaniText, inTextQuery, null, lacunaDisplayMode)
                     ) : (
                       <>
-                        {dharaniText.slice(0, range[0])}
+                        {renderLacunaDecoratedSegment(
+                          dharaniText.slice(0, range[0]),
+                          `dh-${idx}-pre`,
+                          lacunaDisplayMode
+                        )}
                         <mark
                           className="orig-mantra-mark"
                           ref={
@@ -2493,9 +2546,17 @@ const InlineOriginalTextPanelInner: React.FC<InlineOriginalTextPanelProps> = ({
                               : undefined
                           }
                         >
-                          {dharaniText.slice(range[0], range[1])}
+                          {renderLacunaDecoratedSegment(
+                            dharaniText.slice(range[0], range[1]),
+                            `dh-${idx}-mid`,
+                            lacunaDisplayMode
+                          )}
                         </mark>
-                        {dharaniText.slice(range[1])}
+                        {renderLacunaDecoratedSegment(
+                          dharaniText.slice(range[1]),
+                          `dh-${idx}-post`,
+                          lacunaDisplayMode
+                        )}
                       </>
                     );
 
@@ -2536,7 +2597,7 @@ const InlineOriginalTextPanelInner: React.FC<InlineOriginalTextPanelProps> = ({
                       >
                         <div className="scripture-bilingual-col is-orig" lang={origHtmlLang} dir="ltr">
                           <h3 className="inline-orig-h">
-                            {renderTextWithQueryHighlight(p.text, inTextQuery)}
+                            {renderTextWithQueryHighlight(p.text, inTextQuery, null, lacunaDisplayMode)}
                           </h3>
                         </div>
                         <div
@@ -2578,7 +2639,8 @@ const InlineOriginalTextPanelInner: React.FC<InlineOriginalTextPanelProps> = ({
                           meritSpans,
                           showMeritMarks,
                           meritSummaryTooltip,
-                          focusedMeritTarget
+                          focusedMeritTarget,
+                          lacunaDisplayMode
                         )
                       : renderTextWithMantraRangeAndMerits(
                           idx,
@@ -2592,7 +2654,8 @@ const InlineOriginalTextPanelInner: React.FC<InlineOriginalTextPanelProps> = ({
                             ? (el) => {
                                 markRef.current = el;
                               }
-                            : undefined
+                            : undefined,
+                          lacunaDisplayMode
                         );
 
                   return (
@@ -2726,9 +2789,10 @@ const InlineOriginalTextPanelInner: React.FC<InlineOriginalTextPanelProps> = ({
                         text={displayText}
                         mode={hanRecite.rubyMode}
                         unihanReady={hanRecite.unihanReady}
+                        lacunaDisplayMode={lacunaDisplayMode}
                       />
                     ) : (
-                      renderTextWithQueryHighlight(displayText, inTextQuery)
+                      renderTextWithQueryHighlight(displayText, inTextQuery, null, lacunaDisplayMode)
                     )}
                   </h3>
                 );
@@ -2808,6 +2872,7 @@ const InlineOriginalTextPanelInner: React.FC<InlineOriginalTextPanelProps> = ({
                           text={displayText}
                           mode={hanRecite.rubyMode}
                           unihanReady={hanRecite.unihanReady}
+                          lacunaDisplayMode={lacunaDisplayMode}
                         />
                       ) : (
                         renderTextWithMeritHighlights(
@@ -2817,7 +2882,8 @@ const InlineOriginalTextPanelInner: React.FC<InlineOriginalTextPanelProps> = ({
                           mappedMeritSpans,
                           showMeritMarks,
                           meritSummaryTooltip,
-                          mappedFocusedTarget
+                          mappedFocusedTarget,
+                          lacunaDisplayMode
                         )
                       )}
                     </p>
@@ -2844,6 +2910,7 @@ const InlineOriginalTextPanelInner: React.FC<InlineOriginalTextPanelProps> = ({
                         text={displayText}
                         mode={hanRecite.rubyMode}
                         unihanReady={hanRecite.unihanReady}
+                        lacunaDisplayMode={lacunaDisplayMode}
                       />
                     ) : (
                       renderTextWithMantraRangeAndMerits(
@@ -2858,7 +2925,8 @@ const InlineOriginalTextPanelInner: React.FC<InlineOriginalTextPanelProps> = ({
                           ? (el) => {
                               markRef.current = el;
                             }
-                          : undefined
+                          : undefined,
+                        lacunaDisplayMode
                       )
                     )}
                   </p>
