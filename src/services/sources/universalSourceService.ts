@@ -2254,7 +2254,7 @@ async function loadSpecificSource(
           rec.extractedPassages.forEach((p, i) => {
             paragraphs.push({
               kind: 'head',
-              text: `写卷原貌段落 ${i + 1}${p.lineRange ? ` (${p.lineRange})` : ''}`,
+              text: `写卷原貌段落 ${i + 1}${p.lineRange ? ` (${p.lineRange})` : ''}${p.tibetanUnicode ? ' · 古藏文 Unicode 原貌' : ''}`,
             });
             if (p.tibetanUnicode) {
               paragraphs.push({ kind: 'dharani', text: p.tibetanUnicode });
