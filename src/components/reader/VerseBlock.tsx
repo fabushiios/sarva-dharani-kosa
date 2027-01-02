@@ -1,9 +1,15 @@
 import '../../styles/reader.css';
 import '../../styles/components.css';
 import '../../styles/scriptorium.css';
-import React, { useMemo, useEffect, useRef, useState } from 'react';
+import React, { Suspense, lazy, useMemo, useEffect, useRef, useState } from 'react';
 import { Volume2, Sparkles, Share2 } from 'lucide-react';
 import type { DharaniVerse, ScriptVisibilityConfig } from '../../types/kosaTypes';
+
+const HanMantraReconstructionStudio = lazy(() =>
+  import('../sanskrit/HanMantraReconstructionStudio').then((m) => ({
+    default: m.HanMantraReconstructionStudio,
+  }))
+);
 import { iastToDevanagari, iastToSiddham } from '../../core/sanskrit/transliterator';
 import { analyzeSanskritProsody } from '../../core/sanskrit/prosody';
 import {
@@ -147,6 +153,7 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
   );
 
   const [isCardHovered, setIsCardHovered] = useState(false);
+  const [reconstructOpen, setReconstructOpen] = useState(false);
   const [hoveredRange, setHoveredRange] = useState<{
     firstSylIndex: number;
     lastSylIndex: number;
@@ -711,17 +718,32 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
               </span>
             )}
           </div>
-          {onShareVerse && (
-            <button
-              id={`share-verse-btn-${verse.id}`}
-              type="button"
-              className="btn-scholarly"
-              onClick={onShareVerse}
-            >
-              <Share2 size={13} />
-              <span>分享</span>
-            </button>
-          )}
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>
+            {(verse.hanClauseKind === 'dharani' || Boolean(mantraAnnotation)) &&
+              Boolean(verse.classicalTranslitZh?.trim()) && (
+                <button
+                  id={`reconstruct-verse-btn-${verse.id}`}
+                  type="button"
+                  className="btn-scholarly gold"
+                  onClick={() => setReconstructOpen(true)}
+                  title="本句无传世梵本 · 打开六层学术拟音校勘与 48kHz 梵音试听（参考拟音）"
+                >
+                  <Sparkles size={13} />
+                  <span>六层拟音</span>
+                </button>
+              )}
+            {onShareVerse && (
+              <button
+                id={`share-verse-btn-${verse.id}`}
+                type="button"
+                className="btn-scholarly"
+                onClick={onShareVerse}
+              >
+                <Share2 size={13} />
+                <span>分享</span>
+              </button>
+            )}
+          </div>
         </div>
 
         <div className="script-row is-original-row">
@@ -769,6 +791,18 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
               ))}
             </div>
           </div>
+        )}
+
+        {reconstructOpen && verse.classicalTranslitZh && (
+          <Suspense fallback={null}>
+            <HanMantraReconstructionStudio
+              open={true}
+              onClose={() => setReconstructOpen(false)}
+              zhText={verse.classicalTranslitZh}
+              mantraTitle={mantraAnnotation?.title || verse.tangNoteZh}
+              theme="light"
+            />
+          </Suspense>
         )}
       </article>
     );

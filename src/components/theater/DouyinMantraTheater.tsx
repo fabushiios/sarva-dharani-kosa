@@ -1,5 +1,6 @@
 import '../../styles/theater.css';
 import '../../styles/chanting.css';
+import '../../styles/han-mantra-reconstructor.css';
 import React, {
   Suspense,
   lazy,
@@ -364,6 +365,11 @@ const TheaterSearchResultsView = lazy(() =>
 const TheaterCanonReaderModal = lazy(() =>
   import('./TheaterCanonReaderModal').then((m) => ({
     default: m.TheaterCanonReaderModal,
+  }))
+);
+const HanMantraReconstructionStudio = lazy(() =>
+  import('../sanskrit/HanMantraReconstructionStudio').then((m) => ({
+    default: m.HanMantraReconstructionStudio,
   }))
 );
 
@@ -895,6 +901,11 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
   const [lazyCanonCatalog, setLazyCanonCatalog] = useState<CanonCatalogItem[]>([]);
   const [loadingCanonCatalog, setLoadingCanonCatalog] = useState<boolean>(false);
   const [canonModalItem, setCanonModalItem] = useState<CanonCatalogItem | null>(null);
+  const [hanReconstructTarget, setHanReconstructTarget] = useState<{
+    zhText: string;
+    mantraTitle?: string;
+    surroundingProseZh?: string;
+  } | null>(null);
   const deferredSearch = useDeferredValue(searchDraft);
   const [desktopSearchFocused, setDesktopSearchFocused] = useState<boolean>(false);
   const [slideAnim, setSlideAnim] = useState<'up' | 'down' | null>(null);
@@ -3745,6 +3756,65 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
   );
   const activeFlattenedMantra =
     activeFlattenedMantraIdx >= 0 ? allSutraMantras[activeFlattenedMantraIdx] ?? null : null;
+
+  const canReconstructCurrentHanMantra = Boolean(
+    hasPureHanStageVerses &&
+      stageEntry.verses.length > 0 &&
+      (activeFlattenedMantra ||
+        stageEntry.verses[effectiveDisplayVerseIdx]?.hanClauseKind === 'dharani' ||
+        allSutraMantras.length > 0)
+  );
+
+  const openHanMantraReconstruction = useCallback(
+    (explicitMantra?: { title: string; startVerseIdx: number; endVerseIdx: number } | null) => {
+      const target = explicitMantra ?? activeFlattenedMantra ?? allSutraMantras[0] ?? null;
+      const verses = stageEntry.verses;
+      if (verses.length === 0) return;
+
+      let startIdx = effectiveDisplayVerseIdx;
+      let endIdx = effectiveDisplayVerseIdx;
+      let mantraTitle: string | undefined;
+
+      if (target) {
+        startIdx = Math.max(0, Math.min(verses.length - 1, target.startVerseIdx));
+        endIdx = Math.max(startIdx, Math.min(verses.length - 1, target.endVerseIdx));
+        mantraTitle = target.title;
+      } else {
+        // Expand contiguous dharani clauses around focused verse
+        while (startIdx > 0 && verses[startIdx - 1]?.hanClauseKind === 'dharani') startIdx--;
+        while (endIdx + 1 < verses.length && verses[endIdx + 1]?.hanClauseKind === 'dharani') {
+          endIdx++;
+        }
+      }
+
+      const zhText = verses
+        .slice(startIdx, endIdx + 1)
+        .map((v) => (v.classicalTranslitZh || '').trim())
+        .filter(Boolean)
+        .join(' ');
+      if (!zhText) return;
+
+      // Gather +-12 surrounding prose verses for Layer 5 context semantic constraints
+      const ctxStart = Math.max(0, startIdx - 12);
+      const ctxEnd = Math.min(verses.length - 1, endIdx + 12);
+      const surroundingParts: string[] = [];
+      for (let i = ctxStart; i <= ctxEnd; i++) {
+        if (i >= startIdx && i <= endIdx) continue;
+        const txt = (verses[i]?.classicalTranslitZh || '').trim();
+        if (txt) surroundingParts.push(txt);
+      }
+
+      // Pause Chinese voice so 48kHz Sanskrit preview plays cleanly without overlap
+      hanSutraAudioEngine.stop();
+      setMantraQuickPopoverOpen(false);
+      setHanReconstructTarget({
+        zhText,
+        mantraTitle,
+        surroundingProseZh: surroundingParts.join(' '),
+      });
+    },
+    [activeFlattenedMantra, allSutraMantras, effectiveDisplayVerseIdx, stageEntry.verses]
+  );
 
   const resolvedScrollChapterIdx = hasChapters
     ? viewedScrollChapterIdx !== null &&
@@ -9217,22 +9287,39 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                                   ? `第 ${m.startVerseIdx + 1} 句`
                                   : `第 ${m.startVerseIdx + 1}–${m.endVerseIdx + 1} 句`;
                               return (
-                                <button
+                                <div
                                   key={m.id}
-                                  type="button"
-                                  data-popover-mantra-id={m.id}
-                                  className={`theater-dock-mantra-item ${isActiveMantra ? 'is-active' : ''}`}
-                                  onClick={() =>
-                                    handleSelectSutraMantra(ch.index, m.startVerseIdx, m)
-                                  }
-                                  title={`跳至 ${m.ordinalLabel} · ${m.title}（${mRange}）`}
+                                  style={{ display: 'flex', alignItems: 'center', gap: 6 }}
                                 >
-                                  <span className="theater-dock-mantra-item-ord">
-                                    {m.ordinalLabel}
-                                  </span>
-                                  <span className="theater-dock-mantra-item-title">{m.title}</span>
-                                  <span className="theater-dock-mantra-item-range">{mRange}</span>
-                                </button>
+                                  <button
+                                    type="button"
+                                    data-popover-mantra-id={m.id}
+                                    className={`theater-dock-mantra-item ${isActiveMantra ? 'is-active' : ''}`}
+                                    style={{ flex: 1 }}
+                                    onClick={() =>
+                                      handleSelectSutraMantra(ch.index, m.startVerseIdx, m)
+                                    }
+                                    title={`跳至 ${m.ordinalLabel} · ${m.title}（${mRange}）`}
+                                  >
+                                    <span className="theater-dock-mantra-item-ord">
+                                      {m.ordinalLabel}
+                                    </span>
+                                    <span className="theater-dock-mantra-item-title">{m.title}</span>
+                                    <span className="theater-dock-mantra-item-range">{mRange}</span>
+                                  </button>
+                                  {hasPureHanStageVerses && (
+                                    <button
+                                      type="button"
+                                      className="theater-reconstruct-pill"
+                                      style={{ padding: '4px 8px', fontSize: '0.7rem' }}
+                                      onClick={() => openHanMantraReconstruction(m)}
+                                      title={`打开「${m.title}」六层学术拟音校勘台（参考拟音）`}
+                                    >
+                                      <Sparkles size={11} aria-hidden="true" />
+                                      <span>拟音</span>
+                                    </button>
+                                  )}
+                                </div>
                               );
                             })}
                           </div>
@@ -9313,6 +9400,21 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                           ? activeFlattenedMantra.ordinalLabel
                           : `${allSutraMantras.length}咒`}
                       </span>
+                    </button>
+                  )}
+
+                  {canReconstructCurrentHanMantra && (
+                    <button
+                      id="theater-mobile-reconstruct-btn"
+                      type="button"
+                      className="theater-reconstruct-pill"
+                      style={{ padding: '4px 9px', fontSize: '0.72rem' }}
+                      onClick={() => openHanMantraReconstruction()}
+                      aria-label="打开无梵本咒语六层学术拟音校勘台"
+                      title="无梵本古汉咒语 · 六层学术拟音参考与 48kHz 试听"
+                    >
+                      <Sparkles size={11} aria-hidden="true" />
+                      <span>梵音拟音</span>
                     </button>
                   )}
 
@@ -9792,6 +9894,20 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                         </button>
                       )}
 
+                      {canReconstructCurrentHanMantra && (
+                        <button
+                          id="theater-dock-reconstruct-btn"
+                          type="button"
+                          className="theater-reconstruct-pill"
+                          onClick={() => openHanMantraReconstruction()}
+                          aria-label="打开无梵本咒语六层学术拟音校勘台"
+                          title="本经无传世梵本 · 打开六层历史音系拟音校勘与 48kHz 梵音试听（参考拟音）"
+                        >
+                          <Sparkles size={12} aria-hidden="true" />
+                          <span>梵音拟音</span>
+                        </button>
+                      )}
+
                       <span className="theater-dock-chapter-sep" aria-hidden="true" />
 
                       {prevDisplayChapter && (
@@ -9835,6 +9951,20 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                         <ChevronRight size={13} aria-hidden="true" />
                       </button>
                     </div>
+                  )}
+
+                  {!isUniversalMediaStageActive && !hasChapters && canReconstructCurrentHanMantra && (
+                    <button
+                      id="theater-dock-reconstruct-btn"
+                      type="button"
+                      className="theater-reconstruct-pill"
+                      onClick={() => openHanMantraReconstruction()}
+                      aria-label="打开无梵本咒语六层学术拟音校勘台"
+                      title="本经无传世梵本 · 打开六层历史音系拟音校勘与 48kHz 梵音试听（参考拟音）"
+                    >
+                      <Sparkles size={12} aria-hidden="true" />
+                      <span>梵音拟音</span>
+                    </button>
                   )}
                 </div>
 
@@ -11220,6 +11350,30 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
             onChantExtractedDharani={(hydratedCanonEntry) => {
               setCanonModalItem(null);
               handleOpenCardFullscreen(hydratedCanonEntry, [hydratedCanonEntry]);
+            }}
+          />
+        </Suspense>
+      )}
+
+      {/* 10. 6-Layer Sanskrit Phonetic Reconstruction Studio (Strict Option B Reference Modal) */}
+      {hanReconstructTarget && (
+        <Suspense fallback={null}>
+          <HanMantraReconstructionStudio
+            open={true}
+            onClose={() => setHanReconstructTarget(null)}
+            zhText={hanReconstructTarget.zhText}
+            sutraId={stageEntry.provenance?.cbetaId || stageEntry.taishoNo?.split(' ')[0]}
+            sutraTitleZh={stageEntry.titleZh}
+            mantraTitle={hanReconstructTarget.mantraTitle}
+            translatorZh={stageEntry.translatorZh}
+            surroundingProseZh={hanReconstructTarget.surroundingProseZh}
+            corpusEntries={allEntries}
+            theme="dark"
+            onOpenParallelWitness={(witnessEntryId) => {
+              const target = allEntries.find((e) => e.id === witnessEntryId);
+              if (target) {
+                handleOpenCardFullscreen(target, [target, ...channelPlaylist]);
+              }
             }}
           />
         </Suspense>

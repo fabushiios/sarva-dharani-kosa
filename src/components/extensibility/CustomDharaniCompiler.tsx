@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, useRef } from 'react';
+import React, { Suspense, lazy, useState, useMemo, useEffect, useRef } from 'react';
 import {
   Code2,
   Play,
@@ -39,6 +39,10 @@ import {
 } from '../../core/sanskrit/translitPlaybackAlign';
 import { translateSanskritVerse } from '../../core/sanskrit/sanskritLexicon';
 import {
+  looksLikeChineseMantraInput,
+  reconstructHanMantra,
+} from '../../core/sanskrit/hanMantraReconstructor';
+import {
   sanskritAudioEngine,
   type AudioEngineMode,
   type PlaybackState,
@@ -48,6 +52,12 @@ import { ProvenanceBadge } from '../common/ProvenanceBadge';
 import { PhoneticText } from '../common/PhoneticText';
 import { usePlaybackSyllable } from '../audio/usePlaybackSelector';
 import { scrollToReaderElement } from '../../core/dom/scrollUtils';
+
+const HanMantraReconstructionStudio = lazy(() =>
+  import('../sanskrit/HanMantraReconstructionStudio').then((m) => ({
+    default: m.HanMantraReconstructionStudio,
+  }))
+);
 
 export interface CustomDharaniCompilerProps {
   customEntries: DharaniEntry[];
@@ -374,6 +384,13 @@ const CustomDharaniCompilerInner: React.FC<CustomDharaniCompilerProps> = ({
   const [copiedSheet, setCopiedSheet] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
   const [confirmClearAll, setConfirmClearAll] = useState(false);
+  const [hanStudioOpen, setHanStudioOpen] = useState(false);
+
+  const detectedHanReconstruction = useMemo(() => {
+    if (!looksLikeChineseMantraInput(rawInput)) return null;
+    const res = reconstructHanMantra({ zhText: rawInput, mantraTitle: titleZh });
+    return res.fullIast ? res : null;
+  }, [rawInput, titleZh]);
 
   const deferredTitleZh = React.useDeferredValue(titleZh);
   const deferredDeityZh = React.useDeferredValue(deityZh);
@@ -918,7 +935,7 @@ const CustomDharaniCompilerInner: React.FC<CustomDharaniCompilerProps> = ({
               rows={5}
               className="text-input iast-text"
               style={{ fontSize: '0.96rem', lineHeight: 1.55 }}
-              placeholder="在此输入单句或整篇陀罗尼（支持换行分句或 || 分句），例如：&#10;oṃ maṇi padme hūṃ ||&#10;ॐ मणि पद्मे हूँ&#10;om gate gate paragate parasamgate bodhi svaha"
+              placeholder="在此输入梵文 IAST / 天城体 / 悉昙体，或直接粘贴古汉音译咒语（自动触发六层拟音校勘），例如：&#10;oṃ maṇi padme hūṃ ||&#10;唵阿鑁覽坎佉摩尼鉢頭迷吽"
               value={rawInput}
               onChange={(e) => {
                 if (playbackState.isPlaying) {
@@ -927,6 +944,65 @@ const CustomDharaniCompilerInner: React.FC<CustomDharaniCompilerProps> = ({
                 setRawInput(e.target.value);
               }}
             />
+
+            {detectedHanReconstruction && (
+              <div
+                id="compiler-han-reconstruct-banner"
+                style={{
+                  marginTop: '0.5rem',
+                  padding: '0.68rem 0.85rem',
+                  borderRadius: '10px',
+                  border: '1px solid rgba(180, 83, 9, 0.32)',
+                  background: 'rgba(217, 119, 6, 0.08)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '0.45rem',
+                  fontSize: '0.8rem',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.4rem' }}>
+                  <strong style={{ color: 'var(--accent-vermilion)', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}>
+                    <Sparkles size={13} />
+                    <span>检测到古汉音译咒语 · 六层学术拟音参考（非原典）</span>
+                  </strong>
+                  <span style={{ fontSize: '0.73rem', opacity: 0.8 }}>
+                    综合置信度 {Math.round(detectedHanReconstruction.overallConfidence * 100)}%
+                    {detectedHanReconstruction.tierCounts.C > 0
+                      ? ` · 含 ${detectedHanReconstruction.tierCounts.C} 处学术异读`
+                      : ''}
+                  </span>
+                </div>
+                <div className="iast-text" style={{ fontSize: '0.92rem', fontWeight: 600 }}>
+                  {detectedHanReconstruction.fullIast}
+                </div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem' }}>
+                  <button
+                    id="compiler-apply-han-reconstruct-btn"
+                    type="button"
+                    className="btn-scholarly gold"
+                    style={{ padding: '0.35rem 0.72rem', fontSize: '0.76rem' }}
+                    onClick={() => {
+                      onStopPlayback();
+                      setTranslitZh(rawInput.trim());
+                      setRawInput(`${detectedHanReconstruction.fullIast} ||`);
+                      setInputMode('smart');
+                    }}
+                  >
+                    <Sparkles size={13} />
+                    <span>一键填入拟音梵文并编译试听</span>
+                  </button>
+                  <button
+                    id="compiler-open-han-studio-btn"
+                    type="button"
+                    className="btn-scholarly"
+                    style={{ padding: '0.35rem 0.72rem', fontSize: '0.76rem' }}
+                    onClick={() => setHanStudioOpen(true)}
+                  >
+                    <span>打开六层逐字校勘台（查看/切换异读）</span>
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Collapsible Optional Custom Overrides */}
@@ -1683,6 +1759,24 @@ const CustomDharaniCompilerInner: React.FC<CustomDharaniCompilerProps> = ({
             ))}
           </div>
         </div>
+      )}
+
+      {hanStudioOpen && (
+        <Suspense fallback={null}>
+          <HanMantraReconstructionStudio
+            open={true}
+            onClose={() => setHanStudioOpen(false)}
+            zhText={rawInput}
+            mantraTitle={titleZh}
+            theme="light"
+            onSendToCompiler={({ iast, zhSource }) => {
+              onStopPlayback();
+              setTranslitZh(zhSource);
+              setRawInput(`${iast} ||`);
+              setInputMode('smart');
+            }}
+          />
+        </Suspense>
       )}
     </div>
   );
