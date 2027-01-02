@@ -54,8 +54,8 @@ export interface HanMantraReconstructionStudioProps {
   surroundingProseZh?: string;
   /** Optional in-memory corpus entries for Layer 1 parallel witness search */
   corpusEntries?: readonly DharaniEntry[];
-  /** Theme surface: 'dark' in Theater, 'light' in Scriptorium */
-  theme?: 'dark' | 'light';
+  /** Theme surface: 'dark' in Theater, 'auto' follows document data-theme in Scriptorium */
+  theme?: 'dark' | 'light' | 'auto';
   /** Optional callback to open a Layer 1 parallel witness directly */
   onOpenParallelWitness?: (entryId: string) => void;
   /** Optional callback to send reconstructed IAST into 梵音编译台 */
@@ -298,7 +298,16 @@ export const HanMantraReconstructionStudio: React.FC<HanMantraReconstructionStud
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className={`hmr-dialog ${theme === 'light' ? 'is-light' : ''}`}>
+      <div
+        className={`hmr-dialog ${
+          (theme === 'auto'
+            ? typeof document !== 'undefined' &&
+              document.documentElement.getAttribute('data-theme') !== 'dark'
+            : theme === 'light')
+            ? 'is-light'
+            : ''
+        }`}
+      >
         {/* Header */}
         <div className="hmr-header">
           <div className="hmr-title-group">

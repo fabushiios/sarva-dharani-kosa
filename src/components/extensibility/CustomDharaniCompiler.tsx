@@ -1768,7 +1768,7 @@ const CustomDharaniCompilerInner: React.FC<CustomDharaniCompilerProps> = ({
             onClose={() => setHanStudioOpen(false)}
             zhText={rawInput}
             mantraTitle={titleZh}
-            theme="light"
+            theme="auto"
             onSendToCompiler={({ iast, zhSource }) => {
               onStopPlayback();
               setTranslitZh(zhSource);

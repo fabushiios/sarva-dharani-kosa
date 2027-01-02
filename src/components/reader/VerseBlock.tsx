@@ -74,6 +74,12 @@ interface VerseBlockProps {
     shortTitle: string;
     isStart: boolean;
   } | null;
+  /** Optional sutra metadata for 6-Layer Sanskrit Phonetic Reconstruction Studio */
+  sutraContext?: {
+    sutraId?: string;
+    sutraTitleZh?: string;
+    translatorZh?: string;
+  };
   onPlayVerse: () => void;
   onPlaySyllable: (iastSyl: string) => void;
   onShareVerse?: () => void;
@@ -129,6 +135,7 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
   verseProgress = 0,
   autoScroll,
   mantraAnnotation = null,
+  sutraContext,
   onPlayVerse,
   onPlaySyllable,
   onShareVerse,
@@ -719,7 +726,8 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
             )}
           </div>
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>
-            {(verse.hanClauseKind === 'dharani' || Boolean(mantraAnnotation)) &&
+            {verse.hanClauseKind !== 'head' &&
+              verse.hanClauseKind !== 'text' &&
               Boolean(verse.classicalTranslitZh?.trim()) && (
                 <button
                   id={`reconstruct-verse-btn-${verse.id}`}
@@ -799,8 +807,11 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
               open={true}
               onClose={() => setReconstructOpen(false)}
               zhText={verse.classicalTranslitZh}
+              sutraId={sutraContext?.sutraId}
+              sutraTitleZh={sutraContext?.sutraTitleZh}
+              translatorZh={sutraContext?.translatorZh}
               mantraTitle={mantraAnnotation?.title || verse.tangNoteZh}
-              theme="light"
+              theme="auto"
             />
           </Suspense>
         )}

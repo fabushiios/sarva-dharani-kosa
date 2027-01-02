@@ -3811,7 +3811,13 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
 
   const openHanMantraReconstruction = useCallback(
     (explicitMantra?: { title: string; startVerseIdx: number; endVerseIdx: number } | null) => {
-      const target = explicitMantra ?? activeFlattenedMantra ?? allSutraMantras[0] ?? null;
+      const nearestPrecedingMantra =
+        allSutraMantras.length > 0
+          ? [...allSutraMantras]
+              .reverse()
+              .find((m) => m.startVerseIdx <= effectiveDisplayVerseIdx) ?? allSutraMantras[0]
+          : null;
+      const target = explicitMantra ?? activeFlattenedMantra ?? nearestPrecedingMantra;
       const verses = stageEntry.verses;
       if (verses.length === 0) return;
 

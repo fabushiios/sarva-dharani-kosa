@@ -189,6 +189,7 @@ export function buildReaderEntryFromCanonItem(
           tangNoteZh: blk.title
             ? `${blk.title}（第 ${cIdx + 1}/${clauses.length} 句）`
             : `本经第 ${bIdx + 1} 段古汉咒语 · 第 ${cIdx + 1}/${clauses.length} 句`,
+          hanClauseKind: 'dharani',
           words: clauseHasDbIast ? buildWordGlossesFromIast(matchedIast) : [],
           fieldSources: {
             siddham: hasOrigSiddham && clauses.length === 1 ? 'db-original' : 'derived-reference',

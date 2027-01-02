@@ -3122,6 +3122,11 @@ const DharaniReaderInner: React.FC<DharaniReaderProps> = ({
                           verseProgress={0}
                           autoScroll={playbackState.autoScroll}
                           mantraAnnotation={readerMantraMap.get(idx) ?? null}
+                          sutraContext={{
+                            sutraId: entry.provenance?.cbetaId || entry.taishoNo?.split(' ')[0],
+                            sutraTitleZh: entry.titleZh,
+                            translatorZh: entry.translatorZh,
+                          }}
                           onPlayVerse={() => onPlaySingleVerse(idx)}
                           onPlaySyllable={onPlaySingleSyllable}
                           onShareVerse={() => triggerShare(idx)}
