@@ -99,11 +99,17 @@ import {
   type ShareDeepLinkPayload,
 } from './core/share/shareUrlCodec';
 import {
-  parseSpaDeepLinkFromSearch,
+  parseSpaLocation,
   type SpaDeepLinkPayload,
+  type SsrBootstrapHint,
 } from './core/seo/spaDeepLink';
 import { buildSpaRelativeUrl, commitSpaUrl } from './core/seo/spaUrlSync';
-import { useSeoHead } from './core/seo/useSeoHead';
+import {
+  getCachedDharaniAliasMaps,
+  loadDharaniAliasMapsInBrowser,
+  useSeoHead,
+  type DharaniAliasMaps,
+} from './core/seo/useSeoHead';
 import {
   APP_SCROLL_CONTAINER_ID,
   getActiveScrollContainer,
@@ -225,6 +231,17 @@ export interface AppProps {
 }
 
 export const App: React.FC<AppProps> = ({ initialHandoff = null }) => {
+  const ssrBootstrap = useMemo<SsrBootstrapHint | null>(() => {
+    if (typeof document === 'undefined') return null;
+    const el = document.getElementById('sdk-ssr-bootstrap');
+    if (!el?.textContent) return null;
+    try {
+      return JSON.parse(el.textContent) as SsrBootstrapHint;
+    } catch {
+      return null;
+    }
+  }, []);
+
   const initialDeepLink = useMemo<ShareDeepLinkPayload | null>(() => {
     if (typeof window === 'undefined') return null;
     return parseShareDeepLinkFromSearch(window.location.search);
@@ -232,8 +249,29 @@ export const App: React.FC<AppProps> = ({ initialHandoff = null }) => {
 
   const initialSpaDeepLink = useMemo<SpaDeepLinkPayload | null>(() => {
     if (typeof window === 'undefined') return null;
-    return parseSpaDeepLinkFromSearch(window.location.search);
-  }, []);
+    return parseSpaLocation(window.location.pathname, window.location.search, ssrBootstrap);
+  }, [ssrBootstrap]);
+
+  const [dharaniAliasMaps, setDharaniAliasMaps] = useState<DharaniAliasMaps | null>(() =>
+    getCachedDharaniAliasMaps()
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      window.sessionStorage.setItem('sdk_interactive_session', '1');
+    } catch {
+      // ignore storage errors
+    }
+    if (dharaniAliasMaps) return;
+    let cancelled = false;
+    void loadDharaniAliasMapsInBrowser().then((maps) => {
+      if (!cancelled && maps) setDharaniAliasMaps(maps);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [dharaniAliasMaps]);
 
   const effectiveInitialDeepLink = useMemo<ShareDeepLinkPayload | null>(() => {
     if (initialDeepLink) return initialDeepLink;
@@ -245,14 +283,36 @@ export const App: React.FC<AppProps> = ({ initialHandoff = null }) => {
         singleVerse: false,
       };
     }
+    if (initialSpaDeepLink?.dharaniId) {
+      return {
+        entryId: initialSpaDeepLink.dharaniId,
+        listen: false,
+        verseIndex: null,
+        singleVerse: false,
+      };
+    }
+    if (initialSpaDeepLink?.dharaniSlugOrId) {
+      const slug = initialSpaDeepLink.dharaniSlugOrId;
+      const mapped = dharaniAliasMaps?.slugToId?.[slug];
+      return {
+        entryId: mapped || slug,
+        listen: false,
+        verseIndex: null,
+        singleVerse: false,
+      };
+    }
     return null;
-  }, [initialDeepLink, initialSpaDeepLink]);
+  }, [initialDeepLink, initialSpaDeepLink, dharaniAliasMaps]);
 
   const [theme, setTheme] = useState<'light' | 'dark'>(() => loadTheme());
   const [experienceMode, setExperienceMode] = useState<StoredExperienceMode>(() => {
     if (initialHandoff?.experienceMode) return initialHandoff.experienceMode;
+    if (initialSpaDeepLink?.experienceMode) return initialSpaDeepLink.experienceMode;
     if (
+      ssrBootstrap ||
       initialSpaDeepLink?.sutraId ||
+      initialSpaDeepLink?.dharaniId ||
+      initialSpaDeepLink?.dharaniSlugOrId ||
       initialSpaDeepLink?.searchQuery ||
       initialSpaDeepLink?.aiPrompt ||
       (initialSpaDeepLink?.tab && initialSpaDeepLink.tab !== 'canon-reader')
@@ -374,6 +434,20 @@ export const App: React.FC<AppProps> = ({ initialHandoff = null }) => {
   const [pendingDeepLink, setPendingDeepLink] = useState<ShareDeepLinkPayload | null>(
     effectiveInitialDeepLink
   );
+
+  useEffect(() => {
+    if (!initialSpaDeepLink?.dharaniSlugOrId || initialSpaDeepLink.dharaniId) return;
+    const mapped = dharaniAliasMaps?.slugToId?.[initialSpaDeepLink.dharaniSlugOrId];
+    if (!mapped) return;
+    setPendingDeepLink((prev) =>
+      prev && prev.entryId === initialSpaDeepLink.dharaniSlugOrId
+        ? { ...prev, entryId: mapped }
+        : prev
+    );
+    setSelectedEntryId((prev) =>
+      prev === initialSpaDeepLink.dharaniSlugOrId ? mapped : prev
+    );
+  }, [initialSpaDeepLink, dharaniAliasMaps]);
   const [qrListenBanner, setQrListenBanner] = useState<{
     entryId: string;
     startVerseIndex: number;
@@ -584,12 +658,16 @@ export const App: React.FC<AppProps> = ({ initialHandoff = null }) => {
     ? theaterStageState.searchQuery
     : searchQuery;
 
+  const dharaniAliasMapsRef = useRef<DharaniAliasMaps | null>(dharaniAliasMaps);
+  dharaniAliasMapsRef.current = dharaniAliasMaps;
+
   useSeoHead({
     activeTab,
     activeEntry: seoActiveEntry,
     hasExplicitEntrySelection: seoHasExplicitEntrySelection,
     isSearchView: seoIsSearchView,
     searchQuery: seoSearchQuery,
+    canonicalSlugMap: dharaniAliasMaps?.idToSlug,
   });
 
   const pendingDeepLinkRef = useRef<boolean>(Boolean(pendingDeepLink));
@@ -616,6 +694,8 @@ export const App: React.FC<AppProps> = ({ initialHandoff = null }) => {
         isExplicitEntry: state.viewMode === 'fullscreen' && Boolean(state.entry?.id),
         isSearchView: state.viewMode === 'search',
         searchQuery: state.searchQuery,
+        canonicalSlugMap: dharaniAliasMapsRef.current?.idToSlug,
+        isLocalCustomEntry: state.entry?.provenance?.sourceType === 'LOCAL-USER-DRAFT',
       },
       typeof window !== 'undefined' ? window.location.search : ''
     );
@@ -637,6 +717,8 @@ export const App: React.FC<AppProps> = ({ initialHandoff = null }) => {
         isSearchView: searchResultsViewOpen,
         searchQuery,
         dbId: activeDatabaseId,
+        canonicalSlugMap: dharaniAliasMaps?.idToSlug,
+        isLocalCustomEntry: activeEntry?.provenance?.sourceType === 'LOCAL-USER-DRAFT',
       },
       window.location.search
     );
@@ -666,18 +748,21 @@ export const App: React.FC<AppProps> = ({ initialHandoff = null }) => {
     isTheaterModeActive,
     activeTab,
     activeEntry?.id,
+    activeEntry?.provenance?.sourceType,
     hasExplicitEntrySelection,
     searchResultsViewOpen,
     searchQuery,
     activeDatabaseId,
+    dharaniAliasMaps,
   ]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const onPopState = () => {
+      const pathname = window.location.pathname || '/';
       const search = window.location.search || '';
       const shareDl = parseShareDeepLinkFromSearch(search);
-      const spaDl = parseSpaDeepLinkFromSearch(search);
+      const spaDl = parseSpaLocation(pathname, search);
 
       isPopstateSyncRef.current = true;
       window.setTimeout(() => {
@@ -710,10 +795,17 @@ export const App: React.FC<AppProps> = ({ initialHandoff = null }) => {
         return;
       }
 
-      if (shareDl?.entryId) {
+      const resolvedDharaniId =
+        shareDl?.entryId ||
+        spaDl?.dharaniId ||
+        (spaDl?.dharaniSlugOrId
+          ? dharaniAliasMapsRef.current?.slugToId?.[spaDl.dharaniSlugOrId] || spaDl.dharaniSlugOrId
+          : undefined);
+
+      if (resolvedDharaniId) {
         const found =
-          entryByIdMap.get(shareDl.entryId) ||
-          customEntries.find((e) => e.id === shareDl.entryId);
+          entryByIdMap.get(resolvedDharaniId) ||
+          customEntries.find((e) => e.id === resolvedDharaniId);
         setSearchResultsViewOpen(false);
         setActiveTab('canon-reader');
         setHasExplicitEntrySelection(true);
@@ -729,8 +821,15 @@ export const App: React.FC<AppProps> = ({ initialHandoff = null }) => {
             });
           }
         } else {
-          setSelectedEntryId(shareDl.entryId);
-          setPendingDeepLink(shareDl);
+          setSelectedEntryId(resolvedDharaniId);
+          setPendingDeepLink(
+            shareDl || {
+              entryId: resolvedDharaniId,
+              listen: false,
+              verseIndex: null,
+              singleVerse: false,
+            }
+          );
         }
         return;
       }
@@ -795,6 +894,13 @@ export const App: React.FC<AppProps> = ({ initialHandoff = null }) => {
     Boolean(pendingDeepLink) &&
     selectedEntryId === pendingDeepLink?.entryId &&
     activeEntry?.id !== pendingDeepLink?.entryId;
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (!isAwaitingDeepLinkEntry) {
+      (window as unknown as { __SDK_REVEAL_SPA__?: () => void }).__SDK_REVEAL_SPA__?.();
+    }
+  }, [isAwaitingDeepLinkEntry]);
 
   const effectiveAudioEntry =
     activeTab === 'custom-compiler' && compilerLiveEntry
@@ -1764,29 +1870,6 @@ export const App: React.FC<AppProps> = ({ initialHandoff = null }) => {
       (playbackState.isPlaying || (activeTab !== 'buddhist-ai' && hasPlayableSanskrit))
   );
 
-  const currentEntryStaticPaths = useMemo(() => {
-    if (!activeEntry || activeEntry.provenance.sourceType === 'LOCAL-USER-DRAFT') {
-      return null;
-    }
-    if (activeEntry.id.startsWith('canon-scripture-')) {
-      const cbetaId =
-        activeEntry.provenance.cbetaId || activeEntry.id.slice('canon-scripture-'.length);
-      if (!cbetaId) return null;
-      const base = `/sutra/${encodeURIComponent(cbetaId)}`;
-      return {
-        htmlHref: base,
-        mdHref: `${base}.md`,
-        titleZh: activeEntry.titleZh,
-      };
-    }
-    const base = `/dharani/${encodeURIComponent(activeEntry.id)}`;
-    return {
-      htmlHref: base,
-      mdHref: `${base}.md`,
-      titleZh: activeEntry.titleZh,
-    };
-  }, [activeEntry]);
-
   const activeDbLabelFull =
     activeDatabaseId === 'all'
       ? '全部数据库合览'
@@ -2372,49 +2455,23 @@ export const App: React.FC<AppProps> = ({ initialHandoff = null }) => {
           )}
           </ErrorBoundary>
 
-          <nav
-            aria-label="佛典知识索引"
-            className={`seo-hub-footer-nav${showBottomAudioBar ? ' has-audio-bar' : ''}`}
-          >
-            <div className="seo-hub-footer-header">
-              <div className="seo-hub-footer-title">
-                <span>梵音宝典 · Sarva-Dhāraṇī-Kośa 知识索引</span>
-                <span className="seo-hub-footer-title-badge">公开百科 · SEO / GEO</span>
-              </div>
-
-              {currentEntryStaticPaths && (
-                <div className="seo-hub-footer-entry-pills">
-                  <a
-                    href={currentEntryStaticPaths.htmlHref}
-                    className="seo-hub-entry-pill"
-                    title={`打开「${currentEntryStaticPaths.titleZh}」静态原典页`}
-                  >
-                    本条静态原典页
-                  </a>
-                  <a
-                    href={currentEntryStaticPaths.mdHref}
-                    className="seo-hub-entry-pill is-md"
-                    title={`打开「${currentEntryStaticPaths.titleZh}」AI / GEO 纯文本 Markdown 版`}
-                  >
-                    Markdown (.md)
-                  </a>
-                </div>
-              )}
-            </div>
-
-            <div className="seo-hub-footer-rows">
-              <div className="seo-hub-footer-row">
-                <span className="seo-hub-footer-row-label">知识百科与原典索引</span>
+          {!searchResultsViewOpen && (
+            <nav
+              aria-label="佛典知识索引"
+              className={`seo-hub-footer-nav${showBottomAudioBar ? ' has-audio-bar' : ''}`}
+            >
+              <div className="seo-hub-footer-colophon">
+                <span className="seo-hub-footer-brand">梵音宝典 · Sarva-Dhāraṇī-Kośa</span>
                 <div className="seo-hub-footer-links">
                   {[
-                    { href: '/topic', label: '泛佛教专题百科' },
+                    { href: '/topic', label: '佛学专题' },
                     { href: '/dharani', label: '陀罗尼全集' },
-                    { href: '/sutra', label: 'CBETA 藏经' },
+                    { href: '/sutra', label: 'CBETA 大藏经' },
                     { href: '/glossary', label: '梵汉辞典' },
                     { href: '/merits', label: '功德汇编' },
                     { href: '/canon', label: '21 部类' },
-                    { href: '/databases', label: '30 大数据库' },
-                    { href: '/ai', label: '佛学 AI 问答' },
+                    { href: '/databases', label: '30 国际库' },
+                    { href: '/ai', label: '佛学 AI' },
                     { href: '/phonetics', label: '悉昙梵音' },
                     { href: '/faq', label: '常见问题' },
                     { href: '/about', label: '关于与来源' },
@@ -2425,30 +2482,8 @@ export const App: React.FC<AppProps> = ({ initialHandoff = null }) => {
                   ))}
                 </div>
               </div>
-
-              <div className="seo-hub-footer-row">
-                <span className="seo-hub-footer-row-label">AI / GEO 开放接口</span>
-                <div className="seo-hub-footer-links">
-                  {[
-                    { href: '/llms.txt', label: 'llms.txt' },
-                    { href: '/llms-full.txt', label: 'llms-full.txt' },
-                    { href: '/sitemap.xml', label: 'sitemap.xml' },
-                    { href: '/openapi.json', label: 'openapi.json' },
-                    { href: '/api/geo/stats', label: '/api/geo/stats' },
-                    { href: '/feed.xml', label: 'feed.xml' },
-                  ].map((link) => (
-                    <a
-                      key={link.href}
-                      href={link.href}
-                      className="seo-hub-footer-link is-geo"
-                    >
-                      {link.label}
-                    </a>
-                  ))}
-                </div>
-              </div>
-            </div>
-          </nav>
+            </nav>
+          )}
         </div>
       </div>
 

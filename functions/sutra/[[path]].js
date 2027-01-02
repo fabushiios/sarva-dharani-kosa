@@ -21,6 +21,7 @@ import {
   loadDharaniAliases,
   loadMeritProfile,
   loadSitePages,
+  loadSpaShellManifest,
   loadSutraCatalogItem,
   maybeRedirectCanonical,
   parseRouteRequest,
@@ -291,17 +292,19 @@ export async function onRequest(context) {
     const buleiMeta = buleiList.find((b) => b.id === sutra.bulei) || null;
 
     // Fetch verified merit profile + on-demand CBETA full primary text (2.5s timeout, graceful degradation) + related sutras + linked flagship dhāraṇīs
-    const [meritRes, cbetaRes, catalogRes, aliasesRes] = await Promise.allSettled([
+    const [meritRes, cbetaRes, catalogRes, aliasesRes, spaAssetsRes] = await Promise.allSettled([
       loadMeritProfile(context, `canon:${sutra.id}`),
       fetchCbetaPrimaryText(sutra.col, sutra.id, 2500),
       loadCanonCatalog(context),
       loadDharaniAliases(context),
+      loadSpaShellManifest(context),
     ]);
 
     const meritProfile = meritRes.status === 'fulfilled' ? meritRes.value : null;
     const cbetaText = cbetaRes.status === 'fulfilled' ? cbetaRes.value : null;
     const allCatalog = catalogRes.status === 'fulfilled' && Array.isArray(catalogRes.value) ? catalogRes.value : [];
     const dharaniAliases = aliasesRes.status === 'fulfilled' ? aliasesRes.value : null;
+    const spaAssets = spaAssetsRes.status === 'fulfilled' ? spaAssetsRes.value : null;
     const linkedDharanis = Array.isArray(dharaniAliases?.cbetaToSlugs?.[String(sutra.id || '').toUpperCase()])
       ? dharaniAliases.cbetaToSlugs[String(sutra.id || '').toUpperCase()]
       : [];
@@ -496,7 +499,8 @@ export async function onRequest(context) {
   })}
   ${renderSpaCta({
     href: spaHref,
-    label: '▶ 在交互式阅读器中打开（48kHz 梵音跟诵 / 28语对照 / AI 问答）',
+    label: '▶ 进入完整精读工作台（48kHz 梵音跟诵 / 28语对照 / AI 伴读）',
+    enableInPlaceUpgrade: true,
     secondaryLinks: [
       ...(linkedDharanis[0]
         ? [{ label: `🕉 完整咒文精校：${linkedDharanis[0].titleZh.split('（')[0]}`, href: dharaniHref(linkedDharanis[0].slug) }]
@@ -533,6 +537,13 @@ export async function onRequest(context) {
       breadcrumbs,
       jsonLd,
       bodyHtml,
+      ssrBootstrap: {
+        kind: 'sutra',
+        sutraId: sutra.id,
+        canonicalPath,
+        spaHref,
+        spaAssets,
+      },
     });
 
     return buildHtmlResponse(html, { canonicalUrl, markdownUrl, method: route.method });

@@ -1555,6 +1555,41 @@ export default defineConfig({
         }
       },
     },
+    {
+      name: 'emit-spa-shell-manifest',
+      apply: 'build',
+      closeBundle() {
+        const distDir = path.resolve(__dirname, 'dist');
+        const indexPath = path.join(distDir, 'index.html');
+        if (!fs.existsSync(indexPath)) return;
+        const html = fs.readFileSync(indexPath, 'utf8');
+        const scripts = [
+          ...html.matchAll(/<script\b[^>]*type=["']module["'][^>]*src=["'](\/assets\/[^"']+)["'][^>]*>/gi),
+        ].map((m) => m[1]);
+        const styles = [
+          ...html.matchAll(/<link\b[^>]*rel=["']stylesheet["'][^>]*href=["'](\/assets\/[^"']+)["'][^>]*>/gi),
+        ].map((m) => m[1]);
+        const preloads = [
+          ...html.matchAll(/<link\b[^>]*rel=["']modulepreload["'][^>]*href=["'](\/assets\/[^"']+)["'][^>]*>/gi),
+        ].map((m) => m[1]);
+        const unique = (arr: string[]) => Array.from(new Set(arr));
+        const seoDir = path.join(distDir, 'seo');
+        fs.mkdirSync(seoDir, { recursive: true });
+        fs.writeFileSync(
+          path.join(seoDir, 'spa-shell-manifest.json'),
+          JSON.stringify(
+            {
+              scripts: unique(scripts),
+              styles: unique(styles),
+              preloads: unique(preloads),
+            },
+            null,
+            2
+          ),
+          'utf8'
+        );
+      },
+    },
   ],
   base: '/',
   publicDir: 'public',

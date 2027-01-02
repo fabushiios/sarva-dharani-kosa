@@ -751,3 +751,19 @@ export async function loadMeritsCategories(context) {
     ? data
     : { version: '1.0', generatedAt: '', stats: {}, targetObjects: {}, categories: [] };
 }
+
+export async function loadSpaShellManifest(context) {
+  try {
+    const data = await loadStaticJsonAsset(context, '/seo/spa-shell-manifest.json');
+    if (data && Array.isArray(data.scripts) && data.scripts.length > 0) {
+      return {
+        scripts: data.scripts,
+        styles: Array.isArray(data.styles) ? data.styles : [],
+        preloads: Array.isArray(data.preloads) ? data.preloads : [],
+      };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}

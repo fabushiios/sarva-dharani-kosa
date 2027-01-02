@@ -11,8 +11,6 @@ import {
   Database,
   HelpCircle,
   Info,
-  FileText,
-  Terminal,
   Library,
   GraduationCap,
   Code2,
@@ -44,18 +42,16 @@ import {
   type EdgeRouterSnapshot,
 } from '../../core/network/edgeOriginRouter';
 
-const SEO_GEO_MENU_LINKS = [
+const ENCYCLOPEDIA_MENU_LINKS = [
   { href: '/topic', label: '泛佛教专题百科（36 专题）', Icon: BookMarked },
   { href: '/dharani', label: '陀罗尼与真言全集（14,522）', Icon: ScrollText },
-  { href: '/sutra', label: 'CBETA 藏经原典页（5,017 部）', Icon: BookOpen },
+  { href: '/sutra', label: 'CBETA 大藏经目录（5,017 部）', Icon: BookOpen },
   { href: '/glossary', label: '梵汉四语佛教辞典（41,286）', Icon: BookA },
   { href: '/merits', label: '持经持咒功德汇编（152,410 引文）', Icon: Award },
   { href: '/canon', label: '大藏经 21 部类目录', Icon: Layers },
   { href: '/databases', label: '30 大国际佛典库档案', Icon: Database },
   { href: '/faq', label: '佛学常见问答（FAQ）', Icon: HelpCircle },
   { href: '/about', label: '关于与权威学术来源', Icon: Info },
-  { href: '/llms.txt', label: 'AI / GEO 开放索引（llms.txt）', Icon: FileText },
-  { href: '/openapi.json', label: 'GEO 原典引文 API（OpenAPI）', Icon: Terminal },
 ] as const;
 
 interface HeaderProps {
@@ -643,7 +639,7 @@ const HeaderInner: React.FC<HeaderProps> = ({
             id="header-seo-encyclopedia-link"
             href="/topic"
             className="header-util-btn header-util-quiet"
-            title="打开泛佛教专题百科与全库公开索引"
+            title="浏览泛佛教专题百科与原典索引"
             aria-label="佛学百科"
           >
             <BookMarked size={14} color="var(--accent-gold, #b07d3b)" />
@@ -652,7 +648,7 @@ const HeaderInner: React.FC<HeaderProps> = ({
           </a>
 
           <details ref={toolsDetailsRef} className="header-tools-dropdown">
-            <summary className="header-util-btn" title="切换藏经阁工作台与公开百科">
+            <summary className="header-util-btn" title="切换藏经阁工作台与佛典百科">
               <Library size={14} />
               <span className="header-util-label-desktop">藏经阁</span>
               <span className="header-util-label-mobile">藏经</span>
@@ -686,9 +682,9 @@ const HeaderInner: React.FC<HeaderProps> = ({
               </button>
 
               <div className="header-tools-divider" role="separator" />
-              <div className="header-tools-section-label">公开百科 · SEO / GEO 知识库</div>
-              <nav className="header-tools-seo-grid" aria-label="公开百科与开放索引">
-                {SEO_GEO_MENU_LINKS.map(({ href, label, Icon }) => (
+              <div className="header-tools-section-label">佛典百科与目录</div>
+              <nav className="header-tools-seo-grid" aria-label="佛典百科与目录">
+                {ENCYCLOPEDIA_MENU_LINKS.map(({ href, label, Icon }) => (
                   <a
                     key={href}
                     href={href}

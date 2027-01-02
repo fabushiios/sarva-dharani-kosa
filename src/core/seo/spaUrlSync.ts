@@ -43,11 +43,15 @@ export interface SpaUrlState {
   isSearchView?: boolean;
   dbId?: DatabaseGroupId | 'all';
   meritTag?: string;
+  canonicalSlugMap?: Record<string, string>;
+  isLocalCustomEntry?: boolean;
 }
 
 /**
- * Pure, SSR-safe builder returning a canonical relative SPA URL (e.g. `/`, `/?dharani=...`,
- * `/?sutra=T19n1005A`, `/?search=...`, `/?tab=databases&db=db1_fangshan`).
+ * Pure, SSR-safe builder returning a canonical relative URL:
+ * - Clean canonical paths `/dharani/<slugOrId>` and `/sutra/<cbetaId>` for standard scripture entries
+ * - Query URLs `/?dharani=<id>&...` preserved for local user drafts and active QR share modifiers
+ * - Query URLs `/?search=...` and `/?tab=...` for search views and secondary workspace tabs
  */
 export function buildSpaRelativeUrl(state: SpaUrlState, currentSearch = ''): string {
   const {
@@ -58,6 +62,8 @@ export function buildSpaRelativeUrl(state: SpaUrlState, currentSearch = ''): str
     isSearchView = false,
     dbId,
     meritTag,
+    canonicalSlugMap,
+    isLocalCustomEntry = false,
   } = state;
 
   const params = new URLSearchParams();
@@ -82,23 +88,31 @@ export function buildSpaRelativeUrl(state: SpaUrlState, currentSearch = ''): str
     if (entryId.startsWith('canon-scripture-')) {
       const cbetaId = entryId.slice('canon-scripture-'.length).trim();
       if (cbetaId) {
-        params.set('sutra', cbetaId);
+        return `/sutra/${encodeURIComponent(cbetaId)}`;
       }
     } else {
-      params.set('dharani', entryId);
-      // Preserve active QR playback modifiers ONLY when staying on the same dhāraṇī entry
-      if (currentSearch) {
-        const prev = new URLSearchParams(
-          currentSearch.startsWith('?') ? currentSearch : `?${currentSearch}`
-        );
-        if (prev.get('dharani') === entryId) {
-          for (const key of QR_PRESERVED_PARAMS) {
-            const val = prev.get(key);
-            if (val !== null && val !== '') {
-              params.set(key, val);
-            }
+      const prev = currentSearch
+        ? new URLSearchParams(
+            currentSearch.startsWith('?') ? currentSearch : `?${currentSearch}`
+          )
+        : null;
+      const preservedModifiers: Array<[string, string]> = [];
+      if (prev && prev.get('dharani') === entryId) {
+        for (const key of QR_PRESERVED_PARAMS) {
+          const val = prev.get(key);
+          if (val !== null && val !== '') {
+            preservedModifiers.push([key, val]);
           }
         }
+      }
+      if (isLocalCustomEntry || preservedModifiers.length > 0) {
+        params.set('dharani', entryId);
+        for (const [key, val] of preservedModifiers) {
+          params.set(key, val);
+        }
+      } else {
+        const segment = canonicalSlugMap?.[entryId] || entryId;
+        return `/dharani/${encodeURIComponent(segment)}`;
       }
     }
   }

@@ -432,11 +432,11 @@ describe('SEO & GEO Full-Stack Architecture Verification', () => {
   describe('3. public/sw.js Version Bump & SSR / GEO Bypass Guardrails', () => {
     const swCode = fs.readFileSync(path.join(PUBLIC_DIR, 'sw.js'), 'utf8');
 
-    it('sets SW_VERSION to v150 and bypasses all SSR routes, .md, GEO API, SEO shards & sitemaps', () => {
+    it('sets SW_VERSION to v151 and bypasses all SSR routes, .md, GEO API, SEO shards & sitemaps', () => {
       const swCodeLocal = swCode;
       const verMatch = swCodeLocal.match(/const\s+SW_VERSION\s*=\s*['"](v(\d+))['"]/);
       expect(verMatch).not.toBeNull();
-      expect(verMatch![1]).toBe('v150');
+      expect(verMatch![1]).toBe('v151');
       expect(Number(verMatch![2])).toBeGreaterThanOrEqual(55);
       expect(swCode).toContain('navigationPreload');
       expect(swCode).toContain('/ort-static/');
@@ -1158,8 +1158,8 @@ describe('SEO & GEO Full-Stack Architecture Verification', () => {
     });
   });
 
-  describe('8. Visible UI Entry Points (Header, 专题库 Menu & Audio-Safe Footer Hub)', () => {
-    it('renders visible #header-seo-encyclopedia-link (/topic · 佛学百科) and 11 SEO/GEO links inside 专题库 menu without altering the 6 workspace buttons', () => {
+  describe('8. Clean Human UI Entry Points, Head Machine Discovery & Unified SSR Progressive Upgrade Shell', () => {
+    it('renders visible #header-seo-encyclopedia-link (/topic · 佛学百科) and 9 human encyclopedia links inside 藏经阁 menu without machine endpoints or altering the 6 workspace buttons', () => {
       const headerHtml = renderToStaticMarkup(
         React.createElement(Header, {
           searchQuery: '',
@@ -1174,7 +1174,7 @@ describe('SEO & GEO Full-Stack Architecture Verification', () => {
         })
       );
 
-      // Visible top-level 佛学百科 link between AI 问答 and 专题库
+      // Visible top-level 佛学百科 link between AI 问答 and 藏经阁
       expect(headerHtml).toContain('id="header-seo-encyclopedia-link"');
       expect(headerHtml).toContain('href="/topic"');
       expect(headerHtml).toContain('aria-label="佛学百科"');
@@ -1201,9 +1201,10 @@ describe('SEO & GEO Full-Stack Architecture Verification', () => {
       expect(popoverHtml).toContain('梵音编译与发声台');
       expect(popoverHtml).not.toMatch(/全球\s*12\s*大|DB1[–-]12/);
 
-      // SEO/GEO knowledge base section & links inside 专题库 dropdown
+      // Clean human encyclopedia section inside 藏经阁 dropdown (no SEO/GEO jargon or machine endpoints)
       expect(popoverHtml).toContain('class="header-tools-divider"');
-      expect(popoverHtml).toContain('公开百科 · SEO / GEO 知识库');
+      expect(popoverHtml).toContain('佛典百科与目录');
+      expect(popoverHtml).not.toContain('公开百科 · SEO / GEO 知识库');
       const expectedMenuHrefs = [
         '/topic',
         '/dharani',
@@ -1214,29 +1215,39 @@ describe('SEO & GEO Full-Stack Architecture Verification', () => {
         '/databases',
         '/faq',
         '/about',
-        '/llms.txt',
-        '/openapi.json',
       ];
       for (const href of expectedMenuHrefs) {
         expect(popoverHtml).toContain(`href="${href}"`);
       }
+      expect(popoverHtml).not.toContain('href="/llms.txt"');
+      expect(popoverHtml).not.toContain('href="/openapi.json"');
       const linkMatches = [...popoverHtml.matchAll(/class="header-tools-link"/g)];
       expect(linkMatches).toHaveLength(expectedMenuHrefs.length);
     });
 
-    it('renders App SSR .seo-hub-footer-nav with .has-audio-bar clearance, current-entry canonical/MD pills, and GEO open API links', () => {
+    it('renders quiet App SSR .seo-hub-footer-nav colophon with 11 human links, .has-audio-bar clearance, and zero machine/SEO UI clutter', () => {
       const appHtml = renderToStaticMarkup(React.createElement(App));
 
       expect(appHtml).toContain('class="seo-hub-footer-nav has-audio-bar"');
-      expect(appHtml).toContain('知识百科与原典索引');
-      expect(appHtml).toContain('AI / GEO 开放接口');
+      expect(appHtml).toContain('class="seo-hub-footer-colophon"');
 
-      // Current default entry canonical static HTML & Markdown links
-      const primaryId = encodeURIComponent(FIRST_SCREEN_CORPUS[0].id);
-      expect(appHtml).toContain(`href="/dharani/${primaryId}"`);
-      expect(appHtml).toContain(`href="/dharani/${primaryId}.md"`);
+      // Remove machine-facing badges, static/MD pills, and GEO API row from human UI
+      expect(appHtml).not.toContain('公开百科 · SEO / GEO');
+      expect(appHtml).not.toContain('本条静态原典页');
+      expect(appHtml).not.toContain('Markdown (.md)');
+      expect(appHtml).not.toContain('AI / GEO 开放接口');
+      for (const machineHref of [
+        '/llms.txt',
+        '/llms-full.txt',
+        '/sitemap.xml',
+        '/openapi.json',
+        '/api/geo/stats',
+        '/feed.xml',
+      ]) {
+        expect(appHtml).not.toContain(`href="${machineHref}"`);
+      }
 
-      // All encyclopedia & GEO endpoints present in footer
+      // All 11 human encyclopedia links remain crawlable in the quiet colophon
       for (const href of [
         '/topic',
         '/dharani',
@@ -1249,12 +1260,6 @@ describe('SEO & GEO Full-Stack Architecture Verification', () => {
         '/phonetics',
         '/faq',
         '/about',
-        '/llms.txt',
-        '/llms-full.txt',
-        '/sitemap.xml',
-        '/openapi.json',
-        '/api/geo/stats',
-        '/feed.xml',
       ]) {
         expect(appHtml).toContain(`href="${href}"`);
       }
@@ -1281,6 +1286,45 @@ describe('SEO & GEO Full-Stack Architecture Verification', () => {
       expect(readerCss).toContain('overflow-y: auto;');
       expect(readerCss).toContain('.seo-hub-footer-nav.has-audio-bar');
       expect(readerCss).toContain('margin-bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px));');
+    });
+
+    it('keeps machine discovery links in index.html & SSR <head> while unifying SSR detail dark theme and progressive SPA upgrade shell', async () => {
+      const indexHtml = fs.readFileSync(path.join(ROOT_DIR, 'index.html'), 'utf8');
+      for (const href of ['/llms.txt', '/llms-full.txt', '/openapi.json', '/sitemap.xml', '/feed.xml']) {
+        expect(indexHtml).toContain(`href="${href}"`);
+      }
+
+      const gcmHtml = await (
+        await dharaniFn.onRequest(
+          makeContext(`${CANONICAL_ORIGIN}/dharani/great-compassion-mantra`, {}, ['great-compassion-mantra'])
+        )
+      ).text();
+      expect(gcmHtml).toContain('id="ssr-prerender-shell"');
+      expect(gcmHtml).toContain('id="sdk-ssr-base-css"');
+      expect(gcmHtml).toContain('id="sdk-ssr-bootstrap"');
+      expect(gcmHtml).toContain('data-spa-upgrade="1"');
+      expect(gcmHtml).toContain('id="ssr-theme-toggle"');
+      expect(gcmHtml).toContain('#0f1117');
+      expect(gcmHtml).toContain('#161922');
+
+      const headSlice = gcmHtml.slice(0, gcmHtml.indexOf('</head>'));
+      for (const pathSuffix of ['/llms.txt', '/llms-full.txt', '/openapi.json', '/sitemap.xml', '/feed.xml']) {
+        expect(headSlice).toContain(`${CANONICAL_ORIGIN}${pathSuffix}`);
+      }
+      const footerMatch = gcmHtml.match(/<footer class="site-footer">([\s\S]*?)<\/footer>/);
+      expect(footerMatch).not.toBeNull();
+      expect(footerMatch![1]).not.toContain('机器可读与 AI 引用接口');
+      expect(footerMatch![1]).not.toContain('/llms.txt');
+      expect(footerMatch![1]).not.toContain('/openapi.json');
+
+      vi.stubGlobal('fetch', vi.fn(async () => new Response('Not Found', { status: 404 })));
+      const sutraHtml = await (
+        await sutraFn.onRequest(makeContext(`${CANONICAL_ORIGIN}/sutra/T08n0251`, {}, ['T08n0251']))
+      ).text();
+      expect(sutraHtml).toContain('id="ssr-prerender-shell"');
+      expect(sutraHtml).toContain('id="sdk-ssr-bootstrap"');
+      expect(sutraHtml).toContain('data-spa-upgrade="1"');
+      expect(sutraHtml).toContain('"kind":"sutra"');
     });
   });
 });

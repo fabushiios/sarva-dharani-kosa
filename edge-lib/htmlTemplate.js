@@ -61,9 +61,9 @@ export function formatNumber(n) {
 
 const BASE_CSS = `@font-face{font-family:'GentiumPlus';src:url('/fonts/GentiumPlus-Regular.woff2') format('woff2');font-display:swap}
 @font-face{font-family:'NotoSansSiddham';src:url('/fonts/NotoSansSiddham-Regular.woff2') format('woff2');font-display:swap}
-:root{--bg:#f8f4eb;--sf:#fffdf8;--sfa:#f3ebdc;--ink:#1f1a16;--muted:#5c5146;--accent:#9e2a2b;--ach:#7d1f20;--gold:#b07d3b;--gdb:rgba(176,125,59,.11);--border:#e4dac7;--sh:0 2px 12px rgba(31,26,22,.06)}
-@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#14110e;--sf:#1d1915;--sfa:#26201a;--ink:#ede6da;--muted:#b8ab9a;--accent:#e06c65;--ach:#ef847d;--gold:#d4a259;--gdb:rgba(212,162,89,.13);--border:#342c24;--sh:0 2px 16px rgba(0,0,0,.35)}}
-html[data-theme="dark"]{--bg:#14110e;--sf:#1d1915;--sfa:#26201a;--ink:#ede6da;--muted:#b8ab9a;--accent:#e06c65;--ach:#ef847d;--gold:#d4a259;--gdb:rgba(212,162,89,.13);--border:#342c24;--sh:0 2px 16px rgba(0,0,0,.35)}
+:root,html[data-theme="light"]{--bg:#f4efe4;--sf:#fdfbf6;--sfa:#efe8da;--ink:#1c1612;--muted:#685b4e;--accent:#9b2929;--ach:#7f1f1f;--gold:#8c6218;--gdb:rgba(176,128,38,.11);--border:rgba(102,78,52,.18);--sh:0 2px 12px rgba(42,30,16,.06)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1117;--sf:#161922;--sfa:#1e222e;--ink:#f2ece0;--muted:#9a9184;--accent:#e1645c;--ach:#eb7870;--gold:#e0b662;--gdb:rgba(224,182,98,.13);--border:rgba(255,255,255,.09);--sh:0 4px 20px rgba(0,0,0,.38)}}
+html[data-theme="dark"]{--bg:#0f1117;--sf:#161922;--sfa:#1e222e;--ink:#f2ece0;--muted:#9a9184;--accent:#e1645c;--ach:#eb7870;--gold:#e0b662;--gdb:rgba(224,182,98,.13);--border:rgba(255,255,255,.09);--sh:0 4px 20px rgba(0,0,0,.38)}
 *,*::before,*::after{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.72 -apple-system,BlinkMacSystemFont,'PingFang SC','Noto Sans SC',system-ui,sans-serif}
 a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
@@ -71,18 +71,30 @@ a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
 .deva{font-family:'Noto Serif Devanagari',serif;font-size:1.1em}
 .iast{font-family:'GentiumPlus',Georgia,serif;font-size:1.04em}
 .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.89em}
-.site-header{position:sticky;top:0;z-index:20;background:var(--sf);border-bottom:1px solid var(--border);box-shadow:var(--sh)}
-.header-inner{max-width:1120px;margin:0 auto;padding:11px 18px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}
-.brand-link{display:inline-flex;align-items:center;gap:9px;color:var(--ink);font-weight:700;font-size:1.04rem}
+.site-header{position:sticky;top:0;z-index:30;background:var(--sf);border-bottom:1px solid var(--border);box-shadow:var(--sh);backdrop-filter:blur(12px)}
+.header-inner{max-width:1280px;margin:0 auto;padding:9px 16px;display:flex;flex-wrap:nowrap;align-items:center;justify-content:space-between;gap:12px}
+.brand-link{display:inline-flex;align-items:center;gap:9px;color:var(--ink);font-weight:700;font-size:1rem;white-space:nowrap;flex-shrink:0}
 .brand-link:hover{text-decoration:none;color:var(--accent)}
-.brand-seal{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:8px;background:var(--accent);color:#fffdf8;overflow:hidden;line-height:1;flex-shrink:0}
+.brand-seal{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:8px;background:var(--accent);color:#fffdf8;overflow:hidden;line-height:1;flex-shrink:0}
 .brand-seal svg{width:100%;height:100%;display:block}
-.brand-sub{font-weight:500;color:var(--muted);font-size:.86rem}
-.top-nav{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:.9rem}
-.top-nav a{color:var(--ink);padding:4px 6px;border-radius:6px}.top-nav a:hover{background:var(--sfa);color:var(--accent);text-decoration:none}
-.header-search{display:flex;gap:6px;flex:1 1 200px;max-width:290px}
-.header-search input{width:100%;padding:6px 10px;border:1px solid var(--border);border-radius:8px;background:var(--bg);color:var(--ink);font-size:.88rem}
-.header-search button{padding:6px 11px;border:1px solid var(--border);border-radius:8px;background:var(--sfa);color:var(--ink);cursor:pointer;font-size:.86rem;white-space:nowrap}
+.brand-sub{font-weight:500;color:var(--muted);font-size:.82rem}
+.header-search{display:flex;align-items:center;gap:4px;flex:1 1 240px;max-width:460px;min-width:0;height:36px;padding:2px 3px 2px 12px;border:1px solid var(--border);border-radius:999px;background:var(--bg)}
+.header-search:focus-within{border-color:var(--accent)}
+.header-search input{flex:1;min-width:0;border:none;outline:none;background:transparent;color:var(--ink);font-size:.88rem}
+.header-search button{padding:5px 14px;border:none;border-radius:999px;background:var(--accent);color:#fffdf8;cursor:pointer;font-size:.82rem;font-weight:600;white-space:nowrap}
+.header-search button:hover{background:var(--ach)}
+.header-actions{display:flex;align-items:center;gap:6px;flex-shrink:0}
+.hdr-btn{display:inline-flex;align-items:center;gap:5px;height:32px;padding:0 10px;border-radius:8px;border:1px solid var(--border);background:var(--sfa);color:var(--ink);font-size:.82rem;font-weight:600;white-space:nowrap;cursor:pointer;text-decoration:none!important}
+.hdr-btn:hover{border-color:var(--accent);color:var(--accent)}
+.hdr-btn-theater{background:transparent;border-color:rgba(225,100,92,.35);color:var(--accent)}
+.hdr-theme-btn{width:32px;padding:0;justify-content:center;font-size:.95rem}
+.hdr-menu{position:relative}
+.hdr-menu summary{list-style:none}.hdr-menu summary::-webkit-details-marker{display:none}
+.hdr-popover{position:absolute;right:0;top:calc(100% + 6px);min-width:210px;padding:6px;border-radius:10px;border:1px solid var(--border);background:var(--sf);box-shadow:var(--sh);display:flex;flex-direction:column;gap:2px;z-index:40;max-height:72vh;overflow-y:auto}
+.hdr-popover a{padding:7px 10px;border-radius:7px;color:var(--ink);font-size:.84rem;text-decoration:none}
+.hdr-popover a:hover{background:var(--sfa);color:var(--accent)}
+@media(max-width:960px){.brand-sub,.hdr-btn-theater{display:none}}
+@media(max-width:768px){.header-inner{flex-wrap:wrap;padding:8px 12px;gap:8px}.header-search{order:3;flex:1 1 100%;max-width:none}.hdr-btn{padding:0 8px;font-size:.78rem}}
 .container{max-width:1060px;margin:0 auto;padding:16px 18px 48px}
 .breadcrumb{max-width:1060px;margin:12px auto 0;padding:0 18px;font-size:.85rem;color:var(--muted)}
 .breadcrumb ol{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
@@ -91,17 +103,17 @@ article.scholarly-doc{background:var(--sf);border:1px solid var(--border);border
 @media(max-width:640px){article.scholarly-doc{padding:16px 14px}}
 .doc-kicker{display:flex;flex-wrap:wrap;gap:7px;margin-bottom:9px}
 .badge{display:inline-flex;align-items:center;padding:2px 9px;border-radius:999px;font-size:.79rem;font-weight:600;background:var(--sfa);color:var(--ink);border:1px solid var(--border)}
-.badge-accent{background:rgba(158,42,43,.1);color:var(--accent);border-color:rgba(158,42,43,.28)}
-.badge-gold{background:var(--gdb);color:var(--gold);border-color:rgba(176,125,59,.35)}
+.badge-accent{background:rgba(155,41,41,.1);color:var(--accent);border-color:rgba(155,41,41,.28)}
+.badge-gold{background:var(--gdb);color:var(--gold);border-color:rgba(176,128,38,.35)}
 h1{margin:0 0 8px;font:700 clamp(1.5rem,2.7vw,2.1rem)/1.28 'Noto Serif SC','Songti SC',Georgia,serif}
 .subtitle{margin:0 0 16px;font-size:1rem;color:var(--muted)}
 h2{margin:28px 0 11px;padding-bottom:6px;border-bottom:1px solid var(--border);font:700 1.24rem/1.35 'Noto Serif SC','Songti SC',Georgia,serif}
 h3{margin:18px 0 8px;font-size:1.05rem}
-.tldr-box{margin:16px 0 20px;padding:15px 17px;border-radius:10px;background:var(--gdb);border:1px solid rgba(176,125,59,.35);border-left:4px solid var(--gold)}
+.tldr-box{margin:16px 0 20px;padding:15px 17px;border-radius:10px;background:var(--gdb);border:1px solid rgba(176,128,38,.35);border-left:4px solid var(--gold)}
 .tldr-label{font-size:.8rem;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--gold);margin-bottom:5px}
 .tldr-zh{margin:0 0 7px}.tldr-en{margin:0;font-size:.92rem;color:var(--muted)}
 .tldr-meta{margin-top:9px;padding-top:7px;border-top:1px dashed var(--border);font-size:.83rem;color:var(--muted);display:flex;flex-wrap:wrap;gap:5px 14px}
-.cta-banner{margin:18px 0 24px;padding:15px 18px;border-radius:10px;background:linear-gradient(135deg,rgba(158,42,43,.09),rgba(176,125,59,.11));border:1px solid rgba(158,42,43,.28)}
+.cta-banner{margin:18px 0 24px;padding:15px 18px;border-radius:10px;background:linear-gradient(135deg,rgba(155,41,41,.09),rgba(176,128,38,.11));border:1px solid rgba(155,41,41,.28)}
 .cta-btn{display:inline-flex;align-items:center;gap:7px;padding:10px 17px;border-radius:9px;background:var(--accent);color:#fffdf8!important;font-weight:700;font-size:.95rem;text-decoration:none!important}
 .cta-btn:hover{background:var(--ach)}
 .cta-sub{font-size:.87rem;color:var(--muted);margin:5px 0 0}
@@ -151,7 +163,7 @@ th{background:var(--sfa);font-weight:700;white-space:nowrap}tr:last-child td{bor
 .mantra-text-body{margin:0;line-height:1.85;word-break:break-word;font-family:'Noto Serif SC','Songti SC',Georgia,serif}
 .mantra-text-body.iast{font-family:'GentiumPlus',Georgia,serif;font-size:1rem}
 .mantra-text-body.ascii{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.86rem;color:var(--muted)}
-.ssr-audio-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:14px 0 18px;padding:11px 15px;border-radius:10px;background:var(--gdb);border:1px solid rgba(176,125,59,.35)}
+.ssr-audio-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:14px 0 18px;padding:11px 15px;border-radius:10px;background:var(--gdb);border:1px solid rgba(176,128,38,.35)}
 .ssr-audio-btn{display:inline-flex;align-items:center;gap:6px;padding:7px 14px;border-radius:8px;border:none;background:var(--accent);color:#fffdf8;font-weight:700;font-size:.88rem;cursor:pointer}
 .ssr-audio-btn:hover{background:var(--ach)}
 .ssr-audio-btn.secondary{background:var(--sf);color:var(--ink);border:1px solid var(--border)}
@@ -160,9 +172,18 @@ th{background:var(--sfa);font-weight:700;white-space:nowrap}tr:last-child td{bor
 .verse-play-btn{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:50%;border:1px solid var(--border);background:var(--sfa);color:var(--accent);cursor:pointer;font-size:.82rem;margin-left:4px;vertical-align:middle}
 .verse-play-btn:hover,.verse-play-btn.active{background:var(--accent);color:#fffdf8;border-color:var(--accent)}
 tr.playing-verse{background:var(--gdb)}
-.site-footer{border-top:1px solid var(--border);background:var(--sf);padding:24px 18px 34px;color:var(--muted);font-size:.85rem}
-.footer-inner{max-width:1060px;margin:0 auto;display:grid;gap:12px}
-.footer-links{display:flex;flex-wrap:wrap;gap:7px 14px}.footer-links a{color:var(--muted)}`;
+.site-footer{border-top:1px solid var(--border);background:transparent;padding:18px 18px 30px;color:var(--muted);font-size:.78rem}
+.footer-inner{max-width:1060px;margin:0 auto;display:grid;gap:8px}
+.footer-links{display:flex;flex-wrap:wrap;gap:6px 14px}.footer-links a{color:var(--muted)}.footer-links a:hover{color:var(--accent);text-decoration:none}`;
+
+function serializeSafeInlineJson(payload) {
+  return JSON.stringify(payload)
+    .replace(/</g, '\\u003c')
+    .replace(/>/g, '\\u003e')
+    .replace(/&/g, '\\u0026')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029');
+}
 
 /**
  * Wraps route body HTML into a complete, valid, SEO/GEO-optimized HTML5 document.
@@ -181,6 +202,7 @@ export function renderHtmlDocument({
   breadcrumbs = [],
   bodyHtml = '',
   lang = 'zh-CN',
+  ssrBootstrap = null,
 }) {
   const safeCanonical = canonicalUrl || `${CANONICAL_ORIGIN}/`;
   const safeMd = markdownUrl || `${CANONICAL_ORIGIN}/llms.txt`;
@@ -211,8 +233,105 @@ export function renderHtmlDocument({
     .filter(Boolean)
     .join('\n');
 
+  const themeToggleScript = `<script>(function(){var b=document.getElementById('ssr-theme-toggle');if(!b)return;function s(){var t=document.documentElement.getAttribute('data-theme')==='light'?'light':'dark';b.textContent=t==='light'?'☾':'☀';}s();b.addEventListener('click',function(){var n=document.documentElement.getAttribute('data-theme')==='light'?'dark':'light';document.documentElement.setAttribute('data-theme',n);var mc=document.querySelector('meta[name="theme-color"]');if(mc)mc.setAttribute('content',n==='dark'?'#0f1117':'#f4efe4');try{localStorage.setItem('sarva_dharani_theme_v1',n);}catch(_e){}s();});})();</script>`;
+
+  const progressiveUpgradeHtml = ssrBootstrap
+    ? `
+<div id="root" hidden></div>
+<script id="sdk-ssr-bootstrap" type="application/json">${serializeSafeInlineJson(ssrBootstrap)}</script>
+<script>(function(){
+var boot=null;try{var el=document.getElementById('sdk-ssr-bootstrap');if(el&&el.textContent)boot=JSON.parse(el.textContent);}catch(_e){}
+var mounted=false,revealed=false;
+window.__SDK_REVEAL_SPA__=function(){
+  if(revealed)return;revealed=true;
+  var css=document.getElementById('sdk-ssr-base-css');if(css)css.disabled=true;
+  var sh=document.getElementById('ssr-prerender-shell');if(sh)sh.hidden=true;
+  var rt=document.getElementById('root');if(rt)rt.hidden=false;
+};
+window.__SDK_MOUNT_SPA__=function(fallbackHref){
+  if(mounted)return;mounted=true;
+  var a=boot&&boot.spaAssets;
+  if(!a||!Array.isArray(a.scripts)||a.scripts.length===0){if(fallbackHref)window.location.href=fallbackHref;return;}
+  try{sessionStorage.setItem('sdk_interactive_session','1');}catch(_e){}
+  (a.preloads||[]).forEach(function(h){var l=document.createElement('link');l.rel='modulepreload';l.href=h;document.head.appendChild(l);});
+  (a.styles||[]).forEach(function(h){var l=document.createElement('link');l.rel='stylesheet';l.href=h;document.head.appendChild(l);});
+  a.scripts.forEach(function(s){var sc=document.createElement('script');sc.type='module';sc.crossOrigin='anonymous';sc.src=s;document.head.appendChild(sc);});
+  if(fallbackHref){setTimeout(function(){if(!revealed)window.location.href=fallbackHref;},10000);}
+};
+document.addEventListener('click',function(e){
+  if(e.defaultPrevented||e.button!==0||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;
+  var target=e.target&&e.target.closest?e.target.closest('a[data-spa-upgrade="1"]'):null;
+  if(!target)return;
+  var a=boot&&boot.spaAssets;if(!a||!Array.isArray(a.scripts)||a.scripts.length===0)return;
+  e.preventDefault();
+  target.textContent='正在打开完整精读工作台…';
+  window.__SDK_MOUNT_SPA__(target.getAttribute('href')||(boot&&boot.spaHref)||'/');
+});
+try{if(sessionStorage.getItem('sdk_interactive_session')==='1'){window.__SDK_MOUNT_SPA__(null);}}catch(_e){}
+})();</script>`
+    : '';
+
+  const shellContent = `<header class="site-header">
+  <div class="header-inner">
+    <a class="brand-link" href="/">
+      <span class="brand-seal" aria-hidden="true"><svg viewBox="0 0 100 100" width="100%" height="100%" fill="currentColor" aria-hidden="true" focusable="false"><path d="M59.86 86Q52.37 86 45.52 81.16Q38.68 76.32 34.17 65.98Q32.71 62.56 31.18 60.19Q29.65 57.83 27.58 56.01Q25.5 54.19 22.3 52.37L23.25 50.11Q27.32 52 30.31 53.79Q33.29 55.57 35.51 57.64Q37.73 59.72 39.52 62.59Q41.3 65.47 42.97 69.55Q44.43 73.19 45.74 75.33Q47.05 77.48 48.47 78.57Q49.89 79.67 51.67 79.99Q53.46 80.32 55.93 80.32Q61.03 80.32 64.09 77.63Q67.14 74.93 67.14 70.71Q67.14 67.29 65.32 65.51Q63.5 63.72 60.96 63.72Q58.92 63.72 57.46 64.52Q56.01 65.32 54.55 66.85L48 62.27L63.29 46.18Q60.45 46.11 58.23 45.38Q56.01 44.65 54.11 43.92Q52.22 43.19 50.62 43.19Q47.05 43.19 47.05 46.47Q47.05 47.63 47.78 48.69Q48.51 49.75 49.53 50.55L48.58 52.07Q43.78 50.62 41.77 48.4Q39.77 46.18 39.77 43.19Q39.77 40.21 41.41 38.57Q43.05 36.93 46.03 36.93Q48.22 36.93 50.18 37.62Q52.15 38.32 54.51 39.04Q56.88 39.77 60.16 39.77Q62.7 39.77 65.76 38.93Q68.82 38.1 71.15 36.71L77.7 41.3L60.59 59.35Q63.94 60.37 67.04 62.59Q70.13 64.81 72.13 67.73Q74.13 70.64 74.13 73.84Q74.13 77.41 72.35 80.14Q70.57 82.87 67.36 84.43Q64.16 86 59.86 86Z"/><path d="M55.71 23.9 49.09 19.39 55.93 14 62.49 18.59ZM57.97 32.13Q53.97 32.13 50.36 30.16Q46.76 28.2 43.12 24.41L45.01 22.74Q47.78 25.14 49.89 26.16Q52 27.18 54.19 27.18Q57.03 27.18 59.86 25.58Q62.7 23.97 65.4 21.28L71.95 25.87Q68.82 28.71 65.32 30.42Q61.83 32.13 57.97 32.13Z"/></svg></span>
+      <span>${escapeHtml(SITE_NAME_ZH)} <span class="brand-sub">· ${escapeHtml(SITE_NAME_EN)}</span></span>
+    </a>
+    <form class="header-search" action="/" method="get" role="search">
+      <input type="search" name="search" aria-label="检索经咒、梵文或经号" placeholder="搜经咒 / 梵文 / 经号…" />
+      <button type="submit">搜索</button>
+    </form>
+    <div class="header-actions">
+      <a class="hdr-btn hdr-btn-theater" href="/?mode=theater" rel="nofollow">▶ 梵音剧场</a>
+      <a class="hdr-btn" href="/?tab=ai" rel="nofollow">AI 伴读</a>
+      <a class="hdr-btn" href="/topic">佛学百科</a>
+      <details class="hdr-menu">
+        <summary class="hdr-btn">藏经阁 ▾</summary>
+        <nav class="hdr-popover" aria-label="藏经阁与佛典目录">
+          <a href="/">经咒精读工作台</a>
+          <a href="/dharani">陀罗尼全集</a>
+          <a href="/sutra">CBETA 大藏经</a>
+          <a href="/topic">佛学专题百科</a>
+          <a href="/glossary">梵汉辞典</a>
+          <a href="/merits">功德汇编</a>
+          <a href="/canon">21 部类目录</a>
+          <a href="/databases">30 国际数据库</a>
+          <a href="/phonetics">悉昙梵音学堂</a>
+          <a href="/ai">佛学 AI 问答</a>
+          <a href="/faq">常见问题</a>
+          <a href="/about">关于与来源</a>
+        </nav>
+      </details>
+      <button id="ssr-theme-toggle" type="button" class="hdr-btn hdr-theme-btn" aria-label="切换深浅色主题" title="切换深浅色主题">☀</button>
+    </div>
+  </div>
+</header>
+${breadcrumbHtml}
+<main class="container" id="main-content">
+${bodyHtml}
+</main>
+<footer class="site-footer">
+  <div class="footer-inner">
+    <div class="footer-links" aria-label="站点导航">
+      <a href="/">交互式阅读器</a>
+      <a href="/dharani">陀罗尼总目</a>
+      <a href="/sutra">CBETA 5,017 部藏经</a>
+      <a href="/topic">36 泛佛教专题</a>
+      <a href="/glossary">梵汉藏英辞典</a>
+      <a href="/merits">原典功德库</a>
+      <a href="/canon">21 部类目录</a>
+      <a href="/databases">30 国际数据库</a>
+      <a href="/phonetics">悉昙梵音学堂</a>
+      <a href="/ai">开源佛学 AI</a>
+      <a href="/faq">常见问答</a>
+      <a href="/about">关于与来源</a>
+    </div>
+    <div>© ${escapeHtml(SITE_NAME_FULL)} (<a href="${CANONICAL_ORIGIN}/">sarvakosa.com</a>) · 权威梵文陀罗尼全集、CBETA 大藏经与悉昙音义佛学研究平台</div>
+  </div>
+</footer>`;
+
   return `<!doctype html>
-<html lang="${escapeAttr(lang)}" data-theme="light">
+<html lang="${escapeAttr(lang)}" data-theme="dark">
 <head>
 <script async src="https://www.googletagmanager.com/gtm.js?id=GTM-M7BGQS87"></script>
 <script>
@@ -226,10 +345,12 @@ export function renderHtmlDocument({
 <meta name="description" content="${escapeAttr(cleanDesc)}" />
 ${keywords ? `<meta name="keywords" content="${escapeAttr(keywords)}" />\n` : ''}<meta name="author" content="${escapeAttr(SITE_NAME_FULL)}" />
 <meta name="robots" content="${escapeAttr(robots)}" />
-<meta name="theme-color" content="#f8f4eb" />
+<meta name="theme-color" content="#0f1117" />
 <link rel="canonical" href="${escapeAttr(safeCanonical)}" />
 ${paginationLinks ? `${paginationLinks}\n` : ''}<link rel="alternate" type="text/markdown" title="Markdown / AI Citation View" href="${escapeAttr(safeMd)}" />
 <link rel="alternate" type="text/markdown" title="LLMs Knowledge Directory" href="${CANONICAL_ORIGIN}/llms.txt" />
+<link rel="alternate" type="text/markdown" title="LLMs Full Knowledge Corpus" href="${CANONICAL_ORIGIN}/llms-full.txt" />
+<link rel="describedby" type="application/openapi+json" title="OpenAPI 3.1 Specification" href="${CANONICAL_ORIGIN}/openapi.json" />
 <link rel="alternate" type="application/atom+xml" title="${escapeAttr(SITE_NAME_ZH)}专题更新" href="${CANONICAL_ORIGIN}/feed.xml" />
 <link rel="sitemap" type="application/xml" title="Sitemap" href="${CANONICAL_ORIGIN}/sitemap.xml" />
 <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
@@ -252,66 +373,13 @@ ${paginationLinks ? `${paginationLinks}\n` : ''}<link rel="alternate" type="text
 <meta name="twitter:image" content="${escapeAttr(OG_IMAGE_URL)}" />
 <link rel="preload" href="/fonts/GentiumPlus-Regular.woff2" as="font" type="font/woff2" crossorigin />
 <link rel="preload" href="/fonts/NotoSansSiddham-Regular.woff2" as="font" type="font/woff2" crossorigin />
-<script>try{var t=localStorage.getItem('sarva_dharani_theme_v1');if(t==='dark'||t==='light')document.documentElement.setAttribute('data-theme',t);}catch(_e){}</script>
-<style>${BASE_CSS}</style>
+<script>try{var t=localStorage.getItem('sarva_dharani_theme_v1');var m=t==='light'||t==='dark'?t:'dark';document.documentElement.setAttribute('data-theme',m);var mc=document.querySelector('meta[name="theme-color"]');if(mc)mc.setAttribute('content',m==='dark'?'#0f1117':'#f4efe4');}catch(_e){}</script>
+<style id="sdk-ssr-base-css">${BASE_CSS}</style>
 ${jsonLdScript}
 </head>
 <body>
-<header class="site-header">
-  <div class="header-inner">
-    <a class="brand-link" href="/">
-      <span class="brand-seal" aria-hidden="true"><svg viewBox="0 0 100 100" width="100%" height="100%" fill="currentColor" aria-hidden="true" focusable="false"><path d="M59.86 86Q52.37 86 45.52 81.16Q38.68 76.32 34.17 65.98Q32.71 62.56 31.18 60.19Q29.65 57.83 27.58 56.01Q25.5 54.19 22.3 52.37L23.25 50.11Q27.32 52 30.31 53.79Q33.29 55.57 35.51 57.64Q37.73 59.72 39.52 62.59Q41.3 65.47 42.97 69.55Q44.43 73.19 45.74 75.33Q47.05 77.48 48.47 78.57Q49.89 79.67 51.67 79.99Q53.46 80.32 55.93 80.32Q61.03 80.32 64.09 77.63Q67.14 74.93 67.14 70.71Q67.14 67.29 65.32 65.51Q63.5 63.72 60.96 63.72Q58.92 63.72 57.46 64.52Q56.01 65.32 54.55 66.85L48 62.27L63.29 46.18Q60.45 46.11 58.23 45.38Q56.01 44.65 54.11 43.92Q52.22 43.19 50.62 43.19Q47.05 43.19 47.05 46.47Q47.05 47.63 47.78 48.69Q48.51 49.75 49.53 50.55L48.58 52.07Q43.78 50.62 41.77 48.4Q39.77 46.18 39.77 43.19Q39.77 40.21 41.41 38.57Q43.05 36.93 46.03 36.93Q48.22 36.93 50.18 37.62Q52.15 38.32 54.51 39.04Q56.88 39.77 60.16 39.77Q62.7 39.77 65.76 38.93Q68.82 38.1 71.15 36.71L77.7 41.3L60.59 59.35Q63.94 60.37 67.04 62.59Q70.13 64.81 72.13 67.73Q74.13 70.64 74.13 73.84Q74.13 77.41 72.35 80.14Q70.57 82.87 67.36 84.43Q64.16 86 59.86 86Z"/><path d="M55.71 23.9 49.09 19.39 55.93 14 62.49 18.59ZM57.97 32.13Q53.97 32.13 50.36 30.16Q46.76 28.2 43.12 24.41L45.01 22.74Q47.78 25.14 49.89 26.16Q52 27.18 54.19 27.18Q57.03 27.18 59.86 25.58Q62.7 23.97 65.4 21.28L71.95 25.87Q68.82 28.71 65.32 30.42Q61.83 32.13 57.97 32.13Z"/></svg></span>
-      <span>${escapeHtml(SITE_NAME_ZH)} <span class="brand-sub">· ${escapeHtml(SITE_NAME_EN)}</span></span>
-    </a>
-    <nav class="top-nav" aria-label="主导航">
-      <a href="/dharani">陀罗尼库</a>
-      <a href="/sutra">大藏经</a>
-      <a href="/topic">佛学专题</a>
-      <a href="/glossary">梵汉辞典</a>
-      <a href="/merits">功德原典</a>
-      <a href="/canon">藏经部类</a>
-      <a href="/databases">30国际库</a>
-      <a href="/ai">佛学AI</a>
-      <a href="/faq">问答</a>
-    </nav>
-    <form class="header-search" action="/" method="get" role="search">
-      <input type="search" name="search" aria-label="检索经咒、梵文或经号" placeholder="搜经咒 / 梵文 / 经号…" />
-      <button type="submit">检索</button>
-    </form>
-  </div>
-</header>
-${breadcrumbHtml}
-<main class="container" id="main-content">
-${bodyHtml}
-</main>
-<footer class="site-footer">
-  <div class="footer-inner">
-    <div class="footer-links" aria-label="站点导航">
-      <a href="/">交互式阅读器</a>
-      <a href="/dharani">陀罗尼总目</a>
-      <a href="/sutra">CBETA 5,017 部藏经</a>
-      <a href="/topic">36 泛佛教专题</a>
-      <a href="/glossary">梵汉藏英辞典</a>
-      <a href="/merits">原典功德库</a>
-      <a href="/canon">21 部类目录</a>
-      <a href="/databases">30 国际数据库</a>
-      <a href="/phonetics">悉昙梵音学堂</a>
-      <a href="/ai">开源佛学 AI</a>
-      <a href="/faq">常见问答</a>
-      <a href="/about">关于与学术方法论</a>
-    </div>
-    <div class="footer-links" aria-label="机器可读与 AI 引用接口">
-      <a href="${escapeAttr(safeMd)}">本页 Markdown / AI 引用版 (.md)</a>
-      <a href="/llms.txt">llms.txt</a>
-      <a href="/llms-full.txt">llms-full.txt</a>
-      <a href="/openapi.json">OpenAPI 3.1</a>
-      <a href="/api/geo/stats">GEO Knowledge API</a>
-      <a href="/sitemap.xml">XML Sitemap</a>
-      <a href="/feed.xml">Atom Feed</a>
-    </div>
-    <div>© ${escapeHtml(SITE_NAME_FULL)} (<a href="${CANONICAL_ORIGIN}/">sarvakosa.com</a>) · Primary-Source Buddhist Philology, Sanskrit Dhāraṇī Corpus &amp; CBETA Canon Portal. Open scholarly access for human readers, search engines, and AI citation systems.</div>
-  </div>
-</footer>
+${ssrBootstrap ? `<div id="ssr-prerender-shell">\n${shellContent}\n</div>${progressiveUpgradeHtml}` : shellContent}
+${themeToggleScript}
 </body>
 </html>`;
 }
@@ -349,9 +417,10 @@ export function renderTldrBox({ zh, en, citations = [], badges = [] }) {
  */
 export function renderSpaCta({
   href,
-  label = '▶ 在交互式阅读器中打开（48kHz 梵音跟诵 / 28语对照 / AI 问答）',
-  sublabel = '进入梵音宝典 SPA 交互工作台：实时 48kHz 古典梵语神经语音同步跟诵、多体音义对照、原典功德双链与开源佛学 AI 问答。',
+  label = '▶ 进入完整精读工作台（48kHz 梵音跟诵 / 28语对照 / AI 伴读）',
+  sublabel = '开启完整交互精读工作台：实时 48kHz 古典梵语神经跟诵、多体音义切换、28 语对照翻译、原典功德双链与佛学 AI 伴读。',
   secondaryLinks = [],
+  enableInPlaceUpgrade = false,
 }) {
   const linkRelAttr = (target) => {
     const safe = safeHref(target);
@@ -370,9 +439,11 @@ export function renderSpaCta({
           .join('')}</div>`
       : '';
 
+  const upgradeAttr = enableInPlaceUpgrade ? ' data-spa-upgrade="1"' : '';
+
   return `<aside class="cta-banner" aria-label="交互式阅读器入口">
   <div>
-    <a class="cta-btn" href="${escapeAttr(safeHref(href))}"${linkRelAttr(href)}>${escapeHtml(label)}</a>
+    <a class="cta-btn" href="${escapeAttr(safeHref(href))}"${linkRelAttr(href)}${upgradeAttr}>${escapeHtml(label)}</a>
     ${sublabel ? `<p class="cta-sub">${escapeHtml(sublabel)}</p>` : ''}
     ${secHtml}
   </div>

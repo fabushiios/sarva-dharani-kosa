@@ -1978,7 +1978,7 @@
 }
 
 /* --------------------------------------------------------------------------
-   9. Whisper-Quiet Editorial Colophon Footer (Preserves all SEO/GEO links)
+   9. Whisper-Quiet Editorial Colophon Footer
    -------------------------------------------------------------------------- */
 .seo-hub-footer-nav {
   max-width: calc(var(--reader-measure, 840px) + 56px);
@@ -1989,23 +1989,19 @@
   border-top: 1px solid var(--border-subtle);
   border-radius: 0;
   box-shadow: none;
-  padding: 1.2rem 0.25rem 0.65rem;
-  opacity: 0.88;
-}
-
-.seo-hub-footer-header {
-  border-bottom: none;
-  padding-bottom: 0.2rem;
+  padding: 1rem 0.25rem 0.65rem;
+  opacity: 0.8;
 }
 
 .seo-hub-footer-link {
   background: transparent;
-  padding: 0.16rem 0.42rem;
+  padding: 0.12rem 0;
   font-size: 0.75rem;
 }
 
 .seo-hub-footer-link:hover {
-  background: var(--bg-elevated);
+  background: transparent;
+  color: var(--accent-vermilion);
 }
 
 /* --------------------------------------------------------------------------

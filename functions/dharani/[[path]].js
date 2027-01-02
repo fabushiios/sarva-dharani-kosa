@@ -28,6 +28,7 @@ import {
   loadDharaniIndex,
   loadMeritProfile,
   loadSitePages,
+  loadSpaShellManifest,
   maybeRedirectCanonical,
   parseRouteRequest,
 } from '../../edge-lib/seoAssets.js';
@@ -379,10 +380,11 @@ export async function onRequest(context) {
     const relatedIds = Array.isArray(entry.relatedIds) ? entry.relatedIds.slice(0, 6) : [];
     const aliasCbetaId =
       aliasRecord?.cbetaId && aliasRecord.cbetaId !== entry.cbetaId ? aliasRecord.cbetaId : null;
-    const [entryMerit, canonMerit, aliasCanonMerit, ...relatedRaw] = await Promise.all([
+    const [entryMerit, canonMerit, aliasCanonMerit, spaAssets, ...relatedRaw] = await Promise.all([
       loadMeritProfile(context, entry.id),
       entry.cbetaId ? loadMeritProfile(context, `canon:${entry.cbetaId}`) : Promise.resolve(null),
       aliasCbetaId ? loadMeritProfile(context, `canon:${aliasCbetaId}`) : Promise.resolve(null),
+      loadSpaShellManifest(context),
       ...relatedIds.slice(0, 4).map((rid) => loadDharaniById(context, rid)),
     ]);
 
@@ -602,8 +604,9 @@ export async function onRequest(context) {
   })}
   ${renderSpaCta({
     href: spaHref,
-    label: '▶ 在交互式阅读器中打开（48kHz 梵音跟诵 / 28语对照 / AI 问答）',
+    label: '▶ 进入完整精读工作台（48kHz 梵音跟诵 / 28语对照 / AI 伴读）',
     secondaryLinks,
+    enableInPlaceUpgrade: true,
   })}
   ${renderVerseTable(entry.verses, entry.verseCount, { chantable: entry.chantable })}
   ${editionNotesHtml}
@@ -635,6 +638,13 @@ export async function onRequest(context) {
       breadcrumbs,
       jsonLd,
       bodyHtml,
+      ssrBootstrap: {
+        kind: 'dharani',
+        entryId: entry.id,
+        canonicalPath,
+        spaHref,
+        spaAssets,
+      },
     });
 
     return buildHtmlResponse(html, {

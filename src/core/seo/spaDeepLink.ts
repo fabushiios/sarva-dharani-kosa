@@ -68,9 +68,20 @@ const TAB_ALIASES: Record<string, ActiveWorkspaceTab> = {
 };
 
 const SAFE_CBETA_ID_RE = /^[A-Za-z]{1,4}\d+[A-Za-z0-9_.-]{0,36}$/;
+const SAFE_DHARANI_SEGMENT_RE = /^[A-Za-z0-9._~-]{1,128}$/;
+
+export interface SsrBootstrapHint {
+  kind?: string;
+  entryId?: string;
+  sutraId?: string;
+  canonicalPath?: string;
+}
 
 export interface SpaDeepLinkPayload {
   sutraId?: string;
+  dharaniId?: string;
+  dharaniSlugOrId?: string;
+  experienceMode?: 'theater' | 'scriptorium';
   searchQuery?: string;
   tab?: ActiveWorkspaceTab;
   dbId?: DatabaseGroupId | 'all';
@@ -109,8 +120,37 @@ function normalizeDbParam(raw: string | null): DatabaseGroupId | 'all' | undefin
 function normalizeSutraParam(raw: string | null): string | undefined {
   if (!raw) return undefined;
   const trimmed = raw.trim().replace(/^canon-scripture-/i, '');
-  if (!trimmed || !SAFE_CBETA_ID_RE.test(trimmed)) return undefined;
+  if (!trimmed || trimmed.includes('..') || !SAFE_CBETA_ID_RE.test(trimmed)) return undefined;
   return trimmed;
+}
+
+function normalizeDharaniSegment(raw: string | null): string | undefined {
+  if (!raw) return undefined;
+  let decoded = raw.trim();
+  try {
+    decoded = decodeURIComponent(decoded);
+  } catch {
+    return undefined;
+  }
+  if (
+    !decoded ||
+    decoded.includes('..') ||
+    decoded.includes('/') ||
+    decoded.includes('\\') ||
+    !SAFE_DHARANI_SEGMENT_RE.test(decoded)
+  ) {
+    return undefined;
+  }
+  return decoded;
+}
+
+function normalizeModeParam(raw: string | null): 'theater' | 'scriptorium' | undefined {
+  if (!raw) return undefined;
+  const cleaned = raw.trim().toLowerCase();
+  if (cleaned === 'theater' || cleaned === 'scriptorium') {
+    return cleaned;
+  }
+  return undefined;
 }
 
 function normalizeMeritParam(
@@ -138,6 +178,7 @@ export function parseSpaDeepLinkFromSearch(search: string): SpaDeepLinkPayload |
   const sp = new URLSearchParams(search.startsWith('?') ? search : `?${search}`);
 
   const sutraId = normalizeSutraParam(sp.get('sutra'));
+  const experienceMode = normalizeModeParam(sp.get('mode'));
   const rawSearch = (sp.get('search') ?? sp.get('q') ?? '').trim();
   const searchQuery = rawSearch ? rawSearch.slice(0, 200) : undefined;
   const tab = normalizeTabParam(sp.get('tab'));
@@ -146,12 +187,13 @@ export function parseSpaDeepLinkFromSearch(search: string): SpaDeepLinkPayload |
   const aiPrompt = rawAi ? rawAi.slice(0, 1000) : undefined;
   const { meritTag, meritSlug } = normalizeMeritParam(sp.get('merit'));
 
-  if (!sutraId && !searchQuery && !tab && !dbId && !aiPrompt && !meritTag) {
+  if (!sutraId && !experienceMode && !searchQuery && !tab && !dbId && !aiPrompt && !meritTag) {
     return null;
   }
 
   return {
     ...(sutraId ? { sutraId } : {}),
+    ...(experienceMode ? { experienceMode } : {}),
     ...(searchQuery ? { searchQuery } : {}),
     ...(tab ? { tab } : {}),
     ...(dbId ? { dbId } : {}),
@@ -159,4 +201,58 @@ export function parseSpaDeepLinkFromSearch(search: string): SpaDeepLinkPayload |
     ...(meritTag ? { meritTag } : {}),
     ...(meritSlug ? { meritSlug } : {}),
   };
+}
+
+/**
+ * Pure, SSR-safe location parser uniting `#sdk-ssr-bootstrap` hints, clean canonical pathnames
+ * (`/dharani/:slugOrId`, `/sutra/:cbetaId`), and legacy query parameters (`/?...`).
+ */
+export function parseSpaLocation(
+  pathname: string,
+  search: string,
+  ssrBootstrap?: SsrBootstrapHint | null
+): SpaDeepLinkPayload | null {
+  const fromSearch = parseSpaDeepLinkFromSearch(search);
+
+  if (ssrBootstrap && typeof ssrBootstrap === 'object') {
+    if (ssrBootstrap.kind === 'sutra' && ssrBootstrap.sutraId) {
+      const sutraId = normalizeSutraParam(ssrBootstrap.sutraId);
+      if (sutraId) {
+        return { ...(fromSearch || {}), sutraId };
+      }
+    }
+    if (ssrBootstrap.kind === 'dharani' && ssrBootstrap.entryId) {
+      const entryId = normalizeDharaniSegment(ssrBootstrap.entryId);
+      if (entryId) {
+        return { ...(fromSearch || {}), dharaniId: entryId, dharaniSlugOrId: entryId };
+      }
+    }
+  }
+
+  const cleanPath = String(pathname || '/').replace(/\/+$/, '') || '/';
+  const sutraMatch = cleanPath.match(/^\/sutra\/([^/]+)$/);
+  if (sutraMatch) {
+    const rawSeg = sutraMatch[1].replace(/\.md$/i, '');
+    let decodedSeg = rawSeg;
+    try {
+      decodedSeg = decodeURIComponent(rawSeg);
+    } catch {
+      decodedSeg = '';
+    }
+    const sutraId = normalizeSutraParam(decodedSeg);
+    if (sutraId) {
+      return { ...(fromSearch || {}), sutraId };
+    }
+  }
+
+  const dharaniMatch = cleanPath.match(/^\/dharani\/([^/]+)$/);
+  if (dharaniMatch) {
+    const rawSeg = dharaniMatch[1].replace(/\.md$/i, '');
+    const slugOrId = normalizeDharaniSegment(rawSeg);
+    if (slugOrId && slugOrId !== 'page' && slugOrId !== 'db') {
+      return { ...(fromSearch || {}), dharaniSlugOrId: slugOrId };
+    }
+  }
+
+  return fromSearch;
 }

@@ -47,9 +47,25 @@ const LazyTheaterFullRuntime = lazyWithRetry(() => import('./TheaterFullRuntime'
 
 function shouldBootDirectlyInFullApp(): boolean {
   if (typeof window === 'undefined') return true;
+  if (typeof document !== 'undefined' && document.getElementById('sdk-ssr-bootstrap')) {
+    return true;
+  }
+  const pathname = window.location.pathname || '/';
+  if (pathname.startsWith('/dharani/') || pathname.startsWith('/sutra/')) {
+    return true;
+  }
   const search = window.location.search || '';
   if (search.length > 1) {
     const p = new URLSearchParams(search);
+    if (p.get('mode') === 'theater') {
+      saveExperienceMode('theater');
+      try {
+        window.history.replaceState(null, '', '/');
+      } catch {
+        // ignore history error
+      }
+      return false;
+    }
     if (
       p.has('dharani') ||
       p.has('d') ||
@@ -327,12 +343,41 @@ const TheaterFastShellInner: React.FC<{
 function prefetchDeepLinkStreamsInParallel(): void {
   if (typeof window === 'undefined') return;
   const search = window.location.search || '';
-  if (search.length <= 1) return;
+  const pathname = window.location.pathname || '/';
   const p = new URLSearchParams(search);
-  const dharaniId = (p.get('dharani') || p.get('d') || '').trim();
-  const hasSutraOrSearch = p.has('sutra') || p.has('search') || p.has('q') || p.has('merit');
+  let dharaniId = (p.get('dharani') || p.get('d') || '').trim();
+  let hasSutraOrSearch =
+    p.has('sutra') ||
+    p.has('search') ||
+    p.has('q') ||
+    p.has('merit') ||
+    pathname.startsWith('/sutra/');
 
-  if (dharaniId || hasSutraOrSearch || p.has('db') || p.has('ai')) {
+  if (typeof document !== 'undefined') {
+    const el = document.getElementById('sdk-ssr-bootstrap');
+    if (el?.textContent) {
+      try {
+        const boot = JSON.parse(el.textContent) as {
+          kind?: string;
+          entryId?: string;
+          sutraId?: string;
+        };
+        if (boot.kind === 'dharani' && boot.entryId) {
+          dharaniId = boot.entryId;
+        } else if (boot.kind === 'sutra' && boot.sutraId) {
+          hasSutraOrSearch = true;
+        }
+      } catch {
+        // ignore malformed bootstrap JSON
+      }
+    }
+  }
+
+  if (!dharaniId && !hasSutraOrSearch && !p.has('db') && !p.has('ai') && !pathname.startsWith('/dharani/')) {
+    return;
+  }
+
+  if (dharaniId || hasSutraOrSearch || p.has('db') || p.has('ai') || pathname.startsWith('/dharani/')) {
     void import('./services/corpus/cloudCorpusService')
       .then((mod) =>
         mod.loadCloudCatalogIndex().then(() => {
@@ -359,6 +404,13 @@ export const ClientBootstrap: React.FC = () => {
     }
     return bootFull ? {} : null;
   });
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (fullAppHandoff === null) {
+      (window as unknown as { __SDK_REVEAL_SPA__?: () => void }).__SDK_REVEAL_SPA__?.();
+    }
+  }, [fullAppHandoff]);
 
   const handleHandoff = useCallback((handoff: AppInitialHandoff) => {
     setFullAppHandoff(handoff);

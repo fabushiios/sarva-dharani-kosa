@@ -52,16 +52,26 @@ export interface SeoHeadState {
   title: string;
   description: string;
   canonicalUrl: string;
+  markdownUrl: string;
   ogType: 'website' | 'article';
   robots: string;
   jsonLd: Record<string, unknown> | null;
 }
 
-let cachedAliasIdToSlug: Record<string, string> | null = null;
-let aliasFetchPromise: Promise<Record<string, string> | null> | null = null;
+export interface DharaniAliasMaps {
+  idToSlug: Record<string, string>;
+  slugToId: Record<string, string>;
+}
 
-function loadDharaniAliasMapInBrowser(): Promise<Record<string, string> | null> {
-  if (cachedAliasIdToSlug) return Promise.resolve(cachedAliasIdToSlug);
+let cachedAliasMaps: DharaniAliasMaps | null = null;
+let aliasFetchPromise: Promise<DharaniAliasMaps | null> | null = null;
+
+export function getCachedDharaniAliasMaps(): DharaniAliasMaps | null {
+  return cachedAliasMaps;
+}
+
+export function loadDharaniAliasMapsInBrowser(): Promise<DharaniAliasMaps | null> {
+  if (cachedAliasMaps) return Promise.resolve(cachedAliasMaps);
   if (typeof window === 'undefined' || typeof fetch !== 'function') {
     return Promise.resolve(null);
   }
@@ -75,21 +85,34 @@ function loadDharaniAliasMapInBrowser(): Promise<Record<string, string> | null> 
     })
       .then((res) => (res.ok ? res.json() : null))
       .then((data: unknown) => {
-        if (
-          data &&
-          typeof data === 'object' &&
-          'idToSlug' in data &&
-          data.idToSlug &&
-          typeof data.idToSlug === 'object'
-        ) {
-          cachedAliasIdToSlug = data.idToSlug as Record<string, string>;
-          return cachedAliasIdToSlug;
+        if (data && typeof data === 'object') {
+          const obj = data as {
+            idToSlug?: Record<string, string>;
+            slugToId?: Record<string, string>;
+          };
+          const idToSlug =
+            obj.idToSlug && typeof obj.idToSlug === 'object' ? obj.idToSlug : {};
+          const slugToId =
+            obj.slugToId && typeof obj.slugToId === 'object' ? obj.slugToId : {};
+          cachedAliasMaps = { idToSlug, slugToId };
+          return cachedAliasMaps;
         }
         return null;
       })
       .catch(() => null);
   }
   return aliasFetchPromise;
+}
+
+function loadDharaniAliasMapInBrowser(): Promise<Record<string, string> | null> {
+  return loadDharaniAliasMapsInBrowser().then((maps) => (maps ? maps.idToSlug : null));
+}
+
+function deriveMarkdownUrl(canonicalUrl: string): string {
+  if (!canonicalUrl || canonicalUrl === DEFAULT_SEO_CANONICAL || canonicalUrl.endsWith('/')) {
+    return `${CANONICAL_ORIGIN}/llms.txt`;
+  }
+  return `${canonicalUrl}.md`;
 }
 
 function truncateDesc(raw: string, maxLen = 165): string {
@@ -114,6 +137,14 @@ function buildBreadcrumbList(items: Array<{ name: string; item: string }>): Reco
  * Pure, SSR-safe calculation of SEO head metadata and dynamic JSON-LD for the current SPA state.
  */
 export function computeSeoHeadState(params: UseSeoHeadParams): SeoHeadState {
+  const base = computeSeoHeadStateInner(params);
+  return {
+    ...base,
+    markdownUrl: deriveMarkdownUrl(base.canonicalUrl),
+  };
+}
+
+function computeSeoHeadStateInner(params: UseSeoHeadParams): Omit<SeoHeadState, 'markdownUrl'> {
   const {
     activeTab,
     activeEntry,
@@ -453,6 +484,20 @@ function upsertCanonicalLink(href: string): void {
   el.setAttribute('href', href);
 }
 
+function upsertMarkdownAlternateLink(href: string): void {
+  if (typeof document === 'undefined' || !document.head) return;
+  let el = document.getElementById('sdk-dynamic-md-alternate') as HTMLLinkElement | null;
+  if (!el) {
+    el = document.createElement('link');
+    el.id = 'sdk-dynamic-md-alternate';
+    el.setAttribute('rel', 'alternate');
+    el.setAttribute('type', 'text/markdown');
+    el.setAttribute('title', 'Markdown / AI Citation View');
+    document.head.appendChild(el);
+  }
+  el.setAttribute('href', href);
+}
+
 function upsertDynamicJsonLd(jsonLd: Record<string, unknown> | null): void {
   if (typeof document === 'undefined' || !document.head) return;
   const existing = document.getElementById('sdk-dynamic-jsonld');
@@ -484,12 +529,12 @@ export function useSeoHead(params: UseSeoHeadParams): void {
     canonicalSlugMap,
   } = params;
   const [loadedAliasMap, setLoadedAliasMap] = useState<Record<string, string> | null>(
-    () => cachedAliasIdToSlug
+    () => cachedAliasMaps?.idToSlug || null
   );
 
   useEffect(() => {
     if (typeof document === 'undefined') return;
-    if (canonicalSlugMap || cachedAliasIdToSlug) return;
+    if (canonicalSlugMap || cachedAliasMaps) return;
     let cancelled = false;
     void loadDharaniAliasMapInBrowser().then((map) => {
       if (!cancelled && map) {
@@ -517,6 +562,7 @@ export function useSeoHead(params: UseSeoHeadParams): void {
     upsertMeta('name', 'description', headState.description);
     upsertMeta('name', 'robots', headState.robots);
     upsertCanonicalLink(headState.canonicalUrl);
+    upsertMarkdownAlternateLink(headState.markdownUrl);
     upsertMeta('property', 'og:type', headState.ogType);
     upsertMeta('property', 'og:title', headState.title);
     upsertMeta('property', 'og:description', headState.description);

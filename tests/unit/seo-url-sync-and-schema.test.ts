@@ -6,6 +6,7 @@ import {
   buildSpaRelativeUrl,
   commitSpaUrl,
 } from '../../src/core/seo/spaUrlSync';
+import { parseSpaLocation } from '../../src/core/seo/spaDeepLink';
 import {
   computeSeoHeadState,
   DEFAULT_SEO_ROBOTS,
@@ -103,7 +104,7 @@ describe('SPA URL Sync, Dataset Schema Completeness & Edge Redirect Hardening', 
   });
 
   describe('1. SPA URL sync (`spaUrlSync.ts`)', () => {
-    it('builds clean query URLs matching SSR CTA contracts and preserves QR params only on matching entry', () => {
+    it('builds clean canonical paths for dhāraṇīs and sutras while preserving QR share query URLs and custom drafts', () => {
       expect(buildSpaRelativeUrl({ activeTab: 'canon-reader', isExplicitEntry: false })).toBe('/');
       expect(
         buildSpaRelativeUrl({
@@ -111,7 +112,25 @@ describe('SPA URL Sync, Dataset Schema Completeness & Edge Redirect Hardening', 
           entryId: 'db16-gretil-001',
           isExplicitEntry: true,
         })
-      ).toBe('/?dharani=db16-gretil-001');
+      ).toBe('/dharani/db16-gretil-001');
+      expect(
+        buildSpaRelativeUrl({
+          activeTab: 'canon-reader',
+          entryId: 'db1-fangshan-F27n1050_pF27p0400a0401',
+          isExplicitEntry: true,
+          canonicalSlugMap: {
+            'db1-fangshan-F27n1050_pF27p0400a0401': 'great-compassion-mantra',
+          },
+        })
+      ).toBe('/dharani/great-compassion-mantra');
+      expect(
+        buildSpaRelativeUrl({
+          activeTab: 'canon-reader',
+          entryId: 'custom-draft-1',
+          isExplicitEntry: true,
+          isLocalCustomEntry: true,
+        })
+      ).toBe('/?dharani=custom-draft-1');
       expect(
         buildSpaRelativeUrl(
           {
@@ -131,14 +150,14 @@ describe('SPA URL Sync, Dataset Schema Completeness & Edge Redirect Hardening', 
           },
           '?dharani=db16-gretil-001&listen=1&v=3'
         )
-      ).toBe('/?dharani=db16-gretil-002');
+      ).toBe('/dharani/db16-gretil-002');
       expect(
         buildSpaRelativeUrl({
           activeTab: 'canon-reader',
           entryId: 'canon-scripture-T19n1005A',
           isExplicitEntry: true,
         })
-      ).toBe('/?sutra=T19n1005A');
+      ).toBe('/sutra/T19n1005A');
       expect(
         buildSpaRelativeUrl({
           isSearchView: true,
@@ -152,6 +171,39 @@ describe('SPA URL Sync, Dataset Schema Completeness & Edge Redirect Hardening', 
       );
       expect(buildSpaRelativeUrl({ activeTab: 'taisho-explorer' })).toBe('/?tab=mikkyo');
       expect(buildSpaRelativeUrl({ activeTab: 'phonetics-academy' })).toBe('/?tab=phonetics');
+    });
+
+    it('parses clean pathnames, ?mode=theater, and #sdk-ssr-bootstrap hints while rejecting path traversal', () => {
+      expect(parseSpaLocation('/dharani/great-compassion-mantra', '')).toEqual({
+        dharaniSlugOrId: 'great-compassion-mantra',
+      });
+      expect(parseSpaLocation('/sutra/T08n0251', '')).toEqual({
+        sutraId: 'T08n0251',
+      });
+      expect(parseSpaLocation('/', '?mode=theater')).toEqual({
+        experienceMode: 'theater',
+      });
+      expect(
+        parseSpaLocation('/dharani/great-compassion-mantra', '', {
+          kind: 'dharani',
+          entryId: 'db1-fangshan-F27n1050_pF27p0400a0401',
+        })
+      ).toEqual({
+        dharaniId: 'db1-fangshan-F27n1050_pF27p0400a0401',
+        dharaniSlugOrId: 'db1-fangshan-F27n1050_pF27p0400a0401',
+      });
+      expect(
+        parseSpaLocation('/sutra/T08n0251', '', {
+          kind: 'sutra',
+          sutraId: 'T08n0251',
+        })
+      ).toEqual({
+        sutraId: 'T08n0251',
+      });
+      expect(parseSpaLocation('/dharani/..%2F..%2Fetc%2Fpasswd', '')).toBeNull();
+      expect(parseSpaLocation('/sutra/..%2Fsecret', '')).toBeNull();
+      expect(parseSpaLocation('/dharani/page', '')).toBeNull();
+      expect(parseSpaLocation('/dharani/db', '')).toBeNull();
     });
 
     it('commits history updates without duplicate entries and safely no-ops in SSR', () => {
