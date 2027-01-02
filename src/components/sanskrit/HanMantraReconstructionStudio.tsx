@@ -4,17 +4,18 @@
  * Interactive 6-Layer Sanskrit Phonetic Reconstruction Studio for Classical Chinese
  * Dhāraṇīs that lack a surviving Sanskrit manuscript (Option B Strict Provenance).
  *
- * Features:
- *  - Live 6-layer academic reconstruction (Siddhaṃ + IAST + Devanāgarī + 拼读 + IPA)
- *  - Interactive token-by-token philological inspector with clickable variant switching
- *    (e.g. toggling `坎` between 五轮 `haṃ` and 中古字面 `khaṃ` with instant re-render & audio!)
- *  - 48kHz Sanskrit recitation playback (`sanskritAudioEngine`) for both full mantra & single tokens
- *  - Transparent 6-layer evidence audit (Layer 1 parallel witnesses, Layer 5 sutra context cues)
- *  - Editable Classical Chinese input box for ad-hoc testing of any mantra
+ * UX Design Highlights:
+ *  - Portaled to `document.body` so Scriptorium/Theater CSS containment never clips the dialog
+ *  - Single-screen above-the-fold hierarchy: Header + Multi-Mantra Switcher + Slim Provenance
+ *    Bar + Hero Multi-Script Stage (2×2 balanced grid) + Interactive Token Matrix + Inline
+ *    Philological Inspector + Compact Collapsible 6-Layer Audit Pipeline
+ *  - Live 48kHz Sanskrit recitation with 0.75x slow-follow / 1.0x normal speed toggle,
+ *    per-token active speaking glow, and single-token pronunciation preview
+ *  - Instant scholarly variant switching (`东密五轮仪轨 haṃ khaṃ` ↔ `中古字面直推 khaṃ kha`)
  */
 
 import '../../styles/han-mantra-reconstructor.css';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
@@ -38,6 +39,14 @@ import {
 } from '../../core/sanskrit/hanMantraReconstructor';
 import { sanskritAudioEngine } from '../../services/audio/sanskritAudioEngine';
 
+export interface StudioSutraMantraOption {
+  id: string;
+  ordinalLabel: string;
+  title: string;
+  zhText: string;
+  surroundingProseZh?: string;
+}
+
 export interface HanMantraReconstructionStudioProps {
   open: boolean;
   onClose: () => void;
@@ -53,6 +62,10 @@ export interface HanMantraReconstructionStudioProps {
   translatorZh?: string;
   /** Optional surrounding Classical Chinese sutra prose for Layer 5 context cues */
   surroundingProseZh?: string;
+  /** Optional list of all mantras in this sutra for instant in-modal switching */
+  sutraMantras?: readonly StudioSutraMantraOption[];
+  /** Optional ID of initially active mantra inside `sutraMantras` */
+  activeMantraId?: string;
   /** Optional in-memory corpus entries for Layer 1 parallel witness search */
   corpusEntries?: readonly DharaniEntry[];
   /** Theme surface: 'dark' in Theater, 'auto' follows document data-theme in Scriptorium */
@@ -72,8 +85,13 @@ function tierBadgeLabel(tier: ReconstructedToken['tier']): string {
     case 'B-phonology-high':
       return 'B级音系';
     case 'C-ambiguous-variant':
-      return 'C级异读 · 可切';
+      return 'C级异读';
   }
+}
+
+function countIastSyllables(iast: string): number {
+  const m = iast.match(/ai|au|[aāiīuūṛṝḷḹeēoō]/gi);
+  return Math.max(1, m ? m.length : 1);
 }
 
 function buildScholarlyReportMarkdown(
@@ -81,7 +99,7 @@ function buildScholarlyReportMarkdown(
   sutraId?: string,
   mantraTitle?: string
 ): string {
-  const header = [
+  return [
     `# 无梵本古汉咒语 · 六层学术拟音校勘报告（参考拟音 / 非原典）`,
     sutraId || mantraTitle
       ? `- 出处：${[sutraId, mantraTitle].filter(Boolean).join(' · ')}`
@@ -107,7 +125,6 @@ function buildScholarlyReportMarkdown(
   ]
     .filter((line): line is string => line !== null)
     .join('\n');
-  return header;
 }
 
 export const HanMantraReconstructionStudio: React.FC<HanMantraReconstructionStudioProps> = ({
@@ -119,32 +136,49 @@ export const HanMantraReconstructionStudio: React.FC<HanMantraReconstructionStud
   mantraTitle,
   translatorZh,
   surroundingProseZh,
+  sutraMantras,
+  activeMantraId,
   corpusEntries,
   theme = 'dark',
   onOpenParallelWitness,
   onSendToCompiler,
 }) => {
+  const [selectedMantraId, setSelectedMantraId] = useState<string | undefined>(activeMantraId);
   const [editableZh, setEditableZh] = useState(zhText);
+  const [activeTitle, setActiveTitle] = useState<string | undefined>(mantraTitle);
+  const [activeProse, setActiveProse] = useState<string | undefined>(surroundingProseZh);
   const [showEditor, setShowEditor] = useState(false);
-  const [showLayers, setShowLayers] = useState(true);
+  const [showLayers, setShowLayers] = useState(false);
   const [selectedTokenId, setSelectedTokenId] = useState<string | null>(null);
   const [tokenOverrides, setTokenOverrides] = useState<Record<string, string>>({});
   const [isPlayingAudio, setIsPlayingAudio] = useState(false);
+  const [playbackRate, setPlaybackRate] = useState<0.75 | 1.0>(1.0);
+  const [speakingTokenIdx, setSpeakingTokenIdx] = useState<number | null>(null);
   const [copiedMode, setCopiedMode] = useState<'iast' | 'report' | null>(null);
+  const prevEngineRateRef = useRef<number | null>(null);
 
-  // Sync incoming zhText when switching mantras
+  // Sync incoming props when opening or switching parent mantra
   useEffect(() => {
+    setSelectedMantraId(activeMantraId);
     setEditableZh(zhText);
+    setActiveTitle(mantraTitle);
+    setActiveProse(surroundingProseZh);
     setTokenOverrides({});
     setSelectedTokenId(null);
     setShowEditor(false);
-  }, [zhText, open]);
+    setSpeakingTokenIdx(null);
+  }, [zhText, mantraTitle, surroundingProseZh, activeMantraId, open]);
 
-  // Stop audio when closing modal
+  // Stop audio and restore playback rate when closing modal
   useEffect(() => {
     if (!open && isPlayingAudio) {
       sanskritAudioEngine.stop();
       setIsPlayingAudio(false);
+      setSpeakingTokenIdx(null);
+      if (prevEngineRateRef.current !== null) {
+        sanskritAudioEngine.setRate(prevEngineRateRef.current);
+        prevEngineRateRef.current = null;
+      }
     }
   }, [open, isPlayingAudio]);
 
@@ -166,12 +200,12 @@ export const HanMantraReconstructionStudio: React.FC<HanMantraReconstructionStud
     return reconstructHanMantra({
       zhText: editableZh,
       sutraId,
-      mantraTitle,
-      surroundingProseZh,
+      mantraTitle: activeTitle,
+      surroundingProseZh: activeProse,
       translatorZh,
       corpusEntries,
     });
-  }, [open, editableZh, sutraId, mantraTitle, surroundingProseZh, translatorZh, corpusEntries]);
+  }, [open, editableZh, sutraId, activeTitle, activeProse, translatorZh, corpusEntries]);
 
   const result = useMemo(() => {
     if (!baseResult) return null;
@@ -182,7 +216,39 @@ export const HanMantraReconstructionStudio: React.FC<HanMantraReconstructionStud
     return cur;
   }, [baseResult, tokenOverrides]);
 
-  // Auto-select first C-ambiguous token so user immediately sees scholarly variant controls
+  // Precompute cumulative syllable ranges for live speaking token highlight
+  const tokenSyllableRanges = useMemo(() => {
+    if (!result) return [];
+    const ranges: Array<{ start: number; end: number }> = [];
+    let cursor = 1;
+    for (const tok of result.tokens) {
+      const syls = tok.iast ? countIastSyllables(tok.iast) : 0;
+      ranges.push({ start: cursor, end: cursor + Math.max(0, syls - 1) });
+      cursor += syls;
+    }
+    return ranges;
+  }, [result]);
+
+  // Subscribe to sanskritAudioEngine live syllable index while previewing
+  useEffect(() => {
+    if (!isPlayingAudio || tokenSyllableRanges.length === 0) {
+      setSpeakingTokenIdx(null);
+      return;
+    }
+    const unsub = sanskritAudioEngine.subscribe((st) => {
+      if (!st.isPlaying) {
+        setSpeakingTokenIdx(null);
+        return;
+      }
+      const sylIdx = st.currentSyllableIndex;
+      if (sylIdx === null) return;
+      const found = tokenSyllableRanges.findIndex((r) => sylIdx >= r.start && sylIdx <= r.end);
+      if (found >= 0) setSpeakingTokenIdx(found);
+    });
+    return unsub;
+  }, [isPlayingAudio, tokenSyllableRanges]);
+
+  // Auto-select first C-ambiguous token so scholarly variant controls are immediately visible
   const selectedToken = useMemo(() => {
     if (!result || result.tokens.length === 0) return null;
     if (selectedTokenId) {
@@ -196,7 +262,6 @@ export const HanMantraReconstructionStudio: React.FC<HanMantraReconstructionStud
     );
   }, [result, selectedTokenId]);
 
-  // Detect whether five-element 坎佉 quick toggle applies
   const hasFiveElementKanQie = useMemo(() => {
     if (!baseResult) return false;
     const kan = baseResult.tokens.find((t) => t.zhSource === '坎');
@@ -213,13 +278,25 @@ export const HanMantraReconstructionStudio: React.FC<HanMantraReconstructionStud
 
   if (!open || !result) return null;
 
+  const stopPreviewPlayback = () => {
+    sanskritAudioEngine.stop();
+    setIsPlayingAudio(false);
+    setSpeakingTokenIdx(null);
+    if (prevEngineRateRef.current !== null) {
+      sanskritAudioEngine.setRate(prevEngineRateRef.current);
+      prevEngineRateRef.current = null;
+    }
+  };
+
   const handleTogglePlayFull = () => {
     if (isPlayingAudio) {
-      sanskritAudioEngine.stop();
-      setIsPlayingAudio(false);
+      stopPreviewPlayback();
       return;
     }
     if (!result.fullIast) return;
+    const curState = sanskritAudioEngine.getState();
+    prevEngineRateRef.current = curState.rate;
+    sanskritAudioEngine.setRate(playbackRate);
     const synthVerse: DharaniVerse = {
       id: `hmr-live-${Date.now()}`,
       index: 1,
@@ -235,7 +312,22 @@ export const HanMantraReconstructionStudio: React.FC<HanMantraReconstructionStud
       .playVerses([synthVerse], 0, true, { entryId: 'hmr-reconstruction-preview' })
       .finally(() => {
         setIsPlayingAudio(false);
+        setSpeakingTokenIdx(null);
+        if (prevEngineRateRef.current !== null) {
+          sanskritAudioEngine.setRate(prevEngineRateRef.current);
+          prevEngineRateRef.current = null;
+        }
       });
+  };
+
+  const handleSwitchSutraMantra = (opt: StudioSutraMantraOption) => {
+    if (isPlayingAudio) stopPreviewPlayback();
+    setSelectedMantraId(opt.id);
+    setEditableZh(opt.zhText);
+    setActiveTitle(opt.title);
+    setActiveProse(opt.surroundingProseZh);
+    setTokenOverrides({});
+    setSelectedTokenId(null);
   };
 
   const handlePlaySingleToken = (iast: string) => {
@@ -244,10 +336,7 @@ export const HanMantraReconstructionStudio: React.FC<HanMantraReconstructionStud
   };
 
   const handleSelectAlternative = (tokenId: string, newIast: string) => {
-    if (isPlayingAudio) {
-      sanskritAudioEngine.stop();
-      setIsPlayingAudio(false);
-    }
+    if (isPlayingAudio) stopPreviewPlayback();
     setTokenOverrides((prev) => ({
       ...prev,
       [tokenId]: newIast,
@@ -256,6 +345,7 @@ export const HanMantraReconstructionStudio: React.FC<HanMantraReconstructionStud
 
   const handleQuickScheme = (scheme: 'esoteric' | 'literal') => {
     if (!baseResult) return;
+    if (isPlayingAudio) stopPreviewPlayback();
     const kan = baseResult.tokens.find((t) => t.zhSource === '坎');
     const qie = baseResult.tokens.find((t) => t.zhSource === '佉');
     if (!kan || !qie) return;
@@ -279,7 +369,7 @@ export const HanMantraReconstructionStudio: React.FC<HanMantraReconstructionStud
     const content =
       mode === 'iast'
         ? result.fullIast
-        : buildScholarlyReportMarkdown(result, sutraId, mantraTitle);
+        : buildScholarlyReportMarkdown(result, sutraId, activeTitle);
     try {
       await navigator.clipboard.writeText(content);
       setCopiedMode(mode);
@@ -288,6 +378,12 @@ export const HanMantraReconstructionStudio: React.FC<HanMantraReconstructionStud
       // Ignore clipboard permission errors in restricted contexts
     }
   };
+
+  const isLightSurface =
+    theme === 'auto'
+      ? typeof document !== 'undefined' &&
+        document.documentElement.getAttribute('data-theme') !== 'dark'
+      : theme === 'light';
 
   const modalContent = (
     <div
@@ -299,27 +395,18 @@ export const HanMantraReconstructionStudio: React.FC<HanMantraReconstructionStud
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div
-        className={`hmr-dialog ${
-          (theme === 'auto'
-            ? typeof document !== 'undefined' &&
-              document.documentElement.getAttribute('data-theme') !== 'dark'
-            : theme === 'light')
-            ? 'is-light'
-            : ''
-        }`}
-      >
-        {/* Header */}
+      <div className={`hmr-dialog ${isLightSurface ? 'is-light' : ''}`}>
+        {/* 1. Compact Header */}
         <div className="hmr-header">
           <div className="hmr-title-group">
             <div className="hmr-title-row">
               <h2 className="hmr-title">
-                <Sparkles size={17} />
+                <Sparkles size={16} />
                 <span>六层学术拟音校勘台</span>
               </h2>
-              {(sutraId || mantraTitle) && (
+              {(sutraId || activeTitle) && (
                 <span className="hmr-source-chip">
-                  {[sutraId, mantraTitle].filter(Boolean).join(' · ')}
+                  {[sutraId, activeTitle].filter(Boolean).join(' · ')}
                 </span>
               )}
             </div>
@@ -333,21 +420,50 @@ export const HanMantraReconstructionStudio: React.FC<HanMantraReconstructionStud
             onClick={onClose}
             aria-label="关闭拟音校勘台"
           >
-            <X size={18} />
+            <X size={17} />
           </button>
         </div>
 
-        {/* Scrollable Body */}
+        {/* 2. Optional In-Modal Multi-Mantra Switcher (zero modal close needed!) */}
+        {sutraMantras && sutraMantras.length > 1 && (
+          <div className="hmr-mantra-switcher" role="tablist" aria-label="切换本经其他咒语">
+            <span className="hmr-mantra-switcher-label">本经共 {sutraMantras.length} 咒：</span>
+            {sutraMantras.map((opt) => {
+              const isAct =
+                selectedMantraId === opt.id ||
+                (!selectedMantraId && opt.zhText.trim() === editableZh.trim());
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={isAct}
+                  className={`hmr-mantra-tab ${isAct ? 'is-active' : ''}`}
+                  onClick={() => handleSwitchSutraMantra(opt)}
+                >
+                  <span>{opt.ordinalLabel}</span>
+                  <span>{opt.title}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {/* 3. Main Scrollable Canvas (ergonomically tuned to fit all key tools above the fold) */}
         <div className="hmr-body">
-          {/* Strict Provenance Banner */}
+          {/* Slim Single-Row Provenance + Confidence Strip */}
           <div className="hmr-provenance-banner">
             <div className="hmr-provenance-text">
-              <AlertTriangle size={16} style={{ flexShrink: 0, marginTop: 2 }} />
-              <span>{result.provenanceNoticeZh}</span>
+              <AlertTriangle size={14} style={{ flexShrink: 0 }} />
+              <span>
+                {result.parallelWitnesses.length > 0
+                  ? '已关联平行证本参照 · 以下为学术拟音参考（非原典）'
+                  : '无传世梵本 · 六层历史音系拟音参考（非原典），标黄处可点击切换异读'}
+              </span>
             </div>
             <div className="hmr-metrics-strip">
               <span className="hmr-metric-pill">
-                综合置信度 {Math.round(result.overallConfidence * 100)}%
+                置信度 {Math.round(result.overallConfidence * 100)}%
               </span>
               {result.tierCounts.A > 0 && (
                 <span className="hmr-metric-pill is-tier-a">A级证本 {result.tierCounts.A}</span>
@@ -355,37 +471,19 @@ export const HanMantraReconstructionStudio: React.FC<HanMantraReconstructionStud
               <span className="hmr-metric-pill is-tier-b">B级高置信 {result.tierCounts.B}</span>
               {result.tierCounts.C > 0 && (
                 <span className="hmr-metric-pill is-tier-c">
-                  C级异读 {result.tierCounts.C}（可点选切换）
+                  C级异读 {result.tierCounts.C}
                 </span>
               )}
             </div>
           </div>
 
-          {/* Multi-Script Live Stage */}
+          {/* Hero Multi-Script Live Stage */}
           <div className="hmr-stage-card">
             <div className="hmr-stage-siddham" lang="sa-Sidd">
               {result.fullSiddham || '—'}
             </div>
             <div className="hmr-stage-iast" lang="sa-Latn">
               {result.fullIast || '（未能从当前文本提取有效音译音节）'}
-            </div>
-            <div className="hmr-stage-secondary-grid">
-              <div className="hmr-stage-field">
-                <span className="hmr-stage-field-label">现代汉音拼读（拟音）</span>
-                <span>{result.fullModernPhoneticZh || '—'}</span>
-              </div>
-              <div className="hmr-stage-field">
-                <span className="hmr-stage-field-label">天城体（Devanāgarī）</span>
-                <span lang="sa-Deva">{result.fullDevanagari || '—'}</span>
-              </div>
-              <div className="hmr-stage-field">
-                <span className="hmr-stage-field-label">国际音标（IPA）</span>
-                <span>{result.fullIpa ? `/${result.fullIpa}/` : '—'}</span>
-              </div>
-              <div className="hmr-stage-field">
-                <span className="hmr-stage-field-label">古汉原典对照</span>
-                <span>{result.inputZh}</span>
-              </div>
             </div>
 
             <div className="hmr-stage-actions">
@@ -395,16 +493,34 @@ export const HanMantraReconstructionStudio: React.FC<HanMantraReconstructionStud
                 onClick={handleTogglePlayFull}
                 disabled={!result.fullIast}
               >
-                {isPlayingAudio ? <Square size={14} /> : <Volume2 size={14} />}
+                {isPlayingAudio ? <Square size={13} /> : <Volume2 size={13} />}
                 <span>{isPlayingAudio ? '停止 48kHz 梵音' : '48kHz 梵音试听'}</span>
               </button>
+
+              <div className="hmr-speed-group" role="group" aria-label="试听语速">
+                {([0.75, 1.0] as const).map((rate) => (
+                  <button
+                    key={rate}
+                    type="button"
+                    className={`hmr-speed-btn ${playbackRate === rate ? 'is-active' : ''}`}
+                    onClick={() => {
+                      setPlaybackRate(rate);
+                      if (isPlayingAudio) sanskritAudioEngine.setRate(rate);
+                    }}
+                    title={rate === 0.75 ? '0.75x 慢速清晰跟读' : '1.0x 标准语速'}
+                  >
+                    {rate === 0.75 ? '0.75x 慢读' : '1.0x 原速'}
+                  </button>
+                ))}
+              </div>
+
               <button
                 type="button"
                 className="hmr-btn"
                 onClick={() => void handleCopy('iast')}
                 disabled={!result.fullIast}
               >
-                {copiedMode === 'iast' ? <Check size={14} /> : <Copy size={14} />}
+                {copiedMode === 'iast' ? <Check size={13} /> : <Copy size={13} />}
                 <span>{copiedMode === 'iast' ? '已复制 IAST' : '复制 IAST'}</span>
               </button>
               <button
@@ -413,8 +529,8 @@ export const HanMantraReconstructionStudio: React.FC<HanMantraReconstructionStud
                 onClick={() => void handleCopy('report')}
                 disabled={!result.fullIast}
               >
-                {copiedMode === 'report' ? <Check size={14} /> : <Copy size={14} />}
-                <span>{copiedMode === 'report' ? '已复制校勘报告' : '复制校勘报告'}</span>
+                {copiedMode === 'report' ? <Check size={13} /> : <Copy size={13} />}
+                <span>{copiedMode === 'report' ? '已复制报告' : '校勘报告'}</span>
               </button>
               {onSendToCompiler && result.fullIast && (
                 <button
@@ -424,13 +540,13 @@ export const HanMantraReconstructionStudio: React.FC<HanMantraReconstructionStud
                     onSendToCompiler({
                       iast: result.fullIast,
                       zhSource: result.inputZh,
-                      titleZh: mantraTitle || sutraTitleZh || '古汉咒语拟音参考',
+                      titleZh: activeTitle || sutraTitleZh || '古汉咒语拟音参考',
                     });
                     onClose();
                   }}
                 >
-                  <Sparkles size={14} />
-                  <span>送入梵音编译台</span>
+                  <Sparkles size={13} />
+                  <span>送入编译台</span>
                 </button>
               )}
               <button
@@ -438,8 +554,8 @@ export const HanMantraReconstructionStudio: React.FC<HanMantraReconstructionStud
                 className="hmr-btn"
                 onClick={() => setShowEditor((v) => !v)}
               >
-                <Edit3 size={14} />
-                <span>{showEditor ? '收起原文编辑' : '自定义古汉试测'}</span>
+                <Edit3 size={13} />
+                <span>{showEditor ? '收起试测' : '自定义试测'}</span>
               </button>
             </div>
 
@@ -456,14 +572,38 @@ export const HanMantraReconstructionStudio: React.FC<HanMantraReconstructionStud
                 />
               </div>
             )}
+
+            {/* Balanced 2x2 Script Metadata Grid */}
+            <div className="hmr-stage-secondary-grid">
+              <div className="hmr-stage-field">
+                <span className="hmr-stage-field-label">现代汉音拼读（拟音）</span>
+                <span className="hmr-stage-field-value">{result.fullModernPhoneticZh || '—'}</span>
+              </div>
+              <div className="hmr-stage-field">
+                <span className="hmr-stage-field-label">天城体（Devanāgarī）</span>
+                <span className="hmr-stage-field-value" lang="sa-Deva">
+                  {result.fullDevanagari || '—'}
+                </span>
+              </div>
+              <div className="hmr-stage-field">
+                <span className="hmr-stage-field-label">古汉原典对照</span>
+                <span className="hmr-stage-field-value">{result.inputZh}</span>
+              </div>
+              <div className="hmr-stage-field">
+                <span className="hmr-stage-field-label">国际音标（IPA）</span>
+                <span className="hmr-stage-field-value">
+                  {result.fullIpa ? `/${result.fullIpa}/` : '—'}
+                </span>
+              </div>
+            </div>
           </div>
 
-          {/* Interactive Token-by-Token Alignment Matrix */}
+          {/* Above-the-Fold Interactive Token-by-Token Alignment Matrix */}
           <div className="hmr-section-header">
             <h3 className="hmr-section-title">
               <span>逐字 / 逐词对音校勘矩阵</span>
-              <span style={{ opacity: 0.62, fontWeight: 500, fontSize: '0.76rem' }}>
-                （点击任意音节查看依据与切换异读）
+              <span style={{ opacity: 0.58, fontWeight: 500, fontSize: '0.73rem' }}>
+                （点击查看依据与异读 · 双击单音试听）
               </span>
             </h3>
             {hasFiveElementKanQie && (
@@ -487,8 +627,9 @@ export const HanMantraReconstructionStudio: React.FC<HanMantraReconstructionStud
           </div>
 
           <div className="hmr-token-grid">
-            {result.tokens.map((tok) => {
+            {result.tokens.map((tok, idx) => {
               const isSelected = selectedToken?.id === tok.id;
+              const isSpeaking = speakingTokenIdx === idx;
               const tierClass =
                 tok.tier === 'A-parallel-witness'
                   ? 'is-tier-a'
@@ -499,9 +640,13 @@ export const HanMantraReconstructionStudio: React.FC<HanMantraReconstructionStud
                 <button
                   key={tok.id}
                   type="button"
-                  className={`hmr-token-chip ${tierClass} ${isSelected ? 'is-selected' : ''}`}
+                  className={`hmr-token-chip ${tierClass} ${isSelected ? 'is-selected' : ''} ${
+                    isSpeaking ? 'is-speaking' : ''
+                  }`}
                   onClick={() => setSelectedTokenId(tok.id)}
+                  onDoubleClick={() => handlePlaySingleToken(tok.iast)}
                   aria-pressed={isSelected}
+                  title={`点击查看「${tok.zhSource}」校勘依据；双击试听 ${tok.iast}`}
                 >
                   <span className="hmr-token-zh">
                     {tok.zhSource}
@@ -523,7 +668,7 @@ export const HanMantraReconstructionStudio: React.FC<HanMantraReconstructionStud
             })}
           </div>
 
-          {/* Selected Token Philological Inspector */}
+          {/* Inline Selected Token Philological Inspector */}
           {selectedToken && (
             <div className="hmr-inspector-card">
               <div className="hmr-inspector-top">
@@ -537,7 +682,7 @@ export const HanMantraReconstructionStudio: React.FC<HanMantraReconstructionStud
                     </span>
                   )}
                   {selectedToken.glossZh && (
-                    <span style={{ opacity: 0.78, fontSize: '0.8rem', fontWeight: 500 }}>
+                    <span style={{ opacity: 0.76, fontSize: '0.77rem', fontWeight: 500 }}>
                       · {selectedToken.glossZh}
                     </span>
                   )}
@@ -551,10 +696,10 @@ export const HanMantraReconstructionStudio: React.FC<HanMantraReconstructionStud
                     <button
                       type="button"
                       className="hmr-btn"
-                      style={{ padding: '4px 10px', fontSize: '0.74rem' }}
+                      style={{ padding: '3px 9px', fontSize: '0.72rem' }}
                       onClick={() => handlePlaySingleToken(selectedToken.iast)}
                     >
-                      <Volume2 size={13} />
+                      <Volume2 size={12} />
                       <span>单音试听</span>
                     </button>
                   )}
@@ -587,7 +732,7 @@ export const HanMantraReconstructionStudio: React.FC<HanMantraReconstructionStud
 
           {/* Layer 1 Parallel Witnesses (when discovered) */}
           {result.parallelWitnesses.length > 0 && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
               <h3 className="hmr-section-title">第 1 层 · 全站权威库平行证本对照</h3>
               {result.parallelWitnesses.map((w) => (
                 <div key={w.entryId} className="hmr-witness-card">
@@ -603,7 +748,7 @@ export const HanMantraReconstructionStudio: React.FC<HanMantraReconstructionStud
                       <button
                         type="button"
                         className="hmr-btn"
-                        style={{ padding: '4px 10px', fontSize: '0.74rem' }}
+                        style={{ padding: '3px 9px', fontSize: '0.72rem' }}
                         onClick={() => {
                           onOpenParallelWitness(w.entryId);
                           onClose();
@@ -618,21 +763,42 @@ export const HanMantraReconstructionStudio: React.FC<HanMantraReconstructionStud
             </div>
           )}
 
-          {/* Transparent 6-Layer Audit Pipeline */}
+          {/* Compact 1-Row Collapsible 6-Layer Audit Pipeline */}
           <div>
-            <div className="hmr-section-header" style={{ marginBottom: 8 }}>
-              <h3 className="hmr-section-title">
-                <Layers size={15} />
-                <span>六层还原证据链透明审计</span>
-              </h3>
+            <div className="hmr-pipeline-bar">
+              <div className="hmr-pipeline-pills">
+                <span
+                  style={{
+                    fontSize: '0.74rem',
+                    fontWeight: 700,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 4,
+                    marginRight: 3,
+                  }}
+                >
+                  <Layers size={13} />
+                  <span>六层证据链</span>
+                </span>
+                {result.activeLayers.map((l) => (
+                  <span
+                    key={l.layer}
+                    className={`hmr-pipeline-pill ${l.active ? 'is-active' : ''}`}
+                    title={l.summaryZh}
+                  >
+                    L{l.layer} {l.nameZh.replace(/与.*|检索|标注|约束/, '')}
+                    {l.active ? ' ✓' : ''}
+                  </span>
+                ))}
+              </div>
               <button
                 type="button"
                 className="hmr-btn"
-                style={{ padding: '4px 10px', fontSize: '0.74rem' }}
+                style={{ padding: '3px 9px', fontSize: '0.71rem' }}
                 onClick={() => setShowLayers((v) => !v)}
               >
-                {showLayers ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-                <span>{showLayers ? '收起' : '展开'}</span>
+                {showLayers ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+                <span>{showLayers ? '收起详情' : '展开证据链'}</span>
               </button>
             </div>
             {showLayers && (

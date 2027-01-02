@@ -914,6 +914,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     zhText: string;
     mantraTitle?: string;
     surroundingProseZh?: string;
+    activeMantraId?: string;
   } | null>(null);
   const deferredSearch = useDeferredValue(searchDraft);
   const [desktopSearchFocused, setDesktopSearchFocused] = useState<boolean>(false);
@@ -3810,7 +3811,14 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
   );
 
   const openHanMantraReconstruction = useCallback(
-    (explicitMantra?: { title: string; startVerseIdx: number; endVerseIdx: number } | null) => {
+    (
+      explicitMantra?: {
+        id?: string;
+        title: string;
+        startVerseIdx: number;
+        endVerseIdx: number;
+      } | null
+    ) => {
       const nearestPrecedingMantra =
         allSutraMantras.length > 0
           ? [...allSutraMantras]
@@ -3861,10 +3869,42 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
         zhText,
         mantraTitle,
         surroundingProseZh: surroundingParts.join(' '),
+        activeMantraId: target?.id,
       });
     },
     [activeFlattenedMantra, allSutraMantras, effectiveDisplayVerseIdx, stageEntry.verses]
   );
+
+  const studioSutraMantras = useMemo(() => {
+    if (!hanReconstructTarget || allSutraMantras.length <= 1 || stageEntry.verses.length === 0) {
+      return undefined;
+    }
+    const verses = stageEntry.verses;
+    return allSutraMantras.slice(0, 24).map((m) => {
+      const s = Math.max(0, Math.min(verses.length - 1, m.startVerseIdx));
+      const e = Math.max(s, Math.min(verses.length - 1, m.endVerseIdx));
+      const zhText = verses
+        .slice(s, e + 1)
+        .map((v) => (v.classicalTranslitZh || '').trim())
+        .filter(Boolean)
+        .join(' ');
+      const ctxS = Math.max(0, s - 10);
+      const ctxE = Math.min(verses.length - 1, e + 10);
+      const prose: string[] = [];
+      for (let i = ctxS; i <= ctxE; i++) {
+        if (i >= s && i <= e) continue;
+        const t = (verses[i]?.classicalTranslitZh || '').trim();
+        if (t) prose.push(t);
+      }
+      return {
+        id: m.id,
+        ordinalLabel: m.ordinalLabel,
+        title: m.title,
+        zhText,
+        surroundingProseZh: prose.join(' '),
+      };
+    });
+  }, [hanReconstructTarget, allSutraMantras, stageEntry.verses]);
 
   const resolvedScrollChapterIdx = hasChapters
     ? viewedScrollChapterIdx !== null &&
@@ -10776,6 +10816,28 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
                                           scrollSlice.mantraAnnotationByGlobalIdx.get(globalIdx) ??
                                           null
                                         }
+                                        onOpenReconstruction={() => {
+                                          const matchingMantra = allSutraMantras.find(
+                                            (m) =>
+                                              globalIdx >= m.startVerseIdx &&
+                                              globalIdx <= m.endVerseIdx
+                                          );
+                                          if (matchingMantra) {
+                                            openHanMantraReconstruction(matchingMantra);
+                                          } else {
+                                            openHanMantraReconstruction({
+                                              id: verse.id,
+                                              title:
+                                                scrollSlice.mantraAnnotationByGlobalIdx.get(
+                                                  globalIdx
+                                                )?.title ||
+                                                verse.tangNoteZh ||
+                                                `第 ${verse.index} 句`,
+                                              startVerseIdx: globalIdx,
+                                              endVerseIdx: globalIdx,
+                                            });
+                                          }
+                                        }}
                                         onPlayVerse={() =>
                                           startChantingFromVerse(stageEntry, globalIdx)
                                         }
@@ -11352,6 +11414,8 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
             mantraTitle={hanReconstructTarget.mantraTitle}
             translatorZh={stageEntry.translatorZh}
             surroundingProseZh={hanReconstructTarget.surroundingProseZh}
+            sutraMantras={studioSutraMantras}
+            activeMantraId={hanReconstructTarget.activeMantraId}
             corpusEntries={allEntries}
             theme="dark"
             onOpenParallelWitness={(witnessEntryId) => {

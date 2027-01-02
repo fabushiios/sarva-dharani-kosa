@@ -79,7 +79,17 @@ interface VerseBlockProps {
     sutraId?: string;
     sutraTitleZh?: string;
     translatorZh?: string;
+    sutraMantras?: ReadonlyArray<{
+      id: string;
+      ordinalLabel: string;
+      title: string;
+      zhText: string;
+      surroundingProseZh?: string;
+    }>;
+    activeMantraId?: string;
   };
+  /** Optional override (e.g. Theater dark drawer) to delegate opening the Reconstruction Studio */
+  onOpenReconstruction?: () => void;
   onPlayVerse: () => void;
   onPlaySyllable: (iastSyl: string) => void;
   onShareVerse?: () => void;
@@ -136,6 +146,7 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
   autoScroll,
   mantraAnnotation = null,
   sutraContext,
+  onOpenReconstruction,
   onPlayVerse,
   onPlaySyllable,
   onShareVerse,
@@ -733,7 +744,13 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
                   id={`reconstruct-verse-btn-${verse.id}`}
                   type="button"
                   className="btn-scholarly gold"
-                  onClick={() => setReconstructOpen(true)}
+                  onClick={() => {
+                    if (onOpenReconstruction) {
+                      onOpenReconstruction();
+                    } else {
+                      setReconstructOpen(true);
+                    }
+                  }}
                   title="本句无传世梵本 · 打开六层学术拟音校勘与 48kHz 梵音试听（参考拟音）"
                 >
                   <Sparkles size={13} />
@@ -810,6 +827,8 @@ const VerseBlockInner: React.FC<VerseBlockProps> = ({
               sutraId={sutraContext?.sutraId}
               sutraTitleZh={sutraContext?.sutraTitleZh}
               translatorZh={sutraContext?.translatorZh}
+              sutraMantras={sutraContext?.sutraMantras}
+              activeMantraId={sutraContext?.activeMantraId}
               mantraTitle={mantraAnnotation?.title || verse.tangNoteZh}
               theme="auto"
             />

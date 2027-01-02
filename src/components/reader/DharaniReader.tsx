@@ -3126,6 +3126,26 @@ const DharaniReaderInner: React.FC<DharaniReaderProps> = ({
                             sutraId: entry.provenance?.cbetaId || entry.taishoNo?.split(' ')[0],
                             sutraTitleZh: entry.titleZh,
                             translatorZh: entry.translatorZh,
+                            activeMantraId: verse.id,
+                            sutraMantras:
+                              entry.verses.length > 1 && entry.verses.length <= 24
+                                ? entry.verses
+                                    .filter(
+                                      (v) =>
+                                        v.hanClauseKind !== 'head' &&
+                                        v.hanClauseKind !== 'text' &&
+                                        Boolean(v.classicalTranslitZh?.trim())
+                                    )
+                                    .map((v, mIdx) => ({
+                                      id: v.id,
+                                      ordinalLabel: `咒${mIdx + 1}`,
+                                      title:
+                                        (v.tangNoteZh || `第 ${v.index} 句`)
+                                          .replace(/（第\s*\d+\/\d+\s*句）$/, '')
+                                          .trim(),
+                                      zhText: v.classicalTranslitZh,
+                                    }))
+                                : undefined,
                           }}
                           onPlayVerse={() => onPlaySingleVerse(idx)}
                           onPlaySyllable={onPlaySingleSyllable}
