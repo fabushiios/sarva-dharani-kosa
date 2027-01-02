@@ -410,6 +410,25 @@ const ZH_SYLLABLE_TABLE: Record<string, string> = {
   'ḍa': '扎', 'ḍi': '帝', 'ḍu': '竹', 'ḍe': '哲', 'ḍo': '卓', 'ḍup': '竹', 'ḍel': '哲', 'ḍöl': '卓', 'ḍak': '扎', 'ḍang': '章',
   'ṇa': '那', 'ṇi': '尼', 'ṇu': '努', 'ṇe': '内', 'ṇo': '诺',
   'ṣa': '沙', 'ṣi': '西', 'ṣu': '殊', 'ṣe': '协', 'ṣo': '秀',
+  'ṣṭa': '吒', 'ṣṭi': '谛', 'ṣṭu': '竹', 'ṣṭe': '哲', 'ṣṭo': '卓', 'ṣṇa': '那', 'ṣṇi': '尼', 'ṣya': '沙',
+  sta: '答', stu: '度', ste: '德', sto: '多', stha: '他', sthi: '提', sthā: '他', spa: '巴', ska: '嘎', sma: '玛', sna: '那', sya: '萨', sra: '萨',
+  'kṣa': '恰', 'kṣi': '启', 'kṣu': '楚', 'kṣe': '切', 'kṣo': '却',
+  'jña': '嘉', 'jñi': '吉', 'jñu': '久', 'jñe': '杰', 'jño': '觉',
+  pra: '巴', pri: '比', pru: '布', pre: '贝', pro: '波',
+  bra: '巴', bri: '比', bru: '布',
+  dra: '扎', dri: '帝', dru: '竹',
+  kra: '嘎', kri: '吉', kru: '古',
+  gra: '伽', gri: '吉', gru: '古',
+  tra: '扎', tru: '竹', tre: '哲', tro: '卓',
+  bha: '巴', bhi: '比', bhu: '布', bhe: '贝', bho: '博',
+  dha: '达', dhi: '谛', dhu: '度', dhe: '德', dho: '多',
+  gha: '伽', ghi: '吉', ghu: '古', ghe: '格', gho: '果',
+  jha: '佳', jhi: '基',
+  'śra': '室拉', 'śri': '室利', 'śru': '室噜', 'śva': '室哇',
+  vya: '亚', dya: '亚', tya: '达', ndha: '达', ndhi: '谛', mbha: '巴', 'ṇḍa': '达',
+  ddha: '达', ddhi: '谛', ccha: '恰', ttha: '他', tna: '那', pta: '达', kta: '达', nta: '达', nda: '达', mpa: '巴', mba: '巴',
+  'ṅga': '伽', 'ñca': '加', 'ñja': '佳',
+  va: '哇', vi: '维', vu: '乌', ve: '威', vo: '喔',
   sva: '梭', svā: '梭', tri: '帝', sti: '谛', jra: '杂', dma: '玛', dme: '美', hra: '舍', hri: '利', hrī: '舍利',
 };
 
@@ -420,7 +439,7 @@ const ONSET_ZH_FALLBACK: Record<string, string> = {
   t: '达', th: '他', d: '达', n: '那',
   p: '巴', ph: '帕', b: '巴', m: '玛',
   ts: '匝', tsh: '擦', dz: '杂',
-  w: '哇', zh: '夏', z: '杂', y: '亚', r: '拉', l: '拉', lh: '拉', sh: '夏', s: '萨', h: '哈', '': '',
+  v: '哇', w: '哇', zh: '夏', z: '杂', y: '亚', r: '拉', l: '拉', lh: '拉', sh: '夏', s: '萨', h: '哈', '': '',
 };
 
 const VOWEL_ZH_FALLBACK: Record<string, string> = {
@@ -439,7 +458,7 @@ function lookupChinesePhonetic(latin: string): string {
     .replace(/ñ/g, 'ny')
     .replace(/ṅ/g, 'ng')
     .replace(/ś/g, 'sh')
-    .replace(/[^a-zṭṭhḍṇṣöü]/g, '');
+    .replace(/[^a-zṭḍṇṣöü]/g, '');
   if (!clean) return '阿';
   if (ZH_SYLLABLE_TABLE[clean]) return ZH_SYLLABLE_TABLE[clean];
 
@@ -447,19 +466,42 @@ function lookupChinesePhonetic(latin: string): string {
   const norm = clean.replace(/ö/g, 'o').replace(/ü/g, 'u');
   if (ZH_SYLLABLE_TABLE[norm]) return ZH_SYLLABLE_TABLE[norm];
 
-  // Extract onset + vowel core
-  const m = norm.match(/^(tsh|khy|ṭh|ts|dz|kh|ky|gy|ng|ch|ny|th|ph|zh|sh|lh|sv|tr|st|hr|[kgcjṭḍṇtdbpnmyrlwzsśṣh])?([aeiou])(.*)$/);
+  // Universal consonant-cluster matcher so Sanskrit conjuncts never fall back to '阿'
+  const m = norm.match(/^([^aeiou]*)([aeiou])(.*)$/);
   if (m) {
     const onset = m[1] || '';
     const v = m[2] || 'a';
     const coda = m[3] || '';
-    const ovc = `${onset}${v}${coda}`;
-    if (ZH_SYLLABLE_TABLE[ovc]) return ZH_SYLLABLE_TABLE[ovc];
-    const ovn = `${onset}${v}${coda.slice(0, 1)}`;
-    if (ZH_SYLLABLE_TABLE[ovn]) return ZH_SYLLABLE_TABLE[ovn];
-    const ov = `${onset}${v}`;
-    if (ZH_SYLLABLE_TABLE[ov]) return ZH_SYLLABLE_TABLE[ov];
+    const codaFirst = coda.slice(0, 1);
+
+    const exactCandidates = [
+      `${onset}${v}${coda}`,
+      codaFirst ? `${onset}${v}${codaFirst}` : '',
+      `${onset}${v}`,
+    ];
+    for (const key of exactCandidates) {
+      if (key && ZH_SYLLABLE_TABLE[key]) return ZH_SYLLABLE_TABLE[key];
+    }
+
+    // Progressively reduce conjunct onset tails (e.g. `kṣṭa` -> `ṣṭa` -> `ṭa`)
+    for (let k = 1; k < onset.length; k++) {
+      const tail = onset.slice(k);
+      if (ZH_SYLLABLE_TABLE[`${tail}${v}${coda}`]) return ZH_SYLLABLE_TABLE[`${tail}${v}${coda}`];
+      if (codaFirst && ZH_SYLLABLE_TABLE[`${tail}${v}${codaFirst}`]) {
+        return ZH_SYLLABLE_TABLE[`${tail}${v}${codaFirst}`];
+      }
+      if (ZH_SYLLABLE_TABLE[`${tail}${v}`]) return ZH_SYLLABLE_TABLE[`${tail}${v}`];
+      if (ONSET_ZH_FALLBACK[tail]) return ONSET_ZH_FALLBACK[tail];
+    }
+
+    // Direct onset fallback before pure vowel fallback
     if (ONSET_ZH_FALLBACK[onset]) return ONSET_ZH_FALLBACK[onset];
+    if (onset.length >= 2 && ONSET_ZH_FALLBACK[onset.slice(0, 2)]) {
+      return ONSET_ZH_FALLBACK[onset.slice(0, 2)];
+    }
+    if (onset.length >= 1 && ONSET_ZH_FALLBACK[onset[0]]) {
+      return ONSET_ZH_FALLBACK[onset[0]];
+    }
     if (VOWEL_ZH_FALLBACK[v]) return VOWEL_ZH_FALLBACK[v];
   }
   return '阿';
@@ -493,10 +535,6 @@ function parseTibetanStacks(rawSyl: string): TibetanStack[] {
           stack.subjoined.push(SUBJOINED_TO_BASE[next]);
           stack.raw += next;
           i++;
-        } else if (nc >= 0x0F71 && nc <= 0x0F81) {
-          stack.vowels.push(next);
-          stack.raw += next;
-          i++;
         } else if (next === '\u0F7E') {
           stack.anusvara = 'ṃ';
           stack.raw += next;
@@ -511,6 +549,10 @@ function parseTibetanStacks(rawSyl: string): TibetanStack[] {
           i++;
         } else if (next === '\u0F84') {
           stack.virama = true;
+          stack.raw += next;
+          i++;
+        } else if (nc >= 0x0F71 && nc <= 0x0F81) {
+          stack.vowels.push(next);
           stack.raw += next;
           i++;
         } else {
@@ -1052,6 +1094,10 @@ export function analyzeTibetanSyllables(rawClause: string): TibetanSyllableAnaly
   const tokenRe = /([\u0F40-\u0FBC\u0F71-\u0F84]+)([་༌།༎༏༐\s]*)/g;
   const out: TibetanSyllableAnalysis[] = [];
   let match: RegExpExecArray | null;
+  let inSanskritSegment = false;
+  let sanskritSegCount = 0;
+  let prevEndedDoubleShad = false;
+  const recentRaw: string[] = [];
 
   while ((match = tokenRe.exec(body)) !== null) {
     const rawSyl = match[1];
@@ -1059,72 +1105,106 @@ export function analyzeTibetanSyllables(rawClause: string): TibetanSyllableAnaly
     const stacks = parseTibetanStacks(rawSyl);
     if (stacks.length === 0) continue;
 
+    if (
+      inSanskritSegment &&
+      (rawSyl === 'བོད' || (prevEndedDoubleShad && sanskritSegCount >= 1 && !stacks.some(isSanskritStack)))
+    ) {
+      inSanskritSegment = false;
+      sanskritSegCount = 0;
+    }
+
     const firstLead = out.length === 0 ? leadingOrnament : '';
     const exactHit = EXACT_SYLLABLE_OVERRIDES[rawSyl];
 
-    if (exactHit || canBeSingleNativeSyllable(stacks)) {
+    const shouldUseNative = inSanskritSegment
+      ? Boolean(exactHit && !exactHit.skt && rawSyl === 'བོད')
+      : Boolean(exactHit || canBeSingleNativeSyllable(stacks));
+
+    if (inSanskritSegment && exactHit && exactHit.skt) {
       out.push(
         analyzeSingleNativeTibetan(rawSyl, stacks, trailing, firstLead, out.length + 1)
       );
-      continue;
+      sanskritSegCount++;
+    } else if (shouldUseNative) {
+      out.push(
+        analyzeSingleNativeTibetan(rawSyl, stacks, trailing, firstLead, out.length + 1)
+      );
+    } else {
+      // Sanskrit mantra/title/loan syllable or multi-syllable tsheg cluster
+      if (rawSyl === 'ཕཊ' || rawSyl === 'བནྡེ' || rawSyl === 'མིཏྲ') {
+        if (rawSyl === 'ཕཊ') {
+          out.push(
+            analyzeSanskritSingleStack(
+              { ...stacks[0], raw: 'ཕཊ' },
+              trailing,
+              firstLead,
+              out.length + 1
+            )
+          );
+          if (inSanskritSegment) sanskritSegCount++;
+          recentRaw.push(rawSyl);
+          if (recentRaw.length > 4) recentRaw.shift();
+          prevEndedDoubleShad = /།\s*།|༎/.test(trailing);
+          continue;
+        }
+        if (rawSyl === 'བནྡེ') {
+          out.push({
+            index: out.length + 1,
+            tibetan: 'བ',
+            trailingMark: '',
+            leadingMark: firstLead,
+            wylie: 'ba',
+            phoneticLatin: 'ban',
+            phoneticZh: '班',
+            ipa: 'bán',
+            tone: 'low',
+            ttsIast: 'ban',
+            isSanskritLoan: true,
+          });
+          out.push({
+            index: out.length + 1,
+            tibetan: 'ནྡེ',
+            trailingMark: trailing,
+            leadingMark: '',
+            wylie: 'n+de',
+            phoneticLatin: 'de',
+            phoneticZh: '德',
+            ipa: 'dè',
+            tone: 'low',
+            ttsIast: 'de',
+            isSanskritLoan: true,
+          });
+          if (inSanskritSegment) sanskritSegCount++;
+          recentRaw.push(rawSyl);
+          if (recentRaw.length > 4) recentRaw.shift();
+          prevEndedDoubleShad = /།\s*།|༎/.test(trailing);
+          continue;
+        }
+      }
+
+      for (let k = 0; k < stacks.length; k++) {
+        const st = stacks[k];
+        const isLast = k === stacks.length - 1;
+        const lead = k === 0 ? firstLead : '';
+        const trail = isLast ? trailing : '';
+        out.push(analyzeSanskritSingleStack(st, trail, lead, out.length + 1));
+      }
+      if (inSanskritSegment) sanskritSegCount++;
     }
 
-    // Sanskrit multi-syllable tsheg cluster (e.g. `རཏྣ`, `བཛྲ`, `པདྨ`, `བནྡེ`, `མིཏྲ`)
-    // Split into individual akṣara stacks so EVERY emitted item has 1 vowel nucleus & 1 audio beat!
-    // If a trailing bare consonant has no vowel/subjoined (e.g. `བན`+`ྡེ`? No, `བནྡེ` = `[བ][ནྡེ]`,
-    // `ཕཊ` = `[ཕ][ཊ]`), fold bare coda `ཊ` / `ཏ` / `མ` / `ན` / `ར` onto the preceding stack if it's
-    // a known final consonant.
-    if (rawSyl === 'ཕཊ' || rawSyl === 'བནྡེ' || rawSyl === 'མིཏྲ') {
-      if (rawSyl === 'ཕཊ') {
-        out.push(
-          analyzeSanskritSingleStack(
-            { ...stacks[0], raw: 'ཕཊ' },
-            trailing,
-            firstLead,
-            out.length + 1
-          )
-        );
-        continue;
-      }
-      if (rawSyl === 'བནྡེ') {
-        out.push({
-          index: out.length + 1,
-          tibetan: 'བ',
-          trailingMark: '',
-          leadingMark: firstLead,
-          wylie: 'ba',
-          phoneticLatin: 'ban',
-          phoneticZh: '班',
-          ipa: 'bán',
-          tone: 'low',
-          ttsIast: 'ban',
-          isSanskritLoan: true,
-        });
-        out.push({
-          index: out.length + 1,
-          tibetan: 'ནྡེ',
-          trailingMark: trailing,
-          leadingMark: '',
-          wylie: 'n+de',
-          phoneticLatin: 'de',
-          phoneticZh: '德',
-          ipa: 'dè',
-          tone: 'low',
-          ttsIast: 'de',
-          isSanskritLoan: true,
-        });
-        continue;
-      }
+    recentRaw.push(rawSyl);
+    if (recentRaw.length > 4) recentRaw.shift();
+    if (
+      recentRaw.length === 4 &&
+      recentRaw[0] === 'རྒྱ' &&
+      recentRaw[1] === 'གར' &&
+      recentRaw[2] === 'སྐད' &&
+      recentRaw[3] === 'དུ'
+    ) {
+      inSanskritSegment = true;
+      sanskritSegCount = 0;
     }
-
-    for (let k = 0; k < stacks.length; k++) {
-      const st = stacks[k];
-      const isLast = k === stacks.length - 1;
-      const lead = k === 0 ? firstLead : '';
-      const trail = isLast ? trailing : '';
-      // Check if an override matches the exact stack (e.g. `ཏྣ`, `ཛྲ`, `དྨ`, `དྨེ`, `དྡྷི`)
-      out.push(analyzeSanskritSingleStack(st, trail, lead, out.length + 1));
-    }
+    prevEndedDoubleShad = /།\s*།|༎/.test(trailing);
   }
 
   return out;

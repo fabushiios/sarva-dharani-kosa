@@ -30,6 +30,13 @@ import {
   resolveTheaterCardKind,
   resolveTheaterCardMeta,
 } from '../../src/core/theater/theaterCardKind';
+import { buildChantingLineTarget } from '../../src/core/chanting/chantingAlignmentEngine';
+import { buildMultiColumnRecitationCard } from '../../src/core/recitation/recitationStageWindow';
+import {
+  buildSemanticStageWindow,
+  DEFAULT_THEATER_STAGE_LAYERS,
+} from '../../src/core/theater/theaterInterlinear';
+import { extractEntrySiddhamBlocks } from '../../src/services/share/sharePosterRenderer';
 import type { DharaniEntry } from '../../src/types/kosaTypes';
 
 const ROOT = path.resolve(__dirname, '../..');
@@ -53,7 +60,7 @@ const RAW_D1109_SAMPLE = `[V:1]
 [4a.1]{D1110}༄༅། །རྒྱ་གར་སྐད་དུ།`;
 
 describe('Tibetan Display, Cleaner, Phonology & 48kHz Audio Parity', () => {
-  it('bundles Noto Serif Tibetan variable WOFF2 webfont and wires CSS tokens + SW v147', () => {
+  it('bundles Noto Serif Tibetan variable WOFF2 webfont and wires CSS tokens + SW v148', () => {
     const fontPath = path.join(ROOT, 'public/fonts/NotoSerifTibetan-Variable.woff2');
     expect(fs.existsSync(fontPath)).toBe(true);
     const buf = fs.readFileSync(fontPath);
@@ -75,7 +82,7 @@ describe('Tibetan Display, Cleaner, Phonology & 48kHz Audio Parity', () => {
     expect(baseCss).toContain('.tibetan-glyph');
 
     const swJs = fs.readFileSync(path.join(ROOT, 'public/sw.js'), 'utf8');
-    expect(swJs).toContain("const SW_VERSION = 'v147';");
+    expect(swJs).toContain("const SW_VERSION = 'v148';");
   });
 
   it('cleans Esukhia/Derge apparatus, slices exact work boundaries, and rejoins broken folio lines', () => {
@@ -268,5 +275,128 @@ describe('Tibetan Display, Cleaner, Phonology & 48kHz Audio Parity', () => {
     const meta = resolveTheaterCardMeta(d1109WithManifest);
     expect(meta.hasImageFolios).toBe(true);
     expect(meta.badgeZh).toBe('藏文原典 · 附高清图卷');
+  });
+
+  it('parses anusvara & visarga, detects Sanskrit title segments, and avoids 阿 fallback on Sanskrit conjuncts', () => {
+    // Anusvara (ཾ) & visarga (ཿ) must NOT be swallowed as vowels
+    expect(analyzeTibetanSyllables('རཾ').map((s) => s.phoneticLatin)).toEqual(['raṃ']);
+    expect(analyzeTibetanSyllables('བཿ').map((s) => s.phoneticLatin)).toEqual(['baḥ']);
+    expect(analyzeTibetanSyllables('བཿ').map((s) => s.wylie)).toEqual(['baH']);
+    expect(analyzeTibetanSyllables('ནམཿ').map((s) => s.phoneticLatin.toLowerCase()).join('')).toContain('ḥ');
+    expect(analyzeTibetanSyllables('སྭཱ་ཧཱཾ').map((s) => s.phoneticLatin)).toEqual(['svā', 'hāṃ']);
+
+    // D1109 Sanskrit title after `རྒྱ་གར་སྐད་དུ།`
+    const d1109Header = analyzeTibetanSyllables('༄༅༅། །རྒྱ་གར་སྐད་དུ། བི་ཤིཥྚ་སྟ་བཿ།');
+    expect(d1109Header.map((s) => s.tibetan)).toEqual([
+      'རྒྱ',
+      'གར',
+      'སྐད',
+      'དུ',
+      'བི',
+      'ཤི',
+      'ཥྚ',
+      'སྟ',
+      'བཿ',
+    ]);
+    const shta = d1109Header.find((s) => s.tibetan === 'ཥྚ')!;
+    expect(shta.phoneticLatin).toBe('ṣṭa');
+    expect(shta.phoneticZh).toBe('吒');
+    expect(shta.phoneticZh).not.toBe('阿');
+    expect(shta.wylie).toBe('Sh+Ta');
+
+    const sta = d1109Header.find((s) => s.tibetan === 'སྟ')!;
+    expect(sta.phoneticLatin).toBe('sta');
+    expect(sta.phoneticZh).toBe('答');
+
+    const bah = d1109Header.find((s) => s.tibetan === 'བཿ')!;
+    expect(bah.phoneticLatin).toBe('baḥ');
+    expect(bah.phoneticZh).toBe('巴');
+    expect(bah.wylie).toBe('baH');
+
+    // Ends Sanskrit segment cleanly on `བོད`
+    const fullHeader = analyzeTibetanSyllables('རྒྱ་གར་སྐད་དུ། བི་ཤིཥྚ་སྟ་བཿ། བོད་སྐད་དུ།');
+    const bod = fullHeader.find((s) => s.tibetan === 'བོད')!;
+    expect(bod.isSanskritLoan).toBe(false);
+    expect(bod.phoneticLatin).toBe('bö');
+
+    // Zero '阿' fallbacks across common Sanskrit conjuncts in Tibetan script
+    const conjunctSamples = [
+      'ཥྚ', 'ཀྵ', 'ཛྙ', 'པྲ', 'བྷ', 'དྷ', 'གྷ', 'ཤྲ', 'སྭ', 'སྟ',
+      'ནྡྷ', 'མྦྷ', 'ཎྜ', 'ཙྪ', 'ཏྠ', 'སྟི', 'ཀྲ', 'གྲ', 'ཏྲ', 'དྲ',
+    ];
+    for (const conj of conjunctSamples) {
+      const syls = analyzeTibetanSyllables(`རྒྱ་གར་སྐད་དུ། ${conj}།`);
+      const target = syls[syls.length - 1];
+      expect(target.phoneticZh, `Conjunct ${conj} (${target.phoneticLatin}) should not fall back to 阿`).not.toBe('阿');
+    }
+  });
+
+  it('provides 1-to-1 Tibetan parity in 念诵 (chanting), 背诵 (recitation), and 分享 (share poster blocks)', () => {
+    const clause = '༄༅༅། །རྒྱ་གར་སྐད་དུ། བི་ཤིཥྚ་སྟ་བཿ།';
+    const verses = buildTibetanVersesFromParagraphs('db26-tengyur-D1109', [clause], 'D1109');
+    expect(verses.length).toBeGreaterThan(0);
+
+    const activeLayers = {
+      ...DEFAULT_THEATER_STAGE_LAYERS,
+      siddham: true,
+      iast: true,
+      phonetic: true,
+      devanagari: true,
+      classical: false,
+      meaning: false,
+    };
+    const win = buildSemanticStageWindow({
+      verses,
+      focusVerseIdx: 0,
+      focusSegmentIdx: 0,
+      layers: activeLayers,
+    });
+    expect(win.focalSegments.length).toBeGreaterThan(0);
+    const focalSeg = win.focalSegments[0];
+    const expectedLen = analyzeTibetanSyllables(verses[0].diplomaticOriginal!).length;
+
+    // 1. Voice Follow-Along (念诵)
+    const chantingTarget = buildChantingLineTarget(focalSeg);
+    expect(chantingTarget.trackingMode).toBe('syllable');
+    expect(chantingTarget.units.length).toBe(expectedLen);
+    expect(chantingTarget.units.some((u) => u.displayByLayer.siddham.includes('ཥྚ'))).toBe(true);
+    expect(chantingTarget.units.find((u) => u.displayByLayer.siddham.includes('ཥྚ'))?.displayByLayer.phonetic).toBe('吒');
+
+    // 2. Recitation Flashcard (背诵)
+    const reciteCard = buildMultiColumnRecitationCard(
+      focalSeg,
+      ['siddham', 'iast', 'phonetic', 'devanagari'],
+      0
+    );
+    expect(reciteCard.tokensByLayer.siddham?.length).toBe(expectedLen);
+    expect(reciteCard.tokensByLayer.iast?.length).toBe(expectedLen);
+    expect(reciteCard.tokensByLayer.phonetic?.length).toBe(expectedLen);
+    expect(reciteCard.tokensByLayer.devanagari?.length).toBe(expectedLen);
+    expect(reciteCard.unifiedTiles.length).toBe(expectedLen);
+
+    // 3. Share Poster (分享)
+    const mockEntry: DharaniEntry = {
+      id: 'db26-tengyur-D1109',
+      titleZh: '【DB26·德格丹珠尔 D1109】Viśiṣṭa stavaḥ',
+      titleSanskritIast: 'Viśiṣṭa stavaḥ',
+      titleEnglish: 'Viśiṣṭa stavaḥ',
+      categoryId: 'global-12db-canon',
+      taishoNo: 'Toh 1109 / D1109',
+      translatorZh: '德格版 · BDRC/Esukhia',
+      sutraSourceZh: '丹珠尔赞颂部',
+      deityZh: 'Viśiṣṭa stavaḥ',
+      meritsAndSummaryZh: 'test',
+      recitationTipsZh: 'test',
+      provenance: {
+        sourceType: 'GLOBAL-12DB',
+        databaseId: 'db26_bdrc_openpecha',
+        editionCitation: 'Derge D1109',
+        manuscriptNotesZh: 'test',
+      },
+      verses,
+    };
+    const blocks = extractEntrySiddhamBlocks(mockEntry, [0], false);
+    expect(blocks.length).toBe(expectedLen);
+    expect(blocks.some((b) => b.siddham.includes('ཥྚ') && b.iast === 'ṣṭa' && b.modernZh === '吒' && b.devanagari === 'Sh+Ta')).toBe(true);
   });
 });

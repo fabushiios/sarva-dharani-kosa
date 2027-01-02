@@ -41,6 +41,8 @@ import {
   type RecitationScriptId,
   type RecitationToken,
 } from './recitationEngine';
+import { analyzeTibetanSyllables } from '../tibetan/tibetanPhonology';
+import { isTibetanDominantText } from '../tibetan/tibetanTextCleaner';
 
 export interface UnifiedRecitationTileContent {
   /** 0-based expected block index matching RecitationBankTile.expectedIndex */
@@ -672,6 +674,57 @@ export function buildMultiColumnRecitationCard(
   }
 
   // Fill any remaining active layers (e.g. `meaning`, or non-IAST pure Chinese/Tibetan verses)
+  const hasTibetanDisplay =
+    n === 0 &&
+    Boolean(segment.display.tibetan && isTibetanDominantText(segment.display.tibetan));
+  if (hasTibetanDisplay) {
+    const tibSyls = analyzeTibetanSyllables(segment.display.tibetan || '');
+    if (tibSyls.length > 0) {
+      for (const layerId of activeLayers) {
+        if (tokensByLayer[layerId]) continue;
+        if (layerId === 'siddham') {
+          tokensByLayer.siddham = tibSyls.map((s, idx) => {
+            const text = `${s.leadingMark}${s.tibetan}${s.trailingMark}`.trim();
+            return {
+              id: `${segment.key}-siddham-${idx}`,
+              text,
+              matchKey: normalizeRecitationMatchKey(text),
+              verseIdx: segment.verseIdx,
+              verseNumber,
+              iastToSpeak: s.ttsIast,
+            };
+          });
+        } else if (layerId === 'iast') {
+          tokensByLayer.iast = tibSyls.map((s, idx) => ({
+            id: `${segment.key}-iast-${idx}`,
+            text: s.phoneticLatin,
+            matchKey: normalizeRecitationMatchKey(s.phoneticLatin),
+            verseIdx: segment.verseIdx,
+            verseNumber,
+            iastToSpeak: s.ttsIast,
+          }));
+        } else if (layerId === 'phonetic') {
+          tokensByLayer.phonetic = tibSyls.map((s, idx) => ({
+            id: `${segment.key}-phonetic-${idx}`,
+            text: s.phoneticZh,
+            matchKey: normalizeRecitationMatchKey(s.phoneticZh),
+            verseIdx: segment.verseIdx,
+            verseNumber,
+            iastToSpeak: s.ttsIast,
+          }));
+        } else if (layerId === 'devanagari') {
+          tokensByLayer.devanagari = tibSyls.map((s, idx) => ({
+            id: `${segment.key}-devanagari-${idx}`,
+            text: s.wylie,
+            matchKey: normalizeRecitationMatchKey(s.wylie),
+            verseIdx: segment.verseIdx,
+            verseNumber,
+            iastToSpeak: s.ttsIast,
+          }));
+        }
+      }
+    }
+  }
   for (const layerId of activeLayers) {
     if (!tokensByLayer[layerId]) {
       tokensByLayer[layerId] = extractRecitationTokensFromSegment(segment, layerId);
@@ -756,6 +809,11 @@ function estimateVerseUnitCount(verse: DharaniVerse): { count: number; hasIast: 
     const syls = analyzeProsodyLight(iast);
     if (syls.length > 0) return { count: syls.length, hasIast: true };
   }
+  const tibTts = (verse.tibetanTtsIast || '').trim();
+  if (tibTts) {
+    const syls = analyzeProsodyLight(tibTts);
+    if (syls.length > 0) return { count: syls.length, hasIast: true };
+  }
   const classical = (verse.classicalTranslitZh || '').replace(
     /[\s·•・\-—–_.,;:!?'"()（）\[\]【】、。，；：！？｜|/\\]/g,
     ''
@@ -798,6 +856,9 @@ function mergeConsecutiveVerses(
   const allHaveOriginalSiddham = slice.every((v) => Boolean(v.siddhamOriginal?.trim()));
   const allHaveOriginalDeva = slice.every((v) => Boolean(v.devanagariOriginal?.trim()));
   const allHaveClassical = slice.every((v) => Boolean(v.classicalTranslitZh?.trim()));
+  const allPureTibetan = slice.every(
+    (v) => !(v.iast && v.iast.trim()) && Boolean(v.diplomaticOriginal?.trim())
+  );
 
   return {
     ...first,
@@ -809,6 +870,14 @@ function mergeConsecutiveVerses(
     devanagariOriginal: allHaveOriginalDeva
       ? joinSpace(slice.map((v) => v.devanagariOriginal))
       : undefined,
+    ...(allPureTibetan
+      ? {
+          diplomaticOriginal: joinSpace(slice.map((v) => v.diplomaticOriginal)),
+          tibetanPhoneticLatin: joinSpace(slice.map((v) => v.tibetanPhoneticLatin)),
+          tibetanWylie: joinSpace(slice.map((v) => v.tibetanWylie)),
+          tibetanTtsIast: joinSpace(slice.map((v) => v.tibetanTtsIast)),
+        }
+      : {}),
     classicalTranslitZh: allHaveClassical
       ? joinTight(slice.map((v) => v.classicalTranslitZh))
       : joinSpace(slice.map((v) => v.classicalTranslitZh)),

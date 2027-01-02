@@ -2257,7 +2257,7 @@ async function loadSpecificSource(
               text: `写卷原貌段落 ${i + 1}${p.lineRange ? ` (${p.lineRange})` : ''}`,
             });
             if (p.tibetanUnicode) {
-              paragraphs.push({ kind: 'dharani', text: `【古藏文 Unicode 原貌】\n${p.tibetanUnicode}` });
+              paragraphs.push({ kind: 'dharani', text: p.tibetanUnicode });
             }
             if (p.diplomaticLatin) {
               paragraphs.push({ kind: 'text', text: `【OTDO 严密拉丁转写】\n${p.diplomaticLatin}` });

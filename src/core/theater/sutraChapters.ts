@@ -341,6 +341,8 @@ function getVerseDisplayText(v: DharaniVerse | undefined): string {
   return (
     v.classicalTranslitZh ||
     v.iast ||
+    v.diplomaticOriginal ||
+    v.tibetanPhoneticLatin ||
     v.modernPhoneticZh ||
     v.siddhamOriginal ||
     v.devanagariOriginal ||
@@ -452,6 +454,7 @@ function computePrefixCharCounts(verses: readonly DharaniVerse[]): Int32Array {
     const len = v
       ? (v.classicalTranslitZh?.length ||
           v.iast?.length ||
+          v.diplomaticOriginal?.length ||
           v.modernPhoneticZh?.length ||
           4)
       : 4;

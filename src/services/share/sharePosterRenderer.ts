@@ -41,6 +41,8 @@ import {
   shouldAnnotateHanToken,
   type ChantingBookRubyMode,
 } from '../../core/share/chantingBookModel';
+import { analyzeTibetanSyllables } from '../../core/tibetan/tibetanPhonology';
+import { isTibetanDominantText, TIBETAN_CHAR_RE } from '../../core/tibetan/tibetanTextCleaner';
 
 export { sanitizePosterFileBaseName };
 
@@ -339,6 +341,8 @@ const FONT_STACK_ZH_SANS =
   "'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'Sarva Rare Han', sans-serif";
 const FONT_STACK_SIDDHAM =
   "'Noto Sans Siddham', 'Noto Serif Devanagari', 'Sarva Rare Han', serif";
+const FONT_STACK_TIBETAN =
+  "'Noto Serif Tibetan', 'Kailasa', 'Microsoft Himalaya', serif";
 const FONT_STACK_DEVANAGARI =
   "'Noto Serif Devanagari', 'Noto Sans Devanagari', 'Kohinoor Devanagari', serif";
 const FONT_STACK_IAST =
@@ -378,6 +382,29 @@ export function extractEntrySiddhamBlocks(
   for (const vIdx of verseIndices) {
     const verse = entry.verses[vIdx];
     if (!verse) continue;
+    if (
+      !(verse.iast && verse.iast.trim()) &&
+      verse.diplomaticOriginal &&
+      isTibetanDominantText(verse.diplomaticOriginal)
+    ) {
+      const tibSyls = analyzeTibetanSyllables(verse.diplomaticOriginal);
+      tibSyls.forEach((s, gIdx) => {
+        const tibText = `${s.leadingMark}${s.tibetan}${s.trailingMark}`.trim() || s.tibetan;
+        blocks.push({
+          id: `v${vIdx}-b${gIdx}`,
+          verseIndex: vIdx,
+          verseNumber: verse.index,
+          blockIndex: gIdx,
+          siddham: tibText,
+          devanagari: s.wylie,
+          iast: s.phoneticLatin,
+          modernZh: showPhoneticIastBracket ? `${s.phoneticZh}(${s.phoneticLatin})` : s.phoneticZh,
+          classicalZh: '',
+          ipa: s.ipa,
+        });
+      });
+      continue;
+    }
     const enriched = enrichSyllablesWithPhonetics(analyzeSanskritProsody(verse.iast));
     if (enriched.length === 0) continue;
 
@@ -1216,15 +1243,16 @@ function buildPreparedVerseCards(
 
     if (opts.layers.showSiddham && siddhamStr.trim()) {
       const fSize = Math.round(44 * scale);
-      const font = `400 ${fSize}px ${FONT_STACK_SIDDHAM}`;
+      const isTibStr = TIBETAN_CHAR_RE.test(siddhamStr);
+      const font = `400 ${fSize}px ${isTibStr ? FONT_STACK_TIBETAN : FONT_STACK_SIDDHAM}`;
       const lines = wrapPlainTextLines(ctx, siddhamStr, font, textWrapW);
       if (lines.length > 0) {
         rows.push({
           kind: 'plain',
-          label: '悉昙梵字',
+          label: isTibStr ? '藏文原典' : '悉昙梵字',
           lines,
           font,
-          lineHeight: Math.round(fSize * 1.48),
+          lineHeight: Math.round(fSize * (isTibStr ? 1.75 : 1.48)),
           color: palette.vermilion,
         });
       }
@@ -2030,6 +2058,7 @@ function buildCompactInterlinearBands(
   }
 
   const siddhamFont = `400 ${typo.siddhamFs}px ${FONT_STACK_SIDDHAM}`;
+  const tibetanFont = `400 ${typo.siddhamFs}px ${FONT_STACK_TIBETAN}`;
   const devaFont = `600 ${typo.devaFs}px ${FONT_STACK_DEVANAGARI}`;
   const iastFont = `600 ${typo.iastFs}px ${FONT_STACK_IAST}`;
   const classicalFont = `600 ${typo.classicalFs}px ${FONT_STACK_ZH_SERIF}`;
@@ -2195,7 +2224,7 @@ function buildCompactInterlinearBands(
 
         if (opts.layers.showSiddham && blk.siddham.trim()) {
           siddham = blk.siddham.trim();
-          ctx.font = siddhamFont;
+          ctx.font = TIBETAN_CHAR_RE.test(siddham) ? tibetanFont : siddhamFont;
           siddhamW = Math.ceil(ctx.measureText(siddham).width) + 2;
           maxW = Math.max(maxW, siddhamW);
         }
@@ -3826,6 +3855,7 @@ function drawCompactInterlinearBands(
   const bandBoxW = innerWidth + 18;
 
   const siddhamFont = `400 ${typo.siddhamFs}px ${FONT_STACK_SIDDHAM}`;
+  const tibetanFont = `400 ${typo.siddhamFs}px ${FONT_STACK_TIBETAN}`;
   const devaFont = `600 ${typo.devaFs}px ${FONT_STACK_DEVANAGARI}`;
   const iastFont = `600 ${typo.iastFs}px ${FONT_STACK_IAST}`;
   const classicalFont = `600 ${typo.classicalFs}px ${FONT_STACK_ZH_SERIF}`;
@@ -3993,7 +4023,7 @@ function drawCompactInterlinearBands(
       let cursorX = padX;
       for (const tok of band.tokens) {
         if (tok.siddham && siddhamBaseY !== null) {
-          ctx.font = siddhamFont;
+          ctx.font = TIBETAN_CHAR_RE.test(tok.siddham) ? tibetanFont : siddhamFont;
           ctx.fillStyle = palette.compactSiddham;
           ctx.fillText(tok.siddham, cursorX, siddhamBaseY, tok.contentWidth);
         }
@@ -4238,7 +4268,7 @@ export async function renderPlannedPosterPage(
 
         if (opts.layers.showSiddham) {
           const fs = Math.round(58 * scale);
-          ctx.font = `400 ${fs}px ${FONT_STACK_SIDDHAM}`;
+          ctx.font = `400 ${fs}px ${TIBETAN_CHAR_RE.test(blk.siddham) ? FONT_STACK_TIBETAN : FONT_STACK_SIDDHAM}`;
           ctx.fillStyle = palette.vermilion;
           ctx.textBaseline = 'middle';
           ctx.fillText(blk.siddham, centerX, innerY + Math.round(38 * scale), maxTileTextW);

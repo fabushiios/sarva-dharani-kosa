@@ -28,6 +28,7 @@ import {
 import type { DharaniEntry } from '../../types/kosaTypes';
 import type { TheaterStageLayerFlags } from '../../core/theater/theaterInterlinear';
 import { extractReaderDisplayTitle } from '../../core/reader/readingPresentation';
+import { TIBETAN_CHAR_RE } from '../../core/tibetan/tibetanTextCleaner';
 import {
   DEFAULT_RECITATION_SETTINGS,
   RECITATION_AUTO_ADVANCE_DELAY_MS,
@@ -569,9 +570,14 @@ export const RecitationFlashcardStage: React.FC<RecitationFlashcardStageProps> =
     [cards.length, session.activeLineIndex]
   );
 
+  const isTibetanCard =
+    effectiveScript === 'siddham' &&
+    Boolean(activeCard?.tokens.some((t) => TIBETAN_CHAR_RE.test(t.text)));
   const scriptClass =
     effectiveScript === 'siddham'
-      ? 'is-script-siddham siddham-glyph'
+      ? isTibetanCard
+        ? 'is-script-tibetan tibetan-glyph'
+        : 'is-script-siddham siddham-glyph'
       : effectiveScript === 'devanagari'
         ? 'is-script-devanagari'
         : effectiveScript === 'iast'

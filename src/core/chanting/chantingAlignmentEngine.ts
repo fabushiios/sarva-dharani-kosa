@@ -38,6 +38,8 @@ import {
   getLoadedUnihanTonelessPinyin,
   stripInlineGlosses,
 } from '../chinese/buddhistG2p';
+import { analyzeTibetanSyllables } from '../tibetan/tibetanPhonology';
+import { isTibetanDominantText } from '../tibetan/tibetanTextCleaner';
 
 export type ChantingEnginePreference = 'auto' | 'asr-zh' | 'asr-sa' | 'acoustic';
 export type ChantingRecognitionMode = 'programmatic' | 'model';
@@ -1141,6 +1143,58 @@ export function buildChantingLineTarget(segment: TheaterVerseSegment): ChantingL
       trackingMode: 'syllable',
       units,
     };
+  }
+
+  // Path A2: Tibetan syllable-by-syllable alignment (1-to-1 with rainbow stage, romanization, ZH phonetics & EWTS)
+  if (display.tibetan && isTibetanDominantText(display.tibetan)) {
+    const tibSyls = analyzeTibetanSyllables(display.tibetan);
+    if (tibSyls.length > 0) {
+      const units: ChantingSyllableTarget[] = tibSyls.map((syl, ordinal) => {
+        const modernCoreChars = Array.from(syl.phoneticZh || '').filter(
+          (ch) => !PUNCT_OR_SPACE_RE.test(ch)
+        );
+        const corePinyinSet = new Set<string>();
+        for (const ch of modernCoreChars) {
+          if (isCjkChar(ch)) {
+            for (const py of getMandarinPinyinsForChar(ch)) corePinyinSet.add(py);
+          }
+        }
+        const latinNorm = normalizeLatinPhonetic(syl.phoneticLatin || '');
+        const ttsNorm = normalizeLatinPhonetic(syl.ttsIast || '');
+        if (latinNorm) corePinyinSet.add(latinNorm);
+        if (ttsNorm) corePinyinSet.add(ttsNorm);
+
+        return {
+          ordinal,
+          sylIndex: syl.index,
+          modernCoreChars,
+          modernSubChars: [],
+          classicalChars: [],
+          corePinyins: Array.from(corePinyinSet),
+          subPinyins: [],
+          iastNorm: latinNorm || ttsNorm,
+          iastRaw: syl.phoneticLatin || syl.wylie,
+          displayByLayer: {
+            siddham: `${syl.leadingMark}${syl.tibetan}${syl.trailingMark}`.trim(),
+            phonetic: syl.phoneticZh,
+            iast: syl.phoneticLatin,
+            classical: '',
+            devanagari: syl.wylie,
+            meaning: '',
+          },
+          weight: 'laghu',
+        };
+      });
+
+      return {
+        segmentKey: segment.key,
+        verseIdx: segment.verseIdx,
+        segmentIdx: segment.segmentIdx,
+        segmentCount: segment.segmentCount,
+        trackingMode: 'syllable',
+        units,
+      };
+    }
   }
 
   // Path B: Non-IAST pure Chinese / Tibetan / diplomatic line (character-by-character tracking)

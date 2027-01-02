@@ -233,7 +233,7 @@ const COMPACT_CHAR_RE = /[\p{L}\p{N}\u3400-\u9FFF\u{11580}-\u{115FF}]/gu;
  */
 export function estimateVerseDurationWeight(verse: DharaniVerse | undefined): number {
   if (!verse) return 4;
-  const iast = (verse.iast || '').trim();
+  const iast = (verse.iast || verse.tibetanTtsIast || '').trim();
   if (iast) {
     const matches = iast.match(IAST_VOWEL_TOKEN_RE);
     if (matches && matches.length > 0) {

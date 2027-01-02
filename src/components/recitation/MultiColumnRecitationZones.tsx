@@ -21,14 +21,18 @@ import type {
 } from '../../core/recitation/multiColumnRecitation';
 import type { ActiveMultiColumnDrag } from './useMultiColumnReciteDrag';
 import { PhoneticText } from '../common/PhoneticText';
+import { TIBETAN_CHAR_RE } from '../../core/tibetan/tibetanTextCleaner';
 
 function getLayerLabel(layerId: TheaterScriptLayerId): string {
   return THEATER_SCRIPT_LAYER_DEFS.find((d) => d.id === layerId)?.label ?? layerId;
 }
 
-function getLayerGlyphClass(layerId: TheaterScriptLayerId): string {
+function getLayerGlyphClass(layerId: TheaterScriptLayerId, text?: string): string {
   switch (layerId) {
     case 'siddham':
+      if (text && TIBETAN_CHAR_RE.test(text)) {
+        return 'is-script-tibetan tibetan-glyph';
+      }
       return 'is-script-siddham siddham-glyph';
     case 'devanagari':
       return 'is-script-devanagari';
@@ -93,7 +97,7 @@ const UnifiedReciteTileFace: React.FC<{
         </span>
       )}
       <span
-        className={`recite-unified-main ${getLayerGlyphClass(spec.primaryLayer)}`}
+        className={`recite-unified-main ${getLayerGlyphClass(spec.primaryLayer, spec.primaryText)}`}
         data-layer={spec.primaryLayer}
       >
         {renderLayerGlyph(spec.primaryText, spec.primaryLayer)}
@@ -106,7 +110,7 @@ const UnifiedReciteTileFace: React.FC<{
           {spec.bottomLayers.map((bl) => (
             <span
               key={bl.layerId}
-              className={`recite-unified-sub is-sub-${bl.layerId} ${getLayerGlyphClass(bl.layerId)}`}
+              className={`recite-unified-sub is-sub-${bl.layerId} ${getLayerGlyphClass(bl.layerId, bl.text)}`}
               data-layer={bl.layerId}
             >
               {renderLayerGlyph(bl.text, bl.layerId)}
@@ -374,7 +378,7 @@ export const RecitationFocalDropZones: React.FC<RecitationFocalDropZonesProps> =
   const renderSlotsForLayer = (layerId: TheaterScriptLayerId) => {
     const colState = session.columns[layerId];
     const expectedTokens = card.tokensByLayer[layerId] ?? [];
-    const glyphClass = getLayerGlyphClass(layerId);
+    const glyphClass = getLayerGlyphClass(layerId, expectedTokens[0]?.text);
 
     if (expectedTokens.length === 0 || !colState) {
       return <span className="recite-mc-col-empty" aria-hidden="true">—</span>;
@@ -666,7 +670,7 @@ export const RecitationBottomTileBankZone: React.FC<RecitationBottomTileBankZone
   const renderBankForLayer = (layerId: TheaterScriptLayerId) => {
     const colState = session.columns[layerId];
     const expectedTokens = card.tokensByLayer[layerId] ?? [];
-    const glyphClass = getLayerGlyphClass(layerId);
+    const glyphClass = getLayerGlyphClass(layerId, expectedTokens[0]?.text);
 
     if (expectedTokens.length === 0 || !colState) {
       return <span className="recite-mc-col-empty" aria-hidden="true" />;
@@ -827,7 +831,7 @@ export const RecitationDragGhost: React.FC<RecitationDragGhostProps> = ({
     );
   }
 
-  const glyphClass = getLayerGlyphClass(dragVisual.layerId);
+  const glyphClass = getLayerGlyphClass(dragVisual.layerId, dragVisual.tile.text);
   return (
     <div
       className={`recite-drag-ghost is-layer-${dragVisual.layerId} ${glyphClass}`}

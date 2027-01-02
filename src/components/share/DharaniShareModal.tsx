@@ -260,6 +260,17 @@ const DharaniShareModalInner: React.FC<DharaniShareModalProps> = ({
   const visibleVersePreviewItems = useMemo(() => {
     if (openPanel !== 'range') return [];
     return entry.verses.slice(0, verseRenderLimit).map((v) => {
+      const isPureTib =
+        !(v.iast && v.iast.trim()) &&
+        Boolean(v.diplomaticOriginal && /[\u0F00-\u0FFF]/.test(v.diplomaticOriginal));
+      if (isPureTib) {
+        return {
+          id: v.id,
+          index: v.index,
+          sidSnippet: Array.from(v.diplomaticOriginal || '').slice(0, 14).join(''),
+          subText: v.tibetanPhoneticLatin || v.modernPhoneticZh || v.tibetanWylie || '',
+        };
+      }
       const previewSid = v.siddhamOriginal?.trim() || iastToSiddham(v.iast);
       return {
         id: v.id,

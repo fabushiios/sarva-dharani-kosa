@@ -933,6 +933,8 @@ export async function hydrateProgressiveFullSutraVerses(
       const sample = typedParas.slice(0, 6).map((p) => p.text).join('');
       const isHan = cardKind === 'han-sutra' || HAN_CHAR_RE.test(sample);
       const isSanskritIast = !isHan && res.lang === 'sa-Latn';
+      const isTibetan =
+        !isHan && !isSanskritIast && (res.lang === 'bo' || isTibetanDominantText(sample));
 
       const verses = isHan
         ? await buildHanVersesFromParagraphsStreaming(
@@ -944,14 +946,20 @@ export async function hydrateProgressiveFullSutraVerses(
               entry,
               typedParas.map((p) => p.text)
             )
-          : await buildSourceTextVersesFromParagraphsStreaming(entry.id, typedParas);
+          : isTibetan
+            ? await buildTibetanVersesFromParagraphsStreaming(
+                entry.id,
+                typedParas.map((p) => p.text),
+                extractWorkIdFromEntryId(entry.id)
+              )
+            : await buildSourceTextVersesFromParagraphsStreaming(entry.id, typedParas);
 
       const prevChars = entry.verses.reduce(
-        (acc, v) => acc + (v.iast || v.classicalTranslitZh || '').length,
+        (acc, v) => acc + (v.iast || v.diplomaticOriginal || v.classicalTranslitZh || '').length,
         0
       );
       const nextChars = verses.reduce(
-        (acc, v) => acc + (v.iast || v.classicalTranslitZh || '').length,
+        (acc, v) => acc + (v.iast || v.diplomaticOriginal || v.classicalTranslitZh || '').length,
         0
       );
       // Only upgrade when the hydrated full sutra contains genuinely richer prose than the preloaded mantra excerpts

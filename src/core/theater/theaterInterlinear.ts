@@ -38,6 +38,7 @@ import {
   resolveTheaterVerseDisplay,
   type TheaterVerseDisplay,
 } from './theaterFeed';
+import { analyzeTibetanSyllables } from '../tibetan/tibetanPhonology';
 
 export const THEATER_RAINBOW_PALETTE_SIZE = 16;
 
@@ -1677,6 +1678,10 @@ function splitPlainVerseIntoClauseTexts(
   if (!primaryLayer) return { primaryLayer: null, clauses: [] };
 
   const primaryText = getLayerDisplayText(display, primaryLayer).trim();
+  const isTibetanOnly = Boolean(display.tibetan && !display.siddham && !display.iast);
+  if (isTibetanOnly) {
+    return { primaryLayer, clauses: [primaryText] };
+  }
   const spokenPrimary = stripInlineGlosses(primaryText).trim();
   const baseForCheck = spokenPrimary || primaryText;
   const primaryLen = countSpeakableChars(baseForCheck);
@@ -2086,6 +2091,62 @@ export function buildCustomSizedTheaterVerseSegments(params: {
           segmentCount: finalCount,
         }));
       }
+    }
+  }
+
+  // Case A2: Pure Tibetan verse — chunk by exact analyzed Tibetan syllable boundaries
+  // so `display.tibetan`, romanization, Wylie, Chinese phonetics, and TTS stay 1-to-1 aligned.
+  if (display.tibetan && !display.siddham && !display.iast) {
+    const tibSyls = analyzeTibetanSyllables(display.tibetan);
+    if (tibSyls.length > 0) {
+      const chunks: (typeof tibSyls)[] = [];
+      for (let i = 0; i < tibSyls.length; i += safeTarget) {
+        chunks.push(tibSyls.slice(i, i + safeTarget));
+      }
+      const out: TheaterVerseSegment[] = chunks.map((cSyls, sIdx) => {
+        const tibText = cSyls
+          .map((s) => `${s.leadingMark}${s.tibetan}${s.trailingMark}`)
+          .join('')
+          .trim();
+        const latinText = cSyls.map((s) => s.phoneticLatin).join(' ');
+        const wylieText = cSyls.map((s) => s.wylie).join(' ');
+        const zhText = cSyls.map((s) => s.phoneticZh).join(' ');
+        const ttsText = cSyls.map((s) => s.ttsIast).join(' ');
+        const segDisplay: TheaterVerseDisplay = {
+          siddham: '',
+          devanagari: '',
+          iast: '',
+          modernPhoneticZh: zhText,
+          classicalZh: '',
+          meaningZh: sIdx === 0 ? display.meaningZh : '',
+          tibetan: tibText,
+          tibetanPhoneticLatin: latinText,
+          tibetanWylie: wylieText,
+        };
+        const syntheticVerse: DharaniVerse = {
+          ...verse,
+          id: `${verse.id}-rc-${safeTarget}-${sIdx}`,
+          diplomaticOriginal: tibText,
+          tibetanPhoneticLatin: latinText,
+          tibetanWylie: wylieText,
+          tibetanTtsIast: ttsText,
+          modernPhoneticZh: zhText,
+          meaningZh: segDisplay.meaningZh,
+        };
+        return {
+          key: syntheticVerse.id,
+          verse: syntheticVerse,
+          verseIdx,
+          segmentIdx: sIdx,
+          segmentCount: chunks.length,
+          firstSylIndex: cSyls[0].index,
+          lastSylIndex: cSyls[cSyls.length - 1].index,
+          syllableCount: cSyls.length,
+          display: segDisplay,
+          plan: buildTheaterInterlinearPlan(syntheticVerse, segDisplay, layers),
+        };
+      });
+      return out;
     }
   }
 

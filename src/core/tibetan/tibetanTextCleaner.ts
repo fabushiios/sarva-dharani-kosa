@@ -214,7 +214,7 @@ export function cleanEsukhiaTibetanSource(rawText: string, workIdHint?: string |
 }
 
 const METADATA_HEADER_PREFIX_RE =
-  /^【(?:藏文经题|威利转写|还原梵题|译师跋记|BDRC\s*IIIF|BDRC\s*资源号|EWTS\s*题名|英文题名|检索词簇|造论\/传承|译者署名|授权协议|原文链接|藏文镜像|德格目录对照|主题分类|敦煌古藏文编号|OTDO\s*英文编目|写本考证附注|OTDO\s*IIIF\s*浏览|BnF\s*Gallica|馆藏\s*IIIF|IIIF\s*影印页段|学术参考文献|典籍|BDRC\s*编号|OpenPecha\s*源文本)】/;
+  /^【(?:藏文经题|威利转写|还原梵题|译师跋记|BDRC\s*IIIF|BDRC\s*资源号|EWTS\s*题名|英文题名|检索词簇|造论\/传承|译者署名|授权协议|原文链接|藏文镜像|德格目录对照|主题分类|敦煌古藏文编号|OTDO\s*英文编目|OTDO\s*严密拉丁转写|OTDO\s*归类|古藏文\s*Unicode\s*原貌|写本考证附注|OTDO\s*IIIF\s*浏览|BnF\s*Gallica|馆藏\s*IIIF|IIIF\s*影印页段|学术参考文献|典籍|BDRC\s*编号|OpenPecha\s*源文本)】/;
 
 /**
  * Extracts only the authentic Tibetan scripture text from a DB26/DB27/DB28 `rawSnippet`,
