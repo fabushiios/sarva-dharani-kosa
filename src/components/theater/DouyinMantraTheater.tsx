@@ -1938,7 +1938,9 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
       void ensureEntryHydrated(currentEntry.id);
     }
     if (!isHanAudioCard && (activeCardKind === 'mantra' || isTibetanAudioCard) && stageEntry.verses[0]) {
-      sanskritAudioEngine.prewarmSingleVerse(stageEntry.verses[0]);
+      sanskritAudioEngine.prewarmSingleVerse(stageEntry.verses[0], {
+        preferTibetan: isTibetanAudioCard,
+      });
     }
     const timer = window.setTimeout(() => {
       if (nextEntry && !nextEntry.id.startsWith('canon-scripture-') && !isEntryHydrated(nextEntry.id)) {
@@ -1950,7 +1952,9 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
         !shouldPlayEntryAsHan(nextEntry) &&
         nextEntry.verses[0]
       ) {
-        sanskritAudioEngine.prewarmSingleVerse(nextEntry.verses[0]);
+        sanskritAudioEngine.prewarmSingleVerse(nextEntry.verses[0], {
+          preferTibetan: shouldPlayEntryAsTibetan(nextEntry),
+        });
       }
       const nextCollectionEp = chantingMode && autoAdvance ? nextCollectionEpisodeInfo?.episode : null;
       if (
@@ -1971,6 +1975,7 @@ const DouyinMantraTheaterInner: React.FC<DouyinMantraTheaterProps> = ({
     isHanAudioCard,
     isTibetanAudioCard,
     shouldPlayEntryAsHan,
+    shouldPlayEntryAsTibetan,
     stageEntry.verses,
     chantingMode,
     autoAdvance,

@@ -13,6 +13,7 @@ import {
 } from '../../src/core/tibetan/tibetanTextCleaner';
 import {
   analyzeTibetanSyllables,
+  buildTibetanLiturgicalTtsIast,
   buildTibetanVerseEnrichment,
 } from '../../src/core/tibetan/tibetanPhonology';
 import { analyzeSanskritProsody } from '../../src/core/sanskrit/prosody';
@@ -34,6 +35,7 @@ import { buildChantingLineTarget } from '../../src/core/chanting/chantingAlignme
 import { buildMultiColumnRecitationCard } from '../../src/core/recitation/recitationStageWindow';
 import {
   buildSemanticStageWindow,
+  buildSemanticTheaterVerseSegments,
   buildTheaterInterlinearPlan,
   DEFAULT_THEATER_STAGE_LAYERS,
   DEFAULT_TIBETAN_LAYER_ORDER,
@@ -71,7 +73,7 @@ const RAW_D1109_SAMPLE = `[V:1]
 [4a.1]{D1110}༄༅། །རྒྱ་གར་སྐད་དུ།`;
 
 describe('Tibetan Display, Cleaner, Phonology & 48kHz Audio Parity', () => {
-  it('bundles Noto Serif Tibetan variable WOFF2 webfont and wires CSS tokens + SW v153', () => {
+  it('bundles Noto Serif Tibetan variable WOFF2 webfont and wires CSS tokens + SW v154', () => {
     const fontPath = path.join(ROOT, 'public/fonts/NotoSerifTibetan-Variable.woff2');
     expect(fs.existsSync(fontPath)).toBe(true);
     const buf = fs.readFileSync(fontPath);
@@ -93,7 +95,7 @@ describe('Tibetan Display, Cleaner, Phonology & 48kHz Audio Parity', () => {
     expect(baseCss).toContain('.tibetan-glyph');
 
     const swJs = fs.readFileSync(path.join(ROOT, 'public/sw.js'), 'utf8');
-    expect(swJs).toContain("const SW_VERSION = 'v153';");
+    expect(swJs).toContain("const SW_VERSION = 'v154';");
   });
 
   it('cleans Esukhia/Derge apparatus, slices exact work boundaries, and rejoins broken folio lines', () => {
@@ -592,5 +594,53 @@ describe('Tibetan Display, Cleaner, Phonology & 48kHz Audio Parity', () => {
         isMantraContext: true,
       })
     ).toBe(1);
+  });
+
+  it('preserves Tibetan across all semantic segments of D1516 v2 and produces authentic Tibetan liturgical mantra pronunciation', () => {
+    const d1516V2 = {
+      id: 'db26-tengyur-D1516-v3',
+      index: 3,
+      iast: 'oṃ suṃ bha ni suṃ bha kā yi kaṃ hūṃ hūṃ phaṭ',
+      diplomaticOriginal: 'ཨོཾ་སུཾ་བྷ་ནི་སུཾ་བྷ་ཀཱ་ཡི་ཀཾ་ཧཱུཾ་ཧཱུཾ་ཕཊ',
+      modernPhoneticZh: '嗡 孙 巴 尼 孙 巴 嘎 伊 甘 吽 吽 帕',
+      classicalTranslitZh: '',
+      meaningZh: '',
+      words: [],
+    };
+    const disp = resolveTheaterVerseDisplay(d1516V2);
+    const segs = buildSemanticTheaterVerseSegments({
+      verse: d1516V2,
+      verseIdx: 2,
+      display: disp,
+      layers: {
+        ...DEFAULT_THEATER_STAGE_LAYERS,
+        showTibetan: true,
+        showSiddham: false,
+        showIast: true,
+        showModernPhoneticZh: true,
+      },
+    });
+    expect(segs.length).toBeGreaterThanOrEqual(2);
+    for (const seg of segs) {
+      expect(seg.display.tibetan?.trim().length || 0).toBeGreaterThan(0);
+    }
+    expect(segs[0].display.tibetan).toContain('ཨོཾ་སུཾ་བྷ');
+    expect(segs[segs.length - 1].display.tibetan).toContain('ཕཊ');
+    const joinedTibSyls = segs.flatMap((s) => analyzeTibetanSyllables(s.display.tibetan || ''));
+    expect(joinedTibSyls.length).toBe(12);
+
+    // Liturgical Tibetan chant phonology differs authentically from Classical Sanskrit IAST
+    const tibLit = buildTibetanLiturgicalTtsIast(d1516V2.diplomaticOriginal);
+    expect(tibLit).toBe('oṃ suṅ ba ni suṅ ba kā yi kaṅ hūṅ hūṅ pe');
+    expect(analyzeSanskritProsody(tibLit).length).toBe(12);
+    expect(getVerseSpeakableIast(d1516V2, true)).toBe(tibLit);
+    expect(getVerseSpeakableIast(d1516V2, false)).toBe(d1516V2.iast);
+
+    // Verify additional iconic liturgical mantra forms (āḥ→ā, svāhā→sohā, dme→me, kṣa→śa, rva→va, sthā→tā)
+    expect(buildTibetanLiturgicalTtsIast('ཨོཾ་ཨཱཿསྠཱ་ནཱཾ་མེ་རཀྵ་ཧཱུཾ')).toBe(
+      'oṃ ā tā nāṅ me ra śa hūṅ'
+    );
+    expect(buildTibetanLiturgicalTtsIast('ཨོཾ་མ་ཎི་པདྨེ་ཧཱུྃ')).toBe('oṃ ma ni pa me hūṅ');
+    expect(buildTibetanLiturgicalTtsIast('སྭཱ་ཧཱ')).toBe('so hā');
   });
 });

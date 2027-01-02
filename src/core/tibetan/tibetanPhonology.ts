@@ -1225,3 +1225,83 @@ export function buildTibetanVerseEnrichment(cleanTibetan: string): TibetanVerseE
     syllables,
   };
 }
+
+const TIBETAN_LITURGICAL_TTS_OVERRIDES: Record<string, string> = {
+  'ཨོཾ': 'oṃ',
+  'ཨོྃ': 'oṃ',
+  'ཨཱཿ': 'ā',
+  'ཧཱུཾ': 'hūṅ',
+  'ཧཱུྃ': 'hūṅ',
+  'ཧུཾ': 'hūṅ',
+  'ཧྲཱིཿ': 'hrī',
+  'ཕཊ': 'pe',
+  'སྭཱ': 'so',
+  'སྭ': 'so',
+  'དྨ': 'ma',
+  'དྨེ': 'me',
+  'ཛྲ': 'ja',
+  'རྦ': 'va',
+  'རྭ': 'va',
+  'སྠཱ': 'tā',
+  'སྠ': 'ta',
+  'ཀྵ': 'śa',
+  'ཀྵཱ': 'śā',
+  'ཥྚཱ': 'tā',
+  'ཥྚ': 'ta',
+  'ཧྞཱ': 'nā',
+  'ཧྞ': 'na',
+};
+
+/**
+ * Generates authentic **Tibetan liturgical mantra pronunciation** (藏传密咒持诵读音)
+ * for TTS synthesis while preserving strict 1-to-1 syllable alignment with `analyzeTibetanSyllables`
+ * and `analyzeSanskritProsody`:
+ * - De-aspirates voiced aspirates (`bh→b`, `gh→g`, `dh→d`, `jh→j`, `ḍh→d`)
+ * - Softens retroflexes (`ṭh→th`, `ṭ→t`, `ḍ→d`, `ṇ→n`, `ṣ→ś`)
+ * - Drops Sanskrit breathy final visarga (`āḥ→ā`, `ḥ→''`)
+ * - Converts non-`oṃ` final anusvāra `ṃ` to velar `ṅ` (`suṃ→suṅ`, `nāṃ→nāṅ`, `hūṃ→hūṅ`)
+ * - Maps iconic Tibetan chant forms (`phaṭ→pe`, `svā→so`, `dme→me`, `kṣa→śa`, `rva→va`, `sthā→tā`, `ṣṭa→ta`)
+ */
+export function buildTibetanLiturgicalTtsIast(cleanTibetan: string): string {
+  const diplomaticOriginal = normalizeTibetanUnicode(cleanTibetan || '').trim();
+  if (!diplomaticOriginal) return '';
+  const syllables = analyzeTibetanSyllables(diplomaticOriginal);
+  return syllables
+    .map((syl) => {
+      if (!syl.isSanskritLoan) return syl.ttsIast;
+      const raw = normalizeTibetanUnicode(syl.tibetan).trim();
+      const override = TIBETAN_LITURGICAL_TTS_OVERRIDES[raw];
+      if (override) return ensureSingleNucleusTtsIast(override);
+
+      let s = (syl.ttsIast || '').toLowerCase();
+      // Preserve sacred oṃ
+      if (s === 'oṃ' || s === 'om') return 'oṃ';
+      // Simplify Tibetan-liturgical clusters before single-char softenings
+      s = s
+        .replace(/rva/g, 'va')
+        .replace(/rvā/g, 'vā')
+        .replace(/sth/g, 't')
+        .replace(/kṣ/g, 'ś')
+        .replace(/ṣṭ/g, 't')
+        .replace(/hṇ/g, 'n')
+        .replace(/dhm/g, 'm')
+        // De-aspirate voiced aspirates
+        .replace(/bh/g, 'b')
+        .replace(/gh/g, 'g')
+        .replace(/dh/g, 'd')
+        .replace(/jh/g, 'j')
+        .replace(/ḍh/g, 'd')
+        // Soften retroflexes
+        .replace(/ṭh/g, 'th')
+        .replace(/ṭ/g, 't')
+        .replace(/ḍ/g, 'd')
+        .replace(/ṇ/g, 'n')
+        .replace(/ṣ/g, 'ś')
+        // Drop Sanskrit breathy final visarga
+        .replace(/ḥ$/g, '')
+        // Convert non-oṃ final anusvāra to velar -ng (ṅ)
+        .replace(/ṃ$/g, 'ṅ');
+      return ensureSingleNucleusTtsIast(s);
+    })
+    .join(' ');
+}

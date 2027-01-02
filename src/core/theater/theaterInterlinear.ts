@@ -1708,6 +1708,54 @@ function reconstructSegmentDisplay(
   };
 }
 
+function sliceTibetanSyllablesForSegment(
+  tibSyls: readonly ReturnType<typeof analyzeTibetanSyllables>[number][],
+  totalSyls: number,
+  segStartPos0: number,
+  segEndPos0: number,
+  prevEndExclusive: number,
+  isLastSeg: boolean
+): {
+  slice: { tibetan: string; tibetanPhoneticLatin: string; tibetanWylie: string };
+  nextCursor: number;
+} {
+  const m = tibSyls.length;
+  if (m === 0) {
+    return {
+      slice: { tibetan: '', tibetanPhoneticLatin: '', tibetanWylie: '' },
+      nextCursor: prevEndExclusive,
+    };
+  }
+  const safeTotal = Math.max(1, totalSyls);
+  const start = prevEndExclusive;
+  if (start >= m) {
+    return {
+      slice: { tibetan: '', tibetanPhoneticLatin: '', tibetanWylie: '' },
+      nextCursor: m,
+    };
+  }
+  let end = isLastSeg
+    ? m
+    : m === safeTotal
+      ? Math.min(m, segEndPos0 + 1)
+      : Math.min(m, Math.round(((segEndPos0 + 1) / safeTotal) * m));
+  if (end <= start) {
+    end = Math.min(m, start + 1);
+  }
+  if (!isLastSeg && end === m && segStartPos0 < safeTotal - 1) {
+    end = Math.max(start + 1, m - 1);
+  }
+  const picked = tibSyls.slice(start, end);
+  return {
+    slice: {
+      tibetan: picked.map((s) => `${s.leadingMark}${s.tibetan}${s.trailingMark}`).join('').trim(),
+      tibetanPhoneticLatin: picked.map((s) => s.phoneticLatin).join(' ').trim(),
+      tibetanWylie: picked.map((s) => s.wylie).join(' ').trim(),
+    },
+    nextCursor: end,
+  };
+}
+
 function splitPlainVerseIntoClauseTexts(
   verse: DharaniVerse,
   display: TheaterVerseDisplay
@@ -1822,6 +1870,10 @@ export function buildSemanticTheaterVerseSegments(params: {
 
       const totalSyls = enrichedSyllables.length;
       const segCount = ranges.length;
+      const verseTibSyls = display.tibetan?.trim()
+        ? analyzeTibetanSyllables(display.tibetan.trim())
+        : [];
+      let tibCursor = 0;
       const segments: TheaterVerseSegment[] = [];
       let sylCursor = 0;
       let usedFallbackClauseIdx = 0;
@@ -1860,9 +1912,31 @@ export function buildSemanticTheaterVerseSegments(params: {
             usedFallbackClauseIdx = targetEnd;
           }
         }
+        const segStartPos0 = sylCursor;
+        const segEndPos0 = sylCursor + segSylCount - 1;
         sylCursor += segSylCount;
 
         const segDisplay = reconstructSegmentDisplay(segUnits, basePlan, segMeaningText);
+        if (verseTibSyls.length > 0) {
+          const { slice, nextCursor } = sliceTibetanSyllablesForSegment(
+            verseTibSyls,
+            totalSyls,
+            segStartPos0,
+            segEndPos0,
+            tibCursor,
+            sIdx === segCount - 1
+          );
+          tibCursor = nextCursor;
+          if (slice.tibetan) {
+            segDisplay.tibetan = slice.tibetan;
+            if (display.tibetanPhoneticLatin !== undefined) {
+              segDisplay.tibetanPhoneticLatin = slice.tibetanPhoneticLatin;
+            }
+            if (display.tibetanWylie !== undefined) {
+              segDisplay.tibetanWylie = slice.tibetanWylie;
+            }
+          }
+        }
         const segPlan: TheaterInterlinearPlan = {
           ...basePlan,
           enrichedSyllables: segSyls,
@@ -1960,6 +2034,9 @@ export function buildSemanticTheaterVerseSegments(params: {
         primaryLayer === 'classical' ? cText : sliceRatio(display.classicalZh, startRatio, endRatio),
       meaningZh:
         primaryLayer === 'meaning' ? cText : sliceRatio(display.meaningZh, startRatio, endRatio),
+      ...(display.tibetan?.trim()
+        ? { tibetan: sliceRatio(display.tibetan, startRatio, endRatio) }
+        : {}),
     };
     const syntheticVerse: DharaniVerse = {
       ...verse,
@@ -2269,6 +2346,9 @@ export function buildCustomSizedTheaterVerseSegments(params: {
           : sliceField(display.classicalZh, startRatio, endRatio),
       meaningZh:
         primaryLayer === 'meaning' ? customChunks[sIdx] : sliceField(display.meaningZh, startRatio, endRatio),
+      ...(display.tibetan?.trim()
+        ? { tibetan: sliceField(display.tibetan, startRatio, endRatio) }
+        : {}),
     };
     const syntheticVerse: DharaniVerse = {
       ...verse,

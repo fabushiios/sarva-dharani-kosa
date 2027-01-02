@@ -37,7 +37,7 @@ import {
   mapSyllableToChinesePhonetics,
 } from '../../core/sanskrit/phoneticMapperCore';
 import type { DharaniVerse } from '../../types/kosaTypes';
-import { buildTibetanVerseEnrichment } from '../../core/tibetan/tibetanPhonology';
+import { buildTibetanLiturgicalTtsIast, buildTibetanVerseEnrichment } from '../../core/tibetan/tibetanPhonology';
 import { isTibetanDominantText } from '../../core/tibetan/tibetanTextCleaner';
 import {
   HF_TTS_API_BASE_URL,
@@ -173,16 +173,21 @@ export function getVerseSpeakableIast(
 ): string {
   if (!verse) return '';
   if (preferTibetan) {
-    const explicit = (verse.tibetanTtsIast || '').trim();
-    if (explicit) return explicit;
     const dip = (verse.diplomaticOriginal || '').trim();
     if (dip && isTibetanDominantText(dip)) {
       const cached = TIBETAN_TTS_CACHE.get(verse);
       if (cached !== undefined) return cached;
-      const computed = buildTibetanVerseEnrichment(dip).tibetanTtsIast.trim();
-      TIBETAN_TTS_CACHE.set(verse, computed);
-      return computed;
+      const computed = buildTibetanLiturgicalTtsIast(dip).trim();
+      if (computed) {
+        TIBETAN_TTS_CACHE.set(verse, computed);
+        return computed;
+      }
+      const fallbackEnr = buildTibetanVerseEnrichment(dip).tibetanTtsIast.trim();
+      TIBETAN_TTS_CACHE.set(verse, fallbackEnr);
+      return fallbackEnr;
     }
+    const explicit = (verse.tibetanTtsIast || '').trim();
+    if (explicit) return explicit;
   }
   return (verse.iast || '').trim() || (verse.tibetanTtsIast || '').trim();
 }
@@ -2106,7 +2111,10 @@ class SanskritAudioEngine {
    * Pre-synthesizes an individual verse (e.g. on button hover/focus) for instant single-verse start.
    * Uses local Worker ONNX when ready, or Hugging Face Neural TTS API while ONNX is caching in background.
    */
-  public prewarmSingleVerse(verse: DharaniVerse) {
+  public prewarmSingleVerse(
+    verse: DharaniVerse,
+    options?: { preferTibetan?: boolean }
+  ) {
     if (
       typeof window === 'undefined' ||
       !isNeuralEngineMode(this.state.mode) ||
@@ -2116,7 +2124,11 @@ class SanskritAudioEngine {
     ) {
       return;
     }
-    const speakIast = getVerseSpeakableIast(verse, this.preferTibetanPronunciation);
+    const useTib =
+      options && 'preferTibetan' in options
+        ? Boolean(options.preferTibetan)
+        : this.preferTibetanPronunciation;
+    const speakIast = getVerseSpeakableIast(verse, useTib);
     const cacheKey = `${speakIast}|${this.state.voice}|${this.state.rate.toFixed(2)}`;
     if (this.neuralVerseCache.has(cacheKey) || this.neuralInflightRequests.has(cacheKey)) {
       return;
@@ -2998,7 +3010,7 @@ class SanskritAudioEngine {
             // Overlap lookahead prefetch with the natural chanting breath pause so upcoming verses
             // finish warming while the listener breathes between sentences.
             this.prefetchUpcomingVerses(postVerses.slice(idx + 1, idx + 7), controller.signal);
-            const nextKey = `${postVerses[idx + 1].iast.trim()}|${this.state.voice}|${this.state.rate.toFixed(2)}`;
+            const nextKey = `${getVerseSpeakableIast(postVerses[idx + 1], this.preferTibetanPronunciation)}|${this.state.voice}|${this.state.rate.toFixed(2)}`;
             if (this.neuralVerseCache.has(nextKey)) {
               await this.sleep(naturalBreathMs, controller.signal);
             } else {
@@ -3576,16 +3588,18 @@ class SanskritAudioEngine {
         while (cursor < targets.length) {
           if (signal?.aborted || !this.state.isPlaying) break;
           const nextVerse = targets[cursor++];
-          const fullKey = `${nextVerse.iast.trim()}|${voice}|${rate.toFixed(2)}`;
+          const nextSpeakIast = getVerseSpeakableIast(nextVerse, this.preferTibetanPronunciation);
+          if (!nextSpeakIast) continue;
+          const fullKey = `${nextSpeakIast}|${voice}|${rate.toFixed(2)}`;
           if (this.neuralVerseCache.has(fullKey) || this.neuralInflightRequests.has(fullKey)) {
             continue;
           }
-          const nextSyls = analyzeSanskritProsody(nextVerse.iast);
+          const nextSyls = analyzeSanskritProsody(nextSpeakIast);
           if (nextSyls.length === 0) continue;
           try {
             await this.fetchNeuralVitsVerseBuffer(
               this.audioCtx,
-              nextVerse.iast,
+              nextSpeakIast,
               nextSyls,
               signal,
               'low',
@@ -4148,7 +4162,7 @@ class SanskritAudioEngine {
     rate: number,
     mode: AudioEngineMode
   ): string {
-    return `${verseIast.trim()}|${voice}|${rate.toFixed(2)}|${mode}|${this.getArticulationCacheSig()}`;
+    return `${verseIast.trim()}|${voice}|${rate.toFixed(2)}|${mode}|${this.preferTibetanPronunciation ? 'tib' : 'skt'}|${this.getArticulationCacheSig()}`;
   }
 
   private async renderProgrammaticVerseEntryAsync(
@@ -4237,15 +4251,17 @@ class SanskritAudioEngine {
     // Only pre-warm off-thread when Web Workers are available (never block the main UI thread!)
     if (typeof Worker === 'undefined' || typeof window === 'undefined') return;
     for (const nextVerse of upcomingVerses) {
-      if (!nextVerse || !nextVerse.iast?.trim()) continue;
+      if (!nextVerse) continue;
+      const nextSpeakIast = getVerseSpeakableIast(nextVerse, this.preferTibetanPronunciation);
+      if (!nextSpeakIast) continue;
       if (signal?.aborted || this.state.mode !== mode) return;
-      const cacheKey = this.getProgrammaticCacheKey(nextVerse.iast, voice, rate, mode);
+      const cacheKey = this.getProgrammaticCacheKey(nextSpeakIast, voice, rate, mode);
       if (this.programmaticVerseCache.has(cacheKey)) continue;
-      const nextSyls = analyzeSanskritProsody(nextVerse.iast);
+      const nextSyls = analyzeSanskritProsody(nextSpeakIast);
       if (nextSyls.length === 0) continue;
       void this.renderProgrammaticVerseEntryAsync(
         ctx,
-        nextVerse.iast,
+        nextSpeakIast,
         nextSyls,
         voice,
         rate,
@@ -4993,7 +5009,7 @@ class SanskritAudioEngine {
     // Build bounded subclauses across all verses so no single TTS call ever stalls or times out
     const tasks: Array<{ text: string; syllables: SyllableAnalysis[]; pauseAfterMs: number }> = [];
     for (let vIdx = 0; vIdx < verses.length; vIdx++) {
-      const rawIast = (verses[vIdx]?.iast || '').trim();
+      const rawIast = getVerseSpeakableIast(verses[vIdx], this.preferTibetanPronunciation);
       if (!rawIast) continue;
       const subclauses = exportMod.splitIastIntoExportSubclauses(rawIast, 220);
       for (let sIdx = 0; sIdx < subclauses.length; sIdx++) {
@@ -5616,7 +5632,7 @@ class SanskritAudioEngine {
     langMode: 'zh-CN' | 'hi-IN',
     signal: AbortSignal
   ) {
-    const syllables = analyzeSanskritProsody(getVerseSpeakableIast(verse));
+    const syllables = analyzeSanskritProsody(getVerseSpeakableIast(verse, this.preferTibetanPronunciation));
     if (syllables.length === 0) return;
     const enriched = enrichSyllablesWithPhonetics(syllables);
 
